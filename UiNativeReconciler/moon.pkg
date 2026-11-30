@@ -1,0 +1,7 @@
+import {
+  "opraying/reactive/Reactive",
+  "opraying/ui/Ui",
+  "opraying/ui-native/UiNative",
+}
+
+supported_targets = "native+js"

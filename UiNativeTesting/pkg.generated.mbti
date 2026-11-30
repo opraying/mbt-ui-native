@@ -1,0 +1,48 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "opraying/ui-native/UiNativeTesting"
+
+import {
+  "moonbitlang/core/json",
+  "opraying/ui-native/UiNative",
+  "opraying/ui-native/UiNativeReconciler",
+  "opraying/ui/Ui",
+}
+
+// Values
+pub fn[Props, Model, Msg] mount_mock_root(@Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, echo_controlled? : Bool) -> (MockNativeHost, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg])
+
+// Errors
+
+// Types and methods
+pub struct MockNativeHost {
+  // private fields
+}
+pub fn MockNativeHost::change_num(Self, Int32, Double) -> Unit
+pub fn MockNativeHost::children_of(Self, Int32) -> Array[Int32]
+pub fn MockNativeHost::click(Self, Int32) -> Unit
+pub fn MockNativeHost::clipboard_text(Self) -> String
+pub fn MockNativeHost::commit_count(Self) -> Int32
+pub fn MockNativeHost::created_count(Self) -> Int32
+pub fn MockNativeHost::destroyed_count(Self) -> Int32
+pub fn MockNativeHost::dismiss_popover(Self, Int32) -> Unit
+pub fn MockNativeHost::edit_text(Self, Int32, String) -> Unit
+pub fn MockNativeHost::focused_node(Self) -> Int32?
+pub fn MockNativeHost::host_ops(Self) -> @UiNativeReconciler.HostOps[Int32]
+pub fn MockNativeHost::insert_count(Self) -> Int32
+pub fn MockNativeHost::kind_of(Self, Int32) -> @UiNative.NativeKind?
+pub fn MockNativeHost::new(echo_controlled? : Bool) -> Self
+pub fn MockNativeHost::node_by_testid(Self, String) -> Int32?
+pub fn MockNativeHost::press_key(Self, Int32, String) -> Unit
+pub fn MockNativeHost::prop_of(Self, Int32, String) -> @UiNativeReconciler.NativeProp?
+pub fn MockNativeHost::reset_counters(Self) -> Unit
+pub fn MockNativeHost::root_id(Self) -> Int32
+pub fn MockNativeHost::select_item(Self, Int32, String) -> Unit
+pub fn MockNativeHost::set_prop_count(Self) -> Int32
+pub fn MockNativeHost::snapshot_json(Self) -> @json.Json
+pub fn MockNativeHost::text_of(Self, Int32) -> String
+pub fn MockNativeHost::toggle_bool(Self, Int32, Bool) -> Unit
+pub fn MockNativeHost::window_title(Self) -> String
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,250 @@
+///|
+test "semantic tokens encode/decode roundtrip" {
+  // Align
+  for a in [@UiNative.Align::Start, Center, End, Stretch] {
+    assert_eq(@UiNative.Align::from_token(a.to_token()), Some(a))
+  }
+  assert_eq(@UiNative.Align::from_token("unknown"), None)
+
+  // Insets
+  let z = @UiNative.Insets::zero()
+  assert_eq(z, { top: 0.0, right: 0.0, bottom: 0.0, left: 0.0, })
+  assert_eq(@UiNative.Insets::all(12.0), {
+    top: 12.0,
+    right: 12.0,
+    bottom: 12.0,
+    left: 12.0,
+  })
+  assert_eq(@UiNative.Insets::xy(16.0, 8.0), {
+    top: 8.0,
+    right: 16.0,
+    bottom: 8.0,
+    left: 16.0,
+  })
+  let custom = @UiNative.Insets::make(top=1.5, right=2.5, bottom=3.5, left=4.5)
+  assert_eq(@UiNative.Insets::decode(custom.encode()), Some(custom))
+  assert_eq(@UiNative.Insets::decode("bad"), None)
+
+  // FontWeight
+  for w in [@UiNative.FontWeight::Regular, Medium, Semibold, Bold] {
+    assert_eq(@UiNative.FontWeight::from_token(w.to_token()), Some(w))
+  }
+
+  // TextRole
+  for
+    r in [
+      @UiNative.TextRole::HeroTitle,
+      Title,
+      SectionHeader,
+      Body,
+      Caption,
+      Mono,
+    ] {
+    assert_eq(@UiNative.TextRole::from_token(r.to_token()), Some(r))
+    assert_true(r.default_font_size() > 0.0)
+  }
+
+  // ColorToken
+  for
+    c in [
+      @UiNative.ColorToken::Primary,
+      Secondary,
+      Tertiary,
+      Accent,
+      Blue,
+      Green,
+      Orange,
+      Teal,
+      Purple,
+      Pink,
+      Danger,
+    ] {
+    assert_eq(@UiNative.ColorToken::from_token(c.to_token()), Some(c))
+  }
+
+  // SurfaceToken
+  for
+    s in [
+      @UiNative.SurfaceToken::None,
+      Window,
+      Sidebar,
+      Toolbar,
+      Card,
+      SelectedRow,
+      SubtleCard,
+      Banner,
+      Popover,
+    ] {
+    assert_eq(@UiNative.SurfaceToken::from_token(s.to_token()), Some(s))
+  }
+
+  // NativeKind
+  let all_kinds : Array[@UiNative.NativeKind] = [
+    Root,
+    VStack,
+    HStack,
+    ZStack,
+    Scroll,
+    Spacer,
+    Divider,
+    Popover,
+    Label,
+    Paragraph,
+    Icon,
+    Button,
+    RowButton,
+    Checkbox,
+    Switch,
+    Segmented,
+    MenuButton,
+    SearchField,
+    TextField,
+    Slider,
+    Progress,
+  ]
+  assert_eq(all_kinds.length(), 21)
+  for k in all_kinds {
+    assert_eq(@UiNative.NativeKind::from_tag(k.tag()), Some(k))
+    assert_true(k.tag().has_prefix("ui:"))
+  }
+  assert_true(@UiNative.NativeKind::VStack.is_container())
+  assert_true(@UiNative.NativeKind::RowButton.is_container())
+  assert_false(@UiNative.NativeKind::Button.is_container())
+  assert_true(@UiNative.NativeKind::TextField.is_controlled())
+  assert_true(@UiNative.NativeKind::Switch.is_controlled())
+  assert_false(@UiNative.NativeKind::Label.is_controlled())
+}
+
+///|
+test "encode_items and decode_items preserve special characters" {
+  let pairs : Array[(String, String)] = [
+    ("a|b", "Line 1\nLine 2"),
+    ("tab\tid", "Quote \"here\""),
+    ("empty", ""),
+  ]
+  let encoded = @UiNative.encode_items(pairs)
+  assert_eq(@UiNative.decode_items(encoded), pairs)
+  assert_eq(@UiNative.decode_items("not json"), [])
+}
+
+///|
+priv struct CounterModel {
+  count : Int32
+  query : String
+  enabled : Bool
+}
+
+///|
+priv enum CounterMsg {
+  Inc
+  SetQuery(String)
+  Toggle(Bool)
+}
+
+///|
+test "UiNative widgets work seamlessly with @UiTesting" {
+  let comp : @Ui.UiComp[Unit, CounterModel, CounterMsg, @Ui.NoEnv] = @Ui.UiComp::make(
+    "NativeWidgetShowcase",
+    init=fn(ctx) { ctx.set({ count: 0, query: "", enabled: false, }) },
+    update=fn(ctx, msg) {
+      let m = ctx.model()
+      match msg {
+        Inc => ctx.set({ ..m, count: m.count + 1, })
+        SetQuery(q) => ctx.set({ ..m, query: q, })
+        Toggle(b) => ctx.set({ ..m, enabled: b, })
+      }
+    },
+    view=fn(_ctx, m) {
+      @UiNative.vstack(
+        spacing=8.0,
+        padding=@UiNative.Insets::all(12.0),
+        surface=Window,
+        [
+          @UiNative.label("Count: \{m.count}", role=Title, testid="count-label"),
+          @UiNative.paragraph("Summary text", role=Body),
+          @UiNative.hstack(spacing=6.0, [
+            @UiNative.icon("star.fill", size=16.0, color=Accent),
+            @UiNative.button("Increment", on_press=Inc, testid="inc-btn"),
+            @UiNative.spacer(),
+            @UiNative.divider(vertical=true),
+          ]),
+          @UiNative.text_field(
+            value=m.query,
+            placeholder="Type here",
+            on_edit=fn(s) { SetQuery(s) },
+            testid="query-input",
+          ),
+          @UiNative.checkbox(
+            "Enable alerts",
+            checked=m.enabled,
+            on_change=fn(b) { Toggle(b) },
+            testid="alerts-check",
+          ),
+          @UiNative.progress(value=0.5, min=0.0, max=1.0),
+        ],
+      )
+    },
+  )
+  let root = @UiTesting.mount_test_root(comp, ())
+  assert_true(root.text().contains("Count: 0"))
+  root.click_text("Increment")
+  assert_eq(root.model().count, 1)
+  assert_true(root.text().contains("Count: 1"))
+  root.fire_value(@UiTesting.locator_test_id("query-input"), "input", "hello")
+  assert_eq(root.model().query, "hello")
+  root.fire_payload(
+    @UiTesting.locator_test_id("alerts-check"),
+    "change",
+    @Ui.DomEventPayload::make(checked=true),
+  )
+  assert_eq(root.model().enabled, true)
+  root.dispose()
+}
+
+///|
+test "host effect commands encode expected kinds and targets" {
+  let input_ref : @Ui.ElemRef[Unit] = @Ui.elem_ref("search-box")
+  let title_cmd : @Ui.IssuedCmd[String, @Ui.NoEnv] = @UiNative.set_window_title_cmd(
+    "Workspace",
+    on_done=fn(s) { s },
+  )
+  match title_cmd.payload() {
+    HostEffect(kind~, arg~, ..) => {
+      assert_eq(kind, "window_title")
+      assert_eq(arg, "Workspace")
+    }
+    _ => abort("expected HostEffect")
+  }
+  let clip_cmd : @Ui.IssuedCmd[String, @Ui.NoEnv] = @UiNative.copy_clipboard_cmd(
+    "copied",
+  )
+  match clip_cmd.payload() {
+    HostEffect(kind~, arg~, ..) => {
+      assert_eq(kind, "copy_clipboard")
+      assert_eq(arg, "copied")
+    }
+    _ => abort("expected HostEffect")
+  }
+  let f_cmd : @Ui.IssuedCmd[Bool, @Ui.NoEnv] = @UiNative.focus_cmd(input_ref, on_done=fn(
+    ok,
+  ) {
+    ok
+  })
+  match f_cmd.payload() {
+    HostEffect(kind~, target~, on_done~, ..) => {
+      assert_eq(kind, "native_focus")
+      assert_eq(target, input_ref.name())
+      assert_eq(on_done("true"), Some(true))
+      assert_eq(on_done("false"), Some(false))
+    }
+    _ => abort("expected HostEffect")
+  }
+  let b_cmd : @Ui.IssuedCmd[Bool, @Ui.NoEnv] = @UiNative.blur_cmd(input_ref)
+  match b_cmd.payload() {
+    HostEffect(kind~, target~, ..) => {
+      assert_eq(kind, "native_blur")
+      assert_eq(target, input_ref.name())
+    }
+    _ => abort("expected HostEffect")
+  }
+}

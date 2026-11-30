@@ -1,0 +1,1084 @@
+///|
+fn[Msg, R] apply_identity(
+  builder : @Ui.ViewBuilder[Msg, R],
+  key : String?,
+  testid : String?,
+  ref_ : @Ui.ElemRef[Unit]?,
+  tooltip : String?,
+  disabled : Bool?,
+) -> @Ui.ViewBuilder[Msg, R] {
+  let mut b = builder
+  match key {
+    Some(k) if !k.is_empty() => b = b.key(k)
+    _ => ()
+  }
+  match testid {
+    Some(id) if !id.is_empty() =>
+      b = b.attr("data-testid", id).prop_str("testid", id)
+    _ => ()
+  }
+  match ref_ {
+    Some(r) => b = b.ref_(r)
+    Option::None => ()
+  }
+  match tooltip {
+    Some(t) => b = b.attr("title", t).prop_str("tooltip", t)
+    Option::None => ()
+  }
+  match disabled {
+    Some(d) => b = b.bool_attr("disabled", d).prop_bool("disabled", d)
+    Option::None => ()
+  }
+  b
+}
+
+///|
+fn[Msg, R] apply_layout(
+  builder : @Ui.ViewBuilder[Msg, R],
+  padding : Insets?,
+  spacing : Double?,
+  grow : Bool?,
+  fill_cross : Bool?,
+  align : Align?,
+  width : Double?,
+  height : Double?,
+  min_width : Double?,
+  min_height : Double?,
+  surface : SurfaceToken?,
+  corner_radius : Double?,
+  border : Bool?,
+) -> @Ui.ViewBuilder[Msg, R] {
+  let mut b = builder
+  match padding {
+    Some(p) => b = b.prop_str("padding", p.encode())
+    Option::None => ()
+  }
+  match spacing {
+    Some(s) => b = b.prop_num("spacing", s)
+    Option::None => ()
+  }
+  match grow {
+    Some(g) => b = b.prop_bool("grow", g)
+    Option::None => ()
+  }
+  match fill_cross {
+    Some(fc) => b = b.prop_bool("fill_cross", fc)
+    Option::None => ()
+  }
+  match align {
+    Some(a) => b = b.prop_str("align", a.to_token())
+    Option::None => ()
+  }
+  match width {
+    Some(w) => b = b.prop_num("width", w)
+    Option::None => ()
+  }
+  match height {
+    Some(h) => b = b.prop_num("height", h)
+    Option::None => ()
+  }
+  match min_width {
+    Some(mw) => b = b.prop_num("min_width", mw)
+    Option::None => ()
+  }
+  match min_height {
+    Some(mh) => b = b.prop_num("min_height", mh)
+    Option::None => ()
+  }
+  match surface {
+    Some(s) => b = b.prop_str("surface", s.to_token())
+    Option::None => ()
+  }
+  match corner_radius {
+    Some(r) => b = b.prop_num("corner_radius", r)
+    Option::None => ()
+  }
+  match border {
+    Some(flag) => b = b.prop_bool("border", flag)
+    Option::None => ()
+  }
+  b
+}
+
+///|
+/// Vertical stack layout container (`ui:vstack`).
+pub fn[Msg, R] vstack(
+  spacing? : Double,
+  padding? : Insets,
+  align? : Align,
+  fill_cross? : Bool,
+  grow? : Bool,
+  width? : Double,
+  height? : Double,
+  min_width? : Double,
+  min_height? : Double,
+  surface? : SurfaceToken,
+  corner_radius? : Double,
+  border? : Bool,
+  key? : String,
+  testid? : String,
+  ref_? : @Ui.ElemRef[Unit],
+  tooltip? : String,
+  children : ArrayView[@Ui.ViewNode[Msg, R]],
+) -> @Ui.ViewNode[Msg, R] {
+  let b = apply_identity(
+    apply_layout(
+      @Ui.ViewBuilder::make(VStack.tag()),
+      padding,
+      spacing,
+      grow,
+      fill_cross,
+      align,
+      width,
+      height,
+      min_width,
+      min_height,
+      surface,
+      corner_radius,
+      border,
+    ),
+    key,
+    testid,
+    ref_,
+    tooltip,
+    Option::None,
+  )
+  b.children(children)
+}
+
+///|
+/// Horizontal stack layout container (`ui:hstack`).
+pub fn[Msg, R] hstack(
+  spacing? : Double,
+  padding? : Insets,
+  align? : Align,
+  fill_cross? : Bool,
+  grow? : Bool,
+  width? : Double,
+  height? : Double,
+  min_width? : Double,
+  min_height? : Double,
+  surface? : SurfaceToken,
+  corner_radius? : Double,
+  border? : Bool,
+  key? : String,
+  testid? : String,
+  ref_? : @Ui.ElemRef[Unit],
+  tooltip? : String,
+  children : ArrayView[@Ui.ViewNode[Msg, R]],
+) -> @Ui.ViewNode[Msg, R] {
+  let b = apply_identity(
+    apply_layout(
+      @Ui.ViewBuilder::make(HStack.tag()),
+      padding,
+      spacing,
+      grow,
+      fill_cross,
+      align,
+      width,
+      height,
+      min_width,
+      min_height,
+      surface,
+      corner_radius,
+      border,
+    ),
+    key,
+    testid,
+    ref_,
+    tooltip,
+    Option::None,
+  )
+  b.children(children)
+}
+
+///|
+/// Layered overlay stack container (`ui:zstack`).
+pub fn[Msg, R] zstack(
+  padding? : Insets,
+  align? : Align,
+  grow? : Bool,
+  width? : Double,
+  height? : Double,
+  min_width? : Double,
+  min_height? : Double,
+  surface? : SurfaceToken,
+  corner_radius? : Double,
+  border? : Bool,
+  key? : String,
+  testid? : String,
+  ref_? : @Ui.ElemRef[Unit],
+  tooltip? : String,
+  children : ArrayView[@Ui.ViewNode[Msg, R]],
+) -> @Ui.ViewNode[Msg, R] {
+  let b = apply_identity(
+    apply_layout(
+      @Ui.ViewBuilder::make(ZStack.tag()),
+      padding,
+      Option::None,
+      grow,
+      Option::None,
+      align,
+      width,
+      height,
+      min_width,
+      min_height,
+      surface,
+      corner_radius,
+      border,
+    ),
+    key,
+    testid,
+    ref_,
+    tooltip,
+    Option::None,
+  )
+  b.children(children)
+}
+
+///|
+/// Scrollable viewport container (`ui:scroll`).
+pub fn[Msg, R] scroll(
+  spacing? : Double,
+  padding? : Insets,
+  horizontal? : Bool,
+  grow? : Bool,
+  width? : Double,
+  height? : Double,
+  min_width? : Double,
+  min_height? : Double,
+  surface? : SurfaceToken,
+  corner_radius? : Double,
+  border? : Bool,
+  key? : String,
+  testid? : String,
+  ref_? : @Ui.ElemRef[Unit],
+  tooltip? : String,
+  children : ArrayView[@Ui.ViewNode[Msg, R]],
+) -> @Ui.ViewNode[Msg, R] {
+  let mut b = apply_identity(
+    apply_layout(
+      @Ui.ViewBuilder::make(Scroll.tag()),
+      padding,
+      spacing,
+      grow,
+      Option::None,
+      Option::None,
+      width,
+      height,
+      min_width,
+      min_height,
+      surface,
+      corner_radius,
+      border,
+    ),
+    key,
+    testid,
+    ref_,
+    tooltip,
+    Option::None,
+  )
+  match horizontal {
+    Some(h) => b = b.prop_bool("horizontal", h)
+    Option::None => ()
+  }
+  b.children(children)
+}
+
+///|
+/// Flexible spacer separating siblings inside stacks (`ui:spacer`).
+pub fn[Msg, R] spacer(
+  grow~ : Bool = true,
+  width? : Double,
+  height? : Double,
+  min_width? : Double,
+  min_height? : Double,
+  key? : String,
+  testid? : String,
+) -> @Ui.ViewNode[Msg, R] {
+  let b = apply_identity(
+    apply_layout(
+      @Ui.ViewBuilder::make(Spacer.tag()),
+      Option::None,
+      Option::None,
+      Some(grow),
+      Option::None,
+      Option::None,
+      width,
+      height,
+      min_width,
+      min_height,
+      Option::None,
+      Option::None,
+      Option::None,
+    ),
+    key,
+    testid,
+    Option::None,
+    Option::None,
+    Option::None,
+  )
+  b.to_node()
+}
+
+///|
+/// Hairline visual separator (`ui:divider`).
+pub fn[Msg, R] divider(
+  vertical~ : Bool = false,
+  key? : String,
+  testid? : String,
+) -> @Ui.ViewNode[Msg, R] {
+  let b = apply_identity(
+    @Ui.ViewBuilder::make(Divider.tag())
+    .attr("role", "separator")
+    .prop_bool("vertical", vertical),
+    key,
+    testid,
+    Option::None,
+    Option::None,
+    Option::None,
+  )
+  b.to_node()
+}
+
+///|
+/// Native popover trigger hosting floating `children` when `open` is `true` (`ui:popover`).
+pub fn[Msg, R] popover(
+  open~ : Bool,
+  on_toggle~ : Msg,
+  on_dismiss~ : Msg,
+  title? : String,
+  symbol? : String,
+  variant? : String,
+  anchor_width? : Double,
+  width? : Double,
+  height? : Double,
+  surface? : SurfaceToken,
+  corner_radius? : Double,
+  disabled? : Bool,
+  key? : String,
+  testid? : String,
+  ref_? : @Ui.ElemRef[Unit],
+  tooltip? : String,
+  children : ArrayView[@Ui.ViewNode[Msg, R]],
+) -> @Ui.ViewNode[Msg, R] {
+  let mut b = @Ui.ViewBuilder::make(NativeKind::Popover.tag())
+    .attr("role", "dialog")
+    .prop_bool("open", open)
+    .on_click(on_toggle)
+    .on("dismiss", on_dismiss)
+  match title {
+    Some(t) => b = b.attr("aria-label", t).prop_str("title", t)
+    Option::None => ()
+  }
+  match symbol {
+    Some(s) => b = b.prop_str("symbol", s)
+    Option::None => ()
+  }
+  match variant {
+    Some(v) => b = b.prop_str("variant", v)
+    Option::None => ()
+  }
+  match anchor_width {
+    Some(aw) => b = b.prop_num("anchor_width", aw)
+    Option::None => ()
+  }
+  b = apply_identity(
+    apply_layout(
+      b,
+      Option::None,
+      Option::None,
+      Option::None,
+      Option::None,
+      Option::None,
+      width,
+      height,
+      Option::None,
+      Option::None,
+      surface,
+      corner_radius,
+      Option::None,
+    ),
+    key,
+    testid,
+    ref_,
+    tooltip,
+    disabled,
+  )
+  b.children(children)
+}
+
+///|
+/// Single-line read-only native text label (`ui:label`).
+pub fn[Msg, R] label(
+  text : String,
+  role? : TextRole,
+  font_size? : Double,
+  weight? : FontWeight,
+  color? : ColorToken,
+  surface? : SurfaceToken,
+  padding? : Insets,
+  corner_radius? : Double,
+  align? : Align,
+  grow? : Bool,
+  width? : Double,
+  min_width? : Double,
+  key? : String,
+  testid? : String,
+  ref_? : @Ui.ElemRef[Unit],
+  tooltip? : String,
+) -> @Ui.ViewNode[Msg, R] {
+  let mut b = @Ui.ViewBuilder::make(Label.tag()).prop_str("text", text)
+  match role {
+    Some(r) => b = b.prop_str("text_role", r.to_token())
+    Option::None => ()
+  }
+  match font_size {
+    Some(sz) => b = b.prop_num("font_size", sz)
+    Option::None => ()
+  }
+  match weight {
+    Some(w) => b = b.prop_str("font_weight", w.to_token())
+    Option::None => ()
+  }
+  match color {
+    Some(c) => b = b.prop_str("color", c.to_token())
+    Option::None => ()
+  }
+  b = apply_identity(
+    apply_layout(
+      b,
+      padding,
+      Option::None,
+      grow,
+      Option::None,
+      align,
+      width,
+      Option::None,
+      min_width,
+      Option::None,
+      surface,
+      corner_radius,
+      Option::None,
+    ),
+    key,
+    testid,
+    ref_,
+    tooltip,
+    Option::None,
+  )
+  b.text_child(text)
+}
+
+///|
+/// Multi-line wrapping native text paragraph (`ui:paragraph`).
+pub fn[Msg, R] paragraph(
+  text : String,
+  role? : TextRole,
+  font_size? : Double,
+  weight? : FontWeight,
+  color? : ColorToken,
+  selectable? : Bool,
+  align? : Align,
+  grow? : Bool,
+  width? : Double,
+  min_width? : Double,
+  key? : String,
+  testid? : String,
+  ref_? : @Ui.ElemRef[Unit],
+  tooltip? : String,
+) -> @Ui.ViewNode[Msg, R] {
+  let mut b = @Ui.ViewBuilder::make(Paragraph.tag()).prop_str("text", text)
+  match role {
+    Some(r) => b = b.prop_str("text_role", r.to_token())
+    Option::None => ()
+  }
+  match font_size {
+    Some(sz) => b = b.prop_num("font_size", sz)
+    Option::None => ()
+  }
+  match weight {
+    Some(w) => b = b.prop_str("font_weight", w.to_token())
+    Option::None => ()
+  }
+  match color {
+    Some(c) => b = b.prop_str("color", c.to_token())
+    Option::None => ()
+  }
+  match selectable {
+    Some(sel) => b = b.prop_bool("selectable", sel)
+    Option::None => ()
+  }
+  b = apply_identity(
+    apply_layout(
+      b,
+      Option::None,
+      Option::None,
+      grow,
+      Option::None,
+      align,
+      width,
+      Option::None,
+      min_width,
+      Option::None,
+      Option::None,
+      Option::None,
+      Option::None,
+    ),
+    key,
+    testid,
+    ref_,
+    tooltip,
+    Option::None,
+  )
+  b.text_child(text)
+}
+
+///|
+/// Named vector symbol icon (`ui:icon`, e.g. SF Symbols / freedesktop icon names).
+pub fn[Msg, R] icon(
+  symbol : String,
+  size? : Double,
+  color? : ColorToken,
+  width? : Double,
+  height? : Double,
+  key? : String,
+  testid? : String,
+  ref_? : @Ui.ElemRef[Unit],
+  tooltip? : String,
+) -> @Ui.ViewNode[Msg, R] {
+  let mut b = @Ui.ViewBuilder::make(Icon.tag())
+    .attr("role", "img")
+    .attr("aria-label", symbol)
+    .prop_str("symbol", symbol)
+  match size {
+    Some(sz) => b = b.prop_num("font_size", sz)
+    Option::None => ()
+  }
+  match color {
+    Some(c) => b = b.prop_str("color", c.to_token())
+    Option::None => ()
+  }
+  b = apply_identity(
+    apply_layout(
+      b,
+      Option::None,
+      Option::None,
+      Option::None,
+      Option::None,
+      Option::None,
+      width,
+      height,
+      Option::None,
+      Option::None,
+      Option::None,
+      Option::None,
+      Option::None,
+    ),
+    key,
+    testid,
+    ref_,
+    tooltip,
+    Option::None,
+  )
+  b.to_node()
+}
+
+///|
+/// Native push / plain / accent button (`ui:button`).
+pub fn[Msg, R] button(
+  title : String,
+  on_press~ : Msg,
+  symbol? : String,
+  variant? : String,
+  color? : ColorToken,
+  surface? : SurfaceToken,
+  corner_radius? : Double,
+  width? : Double,
+  height? : Double,
+  min_width? : Double,
+  min_height? : Double,
+  grow? : Bool,
+  disabled? : Bool,
+  key? : String,
+  testid? : String,
+  ref_? : @Ui.ElemRef[Unit],
+  tooltip? : String,
+) -> @Ui.ViewNode[Msg, R] {
+  let mut b = @Ui.ViewBuilder::make(Button.tag())
+    .attr("role", "button")
+    .attr("aria-label", title)
+    .prop_str("title", title)
+    .on_click(on_press)
+  match symbol {
+    Some(s) => b = b.prop_str("symbol", s)
+    Option::None => ()
+  }
+  match variant {
+    Some(v) => b = b.prop_str("variant", v)
+    Option::None => ()
+  }
+  match color {
+    Some(c) => b = b.prop_str("color", c.to_token())
+    Option::None => ()
+  }
+  b = apply_identity(
+    apply_layout(
+      b,
+      Option::None,
+      Option::None,
+      grow,
+      Option::None,
+      Option::None,
+      width,
+      height,
+      min_width,
+      min_height,
+      surface,
+      corner_radius,
+      Option::None,
+    ),
+    key,
+    testid,
+    ref_,
+    tooltip,
+    disabled,
+  )
+  b.text_child(title)
+}
+
+///|
+/// Clickable horizontal row container (`ui:row_button`), e.g. for navigation lists.
+pub fn[Msg, R] row_button(
+  on_press~ : Msg,
+  selected? : Bool,
+  spacing? : Double,
+  padding? : Insets,
+  align? : Align,
+  fill_cross? : Bool,
+  surface? : SurfaceToken,
+  corner_radius? : Double,
+  border? : Bool,
+  width? : Double,
+  height? : Double,
+  min_width? : Double,
+  min_height? : Double,
+  grow? : Bool,
+  disabled? : Bool,
+  key? : String,
+  testid? : String,
+  ref_? : @Ui.ElemRef[Unit],
+  tooltip? : String,
+  children : ArrayView[@Ui.ViewNode[Msg, R]],
+) -> @Ui.ViewNode[Msg, R] {
+  let mut b = @Ui.ViewBuilder::make(RowButton.tag())
+    .attr("role", "button")
+    .on_click(on_press)
+  match selected {
+    Some(sel) =>
+      b = b
+        .attr("aria-selected", if sel { "true" } else { "false" })
+        .prop_bool("checked", sel)
+    Option::None => ()
+  }
+  let resolved_surface : SurfaceToken? = match (surface, selected) {
+    (Some(s), _) => Some(s)
+    (Option::None, Some(true)) => Some(SelectedRow)
+    _ => Option::None
+  }
+  b = apply_identity(
+    apply_layout(
+      b, padding, spacing, grow, fill_cross, align, width, height, min_width, min_height,
+      resolved_surface, corner_radius, border,
+    ),
+    key,
+    testid,
+    ref_,
+    tooltip,
+    disabled,
+  )
+  b.children(children)
+}
+
+///|
+/// Controlled native checkbox (`ui:checkbox`).
+pub fn[Msg, R] checkbox(
+  title : String,
+  checked~ : Bool,
+  on_change~ : (Bool) -> Msg,
+  font_size? : Double,
+  color? : ColorToken,
+  disabled? : Bool,
+  key? : String,
+  testid? : String,
+  ref_? : @Ui.ElemRef[Unit],
+  tooltip? : String,
+) -> @Ui.ViewNode[Msg, R] {
+  let mut b = @Ui.ViewBuilder::make(Checkbox.tag())
+    .attr("role", "checkbox")
+    .attr("aria-label", title)
+    .attr("aria-checked", if checked { "true" } else { "false" })
+    .prop_str("title", title)
+    .prop_bool("checked", checked)
+    .on_checked(on_change)
+  match font_size {
+    Some(sz) => b = b.prop_num("font_size", sz)
+    Option::None => ()
+  }
+  match color {
+    Some(c) => b = b.prop_str("color", c.to_token())
+    Option::None => ()
+  }
+  b = apply_identity(b, key, testid, ref_, tooltip, disabled)
+  b.text_child(title)
+}
+
+///|
+/// Controlled native toggle switch (`ui:switch`).
+pub fn[Msg, R] switch_(
+  checked~ : Bool,
+  on_change~ : (Bool) -> Msg,
+  title? : String,
+  disabled? : Bool,
+  key? : String,
+  testid? : String,
+  ref_? : @Ui.ElemRef[Unit],
+  tooltip? : String,
+) -> @Ui.ViewNode[Msg, R] {
+  let mut b = @Ui.ViewBuilder::make(Switch.tag())
+    .attr("role", "switch")
+    .attr("aria-checked", if checked { "true" } else { "false" })
+    .prop_bool("checked", checked)
+    .on_checked(on_change)
+  match title {
+    Some(t) => b = b.attr("aria-label", t).prop_str("title", t)
+    Option::None => ()
+  }
+  b = apply_identity(b, key, testid, ref_, tooltip, disabled)
+  match title {
+    Some(t) => b.text_child(t)
+    Option::None => b.to_node()
+  }
+}
+
+///|
+/// Controlled segmented picker (`ui:segmented`) taking `(id, label)` pairs.
+pub fn[Msg, R] segmented(
+  items : ArrayView[(String, String)],
+  selected~ : String,
+  on_change~ : (String) -> Msg,
+  disabled? : Bool,
+  width? : Double,
+  height? : Double,
+  grow? : Bool,
+  key? : String,
+  testid? : String,
+  ref_? : @Ui.ElemRef[Unit],
+  tooltip? : String,
+) -> @Ui.ViewNode[Msg, R] {
+  let b = apply_identity(
+    apply_layout(
+      @Ui.ViewBuilder::make(Segmented.tag())
+      .attr("role", "radiogroup")
+      .prop_str("items", encode_items(items))
+      .prop_str("selected", selected)
+      .on_with("change", fn(p) { Some(on_change(p.value())) }),
+      Option::None,
+      Option::None,
+      grow,
+      Option::None,
+      Option::None,
+      width,
+      height,
+      Option::None,
+      Option::None,
+      Option::None,
+      Option::None,
+      Option::None,
+    ),
+    key,
+    testid,
+    ref_,
+    tooltip,
+    disabled,
+  )
+  b.to_node()
+}
+
+///|
+/// Button opening a native popup menu (`ui:menu_button`) with `(id, label)` items.
+pub fn[Msg, R] menu_button(
+  title : String,
+  items : ArrayView[(String, String)],
+  on_select~ : (String) -> Msg,
+  symbol? : String,
+  variant? : String,
+  disabled? : Bool,
+  width? : Double,
+  height? : Double,
+  key? : String,
+  testid? : String,
+  ref_? : @Ui.ElemRef[Unit],
+  tooltip? : String,
+) -> @Ui.ViewNode[Msg, R] {
+  let mut b = @Ui.ViewBuilder::make(MenuButton.tag())
+    .attr("role", "button")
+    .attr("aria-label", title)
+    .prop_str("title", title)
+    .prop_str("items", encode_items(items))
+    .on_with("select", fn(p) { Some(on_select(p.value())) })
+  match symbol {
+    Some(s) => b = b.prop_str("symbol", s)
+    Option::None => ()
+  }
+  match variant {
+    Some(v) => b = b.prop_str("variant", v)
+    Option::None => ()
+  }
+  b = apply_identity(
+    apply_layout(
+      b,
+      Option::None,
+      Option::None,
+      Option::None,
+      Option::None,
+      Option::None,
+      width,
+      height,
+      Option::None,
+      Option::None,
+      Option::None,
+      Option::None,
+      Option::None,
+    ),
+    key,
+    testid,
+    ref_,
+    tooltip,
+    disabled,
+  )
+  b.text_child(title)
+}
+
+///|
+/// Controlled search input (`ui:search_field`).
+pub fn[Msg, R] search_field(
+  value~ : String,
+  on_edit~ : (String) -> Msg,
+  placeholder? : String,
+  on_submit? : (String) -> Msg,
+  on_key_down? : (String) -> Msg?,
+  disabled? : Bool,
+  width? : Double,
+  height? : Double,
+  min_width? : Double,
+  grow? : Bool,
+  key? : String,
+  testid? : String,
+  ref_? : @Ui.ElemRef[Unit],
+  tooltip? : String,
+) -> @Ui.ViewNode[Msg, R] {
+  let mut b = @Ui.ViewBuilder::make(SearchField.tag())
+    .attr("role", "searchbox")
+    .prop_str("value", value)
+    .on_input(on_edit)
+  match placeholder {
+    Some(ph) => b = b.attr("placeholder", ph).prop_str("placeholder", ph)
+    Option::None => ()
+  }
+  match on_submit {
+    Some(f) => b = b.on_with("submit", fn(p) { Some(f(p.value())) })
+    Option::None => ()
+  }
+  match on_key_down {
+    Some(f) => b = b.on_key_down(f)
+    Option::None => ()
+  }
+  b = apply_identity(
+    apply_layout(
+      b,
+      Option::None,
+      Option::None,
+      grow,
+      Option::None,
+      Option::None,
+      width,
+      height,
+      min_width,
+      Option::None,
+      Option::None,
+      Option::None,
+      Option::None,
+    ),
+    key,
+    testid,
+    ref_,
+    tooltip,
+    disabled,
+  )
+  b.to_node()
+}
+
+///|
+/// Controlled single-line text input (`ui:text_field`).
+pub fn[Msg, R] text_field(
+  value~ : String,
+  on_edit~ : (String) -> Msg,
+  placeholder? : String,
+  on_submit? : (String) -> Msg,
+  on_key_down? : (String) -> Msg?,
+  disabled? : Bool,
+  width? : Double,
+  height? : Double,
+  min_width? : Double,
+  grow? : Bool,
+  key? : String,
+  testid? : String,
+  ref_? : @Ui.ElemRef[Unit],
+  tooltip? : String,
+) -> @Ui.ViewNode[Msg, R] {
+  let mut b = @Ui.ViewBuilder::make(TextField.tag())
+    .attr("role", "textbox")
+    .prop_str("value", value)
+    .on_input(on_edit)
+  match placeholder {
+    Some(ph) => b = b.attr("placeholder", ph).prop_str("placeholder", ph)
+    Option::None => ()
+  }
+  match on_submit {
+    Some(f) => b = b.on_with("submit", fn(p) { Some(f(p.value())) })
+    Option::None => ()
+  }
+  match on_key_down {
+    Some(f) => b = b.on_key_down(f)
+    Option::None => ()
+  }
+  b = apply_identity(
+    apply_layout(
+      b,
+      Option::None,
+      Option::None,
+      grow,
+      Option::None,
+      Option::None,
+      width,
+      height,
+      min_width,
+      Option::None,
+      Option::None,
+      Option::None,
+      Option::None,
+    ),
+    key,
+    testid,
+    ref_,
+    tooltip,
+    disabled,
+  )
+  b.to_node()
+}
+
+///|
+/// Controlled numeric range slider (`ui:slider`).
+pub fn[Msg, R] slider(
+  value~ : Double,
+  on_change~ : (Double) -> Msg,
+  min~ : Double = 0.0,
+  max~ : Double = 1.0,
+  step? : Double,
+  disabled? : Bool,
+  width? : Double,
+  grow? : Bool,
+  key? : String,
+  testid? : String,
+  ref_? : @Ui.ElemRef[Unit],
+  tooltip? : String,
+) -> @Ui.ViewNode[Msg, R] {
+  let mut b = @Ui.ViewBuilder::make(Slider.tag())
+    .attr("role", "slider")
+    .prop_num("num_value", value)
+    .prop_num("min", min)
+    .prop_num("max", max)
+    .on_with("change", fn(p) {
+      match parse_double_view(p.value()) {
+        Some(v) => Some(on_change(v))
+        Option::None => Option::None
+      }
+    })
+  match step {
+    Some(s) => b = b.prop_num("step", s)
+    Option::None => ()
+  }
+  b = apply_identity(
+    apply_layout(
+      b,
+      Option::None,
+      Option::None,
+      grow,
+      Option::None,
+      Option::None,
+      width,
+      Option::None,
+      Option::None,
+      Option::None,
+      Option::None,
+      Option::None,
+      Option::None,
+    ),
+    key,
+    testid,
+    ref_,
+    tooltip,
+    disabled,
+  )
+  b.to_node()
+}
+
+///|
+/// Determinate or indeterminate progress bar (`ui:progress`).
+pub fn[Msg, R] progress(
+  value? : Double,
+  min~ : Double = 0.0,
+  max~ : Double = 1.0,
+  indeterminate~ : Bool = false,
+  width? : Double,
+  height? : Double,
+  grow? : Bool,
+  key? : String,
+  testid? : String,
+  ref_? : @Ui.ElemRef[Unit],
+  tooltip? : String,
+) -> @Ui.ViewNode[Msg, R] {
+  let mut b = @Ui.ViewBuilder::make(Progress.tag())
+    .attr("role", "progressbar")
+    .prop_num("min", min)
+    .prop_num("max", max)
+    .prop_bool("indeterminate", indeterminate)
+  match value {
+    Some(v) => b = b.prop_num("num_value", v)
+    Option::None => ()
+  }
+  b = apply_identity(
+    apply_layout(
+      b,
+      Option::None,
+      Option::None,
+      grow,
+      Option::None,
+      Option::None,
+      width,
+      height,
+      Option::None,
+      Option::None,
+      Option::None,
+      Option::None,
+      Option::None,
+    ),
+    key,
+    testid,
+    ref_,
+    tooltip,
+    Option::None,
+  )
+  b.to_node()
+}

@@ -1,0 +1,183 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "opraying/ui-native/UiNative"
+
+import {
+  "moonbitlang/core/debug",
+  "opraying/ui/Ui",
+}
+
+// Values
+pub fn[Msg, R, N] blur_cmd(@Ui.ElemRef[N], on_done? : (Bool) -> Msg) -> @Ui.IssuedCmd[Msg, R]
+
+pub fn[Msg, R] button(String, on_press~ : Msg, symbol? : String, variant? : String, color? : ColorToken, surface? : SurfaceToken, corner_radius? : Double, width? : Double, height? : Double, min_width? : Double, min_height? : Double, grow? : Bool, disabled? : Bool, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] checkbox(String, checked~ : Bool, on_change~ : (Bool) -> Msg, font_size? : Double, color? : ColorToken, disabled? : Bool, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] copy_clipboard_cmd(String, on_done? : (String) -> Msg) -> @Ui.IssuedCmd[Msg, R]
+
+pub fn decode_items(String) -> Array[(String, String)]
+
+pub fn[Msg, R] divider(vertical? : Bool, key? : String, testid? : String) -> @Ui.ViewNode[Msg, R]
+
+pub fn encode_items(ArrayView[(String, String)]) -> String
+
+pub fn[Msg, R, N] focus_cmd(@Ui.ElemRef[N], on_done? : (Bool) -> Msg) -> @Ui.IssuedCmd[Msg, R]
+
+pub fn[Msg, R] hstack(spacing? : Double, padding? : Insets, align? : Align, fill_cross? : Bool, grow? : Bool, width? : Double, height? : Double, min_width? : Double, min_height? : Double, surface? : SurfaceToken, corner_radius? : Double, border? : Bool, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String, ArrayView[@Ui.ViewNode[Msg, R]]) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] icon(String, size? : Double, color? : ColorToken, width? : Double, height? : Double, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] label(String, role? : TextRole, font_size? : Double, weight? : FontWeight, color? : ColorToken, surface? : SurfaceToken, padding? : Insets, corner_radius? : Double, align? : Align, grow? : Bool, width? : Double, min_width? : Double, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] menu_button(String, ArrayView[(String, String)], on_select~ : (String) -> Msg, symbol? : String, variant? : String, disabled? : Bool, width? : Double, height? : Double, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] paragraph(String, role? : TextRole, font_size? : Double, weight? : FontWeight, color? : ColorToken, selectable? : Bool, align? : Align, grow? : Bool, width? : Double, min_width? : Double, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] popover(open~ : Bool, on_toggle~ : Msg, on_dismiss~ : Msg, title? : String, symbol? : String, variant? : String, anchor_width? : Double, width? : Double, height? : Double, surface? : SurfaceToken, corner_radius? : Double, disabled? : Bool, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String, ArrayView[@Ui.ViewNode[Msg, R]]) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] progress(value? : Double, min? : Double, max? : Double, indeterminate? : Bool, width? : Double, height? : Double, grow? : Bool, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] row_button(on_press~ : Msg, selected? : Bool, spacing? : Double, padding? : Insets, align? : Align, fill_cross? : Bool, surface? : SurfaceToken, corner_radius? : Double, border? : Bool, width? : Double, height? : Double, min_width? : Double, min_height? : Double, grow? : Bool, disabled? : Bool, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String, ArrayView[@Ui.ViewNode[Msg, R]]) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] scroll(spacing? : Double, padding? : Insets, horizontal? : Bool, grow? : Bool, width? : Double, height? : Double, min_width? : Double, min_height? : Double, surface? : SurfaceToken, corner_radius? : Double, border? : Bool, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String, ArrayView[@Ui.ViewNode[Msg, R]]) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] search_field(value~ : String, on_edit~ : (String) -> Msg, placeholder? : String, on_submit? : (String) -> Msg, on_key_down? : (String) -> Msg?, disabled? : Bool, width? : Double, height? : Double, min_width? : Double, grow? : Bool, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] segmented(ArrayView[(String, String)], selected~ : String, on_change~ : (String) -> Msg, disabled? : Bool, width? : Double, height? : Double, grow? : Bool, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] set_window_title_cmd(String, on_done? : (String) -> Msg) -> @Ui.IssuedCmd[Msg, R]
+
+pub fn[Msg, R] slider(value~ : Double, on_change~ : (Double) -> Msg, min? : Double, max? : Double, step? : Double, disabled? : Bool, width? : Double, grow? : Bool, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] spacer(grow? : Bool, width? : Double, height? : Double, min_width? : Double, min_height? : Double, key? : String, testid? : String) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] switch_(checked~ : Bool, on_change~ : (Bool) -> Msg, title? : String, disabled? : Bool, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] text_field(value~ : String, on_edit~ : (String) -> Msg, placeholder? : String, on_submit? : (String) -> Msg, on_key_down? : (String) -> Msg?, disabled? : Bool, width? : Double, height? : Double, min_width? : Double, grow? : Bool, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] vstack(spacing? : Double, padding? : Insets, align? : Align, fill_cross? : Bool, grow? : Bool, width? : Double, height? : Double, min_width? : Double, min_height? : Double, surface? : SurfaceToken, corner_radius? : Double, border? : Bool, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String, ArrayView[@Ui.ViewNode[Msg, R]]) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] zstack(padding? : Insets, align? : Align, grow? : Bool, width? : Double, height? : Double, min_width? : Double, min_height? : Double, surface? : SurfaceToken, corner_radius? : Double, border? : Bool, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String, ArrayView[@Ui.ViewNode[Msg, R]]) -> @Ui.ViewNode[Msg, R]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Align {
+  Start
+  Center
+  End
+  Stretch
+}
+pub fn Align::from_token(String) -> Self?
+pub fn Align::to_token(Self) -> String
+pub impl Show for Align
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ColorToken {
+  Primary
+  Secondary
+  Tertiary
+  Accent
+  Blue
+  Green
+  Orange
+  Teal
+  Purple
+  Pink
+  Danger
+}
+pub fn ColorToken::from_token(String) -> Self?
+pub fn ColorToken::to_token(Self) -> String
+pub impl Show for ColorToken
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FontWeight {
+  Regular
+  Medium
+  Semibold
+  Bold
+}
+pub fn FontWeight::from_token(String) -> Self?
+pub fn FontWeight::to_token(Self) -> String
+pub impl Show for FontWeight
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Insets {
+  top : Double
+  right : Double
+  bottom : Double
+  left : Double
+}
+pub fn Insets::all(Double) -> Self
+pub fn Insets::decode(String) -> Self?
+pub fn Insets::encode(Self) -> String
+pub fn Insets::make(top? : Double, right? : Double, bottom? : Double, left? : Double) -> Self
+pub fn Insets::xy(Double, Double) -> Self
+pub fn Insets::zero() -> Self
+pub impl Show for Insets
+
+#derive(Eq, @debug.Debug)
+pub(all) enum NativeKind {
+  Root
+  VStack
+  HStack
+  ZStack
+  Scroll
+  Spacer
+  Divider
+  Popover
+  Label
+  Paragraph
+  Icon
+  Button
+  RowButton
+  Checkbox
+  Switch
+  Segmented
+  MenuButton
+  SearchField
+  TextField
+  Slider
+  Progress
+}
+pub fn NativeKind::from_tag(String) -> Self?
+pub fn NativeKind::is_container(Self) -> Bool
+pub fn NativeKind::is_controlled(Self) -> Bool
+pub fn NativeKind::tag(Self) -> String
+pub impl Show for NativeKind
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SurfaceToken {
+  None
+  Window
+  Sidebar
+  Toolbar
+  Card
+  SelectedRow
+  SubtleCard
+  Banner
+  Popover
+}
+pub fn SurfaceToken::from_token(String) -> Self?
+pub fn SurfaceToken::to_token(Self) -> String
+pub impl Show for SurfaceToken
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TextRole {
+  HeroTitle
+  Title
+  SectionHeader
+  Body
+  Caption
+  Mono
+}
+pub fn TextRole::default_font_size(Self) -> Double
+pub fn TextRole::default_weight(Self) -> FontWeight
+pub fn TextRole::from_token(String) -> Self?
+pub fn TextRole::to_token(Self) -> String
+pub impl Show for TextRole
+
+// Type aliases
+
+// Traits

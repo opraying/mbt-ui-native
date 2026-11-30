@@ -1,0 +1,560 @@
+///|
+/// Cross-axis / content alignment token for native containers and text widgets.
+#derive(Eq, Debug)
+pub(all) enum Align {
+  Start
+  Center
+  End
+  Stretch
+}
+
+///|
+pub impl Show for Align with fn output(self, logger) {
+  logger.write_string(
+    match self {
+      Start => "Start"
+      Center => "Center"
+      End => "End"
+      Stretch => "Stretch"
+    },
+  )
+}
+
+///|
+/// Encode `Align` into a canonical token string.
+pub fn Align::to_token(self : Align) -> String {
+  match self {
+    Start => "start"
+    Center => "center"
+    End => "end"
+    Stretch => "stretch"
+  }
+}
+
+///|
+/// Parse a canonical `Align` token string.
+pub fn Align::from_token(raw : String) -> Align? {
+  match raw {
+    "start" => Some(Start)
+    "center" => Some(Center)
+    "end" => Some(End)
+    "stretch" => Some(Stretch)
+    _ => Option::None
+  }
+}
+
+///|
+/// Edge padding insets (`top`, `right`, `bottom`, `left` in points / logical pixels).
+#derive(Eq, Debug)
+pub(all) struct Insets {
+  top : Double
+  right : Double
+  bottom : Double
+  left : Double
+}
+
+///|
+pub impl Show for Insets with fn output(self, logger) {
+  logger.write_string("Insets(top=")
+  logger.write_string(self.top.to_string())
+  logger.write_string(", right=")
+  logger.write_string(self.right.to_string())
+  logger.write_string(", bottom=")
+  logger.write_string(self.bottom.to_string())
+  logger.write_string(", left=")
+  logger.write_string(self.left.to_string())
+  logger.write_string(")")
+}
+
+///|
+/// Zero insets on all edges.
+pub fn Insets::zero() -> Insets {
+  { top: 0.0, right: 0.0, bottom: 0.0, left: 0.0, }
+}
+
+///|
+/// Uniform insets on all four edges.
+pub fn Insets::all(value : Double) -> Insets {
+  { top: value, right: value, bottom: value, left: value, }
+}
+
+///|
+/// Symmetric horizontal (`left`/`right`) and vertical (`top`/`bottom`) insets.
+pub fn Insets::xy(horizontal : Double, vertical : Double) -> Insets {
+  { top: vertical, right: horizontal, bottom: vertical, left: horizontal, }
+}
+
+///|
+/// Construct `Insets` with explicit optional edge values (defaulting to `0.0`).
+pub fn Insets::make(
+  top~ : Double = 0.0,
+  right~ : Double = 0.0,
+  bottom~ : Double = 0.0,
+  left~ : Double = 0.0,
+) -> Insets {
+  { top, right, bottom, left, }
+}
+
+///|
+/// Encode `Insets` in `top,right,bottom,left` wire format.
+pub fn Insets::encode(self : Insets) -> String {
+  "\{self.top},\{self.right},\{self.bottom},\{self.left}"
+}
+
+///|
+fn parse_double_view(raw : StringView) -> Double? {
+  let trimmed = raw.trim()
+  if trimmed.is_empty() {
+    return Option::None
+  }
+  let parsed = @json.parse(trimmed) catch { _ => return Option::None }
+  match parsed {
+    Number(v, ..) => Some(v)
+    _ => Option::None
+  }
+}
+
+///|
+/// Decode `Insets` from `top,right,bottom,left` wire format.
+pub fn Insets::decode(raw : String) -> Insets? {
+  let parts : Array[StringView] = []
+  for part in raw.split(",") {
+    parts.push(part)
+  }
+  if parts.length() != 4 {
+    return Option::None
+  }
+  match
+    (
+      parse_double_view(parts[0]),
+      parse_double_view(parts[1]),
+      parse_double_view(parts[2]),
+      parse_double_view(parts[3]),
+    ) {
+    (Some(top), Some(right), Some(bottom), Some(left)) =>
+      Some({ top, right, bottom, left, })
+    _ => Option::None
+  }
+}
+
+///|
+/// Font weight semantic token.
+#derive(Eq, Debug)
+pub(all) enum FontWeight {
+  Regular
+  Medium
+  Semibold
+  Bold
+}
+
+///|
+pub impl Show for FontWeight with fn output(self, logger) {
+  logger.write_string(
+    match self {
+      Regular => "Regular"
+      Medium => "Medium"
+      Semibold => "Semibold"
+      Bold => "Bold"
+    },
+  )
+}
+
+///|
+/// Encode `FontWeight` into a canonical token string.
+pub fn FontWeight::to_token(self : FontWeight) -> String {
+  match self {
+    Regular => "regular"
+    Medium => "medium"
+    Semibold => "semibold"
+    Bold => "bold"
+  }
+}
+
+///|
+/// Parse a canonical `FontWeight` token string.
+pub fn FontWeight::from_token(raw : String) -> FontWeight? {
+  match raw {
+    "regular" => Some(Regular)
+    "medium" => Some(Medium)
+    "semibold" => Some(Semibold)
+    "bold" => Some(Bold)
+    _ => Option::None
+  }
+}
+
+///|
+/// Semantic typography scale token.
+#derive(Eq, Debug)
+pub(all) enum TextRole {
+  HeroTitle
+  Title
+  SectionHeader
+  Body
+  Caption
+  Mono
+}
+
+///|
+pub impl Show for TextRole with fn output(self, logger) {
+  logger.write_string(
+    match self {
+      HeroTitle => "HeroTitle"
+      Title => "Title"
+      SectionHeader => "SectionHeader"
+      Body => "Body"
+      Caption => "Caption"
+      Mono => "Mono"
+    },
+  )
+}
+
+///|
+/// Encode `TextRole` into a canonical token string.
+pub fn TextRole::to_token(self : TextRole) -> String {
+  match self {
+    HeroTitle => "hero_title"
+    Title => "title"
+    SectionHeader => "section_header"
+    Body => "body"
+    Caption => "caption"
+    Mono => "mono"
+  }
+}
+
+///|
+/// Parse a canonical `TextRole` token string.
+pub fn TextRole::from_token(raw : String) -> TextRole? {
+  match raw {
+    "hero_title" => Some(HeroTitle)
+    "title" => Some(Title)
+    "section_header" => Some(SectionHeader)
+    "body" => Some(Body)
+    "caption" => Some(Caption)
+    "mono" => Some(Mono)
+    _ => Option::None
+  }
+}
+
+///|
+/// Default logical font size associated with each `TextRole`.
+pub fn TextRole::default_font_size(self : TextRole) -> Double {
+  match self {
+    HeroTitle => 26.0
+    Title => 20.0
+    SectionHeader => 14.0
+    Body => 13.0
+    Caption => 11.5
+    Mono => 12.5
+  }
+}
+
+///|
+/// Default `FontWeight` associated with each `TextRole`.
+pub fn TextRole::default_weight(self : TextRole) -> FontWeight {
+  match self {
+    HeroTitle => Bold
+    Title => Semibold
+    SectionHeader => Semibold
+    Body => Regular
+    Caption => Regular
+    Mono => Regular
+  }
+}
+
+///|
+/// Semantic foreground / accent / tint color token.
+#derive(Eq, Debug)
+pub(all) enum ColorToken {
+  Primary
+  Secondary
+  Tertiary
+  Accent
+  Blue
+  Green
+  Orange
+  Teal
+  Purple
+  Pink
+  Danger
+}
+
+///|
+pub impl Show for ColorToken with fn output(self, logger) {
+  logger.write_string(
+    match self {
+      Primary => "Primary"
+      Secondary => "Secondary"
+      Tertiary => "Tertiary"
+      Accent => "Accent"
+      Blue => "Blue"
+      Green => "Green"
+      Orange => "Orange"
+      Teal => "Teal"
+      Purple => "Purple"
+      Pink => "Pink"
+      Danger => "Danger"
+    },
+  )
+}
+
+///|
+/// Encode `ColorToken` into a canonical token string.
+pub fn ColorToken::to_token(self : ColorToken) -> String {
+  match self {
+    Primary => "primary"
+    Secondary => "secondary"
+    Tertiary => "tertiary"
+    Accent => "accent"
+    Blue => "blue"
+    Green => "green"
+    Orange => "orange"
+    Teal => "teal"
+    Purple => "purple"
+    Pink => "pink"
+    Danger => "danger"
+  }
+}
+
+///|
+/// Parse a canonical `ColorToken` token string.
+pub fn ColorToken::from_token(raw : String) -> ColorToken? {
+  match raw {
+    "primary" => Some(Primary)
+    "secondary" => Some(Secondary)
+    "tertiary" => Some(Tertiary)
+    "accent" => Some(Accent)
+    "blue" => Some(Blue)
+    "green" => Some(Green)
+    "orange" => Some(Orange)
+    "teal" => Some(Teal)
+    "purple" => Some(Purple)
+    "pink" => Some(Pink)
+    "danger" => Some(Danger)
+    _ => Option::None
+  }
+}
+
+///|
+/// Semantic background surface material token.
+#derive(Eq, Debug)
+pub(all) enum SurfaceToken {
+  None
+  Window
+  Sidebar
+  Toolbar
+  Card
+  SelectedRow
+  SubtleCard
+  Banner
+  Popover
+}
+
+///|
+pub impl Show for SurfaceToken with fn output(self, logger) {
+  logger.write_string(
+    match self {
+      None => "None"
+      Window => "Window"
+      Sidebar => "Sidebar"
+      Toolbar => "Toolbar"
+      Card => "Card"
+      SelectedRow => "SelectedRow"
+      SubtleCard => "SubtleCard"
+      Banner => "Banner"
+      Popover => "Popover"
+    },
+  )
+}
+
+///|
+/// Encode `SurfaceToken` into a canonical token string.
+pub fn SurfaceToken::to_token(self : SurfaceToken) -> String {
+  match self {
+    None => "none"
+    Window => "window"
+    Sidebar => "sidebar"
+    Toolbar => "toolbar"
+    Card => "card"
+    SelectedRow => "selected_row"
+    SubtleCard => "subtle_card"
+    Banner => "banner"
+    Popover => "popover"
+  }
+}
+
+///|
+/// Parse a canonical `SurfaceToken` token string.
+pub fn SurfaceToken::from_token(raw : String) -> SurfaceToken? {
+  match raw {
+    "none" => Some(SurfaceToken::None)
+    "window" => Some(Window)
+    "sidebar" => Some(Sidebar)
+    "toolbar" => Some(Toolbar)
+    "card" => Some(Card)
+    "selected_row" => Some(SelectedRow)
+    "subtle_card" => Some(SubtleCard)
+    "banner" => Some(Banner)
+    "popover" => Some(Popover)
+    _ => Option::None
+  }
+}
+
+///|
+/// Canonical native widget kind recognized by `UiNativeReconciler` and platform backends.
+#derive(Eq, Debug)
+pub(all) enum NativeKind {
+  Root
+  VStack
+  HStack
+  ZStack
+  Scroll
+  Spacer
+  Divider
+  Popover
+  Label
+  Paragraph
+  Icon
+  Button
+  RowButton
+  Checkbox
+  Switch
+  Segmented
+  MenuButton
+  SearchField
+  TextField
+  Slider
+  Progress
+}
+
+///|
+pub impl Show for NativeKind with fn output(self, logger) {
+  logger.write_string(
+    match self {
+      Root => "Root"
+      VStack => "VStack"
+      HStack => "HStack"
+      ZStack => "ZStack"
+      Scroll => "Scroll"
+      Spacer => "Spacer"
+      Divider => "Divider"
+      Popover => "Popover"
+      Label => "Label"
+      Paragraph => "Paragraph"
+      Icon => "Icon"
+      Button => "Button"
+      RowButton => "RowButton"
+      Checkbox => "Checkbox"
+      Switch => "Switch"
+      Segmented => "Segmented"
+      MenuButton => "MenuButton"
+      SearchField => "SearchField"
+      TextField => "TextField"
+      Slider => "Slider"
+      Progress => "Progress"
+    },
+  )
+}
+
+///|
+/// Structured `"ui:<kind>"` element tag used in `@Ui.ViewNode`.
+pub fn NativeKind::tag(self : NativeKind) -> String {
+  match self {
+    Root => "ui:root"
+    VStack => "ui:vstack"
+    HStack => "ui:hstack"
+    ZStack => "ui:zstack"
+    Scroll => "ui:scroll"
+    Spacer => "ui:spacer"
+    Divider => "ui:divider"
+    Popover => "ui:popover"
+    Label => "ui:label"
+    Paragraph => "ui:paragraph"
+    Icon => "ui:icon"
+    Button => "ui:button"
+    RowButton => "ui:row_button"
+    Checkbox => "ui:checkbox"
+    Switch => "ui:switch"
+    Segmented => "ui:segmented"
+    MenuButton => "ui:menu_button"
+    SearchField => "ui:search_field"
+    TextField => "ui:text_field"
+    Slider => "ui:slider"
+    Progress => "ui:progress"
+  }
+}
+
+///|
+/// Parse a structured `"ui:<kind>"` element tag into `NativeKind`.
+pub fn NativeKind::from_tag(tag : String) -> NativeKind? {
+  match tag {
+    "ui:root" => Some(Root)
+    "ui:vstack" => Some(VStack)
+    "ui:hstack" => Some(HStack)
+    "ui:zstack" => Some(ZStack)
+    "ui:scroll" => Some(Scroll)
+    "ui:spacer" => Some(Spacer)
+    "ui:divider" => Some(Divider)
+    "ui:popover" => Some(Popover)
+    "ui:label" => Some(Label)
+    "ui:paragraph" => Some(Paragraph)
+    "ui:icon" => Some(Icon)
+    "ui:button" => Some(Button)
+    "ui:row_button" => Some(RowButton)
+    "ui:checkbox" => Some(Checkbox)
+    "ui:switch" => Some(Switch)
+    "ui:segmented" => Some(Segmented)
+    "ui:menu_button" => Some(MenuButton)
+    "ui:search_field" => Some(SearchField)
+    "ui:text_field" => Some(TextField)
+    "ui:slider" => Some(Slider)
+    "ui:progress" => Some(Progress)
+    _ => Option::None
+  }
+}
+
+///|
+/// Whether `self` hosts reconciled child native widgets.
+pub fn NativeKind::is_container(self : NativeKind) -> Bool {
+  match self {
+    Root | VStack | HStack | ZStack | Scroll | Popover | RowButton => true
+    _ => false
+  }
+}
+
+///|
+/// Whether `self` is a controlled input widget guarded by the reconciler.
+pub fn NativeKind::is_controlled(self : NativeKind) -> Bool {
+  match self {
+    TextField | SearchField | Checkbox | Switch | Segmented | Slider => true
+    _ => false
+  }
+}
+
+///|
+/// Losslessly encode `(id, label)` option pairs to a JSON string for `segmented` / `menu_button`.
+pub fn encode_items(items : ArrayView[(String, String)]) -> String {
+  let arr : Array[Json] = Array(capacity=items.length())
+  for pair in items {
+    arr.push(Json::array([Json::string(pair.0), Json::string(pair.1)]))
+  }
+  Json::array(arr).stringify()
+}
+
+///|
+/// Decode JSON-encoded `(id, label)` option pairs.
+pub fn decode_items(raw : String) -> Array[(String, String)] {
+  let parsed = @json.parse(raw) catch { _ => return [] }
+  match parsed {
+    Array(entries) => {
+      let out : Array[(String, String)] = Array(capacity=entries.length())
+      for entry in entries {
+        match entry {
+          Array([String(id), String(label)]) => out.push((id, label))
+          _ => ()
+        }
+      }
+      out
+    }
+    _ => []
+  }
+}

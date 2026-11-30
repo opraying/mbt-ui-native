@@ -1,0 +1,102 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "opraying/ui-native/UiNativeReconciler"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "opraying/ui-native/UiNative",
+  "opraying/ui/Ui",
+}
+
+// Values
+pub fn[Node, Props, Model, Msg] mount_native_root(HostOps[Node], @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json) -> MountedNativeRoot[Node, Model, Msg]
+
+// Errors
+
+// Types and methods
+pub struct HostOps[Node] {
+  root_node : () -> Node
+  create_node : (@UiNative.NativeKind) -> Node
+  insert_before : (Node, Node, Node?) -> Unit
+  detach_node : (Node) -> Unit
+  destroy_node : (Node) -> Unit
+  set_prop : (Node, NativeProp) -> Unit
+  set_listener : (Node, ((NativeEvent) -> Unit)?) -> Unit
+  run_host_effect : (String, Node?, String) -> String
+  set_window_title : (String) -> Unit
+  schedule_flush : ((() -> Unit) -> Unit)?
+  commit : () -> Unit
+}
+pub fn[Node] HostOps::make(root_node~ : () -> Node, create_node~ : (@UiNative.NativeKind) -> Node, insert_before~ : (Node, Node, Node?) -> Unit, detach_node~ : (Node) -> Unit, destroy_node~ : (Node) -> Unit, set_prop~ : (Node, NativeProp) -> Unit, set_listener~ : (Node, ((NativeEvent) -> Unit)?) -> Unit, run_host_effect? : (String, Node?, String) -> String, set_window_title? : (String) -> Unit, schedule_flush? : (() -> Unit) -> Unit, commit? : () -> Unit) -> Self[Node]
+
+pub struct MountedNativeRoot[Node, Model, Msg] {
+  // private fields
+}
+pub fn[Node, Model, Msg] MountedNativeRoot::dispose(Self[Node, Model, Msg]) -> Unit
+pub fn[Node, Model, Msg] MountedNativeRoot::export_state_json(Self[Node, Model, Msg]) -> @json.Json
+pub fn[Node, Model, Msg] MountedNativeRoot::flush(Self[Node, Model, Msg]) -> Unit
+pub fn[Node, Model, Msg] MountedNativeRoot::model(Self[Node, Model, Msg]) -> Model
+pub fn[Node, Model, Msg, N] MountedNativeRoot::node_by_ref(Self[Node, Model, Msg], @Ui.ElemRef[N]) -> Node?
+pub fn[Node, Model, Msg] MountedNativeRoot::reload_state_json(Self[Node, Model, Msg], @json.Json) -> Unit
+pub fn[Node, Model, Msg] MountedNativeRoot::send(Self[Node, Model, Msg], Msg) -> Unit
+pub async fn[Node, Model, Msg] MountedNativeRoot::settle(Self[Node, Model, Msg], budget? : Int32) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) enum NativeEvent {
+  Press
+  Edit(String)
+  ChangeBool(Bool)
+  ChangeStr(String)
+  ChangeNum(Double)
+  Dismiss
+  KeyDown(String)
+}
+pub impl Show for NativeEvent
+
+#derive(Eq, @debug.Debug)
+pub(all) enum NativeProp {
+  Padding(@UiNative.Insets)
+  Spacing(Double)
+  Grow(Bool)
+  FillCross(Bool)
+  Align(@UiNative.Align)
+  Width(Double)
+  Height(Double)
+  MinWidth(Double)
+  MinHeight(Double)
+  Vertical(Bool)
+  Horizontal(Bool)
+  Surface(@UiNative.SurfaceToken)
+  CornerRadius(Double)
+  Border(Bool)
+  Variant(String)
+  TextRole(@UiNative.TextRole)
+  FontSize(Double)
+  FontWeight(@UiNative.FontWeight)
+  Color(@UiNative.ColorToken)
+  Selectable(Bool)
+  Text(String)
+  Title(String)
+  Value(String)
+  NumValue(Double)
+  Checked(Bool)
+  Selected(String)
+  Min(Double)
+  Max(Double)
+  Step(Double)
+  Indeterminate(Bool)
+  Placeholder(String)
+  Symbol(String)
+  Items(Array[(String, String)])
+  Open(Bool)
+  AnchorWidth(Double)
+  Disabled(Bool)
+  TestId(String)
+  Tooltip(String)
+}
+pub fn NativeProp::key(Self) -> String
+pub impl Show for NativeProp
+
+// Type aliases
+
+// Traits
