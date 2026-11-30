@@ -2,13 +2,28 @@ name = "opraying/ui-native"
 
 version = "0.1.0"
 
+repository = "https://github.com/opraying/mbt-ui-native"
+
+readme = "README.md"
+
 license = "Apache-2.0"
+
+keywords = [
+  "ui",
+  "native",
+  "appkit",
+  "gtk4",
+  "dom",
+  "reactive",
+  "tea",
+  "moonbit",
+]
 
 preferred_target = "native"
 
 supported_targets = "native+js"
 
-description = "Effect UI Native: semantic native UI DSL, LIS keyed reconciler with controlled-widget guards, and headless testing host"
+description = "Effect UI Native: semantic native UI DSL, LIS keyed reconciler with controlled-widget guards, zero-VDOM reactive bindings, and headless testing host"
 
 import {
   "opraying/ui@0.3.0",
