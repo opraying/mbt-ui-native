@@ -7,6 +7,22 @@ import {
 }
 
 // Values
+pub fn[Msg, R] bind_checked(@Ui.ViewNode[Msg, R], () -> Bool) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] bind_color(@Ui.ViewNode[Msg, R], () -> ColorToken) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] bind_disabled(@Ui.ViewNode[Msg, R], () -> Bool) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] bind_num_value(@Ui.ViewNode[Msg, R], () -> Double) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] bind_surface(@Ui.ViewNode[Msg, R], () -> SurfaceToken) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] bind_symbol(@Ui.ViewNode[Msg, R], () -> String) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] bind_text(@Ui.ViewNode[Msg, R], () -> String) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] bind_title(@Ui.ViewNode[Msg, R], () -> String) -> @Ui.ViewNode[Msg, R]
+
 pub fn[Msg, R, N] blur_cmd(@Ui.ElemRef[N], on_done? : (Bool) -> Msg) -> @Ui.IssuedCmd[Msg, R]
 
 pub fn[Msg, R] button(String, on_press~ : Msg, symbol? : String, variant? : String, color? : ColorToken, surface? : SurfaceToken, corner_radius? : Double, width? : Double, height? : Double, min_width? : Double, min_height? : Double, grow? : Bool, disabled? : Bool, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
@@ -18,6 +34,12 @@ pub fn[Msg, R] copy_clipboard_cmd(String, on_done? : (String) -> Msg) -> @Ui.Iss
 pub fn decode_items(String) -> Array[(String, String)]
 
 pub fn[Msg, R] divider(vertical? : Bool, key? : String, testid? : String) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] dyn_label(() -> String, role? : TextRole, font_size? : Double, weight? : FontWeight, color? : ColorToken, surface? : SurfaceToken, padding? : Insets, corner_radius? : Double, align? : Align, grow? : Bool, width? : Double, min_width? : Double, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] dyn_paragraph(() -> String, role? : TextRole, font_size? : Double, weight? : FontWeight, color? : ColorToken, selectable? : Bool, align? : Align, grow? : Bool, width? : Double, min_width? : Double, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] dyn_progress(() -> Double, min? : Double, max? : Double, indeterminate? : () -> Bool, width? : Double, height? : Double, grow? : Bool, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn encode_items(ArrayView[(String, String)]) -> String
 
@@ -32,6 +54,8 @@ pub fn[Msg, R] label(String, role? : TextRole, font_size? : Double, weight? : Fo
 pub fn[Msg, R] menu_button(String, ArrayView[(String, String)], on_select~ : (String) -> Msg, symbol? : String, variant? : String, disabled? : Bool, width? : Double, height? : Double, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R] paragraph(String, role? : TextRole, font_size? : Double, weight? : FontWeight, color? : ColorToken, selectable? : Bool, align? : Align, grow? : Bool, width? : Double, min_width? : Double, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
+
+pub fn parse_double_wire(StringView) -> Double?
 
 pub fn[Msg, R] popover(open~ : Bool, on_toggle~ : Msg, on_dismiss~ : Msg, title? : String, symbol? : String, variant? : String, anchor_width? : Double, width? : Double, height? : Double, surface? : SurfaceToken, corner_radius? : Double, disabled? : Bool, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String, ArrayView[@Ui.ViewNode[Msg, R]]) -> @Ui.ViewNode[Msg, R]
 

@@ -390,3 +390,63 @@ test "AppKitSurface mounts all 21 kinds, E2E helpers, controlled guard, effects,
     s.cancel()
   }
 }
+
+///|
+test "AppKitSurface updates dyn_label, dyn_progress, and bind_title in O(1) with zero VDOM re-renders" {
+  let g = @Ui.Graph::new()
+  let status_sig = g.signal("Ready")
+  let prog_sig = g.signal(0.1)
+  let btn_title_sig = g.signal("Start")
+  let base_slots = g.topology().slots().0
+  let view_renders = Ref(0)
+
+  let win = @UiAppKit.make_vibrant_window(
+    title="Reactive AppKit Smoke",
+    width=640.0,
+    height=320.0,
+  )
+  let comp : @Ui.UiComp[Unit, Unit, Unit, @Ui.NoEnv] = @Ui.UiComp::make(
+    "AppKitReactiveHud",
+    init=fn(ctx) { ctx.set(()) },
+    update=fn(ctx, _) { ctx.set(()) },
+    view=fn(_h, _) {
+      view_renders.val += 1
+      @UiNative.vstack(spacing=8.0, padding=@UiNative.Insets::all(12.0), [
+        @UiNative.dyn_label(
+          fn() { status_sig.get() },
+          role=@UiNative.TextRole::HeroTitle,
+          testid="ak-dyn-status",
+        ),
+        @UiNative.dyn_progress(
+          fn() { prog_sig.get() },
+          width=240.0,
+          testid="ak-dyn-prog",
+        ),
+        @UiNative.bind_title(
+          @UiNative.button("Init", on_press=(), testid="ak-dyn-btn"),
+          fn() { btn_title_sig.get() },
+        ),
+      ])
+    },
+  )
+
+  let (surface, root) = @UiAppKit.mount_appkit_window(win, comp, (), graph=g)
+  assert_eq(view_renders.val, 1)
+  assert_eq(surface.text_by_testid("ak-dyn-status"), Some("Ready"))
+
+  for i in 1..<=25 {
+    ignore(status_sig.set("Frame \{i}"))
+    ignore(prog_sig.set(i.to_double() / 25.0))
+  }
+  ignore(btn_title_sig.set("Done"))
+
+  assert_eq(view_renders.val, 1)
+  assert_eq(surface.text_by_testid("ak-dyn-status"), Some("Frame 25"))
+  let snap = surface.snapshot_json().stringify()
+  assert_true(snap.contains("Frame 25"))
+  assert_true(snap.contains("Done"))
+
+  root.dispose()
+  surface.close()
+  assert_eq(g.topology().slots().0, base_slots)
+}

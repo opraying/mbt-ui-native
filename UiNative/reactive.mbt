@@ -1,0 +1,351 @@
+/// - **Overlay**: raii-async — Fine-grained zero-VDOM reactive widget builders and property binders over `opraying/ui@0.3.0` & `opraying/reactive@0.1.0`.
+
+///|
+fn[Msg, R] with_dyn_prop(
+  node : @Ui.ViewNode[Msg, R],
+  prop_name : String,
+  compute : () -> String,
+  sync_text_child~ : Bool = false,
+) -> @Ui.ViewNode[Msg, R] {
+  match node.to_vnode() {
+    Element(
+      tag~,
+      key~,
+      ref_name~,
+      attrs~,
+      dyn_attrs~,
+      props~,
+      events~,
+      children~,
+    ) => {
+      let mut b : @Ui.ViewBuilder[Msg, R] = @Ui.ViewBuilder::make(tag)
+      match key {
+        Some(k) => b = b.key(k)
+        Option::None => ()
+      }
+      match ref_name {
+        Some(r) => {
+          let er : @Ui.ElemRef[Unit] = @Ui.elem_ref(r)
+          b = b.ref_(er)
+        }
+        Option::None => ()
+      }
+      for pair in attrs {
+        b = b.attr(pair.0, pair.1)
+      }
+      for pair in dyn_attrs {
+        b = b.dyn_attr(pair.0, pair.1)
+      }
+      b = b.dyn_attr("ui_prop:" + prop_name, compute)
+      for pair in props {
+        match pair.1 {
+          Str(s) => b = b.prop_str(pair.0, s)
+          Bool(flag) => b = b.prop_bool(pair.0, flag)
+          Num(n) => b = b.prop_num(pair.0, n)
+        }
+      }
+      for ev in events {
+        b = b.on_ex(ev.event, ev.handler, prevent_default=ev.prevent_default)
+      }
+      if sync_text_child &&
+        (
+          children.is_empty() ||
+          (
+            children.length() == 1 &&
+            (match children[0] {
+              Text(_) | DynText(_) => true
+              _ => false
+            })
+          )
+        ) {
+        b.dyn_text_child(compute)
+      } else {
+        let wrapped : Array[@Ui.ViewNode[Msg, R]] = Array(
+          capacity=children.length(),
+        )
+        for c in children {
+          wrapped.push(@Ui.ViewNode::from_vnode(c))
+        }
+        b.children(wrapped)
+      }
+    }
+    _ => node
+  }
+}
+
+///|
+/// Single-line read-only native text label (`ui:label`) whose text updates in O(1)
+/// directly via `@Reactive.Graph::render_effect` without re-rendering the component tree.
+pub fn[Msg, R] dyn_label(
+  compute : () -> String,
+  role? : TextRole,
+  font_size? : Double,
+  weight? : FontWeight,
+  color? : ColorToken,
+  surface? : SurfaceToken,
+  padding? : Insets,
+  corner_radius? : Double,
+  align? : Align,
+  grow? : Bool,
+  width? : Double,
+  min_width? : Double,
+  key? : String,
+  testid? : String,
+  ref_? : @Ui.ElemRef[Unit],
+  tooltip? : String,
+) -> @Ui.ViewNode[Msg, R] {
+  let mut b = @Ui.ViewBuilder::make(Label.tag()).dyn_attr(
+    "ui_prop:text", compute,
+  )
+  match role {
+    Some(r) => b = b.prop_str("text_role", r.to_token())
+    Option::None => ()
+  }
+  match font_size {
+    Some(sz) => b = b.prop_num("font_size", sz)
+    Option::None => ()
+  }
+  match weight {
+    Some(w) => b = b.prop_str("font_weight", w.to_token())
+    Option::None => ()
+  }
+  match color {
+    Some(c) => b = b.prop_str("color", c.to_token())
+    Option::None => ()
+  }
+  b = apply_identity(
+    apply_layout(
+      b,
+      padding,
+      Option::None,
+      grow,
+      Option::None,
+      align,
+      width,
+      Option::None,
+      min_width,
+      Option::None,
+      surface,
+      corner_radius,
+      Option::None,
+    ),
+    key,
+    testid,
+    ref_,
+    tooltip,
+    Option::None,
+  )
+  b.dyn_text_child(compute)
+}
+
+///|
+/// Multi-line wrapping native text paragraph (`ui:paragraph`) whose text updates in O(1)
+/// directly via `@Reactive.Graph::render_effect` without re-rendering the component tree.
+pub fn[Msg, R] dyn_paragraph(
+  compute : () -> String,
+  role? : TextRole,
+  font_size? : Double,
+  weight? : FontWeight,
+  color? : ColorToken,
+  selectable? : Bool,
+  align? : Align,
+  grow? : Bool,
+  width? : Double,
+  min_width? : Double,
+  key? : String,
+  testid? : String,
+  ref_? : @Ui.ElemRef[Unit],
+  tooltip? : String,
+) -> @Ui.ViewNode[Msg, R] {
+  let mut b = @Ui.ViewBuilder::make(Paragraph.tag()).dyn_attr(
+    "ui_prop:text", compute,
+  )
+  match role {
+    Some(r) => b = b.prop_str("text_role", r.to_token())
+    Option::None => ()
+  }
+  match font_size {
+    Some(sz) => b = b.prop_num("font_size", sz)
+    Option::None => ()
+  }
+  match weight {
+    Some(w) => b = b.prop_str("font_weight", w.to_token())
+    Option::None => ()
+  }
+  match color {
+    Some(c) => b = b.prop_str("color", c.to_token())
+    Option::None => ()
+  }
+  match selectable {
+    Some(sel) => b = b.prop_bool("selectable", sel)
+    Option::None => ()
+  }
+  b = apply_identity(
+    apply_layout(
+      b,
+      Option::None,
+      Option::None,
+      grow,
+      Option::None,
+      align,
+      width,
+      Option::None,
+      min_width,
+      Option::None,
+      Option::None,
+      Option::None,
+      Option::None,
+    ),
+    key,
+    testid,
+    ref_,
+    tooltip,
+    Option::None,
+  )
+  b.dyn_text_child(compute)
+}
+
+///|
+/// Reactive native progress bar (`ui:progress`) whose numeric `value` (and optional
+/// `indeterminate` flag) updates in O(1) via `@Reactive.Graph::render_effect`.
+pub fn[Msg, R] dyn_progress(
+  value : () -> Double,
+  min~ : Double = 0.0,
+  max~ : Double = 1.0,
+  indeterminate? : () -> Bool,
+  width? : Double,
+  height? : Double,
+  grow? : Bool,
+  key? : String,
+  testid? : String,
+  ref_? : @Ui.ElemRef[Unit],
+  tooltip? : String,
+) -> @Ui.ViewNode[Msg, R] {
+  let mut b = @Ui.ViewBuilder::make(Progress.tag())
+    .attr("role", "progressbar")
+    .prop_num("min", min)
+    .prop_num("max", max)
+    .dyn_attr("ui_prop:num_value", fn() { value().to_string() })
+  match indeterminate {
+    Some(ind) =>
+      b = b.dyn_attr("ui_prop:indeterminate", fn() {
+        if ind() {
+          "true"
+        } else {
+          "false"
+        }
+      })
+    Option::None => b = b.prop_bool("indeterminate", false)
+  }
+  b = apply_identity(
+    apply_layout(
+      b,
+      Option::None,
+      Option::None,
+      grow,
+      Option::None,
+      Option::None,
+      width,
+      height,
+      Option::None,
+      Option::None,
+      Option::None,
+      Option::None,
+      Option::None,
+    ),
+    key,
+    testid,
+    ref_,
+    tooltip,
+    Option::None,
+  )
+  b.to_node()
+}
+
+///|
+/// Bind a reactive `text` property onto an existing native widget (`label`, `paragraph`, etc.)
+/// for O(1) zero-VDOM updates.
+pub fn[Msg, R] bind_text(
+  node : @Ui.ViewNode[Msg, R],
+  compute : () -> String,
+) -> @Ui.ViewNode[Msg, R] {
+  with_dyn_prop(node, "text", compute, sync_text_child=true)
+}
+
+///|
+/// Bind a reactive `title` property onto an existing native widget (`button`, `checkbox`, `switch_`, etc.)
+/// for O(1) zero-VDOM updates.
+pub fn[Msg, R] bind_title(
+  node : @Ui.ViewNode[Msg, R],
+  compute : () -> String,
+) -> @Ui.ViewNode[Msg, R] {
+  with_dyn_prop(node, "title", compute)
+}
+
+///|
+/// Bind a reactive numeric `num_value` property onto an existing native widget (`progress`, `slider`)
+/// for O(1) zero-VDOM updates.
+pub fn[Msg, R] bind_num_value(
+  node : @Ui.ViewNode[Msg, R],
+  compute : () -> Double,
+) -> @Ui.ViewNode[Msg, R] {
+  with_dyn_prop(node, "num_value", fn() { compute().to_string() })
+}
+
+///|
+/// Bind a reactive `checked` property onto an existing native widget (`checkbox`, `switch_`)
+/// for O(1) zero-VDOM updates.
+pub fn[Msg, R] bind_checked(
+  node : @Ui.ViewNode[Msg, R],
+  compute : () -> Bool,
+) -> @Ui.ViewNode[Msg, R] {
+  with_dyn_prop(node, "checked", fn() {
+    if compute() {
+      "true"
+    } else {
+      "false"
+    }
+  })
+}
+
+///|
+/// Bind a reactive `disabled` state onto any native widget for O(1) zero-VDOM updates.
+pub fn[Msg, R] bind_disabled(
+  node : @Ui.ViewNode[Msg, R],
+  compute : () -> Bool,
+) -> @Ui.ViewNode[Msg, R] {
+  with_dyn_prop(node, "disabled", fn() {
+    if compute() {
+      "true"
+    } else {
+      "false"
+    }
+  })
+}
+
+///|
+/// Bind a reactive semantic `ColorToken` onto any native widget for O(1) zero-VDOM updates.
+pub fn[Msg, R] bind_color(
+  node : @Ui.ViewNode[Msg, R],
+  compute : () -> ColorToken,
+) -> @Ui.ViewNode[Msg, R] {
+  with_dyn_prop(node, "color", fn() { compute().to_token() })
+}
+
+///|
+/// Bind a reactive semantic `SurfaceToken` onto any native widget for O(1) zero-VDOM updates.
+pub fn[Msg, R] bind_surface(
+  node : @Ui.ViewNode[Msg, R],
+  compute : () -> SurfaceToken,
+) -> @Ui.ViewNode[Msg, R] {
+  with_dyn_prop(node, "surface", fn() { compute().to_token() })
+}
+
+///|
+/// Bind a reactive vector symbol name (`icon`, `button`) for O(1) zero-VDOM updates.
+pub fn[Msg, R] bind_symbol(
+  node : @Ui.ViewNode[Msg, R],
+  compute : () -> String,
+) -> @Ui.ViewNode[Msg, R] {
+  with_dyn_prop(node, "symbol", compute)
+}

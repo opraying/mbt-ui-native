@@ -4,12 +4,13 @@ package "opraying/ui-native/UiNativeReconciler"
 import {
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
+  "opraying/reactive/Reactive",
   "opraying/ui-native/UiNative",
   "opraying/ui/Ui",
 }
 
 // Values
-pub fn[Node, Props, Model, Msg] mount_native_root(HostOps[Node], @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json) -> MountedNativeRoot[Node, Model, Msg]
+pub fn[Node, Props, Model, Msg] mount_native_root(HostOps[Node], @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph) -> MountedNativeRoot[Node, Model, Msg]
 
 // Errors
 
@@ -38,6 +39,7 @@ pub fn[Node, Model, Msg] MountedNativeRoot::flush(Self[Node, Model, Msg]) -> Uni
 pub fn[Node, Model, Msg] MountedNativeRoot::model(Self[Node, Model, Msg]) -> Model
 pub fn[Node, Model, Msg, N] MountedNativeRoot::node_by_ref(Self[Node, Model, Msg], @Ui.ElemRef[N]) -> Node?
 pub fn[Node, Model, Msg] MountedNativeRoot::reload_state_json(Self[Node, Model, Msg], @json.Json) -> Unit
+pub fn[Node, Model, Msg] MountedNativeRoot::runtime(Self[Node, Model, Msg]) -> @Ui.RuntimeContext
 pub fn[Node, Model, Msg] MountedNativeRoot::send(Self[Node, Model, Msg], Msg) -> Unit
 pub async fn[Node, Model, Msg] MountedNativeRoot::settle(Self[Node, Model, Msg], budget? : Int32) -> Unit
 

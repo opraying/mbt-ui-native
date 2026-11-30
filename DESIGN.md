@@ -1,6 +1,6 @@
 # Effect UI Native (`opraying/ui-native`) — Architecture & Design
 
-`opraying/ui-native` brings MoonBit's TEA + reactive component architecture (`opraying/ui@0.2.0`) directly to **native OS toolkits** (macOS AppKit, Linux GTK4) and **Web HTML5 DOM** with **zero JavaScript engine**, **zero WebView**, and **zero handwritten C/ObjC bridge glue** in application code.
+`opraying/ui-native` brings MoonBit's TEA + fine-grained reactive component architecture (`opraying/ui@0.3.0` + `opraying/reactive@0.1.0`) directly to **native OS toolkits** (macOS AppKit, Linux GTK4) and **Web HTML5 DOM** with **zero JavaScript engine**, **zero WebView**, and **zero handwritten C/ObjC bridge glue** in application code.
 
 ## 1. Architecture Overview
 
@@ -47,6 +47,7 @@
 ### B. Platform-Independent Native Reconciler (`UiNativeReconciler`)
 - **`HostOps[Node]`**: Minimal 11-field capability record (`root_node`, `create_node`, `insert_before`, `detach_node`, `destroy_node`, `set_prop`, `set_listener`, `run_host_effect`, `set_window_title`, `schedule_flush`, `commit`).
 - **Keyed LIS Reconciliation**: Uses `@Reactive.longest_increasing_subsequence` to compute the minimal `insert_before` moves on keyed sibling reorders, preserving native widget identities (focus, scroll offsets, text cursors, animations).
+- **Zero-VDOM O(1) Reactive Widget Bindings**: `UiNative/reactive.mbt` (`dyn_label`, `dyn_paragraph`, `dyn_progress`, `bind_text`, `bind_title`, `bind_num_value`, `bind_checked`, `bind_disabled`, `bind_color`, `bind_surface`, `bind_symbol`) encodes reactive property thunks over `@Ui.ViewBuilder::dyn_attr` & `RDynText`; `UiNativeReconciler` binds each live widget's dynamic props under a dedicated `dyn_owner : @Reactive.Owner?` (`graph.render_effect`), patching `AppKit`/`GTK4`/`DOM`/`MockNativeHost` directly in O(1) without re-executing `view()` and reclaiming every reactive slot on widget removal or unmount.
 - **Centralized Controlled-Widget Guards**: Tracks `wanted` vs. `actual` values and a `syncing` re-entrancy guard inside the reconciler for `TextField`, `SearchField`, `Checkbox`, `Switch`, `Segmented`, and `Slider`. If an app's `update` rejects or transforms a user edit, the reconciler snaps the OS widget back to `wanted` without triggering infinite feedback loops — eliminating duplicated guard bugs across backends.
 - **Pure-MoonBit State Snapshot Reload**: Because `@Ui.UiComp` supports `model_codec=@Ui.Codec::json()`, `MountedNativeRoot::export_state_json()` + `reload_state_json(json)` tear down and remount the component tree in-place while reusing keyed native widgets and preserving live user state — no JS runtime required.
 

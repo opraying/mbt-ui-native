@@ -12,6 +12,7 @@ priv struct FlatNode {
   key : String?
   ref_name : String?
   props : Array[(String, NativeProp)]
+  dyn_props : Array[(String, () -> NativeProp?)]
   events : Array[(String, @Ui.PreventDefault, (@Ui.DomEventPayload) -> Unit)]
   children : Array[FlatNode]
 }
@@ -32,6 +33,7 @@ priv struct LiveNode[Node] {
   mut actual : ControlledVal?
   mut syncing : Bool
   mut disposed : Bool
+  mut dyn_owner : @Reactive.Owner?
 }
 
 ///|
@@ -86,15 +88,35 @@ fn flatten_rendered(node : @Ui.RenderedNode, out : Array[FlatNode]) -> Unit {
         key: None,
         ref_name: None,
         props: [("text", Text(s))],
+        dyn_props: [],
         events: [],
         children: [],
       })
     }
+    RDynText(compute) =>
+      out.push({
+        kind: @UiNative.NativeKind::Label,
+        key: None,
+        ref_name: None,
+        props: [],
+        dyn_props: [("text", fn() { Some(Text(compute())) })],
+        events: [],
+        children: [],
+      })
     RFragment(items) =>
       for child in items {
         flatten_rendered(child, out)
       }
-    RElement(tag~, key~, ref_name~, attrs~, props~, events~, children~) => {
+    RElement(
+      tag~,
+      key~,
+      ref_name~,
+      attrs~,
+      dyn_attrs~,
+      props~,
+      events~,
+      children~
+    ) => {
       let kind = @UiNative.NativeKind::from_tag(tag).unwrap_or(
         @UiNative.NativeKind::VStack,
       )
@@ -122,6 +144,30 @@ fn flatten_rendered(node : @Ui.RenderedNode, out : Array[FlatNode]) -> Unit {
           }
         }
       }
+      let decoded_dyn_props : Array[(String, () -> NativeProp?)] = Array(
+        capacity=dyn_attrs.length(),
+      )
+      for pair in dyn_attrs {
+        let attr_key = pair.0
+        let compute = pair.1
+        match dyn_prop_key(attr_key) {
+          Some(canon_k) => {
+            let thunk = fn() { decode_native_dyn_prop(attr_key, compute()) }
+            let mut replaced = false
+            for i, existing in decoded_dyn_props {
+              if existing.0 == canon_k {
+                decoded_dyn_props[i] = (canon_k, thunk)
+                replaced = true
+                break
+              }
+            }
+            if !replaced {
+              decoded_dyn_props.push((canon_k, thunk))
+            }
+          }
+          None => ()
+        }
+      }
       let flat_children : Array[FlatNode] = []
       if kind.is_container() {
         for child in children {
@@ -133,6 +179,7 @@ fn flatten_rendered(node : @Ui.RenderedNode, out : Array[FlatNode]) -> Unit {
         key,
         ref_name,
         props: decoded_props,
+        dyn_props: decoded_dyn_props,
         events,
         children: flat_children,
       })
@@ -148,6 +195,17 @@ fn flatten_root(node : @Ui.RenderedNode) -> Array[FlatNode] {
 }
 
 ///|
+fn[Node] dispose_live_dyn_owner(live : LiveNode[Node]) -> Unit {
+  match live.dyn_owner {
+    Some(owner) => {
+      live.dyn_owner = None
+      owner.dispose()
+    }
+    None => ()
+  }
+}
+
+///|
 fn[Node] write_prop_guarded(
   host : HostOps[Node],
   live : LiveNode[Node],
@@ -159,19 +217,62 @@ fn[Node] write_prop_guarded(
 }
 
 ///|
+fn[Node] apply_single_prop(
+  host : HostOps[Node],
+  live : LiveNode[Node],
+  k : String,
+  np : NativeProp,
+) -> Bool {
+  match controlled_value_of(live.kind, np) {
+    Some(cv) => {
+      live.wanted = Some(cv)
+      live.props[k] = np
+      if live.actual != Some(cv) {
+        live.actual = Some(cv)
+        write_prop_guarded(host, live, np)
+        true
+      } else {
+        false
+      }
+    }
+    None => {
+      let changed = match live.props.get(k) {
+        Some(prev) => prev != np
+        None => true
+      }
+      if changed {
+        live.props[k] = np
+        write_prop_guarded(host, live, np)
+        true
+      } else {
+        false
+      }
+    }
+  }
+}
+
+///|
 fn[Node] apply_props_diff(
+  graph : @Reactive.Graph,
+  in_reconcile : Ref[Bool],
   host : HostOps[Node],
   live : LiveNode[Node],
   next_props : Array[(String, NativeProp)],
+  next_dyn_props : Array[(String, () -> NativeProp?)],
 ) -> Unit {
+  dispose_live_dyn_owner(live)
   let next_map : Map[String, NativeProp] = Map([], capacity=next_props.length())
   for pair in next_props {
     next_map[pair.0] = pair.1
   }
+  let dyn_keys : Map[String, Bool] = Map([], capacity=next_dyn_props.length())
+  for pair in next_dyn_props {
+    dyn_keys[pair.0] = true
+  }
   // Reset removed optional props cleanly.
   let removed_keys : Array[String] = []
   for k, _ in live.props {
-    if !next_map.contains(k) {
+    if !next_map.contains(k) && !dyn_keys.contains(k) {
       removed_keys.push(k)
     }
   }
@@ -191,30 +292,36 @@ fn[Node] apply_props_diff(
       None => ()
     }
   }
-  // Apply new or changed props only (never invoke host.set_prop on unchanged props).
+  // Apply new or changed static props only (skipping keys driven by fine-grained dyn_props).
   for pair in next_props {
-    let k = pair.0
-    let np = pair.1
-    match controlled_value_of(live.kind, np) {
-      Some(cv) => {
-        live.wanted = Some(cv)
-        live.props[k] = np
-        if live.actual != Some(cv) {
-          live.actual = Some(cv)
-          write_prop_guarded(host, live, np)
-        }
-      }
-      None => {
-        let changed = match live.props.get(k) {
-          Some(prev) => prev != np
-          None => true
-        }
-        if changed {
-          live.props[k] = np
-          write_prop_guarded(host, live, np)
-        }
-      }
+    if dyn_keys.contains(pair.0) {
+      continue
     }
+    ignore(apply_single_prop(host, live, pair.0, pair.1))
+  }
+  // Bind fine-grained reactive properties in a dedicated per-widget @Reactive.Owner.
+  if !next_dyn_props.is_empty() {
+    let (owner, _) = graph.root(fn() {
+      for pair in next_dyn_props {
+        let k = pair.0
+        let compute_prop = pair.1
+        ignore(
+          graph.render_effect(fn() {
+            if live.disposed {
+              return
+            }
+            match compute_prop() {
+              Some(np) =>
+                if apply_single_prop(host, live, k, np) && !in_reconcile.val {
+                  (host.commit)()
+                }
+              None => ()
+            }
+          }),
+        )
+      }
+    })
+    live.dyn_owner = Some(owner)
   }
 }
 
@@ -397,6 +504,7 @@ fn[Node] dispose_live_tree(
     return
   }
   live.disposed = true
+  dispose_live_dyn_owner(live)
   match live.ref_name {
     Some(name) => refs.remove(name)
     None => ()
@@ -417,6 +525,8 @@ fn[Node] dispose_live_tree(
 
 ///|
 fn[Node] create_live_node(
+  graph : @Reactive.Graph,
+  in_reconcile : Ref[Bool],
   host : HostOps[Node],
   refs : Map[String, Node],
   flat : FlatNode,
@@ -428,7 +538,7 @@ fn[Node] create_live_node(
     kind: flat.kind,
     key: flat.key,
     ref_name: None,
-    props: Map([], capacity=flat.props.length()),
+    props: Map([], capacity=flat.props.length() + flat.dyn_props.length()),
     events: flat.events,
     children: [],
     listening: false,
@@ -436,16 +546,19 @@ fn[Node] create_live_node(
     actual: None,
     syncing: false,
     disposed: false,
+    dyn_owner: None,
   }
   update_ref(refs, live, flat.ref_name)
-  apply_props_diff(host, live, flat.props)
+  apply_props_diff(graph, in_reconcile, host, live, flat.props, flat.dyn_props)
   sync_node_listener(host, live, flush_if_dirty)
   if !flat.children.is_empty() {
     let created_children : Array[LiveNode[Node]] = Array(
       capacity=flat.children.length(),
     )
     for child_flat in flat.children {
-      let child_live = create_live_node(host, refs, child_flat, flush_if_dirty)
+      let child_live = create_live_node(
+        graph, in_reconcile, host, refs, child_flat, flush_if_dirty,
+      )
       (host.insert_before)(node, child_live.node, None)
       created_children.push(child_live)
     }
@@ -456,6 +569,8 @@ fn[Node] create_live_node(
 
 ///|
 fn[Node] patch_live_node(
+  graph : @Reactive.Graph,
+  in_reconcile : Ref[Bool],
   host : HostOps[Node],
   refs : Map[String, Node],
   live : LiveNode[Node],
@@ -464,10 +579,12 @@ fn[Node] patch_live_node(
 ) -> Unit {
   live.events = flat.events
   update_ref(refs, live, flat.ref_name)
-  apply_props_diff(host, live, flat.props)
+  apply_props_diff(graph, in_reconcile, host, live, flat.props, flat.dyn_props)
   sync_node_listener(host, live, flush_if_dirty)
   if live.kind.is_container() {
     live.children = reconcile_children(
+      graph,
+      in_reconcile,
       host,
       refs,
       live.node,
@@ -480,6 +597,8 @@ fn[Node] patch_live_node(
 
 ///|
 fn[Node] reconcile_children(
+  graph : @Reactive.Graph,
+  in_reconcile : Ref[Bool],
   host : HostOps[Node],
   refs : Map[String, Node],
   parent : Node,
@@ -560,10 +679,27 @@ fn[Node] reconcile_children(
     let old_i = matched_old_idx[i]
     if old_i >= 0 {
       let live = old_list[old_i]
-      patch_live_node(host, refs, live, next_list[i], flush_if_dirty)
+      patch_live_node(
+        graph,
+        in_reconcile,
+        host,
+        refs,
+        live,
+        next_list[i],
+        flush_if_dirty,
+      )
       next_live.push(live)
     } else {
-      next_live.push(create_live_node(host, refs, next_list[i], flush_if_dirty))
+      next_live.push(
+        create_live_node(
+          graph,
+          in_reconcile,
+          host,
+          refs,
+          next_list[i],
+          flush_if_dirty,
+        ),
+      )
     }
   }
   // 5. Place moved & newly created nodes right-to-left using insert_before.
@@ -656,6 +792,14 @@ pub fn[Node, Model, Msg, N] MountedNativeRoot::node_by_ref(
 }
 
 ///|
+/// Access the underlying `@Ui.RuntimeContext` (including its reactive `Graph`).
+pub fn[Node, Model, Msg] MountedNativeRoot::runtime(
+  self : MountedNativeRoot[Node, Model, Msg],
+) -> @Ui.RuntimeContext {
+  self.tree.val.runtime()
+}
+
+///|
 /// Unmount the application, detach & destroy all live native widgets, and dispose subscriptions.
 pub fn[Node, Model, Msg] MountedNativeRoot::dispose(
   self : MountedNativeRoot[Node, Model, Msg],
@@ -671,12 +815,15 @@ pub fn[Node, Props, Model, Msg] mount_native_root(
   props : Props,
   initial_url~ : String = "/",
   hydrated_state? : Json,
+  graph? : @Reactive.Graph,
 ) -> MountedNativeRoot[Node, Model, Msg] {
+  let dyn_graph = graph.unwrap_or(@Reactive.Graph::default_graph())
   let root = (host.root_node)()
   let refs : Map[String, Node] = Map([])
   let live_children : Ref[Array[LiveNode[Node]]] = Ref([])
   let dirty : Ref[Bool] = Ref(false)
   let flushing : Ref[Bool] = Ref(false)
+  let in_reconcile : Ref[Bool] = Ref(false)
   let needs_reflush : Ref[Bool] = Ref(false)
   let scheduled : Ref[Bool] = Ref(false)
   let disposed : Ref[Bool] = Ref(false)
@@ -704,7 +851,10 @@ pub fn[Node, Props, Model, Msg] mount_native_root(
         Some(tree) => {
           let rendered = tree.render()
           let flat = flatten_root(rendered)
+          in_reconcile.val = true
           live_children.val = reconcile_children(
+            dyn_graph,
+            in_reconcile,
             host,
             refs,
             root,
@@ -712,6 +862,7 @@ pub fn[Node, Props, Model, Msg] mount_native_root(
             flat,
             flush_if_dirty,
           )
+          in_reconcile.val = false
           (host.commit)()
         }
         None => ()

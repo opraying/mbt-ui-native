@@ -276,6 +276,168 @@ fn decode_native_prop(name : String, val : @Ui.PropValue) -> NativeProp? {
 }
 
 ///|
+fn dyn_prop_key(attr_key : String) -> String? {
+  match attr_key {
+    "data-testid" => Some("testid")
+    "ui_prop:padding" => Some("padding")
+    "ui_prop:spacing" => Some("spacing")
+    "ui_prop:grow" => Some("grow")
+    "ui_prop:fill_cross" => Some("fill_cross")
+    "ui_prop:align" => Some("align")
+    "ui_prop:width" => Some("width")
+    "ui_prop:height" => Some("height")
+    "ui_prop:min_width" => Some("min_width")
+    "ui_prop:min_height" => Some("min_height")
+    "ui_prop:vertical" => Some("vertical")
+    "ui_prop:horizontal" => Some("horizontal")
+    "ui_prop:surface" => Some("surface")
+    "ui_prop:corner_radius" => Some("corner_radius")
+    "ui_prop:border" => Some("border")
+    "ui_prop:variant" => Some("variant")
+    "ui_prop:text_role" => Some("text_role")
+    "ui_prop:font_size" => Some("font_size")
+    "ui_prop:font_weight" => Some("font_weight")
+    "ui_prop:color" => Some("color")
+    "ui_prop:selectable" => Some("selectable")
+    "ui_prop:text" => Some("text")
+    "ui_prop:title" => Some("title")
+    "ui_prop:value" => Some("value")
+    "ui_prop:num_value" => Some("num_value")
+    "ui_prop:checked" => Some("checked")
+    "ui_prop:selected" => Some("selected")
+    "ui_prop:min" => Some("min")
+    "ui_prop:max" => Some("max")
+    "ui_prop:step" => Some("step")
+    "ui_prop:indeterminate" => Some("indeterminate")
+    "ui_prop:placeholder" => Some("placeholder")
+    "ui_prop:symbol" => Some("symbol")
+    "ui_prop:open" => Some("open")
+    "ui_prop:anchor_width" => Some("anchor_width")
+    "ui_prop:disabled" => Some("disabled")
+    "ui_prop:testid" => Some("testid")
+    "ui_prop:tooltip" => Some("tooltip")
+    _ => None
+  }
+}
+
+///|
+fn decode_native_dyn_prop(attr_key : String, raw : String) -> NativeProp? {
+  match attr_key {
+    "data-testid" => if raw.is_empty() { None } else { Some(TestId(raw)) }
+    "ui_prop:padding" =>
+      match @UiNative.Insets::decode(raw) {
+        Some(insets) => Some(Padding(insets))
+        None => None
+      }
+    "ui_prop:spacing" =>
+      match @UiNative.parse_double_wire(raw) {
+        Some(n) => Some(Spacing(n))
+        None => None
+      }
+    "ui_prop:grow" => Some(Grow(raw == "true"))
+    "ui_prop:fill_cross" => Some(FillCross(raw == "true"))
+    "ui_prop:align" =>
+      match @UiNative.Align::from_token(raw) {
+        Some(a) => Some(Align(a))
+        None => None
+      }
+    "ui_prop:width" =>
+      match @UiNative.parse_double_wire(raw) {
+        Some(n) => Some(Width(n))
+        None => None
+      }
+    "ui_prop:height" =>
+      match @UiNative.parse_double_wire(raw) {
+        Some(n) => Some(Height(n))
+        None => None
+      }
+    "ui_prop:min_width" =>
+      match @UiNative.parse_double_wire(raw) {
+        Some(n) => Some(MinWidth(n))
+        None => None
+      }
+    "ui_prop:min_height" =>
+      match @UiNative.parse_double_wire(raw) {
+        Some(n) => Some(MinHeight(n))
+        None => None
+      }
+    "ui_prop:vertical" => Some(Vertical(raw == "true"))
+    "ui_prop:horizontal" => Some(Horizontal(raw == "true"))
+    "ui_prop:surface" =>
+      match @UiNative.SurfaceToken::from_token(raw) {
+        Some(tok) => Some(Surface(tok))
+        None => None
+      }
+    "ui_prop:corner_radius" =>
+      match @UiNative.parse_double_wire(raw) {
+        Some(n) => Some(CornerRadius(n))
+        None => None
+      }
+    "ui_prop:border" => Some(Border(raw == "true"))
+    "ui_prop:variant" => Some(Variant(raw))
+    "ui_prop:text_role" =>
+      match @UiNative.TextRole::from_token(raw) {
+        Some(r) => Some(TextRole(r))
+        None => None
+      }
+    "ui_prop:font_size" =>
+      match @UiNative.parse_double_wire(raw) {
+        Some(n) => Some(FontSize(n))
+        None => None
+      }
+    "ui_prop:font_weight" =>
+      match @UiNative.FontWeight::from_token(raw) {
+        Some(w) => Some(FontWeight(w))
+        None => None
+      }
+    "ui_prop:color" =>
+      match @UiNative.ColorToken::from_token(raw) {
+        Some(c) => Some(Color(c))
+        None => None
+      }
+    "ui_prop:selectable" => Some(Selectable(raw == "true"))
+    "ui_prop:text" => Some(Text(raw))
+    "ui_prop:title" => Some(Title(raw))
+    "ui_prop:value" => Some(Value(raw))
+    "ui_prop:num_value" =>
+      match @UiNative.parse_double_wire(raw) {
+        Some(n) => Some(NumValue(n))
+        None => None
+      }
+    "ui_prop:checked" => Some(Checked(raw == "true"))
+    "ui_prop:selected" => Some(Selected(raw))
+    "ui_prop:min" =>
+      match @UiNative.parse_double_wire(raw) {
+        Some(n) => Some(Min(n))
+        None => None
+      }
+    "ui_prop:max" =>
+      match @UiNative.parse_double_wire(raw) {
+        Some(n) => Some(Max(n))
+        None => None
+      }
+    "ui_prop:step" =>
+      match @UiNative.parse_double_wire(raw) {
+        Some(n) => Some(Step(n))
+        None => None
+      }
+    "ui_prop:indeterminate" => Some(Indeterminate(raw == "true"))
+    "ui_prop:placeholder" => Some(Placeholder(raw))
+    "ui_prop:symbol" => Some(Symbol(raw))
+    "ui_prop:open" => Some(Open(raw == "true"))
+    "ui_prop:anchor_width" =>
+      match @UiNative.parse_double_wire(raw) {
+        Some(n) => Some(AnchorWidth(n))
+        None => None
+      }
+    "ui_prop:disabled" => Some(Disabled(raw == "true"))
+    "ui_prop:testid" => Some(TestId(raw))
+    "ui_prop:tooltip" => Some(Tooltip(raw))
+    _ => None
+  }
+}
+
+///|
 /// Typed user interaction event emitted by a native host widget.
 #derive(Eq, Debug)
 pub(all) enum NativeEvent {

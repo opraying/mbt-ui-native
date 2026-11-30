@@ -225,3 +225,138 @@ test "schedule_flush coalesces multiple dirty notifications" {
   assert_eq(commits, 1)
   root.dispose()
 }
+
+///|
+test "zero-VDOM dyn_label, dyn_progress, bind_color, bind_disabled, and RDynText patch in O(1) with zero leaks" {
+  let g = @Ui.Graph::new()
+  let fps_sig = g.signal("60fps")
+  let pct_sig = g.signal(0.25)
+  let tone_sig = g.signal(@UiNative.ColorToken::Primary)
+  let disabled_sig = g.signal(false)
+  let base_slots = g.topology().slots().0
+
+  let mut next_id : Int32 = 1
+  let props_map : Map[Int32, Map[String, @UiNativeReconciler.NativeProp]] = Map([])
+  let testid_map : Map[String, Int32] = Map([])
+  let mut creates : Int32 = 0
+  let mut destroys : Int32 = 0
+  let mut inserts : Int32 = 0
+  let mut prop_writes : Int32 = 0
+  let mut commits : Int32 = 0
+  let host : @UiNativeReconciler.HostOps[Int32] = @UiNativeReconciler.HostOps::make(
+    root_node=fn() { 0 },
+    create_node=fn(_kind) {
+      let id = next_id
+      next_id += 1
+      creates += 1
+      props_map[id] = Map([])
+      id
+    },
+    insert_before=fn(_p, _c, _b) { inserts += 1 },
+    detach_node=fn(_n) { () },
+    destroy_node=fn(n) {
+      destroys += 1
+      props_map.remove(n)
+    },
+    set_prop=fn(n, p) {
+      prop_writes += 1
+      match p {
+        TestId(tid) => testid_map[tid] = n
+        _ => ()
+      }
+      match props_map.get(n) {
+        Some(m) => m[p.key()] = p
+        None => ()
+      }
+    },
+    set_listener=fn(_n, _l) { () },
+    commit=fn() { commits += 1 },
+  )
+
+  let view_renders = Ref(0)
+  let comp : @Ui.UiComp[Unit, Int32, Unit, @Ui.NoEnv] = @Ui.UiComp::make(
+    "HudNative",
+    init=fn(ctx) { ctx.set(1) },
+    update=fn(ctx, _) { ctx.set(ctx.model() + 1) },
+    model_codec=@Ui.Codec::json(),
+    view=fn(h, _m) {
+      view_renders.val += 1
+      @UiNative.vstack([
+        @UiNative.bind_color(
+          @UiNative.dyn_label(fn() { fps_sig.get() }, testid="hud-fps"),
+          fn() { tone_sig.get() },
+        ),
+        @UiNative.dyn_progress(fn() { pct_sig.get() }, testid="hud-prog"),
+        @UiNative.bind_disabled(
+          @UiNative.button("Go", on_press=(), testid="hud-btn"),
+          fn() { disabled_sig.get() },
+        ),
+        h.dyn_text(fn() { "raw:" + fps_sig.get() }),
+      ])
+    },
+  )
+
+  let root = @UiNativeReconciler.mount_native_root(host, comp, (), graph=g)
+  assert_eq(view_renders.val, 1)
+  assert_eq(commits, 1)
+  let fps_id = testid_map.get("hud-fps").unwrap()
+  let prog_id = testid_map.get("hud-prog").unwrap()
+  let btn_id = testid_map.get("hud-btn").unwrap()
+  assert_eq(props_map.get(fps_id).unwrap().get("text"), Some(Text("60fps")))
+  assert_eq(
+    props_map.get(prog_id).unwrap().get("num_value"),
+    Some(NumValue(0.25)),
+  )
+  assert_eq(
+    props_map.get(btn_id).unwrap().get("disabled"),
+    Some(Disabled(false)),
+  )
+
+  // Drive 50 rapid signal updates bypassing VDOM completely!
+  creates = 0
+  destroys = 0
+  inserts = 0
+  prop_writes = 0
+  commits = 0
+  for i in 1..<=50 {
+    ignore(fps_sig.set(i.to_string() + "fps"))
+    ignore(pct_sig.set(i.to_double() / 50.0))
+  }
+  // Batch multiple property writes cleanly
+  g.batch(fn() {
+    ignore(tone_sig.set(@UiNative.ColorToken::Accent))
+    ignore(disabled_sig.set(true))
+  })
+
+  assert_eq(view_renders.val, 1)
+  assert_eq(creates, 0)
+  assert_eq(destroys, 0)
+  assert_eq(inserts, 0)
+  assert_eq(props_map.get(fps_id).unwrap().get("text"), Some(Text("50fps")))
+  assert_eq(
+    props_map.get(fps_id).unwrap().get("color"),
+    Some(Color(@UiNative.ColorToken::Accent)),
+  )
+  assert_eq(
+    props_map.get(prog_id).unwrap().get("num_value"),
+    Some(NumValue(1.0)),
+  )
+  assert_eq(
+    props_map.get(btn_id).unwrap().get("disabled"),
+    Some(Disabled(true)),
+  )
+  assert_true(prop_writes >= 102)
+  assert_true(commits >= 50)
+
+  // State snapshot hot-reload rebinds dynamic owners cleanly without leaking old observers
+  let snap = root.export_state_json()
+  root.reload_state_json(snap)
+  assert_eq(view_renders.val, 2)
+  ignore(fps_sig.set("120fps"))
+  assert_eq(props_map.get(fps_id).unwrap().get("text"), Some(Text("120fps")))
+  assert_eq(view_renders.val, 2)
+
+  // Dispose reclaims every single reactive slot allocated on graph `g`
+  root.dispose()
+  assert_eq(g.topology().slots().0, base_slots)
+}

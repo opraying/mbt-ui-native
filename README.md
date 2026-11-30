@@ -1,13 +1,13 @@
 # Effect UI Native (`opraying/ui-native`)
 
-Pure-MoonBit declarative native UI built on `opraying/ui@0.2.0` and `opraying/reactive@0.1.0` — running the **exact same MoonBit application** natively on **macOS (AppKit)**, **Linux (GTK4)**, **Web (HTML5 DOM)**, and **headless tests**, with **zero JavaScript engine** (`JavaScriptCore` / Hermes / V8) and **zero WebView**.
+Pure-MoonBit declarative native UI built on `opraying/ui@0.3.0` and `opraying/reactive@0.1.0` — running the **exact same MoonBit application** natively on **macOS (AppKit)**, **Linux (GTK4)**, **Web (HTML5 DOM)**, and **headless tests**, with **zero JavaScript engine** (`JavaScriptCore` / Hermes / V8) and **zero WebView**.
 
 ## Package Matrix
 
 | Package | Targets | Role |
 | --- | --- | --- |
-| `UiNative` | `native+js` | Semantic native widget DSL (21 `NativeKind`s, tokens, `HostEffect` commands) |
-| `UiNativeReconciler` | `native+js` | Platform-agnostic LIS keyed reconciler, prop diffing, controlled-widget guards, JSON state reload |
+| `UiNative` | `native+js` | Semantic native widget DSL (21 `NativeKind`s, tokens, `HostEffect` commands, plus zero-VDOM reactive builders `dyn_label`/`dyn_paragraph`/`dyn_progress` and property binders `bind_*`) |
+| `UiNativeReconciler` | `native+js` | Platform-agnostic LIS keyed reconciler, per-widget `@Reactive.Owner` O(1) `render_effect` prop patching, prop diffing, controlled-widget guards, JSON state reload |
 | `UiNativeTesting` | `native+js` | Deterministic headless `MockNativeHost` for fast cross-platform UI tests |
 | `UiAppKit` | `native` | macOS AppKit backend (`NSWindow`, vibrancy, `NSStackView`, `NSPopover`, SF Symbols, Retina PNG capture) |
 | `UiGtk` | `native` | Linux GTK4 backend (`GtkApplicationWindow`, `GtkBox`, `GtkPopover`, freedesktop icons, CSS themes) |

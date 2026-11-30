@@ -195,6 +195,7 @@ pub fn[Props, Model, Msg] mount_appkit_window(
   props : Props,
   initial_url~ : String = "/",
   hydrated_state? : @json.Json,
+  graph? : @Ui.Graph,
 ) -> (AppKitSurface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg]) {
   let surface = AppKitSurface::new(window)
   let root = @UiNativeReconciler.mount_native_root(
@@ -203,6 +204,7 @@ pub fn[Props, Model, Msg] mount_appkit_window(
     props,
     initial_url~,
     hydrated_state?,
+    graph?,
   )
   (surface, root)
 }

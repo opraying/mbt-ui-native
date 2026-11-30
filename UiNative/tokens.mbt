@@ -115,6 +115,12 @@ fn parse_double_view(raw : StringView) -> Double? {
 }
 
 ///|
+/// Parse a wire-encoded floating-point string into `Double?` (used by `UiNativeReconciler` dynamic props).
+pub fn parse_double_wire(raw : StringView) -> Double? {
+  parse_double_view(raw)
+}
+
+///|
 /// Decode `Insets` from `top,right,bottom,left` wire format.
 pub fn Insets::decode(raw : String) -> Insets? {
   let parts : Array[StringView] = []
