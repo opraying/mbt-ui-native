@@ -454,6 +454,31 @@ fn format_note_for_clipboard(doc : TravelDoc) -> String {
 }
 
 ///|
+pub fn NotebookModel::active_doc_count(self : NotebookModel) -> Int32 {
+  let mut n = 0
+  for d in self.documents {
+    if !d.archived {
+      n = n + 1
+    }
+  }
+  n
+}
+
+///|
+pub fn NotebookModel::open_task_count(self : NotebookModel) -> Int32 {
+  let mut n = 0
+  for t in self.tasks {
+    if !t.done {
+      match find_document(self.documents, t.document_id) {
+        Some(d) => if !d.archived { n = n + 1 }
+        None => ()
+      }
+    }
+  }
+  n
+}
+
+///|
 pub fn NotebookModel::done_task_count(self : NotebookModel) -> Int32 {
   let mut n = 0
   for t in self.tasks {

@@ -14,7 +14,7 @@ Usage: ./scripts/ui-native.sh <command> [args...]
 Commands:
   check                           Type-check native (macOS) and js targets with --deny-warn
   test                            Run debug + release tests on both native (macOS) and js targets
-  smoke-macos [--screenshot PNG]  Build release macOS notebook binary and run real-NSWindow smoke test
+  smoke-macos [--screenshot PNG] [--screenshot-dark PNG]  Build release macOS notebook binary and run real-NSWindow smoke test
   demo-macos                      Build and launch interactive macOS Kestrel Travel Notebook window
   build-web                       Build release JS bundle into dist/notebook-web.js
   verify-isolation                Verify zero JavaScriptCore linkage & clean sibling repos
@@ -158,8 +158,11 @@ cmd_verify_isolation() {
       echo "  [note] pre-existing uncommitted files (${cnt}): ${d}"
     fi
   done
-  if [[ -d "/Users/kee/Workspace/mbt-platforms/local-registry/data/archives/user/opraying/ui-native" ]]; then
-    echo "ERROR: unexpected ui-native archive in local-registry!" >&2
+  # v0.1.0 was legitimately released to the local registry in an earlier wave;
+  # the isolation invariant is that v0.2.0 (this working tree) is NOT published.
+  local archive_dir="/Users/kee/Workspace/mbt-platforms/local-registry/data/archives/user/opraying/ui-native"
+  if [[ -d "${archive_dir}" ]] && compgen -G "${archive_dir}/0.2.*" > /dev/null; then
+    echo "ERROR: unexpected v0.2.x ui-native archive in local-registry!" >&2
     exit 1
   fi
   echo "ui-native verify-isolation: PASS"

@@ -150,7 +150,7 @@ fn demo_comp(
                 [("export", "Export"), ("archive", "Archive")],
                 on_select=fn(id) { PickMenu(id) },
                 symbol="ellipsis.circle",
-                variant="glass",
+                variant="toolbar",
                 testid="menu-actions",
               ),
               @UiNative.popover(
@@ -449,4 +449,263 @@ test "AppKitSurface updates dyn_label, dyn_progress, and bind_title in O(1) with
   root.dispose()
   surface.close()
   assert_eq(g.topology().slots().0, base_slots)
+}
+
+///|
+priv struct LayoutV2Model {
+  pop_open : Bool
+  scroll_x : Double
+  scroll_y : Double
+}
+
+///|
+priv enum LayoutV2Msg {
+  TogglePop
+  DismissPop
+  Scrolled(Double, Double)
+}
+
+///|
+fn layout_v2_comp() -> @Ui.UiComp[Unit, LayoutV2Model, LayoutV2Msg, @Ui.NoEnv] {
+  @Ui.UiComp::make(
+    "AppKitLayoutV2",
+    init=fn(ctx) { ctx.set({ pop_open: false, scroll_x: 0.0, scroll_y: 0.0, }) },
+    update=fn(ctx, msg) {
+      let m = ctx.model()
+      match msg {
+        TogglePop => ctx.set({ ..m, pop_open: !m.pop_open, })
+        DismissPop => ctx.set({ ..m, pop_open: false, })
+        Scrolled(x, y) => ctx.set({ ..m, scroll_x: x, scroll_y: y, })
+      }
+    },
+    view=fn(_ctx, model) {
+      let scroll_rows : Array[@Ui.ViewNode[LayoutV2Msg, @Ui.NoEnv]] = []
+      for i in 0..<24 {
+        scroll_rows.push(
+          @UiNative.label(
+            "Scroll item \{i}",
+            padding=@UiNative.Insets::xy(4.0, 6.0),
+            key="row-\{i}",
+            testid="scroll-row-\{i}",
+          ),
+        )
+      }
+      @UiNative.vstack(
+        spacing=10.0,
+        surface=@UiNative.SurfaceToken::Window,
+        testid="v2-root",
+        [
+          @UiNative.hstack(
+            spacing=8.0,
+            padding=@UiNative.Insets::xy(12.0, 8.0),
+            titlebar_safe_area=true,
+            surface=@UiNative.SurfaceToken::Toolbar,
+            testid="v2-toolbar",
+            [
+              @UiNative.label("Toolbar", testid="v2-toolbar-lbl"),
+              @UiNative.spacer(testid="v2-spacer"),
+              @UiNative.menu_button(
+                "More",
+                [("a", "Alpha"), ("b", "Beta")],
+                on_select=fn(_) { DismissPop },
+                symbol="ellipsis.circle",
+                testid="v2-default-menu",
+              ),
+              @UiNative.popover(
+                open=model.pop_open,
+                on_toggle=TogglePop,
+                on_dismiss=DismissPop,
+                title="Auto",
+                symbol="info.circle",
+                testid="v2-auto-pop",
+                [
+                  @UiNative.vstack(
+                    spacing=6.0,
+                    padding=@UiNative.Insets::all(12.0),
+                    testid="v2-pop-stack",
+                    [
+                      @UiNative.label(
+                        "Auto-sized Popover Title",
+                        role=@UiNative.TextRole::SectionHeader,
+                        testid="v2-pop-title",
+                      ),
+                      @UiNative.label(
+                        "Computed directly by LayoutTree",
+                        role=@UiNative.TextRole::Caption,
+                        testid="v2-pop-sub",
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ),
+          @UiNative.vstack(
+            align=@UiNative.Align::Center,
+            padding=@UiNative.Insets::xy(16.0, 0.0),
+            testid="v2-center-wrap",
+            [
+              @UiNative.vstack(
+                spacing=10.0,
+                max_width=640.0,
+                testid="v2-maxw-col",
+                [
+                  @UiNative.grid(
+                    columns=[
+                      @UiNative.GridTrack::Fr(1.0),
+                      @UiNative.GridTrack::Fr(1.0),
+                      @UiNative.GridTrack::Fr(1.0),
+                    ],
+                    column_gap=12.0,
+                    testid="v2-grid",
+                    [
+                      @UiNative.vstack(
+                        padding=@UiNative.Insets::all(10.0),
+                        surface=@UiNative.SurfaceToken::SubtleCard,
+                        corner_radius=8.0,
+                        testid="grid-cell-0",
+                        [@UiNative.label("Notes: 12")],
+                      ),
+                      @UiNative.vstack(
+                        padding=@UiNative.Insets::all(10.0),
+                        surface=@UiNative.SurfaceToken::SubtleCard,
+                        corner_radius=8.0,
+                        testid="grid-cell-1",
+                        [@UiNative.label("Open: 4")],
+                      ),
+                      @UiNative.vstack(
+                        padding=@UiNative.Insets::all(10.0),
+                        surface=@UiNative.SurfaceToken::SubtleCard,
+                        corner_radius=8.0,
+                        testid="grid-cell-2",
+                        [@UiNative.label("Done: 8")],
+                      ),
+                    ],
+                  ),
+                  @UiNative.paragraph(
+                    "Editorial prose constrained to a maximum column width for comfortable reading on wide displays.",
+                    testid="v2-prose",
+                  ),
+                ],
+              ),
+            ],
+          ),
+          @UiNative.scroll(
+            spacing=4.0,
+            padding=@UiNative.Insets::all(8.0),
+            grow=true,
+            on_scroll=fn(x, y) { Scrolled(x, y) },
+            testid="v2-scroll",
+            scroll_rows,
+          ),
+        ],
+      )
+    },
+  )
+}
+
+///|
+test "AppKitSurface v0.2 layout: Grid, MaxWidth, TitlebarSafeArea, Popover auto-sizing, Scroll, live resize, and visual fixes" {
+  let win = @UiAppKit.make_vibrant_window(
+    title="UiAppKit v0.2 Layout",
+    width=960.0,
+    height=640.0,
+    chromeless=true,
+  )
+  let (surface, root) = @UiAppKit.mount_appkit_window(win, layout_v2_comp(), ())
+
+  // 1. TitlebarSafeArea shifts toolbar's first child by >= 76pt + 12pt padding = 88pt
+  let tb_lbl = surface.frame_by_testid("v2-toolbar-lbl").unwrap()
+  assert_true(tb_lbl.x >= 88.0)
+
+  // 2. Spacer is 100% transparent (bare NSView, zero subviews, no layer)
+  let sp_id = surface.node_by_testid("v2-spacer").unwrap()
+  let sp_view = surface.view_of(sp_id).unwrap()
+  assert_eq(sp_view.subviews().len(), 0)
+  assert_false(sp_view.wants_layer())
+
+  // 3. Default MenuButton uses NSBezelStyle::toolbar(), NEVER glass()
+  let menu_id = surface.node_by_testid("v2-default-menu").unwrap()
+  let menu_view = surface.view_of(menu_id).unwrap()
+  match @AppKit.NSButton::cast(menu_view) {
+    Some(btn) => {
+      assert_eq(btn.bezel_style(), @AppKit.NSBezelStyle::toolbar())
+      assert_true(btn.bezel_style() != @AppKit.NSBezelStyle::glass())
+    }
+    None => fail("Expected NSButton for MenuButton")
+  }
+
+  // 4. MaxWidth constrains editorial column <= 640pt and centers it horizontally
+  let col_fr = surface.frame_by_testid("v2-maxw-col").unwrap()
+  assert_true(col_fr.w > 0.0 && col_fr.w <= 640.0)
+  assert_true(col_fr.x >= 100.0)
+
+  // 5. 3-column 1fr Grid places 3 equal-width cells horizontally across column
+  let c0 = surface.frame_by_testid("grid-cell-0").unwrap()
+  let c1 = surface.frame_by_testid("grid-cell-1").unwrap()
+  let c2 = surface.frame_by_testid("grid-cell-2").unwrap()
+  assert_true(c0.w > 100.0)
+  assert_true((c0.w - c1.w).abs() <= 1.0)
+  assert_true((c1.w - c2.w).abs() <= 1.0)
+  assert_true(c1.x > c0.x + c0.w)
+  assert_true(c2.x > c1.x + c1.w)
+
+  // 6. Popover auto-sizing computes positive non-zero natural size from children
+  assert_true(surface.click_testid("v2-auto-pop"))
+  assert_true(root.model().pop_open)
+  let pop_stack_fr = surface.frame_by_testid("v2-pop-stack").unwrap()
+  assert_true(pop_stack_fr.w > 80.0)
+  assert_true(pop_stack_fr.h > 40.0)
+  assert_true(surface.dismiss_testid("v2-auto-pop"))
+  assert_false(root.model().pop_open)
+
+  // 7. Scroll helper scrolls clip view and fires on_scroll
+  assert_true(surface.scroll_testid("v2-scroll", 0.0, 96.0))
+  assert_eq(root.model().scroll_x, 0.0)
+  assert_true(root.model().scroll_y > 0.0)
+
+  // 8. Live window resize triggers NSWindowDidResizeNotification -> relayout() automatically
+  let root_before = surface.frame_by_testid("v2-root").unwrap()
+  win.set_frame(
+    @CoreFoundation.CGRect::new(0.0, 0.0, 1200.0, 760.0),
+    display=true,
+  )
+  let root_after = surface.frame_by_testid("v2-root").unwrap()
+  assert_true(root_after.w > root_before.w)
+  assert_true(root_after.h > root_before.h)
+  // MaxWidth column stays <= 640pt and re-centers further right on wider window
+  let col_after = surface.frame_by_testid("v2-maxw-col").unwrap()
+  assert_true(col_after.w <= 640.0)
+  assert_true(col_after.x > col_fr.x)
+
+  // 9. Retina PNG capture succeeds in both Light and Dark Aqua after live resize
+  let app = @AppKit.ns_app()
+  @UiAppKit.set_app_appearance(app, Some(false))
+  let light_path = "/tmp/mbt_ui_appkit_v2_layout_light.png"
+  assert_true(surface.capture_window_png(light_path))
+  match @Foundation.NSData::data_with_contents_of_file(light_path) {
+    Some(d) => {
+      let bytes = d.to_bytes()
+      assert_true(bytes.length() > 100)
+      assert_eq(bytes[0], b'\x89')
+      assert_eq(bytes[1], b'P')
+    }
+    None => fail("Expected Light PNG output")
+  }
+  @UiAppKit.set_app_appearance(app, Some(true))
+  let dark_path = "/tmp/mbt_ui_appkit_v2_layout_dark.png"
+  assert_true(surface.capture_window_png(dark_path))
+  match @Foundation.NSData::data_with_contents_of_file(dark_path) {
+    Some(d) => {
+      let bytes = d.to_bytes()
+      assert_true(bytes.length() > 100)
+      assert_eq(bytes[0], b'\x89')
+      assert_eq(bytes[1], b'P')
+    }
+    None => fail("Expected Dark PNG output")
+  }
+  @UiAppKit.set_app_appearance(app, None)
+
+  root.dispose()
+  surface.close()
 }

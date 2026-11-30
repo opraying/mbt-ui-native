@@ -20,6 +20,7 @@ fn schedule_smoke_test(
     @app.NotebookMsg,
   ],
   screenshot_path : String?,
+  screenshot_dark_path : String?,
   keep_timers : Array[@Foundation.NSTimer],
 ) -> Unit {
   let timer = @Foundation.NSTimer::scheduled_timer_with_time_interval_repeats(
@@ -203,15 +204,83 @@ fn schedule_smoke_test(
         "reloaded reader title mismatch",
       )
 
-      // 9. Optional full-window Retina PNG capture
+      // 9. Verify real AppKit LayoutTree geometry & live window resize
+      match surface.frame_by_testid("reader-column") {
+        Some(rc) =>
+          assert_cond(
+            rc.w > 0.0 && rc.w <= 680.0,
+            "reader-column width out of range: " + rc.w.to_string(),
+          )
+        None => assert_cond(false, "missing frame for reader-column")
+      }
+      match surface.frame_by_testid("trip-stats-grid") {
+        Some(tg) =>
+          assert_cond(
+            tg.w > 0.0 && tg.h > 0.0,
+            "trip-stats-grid has zero bounds",
+          )
+        None => assert_cond(false, "missing frame for trip-stats-grid")
+      }
+      match
+        (
+          surface.frame_by_testid("stat-notes"),
+          surface.frame_by_testid("stat-open"),
+          surface.frame_by_testid("stat-completed"),
+        ) {
+        (Some(c0), Some(c1), Some(c2)) =>
+          assert_cond(
+            c0.w > 100.0 &&
+            (c0.w - c1.w).abs() <= 1.0 &&
+            (c1.w - c2.w).abs() <= 1.0,
+            "trip-stats-grid 1fr cells are not equal width",
+          )
+        _ => assert_cond(false, "missing stat card frames in trip-stats-grid")
+      }
+      let win = surface.window()
+      let root_before = surface.frame_by_testid("notebook-root").unwrap()
+      win.set_frame(
+        @CoreFoundation.CGRect::new(0.0, 0.0, 1440.0, 900.0),
+        display=true,
+      )
+      root.relayout()
+      let root_after = surface.frame_by_testid("notebook-root").unwrap()
+      assert_cond(
+        root_after.w > root_before.w && root_after.h > root_before.h,
+        "live window resize did not grow notebook-root",
+      )
+      match surface.frame_by_testid("reader-column") {
+        Some(rc_wide) =>
+          assert_cond(
+            rc_wide.w > 0.0 && rc_wide.w <= 680.0 && rc_wide.x > 40.0,
+            "reader-column not bounded <= 680 & centered after 1440x900 resize",
+          )
+        None => assert_cond(false, "missing reader-column after resize")
+      }
+
+      // 10. Optional full-window Retina PNG capture (Light + Dark Aqua)
       match screenshot_path {
-        Some(png_path) =>
+        Some(png_path) => {
+          @UiAppKit.set_app_appearance(app, Some(false))
+          root.relayout()
           assert_cond(
             surface.capture_window_png(png_path),
-            "capture_window_png failed for " + png_path,
+            "capture_window_png (light) failed for " + png_path,
           )
+        }
         None => ()
       }
+      match screenshot_dark_path {
+        Some(dark_path) => {
+          @UiAppKit.set_app_appearance(app, Some(true))
+          root.relayout()
+          assert_cond(
+            surface.capture_window_png(dark_path),
+            "capture_window_png (dark) failed for " + dark_path,
+          )
+        }
+        None => ()
+      }
+      @UiAppKit.set_app_appearance(app, None)
 
       println("summary=" + m_reloaded.summary_json())
       println("ui-native macos smoke test: PASS")
@@ -228,6 +297,7 @@ fn main {
   let args = @env.args()
   let mut smoke_test = false
   let mut screenshot_path : String? = None
+  let mut screenshot_dark_path : String? = None
   let mut i = 1
   while i < args.length() {
     match args[i] {
@@ -238,6 +308,13 @@ fn main {
           screenshot_path = Some(args[i])
         } else {
           abort("--screenshot requires a PNG output path")
+        }
+      "--screenshot-dark" =>
+        if i + 1 < args.length() {
+          i += 1
+          screenshot_dark_path = Some(args[i])
+        } else {
+          abort("--screenshot-dark requires a PNG output path")
         }
       _ => ()
     }
@@ -293,7 +370,9 @@ fn main {
 
   let timers : Array[@Foundation.NSTimer] = []
   if smoke_test {
-    schedule_smoke_test(app, surface, root, screenshot_path, timers)
+    schedule_smoke_test(
+      app, surface, root, screenshot_path, screenshot_dark_path, timers,
+    )
   }
 
   app.run()

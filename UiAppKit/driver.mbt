@@ -1,6 +1,7 @@
 ///|
 /// Pure-MoonBit macOS AppKit host driver (`AppKitSurface`) implementing
-/// `UiNativeReconciler.HostOps[Int32]` across all 21 `NativeKind`s and 38
+/// `UiNativeReconciler.HostOps[Int32]` with pure frame-driven `opraying/layout`
+/// positioning (`engine_layout = true`) across all 22 `NativeKind`s and 49
 /// `NativeProp`s, plus E2E inspection helpers and TCC-free Retina PNG capture.
 
 ///|
@@ -8,26 +9,9 @@ priv struct AppKitNode {
   id : Int32
   kind : @UiNative.NativeKind
   view : @AppKit.NSView
-  container_stack : @AppKit.NSStackView?
+  content_view : @AppKit.NSView
   scroll_view : @AppKit.NSScrollView?
   clip_view : @AppKit.NSClipView?
-  scroll_doc_constraints : Array[@AppKit.NSLayoutConstraint]
-  is_zstack : Bool
-  mut is_vertical_stack : Bool
-  mut fill_cross : Bool
-  mut align : @UiNative.Align
-  mut insets : @UiNative.Insets
-  cross_constraints : Map[Int32, @AppKit.NSLayoutConstraint]
-  root_height_constraints : Map[Int32, @AppKit.NSLayoutConstraint]
-  z_constraints : Map[Int32, Array[@AppKit.NSLayoutConstraint]]
-  label_inset_constraints : Array[@AppKit.NSLayoutConstraint]
-  mut width_constraint : @AppKit.NSLayoutConstraint?
-  mut height_constraint : @AppKit.NSLayoutConstraint?
-  mut min_width_constraint : @AppKit.NSLayoutConstraint?
-  mut min_height_constraint : @AppKit.NSLayoutConstraint?
-  mut divider_constraint : @AppKit.NSLayoutConstraint?
-  mut icon_w_constraint : @AppKit.NSLayoutConstraint?
-  mut icon_h_constraint : @AppKit.NSLayoutConstraint?
   field : @AppKit.NSTextField?
   button : @AppKit.NSButton?
   switch_ : @AppKit.NSSwitch?
@@ -37,12 +21,12 @@ priv struct AppKitNode {
   progress : @AppKit.NSProgressIndicator?
   popover : @AppKit.NSPopover?
   mut backdrop_view : @AppKit.NSView?
-  backdrop_constraints : Array[@AppKit.NSLayoutConstraint]
   mut border_box : @AppKit.NSBox?
-  border_constraints : Array[@AppKit.NSLayoutConstraint]
   mut surface_token : @UiNative.SurfaceToken
   mut corner_radius : Double
   mut has_border : Bool
+  mut insets : @UiNative.Insets
+  mut wrap_mode : @UiNative.WrapMode
   mut popover_width : Double
   mut popover_height : Double
   mut want_open : Bool
@@ -52,12 +36,14 @@ priv struct AppKitNode {
   mut font_size : Double
   mut font_weight : @UiNative.FontWeight?
   mut color : @UiNative.ColorToken
+  mut button_variant : String
   mut button_title : String
   mut button_symbol : String
   mut last_text_value : String
   mut slider_min : Double
   mut slider_max : Double
   mut slider_step : Double
+  mut last_frame : @Layout.Rect
   mut parent_id : Int32
   children : Array[Int32]
   mut testid : String
@@ -79,6 +65,7 @@ pub struct AppKitSurface {
   priv mut last_clipboard : String
   priv mut focused_node : Int32?
   priv mut flush_timer : @Foundation.NSTimer?
+  priv window_subs : Array[@Objc2Runtime.Subscription]
   priv mut closed : Bool
 }
 
@@ -87,31 +74,15 @@ fn make_base_node(
   id : Int32,
   kind : @UiNative.NativeKind,
   view : @AppKit.NSView,
+  content_view? : @AppKit.NSView,
 ) -> AppKitNode {
   {
     id,
     kind,
     view,
-    container_stack: None,
+    content_view: content_view.unwrap_or(view),
     scroll_view: None,
     clip_view: None,
-    scroll_doc_constraints: [],
-    is_zstack: false,
-    is_vertical_stack: true,
-    fill_cross: false,
-    align: Start,
-    insets: @UiNative.Insets::zero(),
-    cross_constraints: Map([]),
-    root_height_constraints: Map([]),
-    z_constraints: Map([]),
-    label_inset_constraints: [],
-    width_constraint: None,
-    height_constraint: None,
-    min_width_constraint: None,
-    min_height_constraint: None,
-    divider_constraint: None,
-    icon_w_constraint: None,
-    icon_h_constraint: None,
     field: None,
     button: None,
     switch_: None,
@@ -121,12 +92,12 @@ fn make_base_node(
     progress: None,
     popover: None,
     backdrop_view: None,
-    backdrop_constraints: [],
     border_box: None,
-    border_constraints: [],
     surface_token: None,
     corner_radius: 0.0,
     has_border: false,
+    insets: @UiNative.Insets::zero(),
+    wrap_mode: NoWrap,
     popover_width: 290.0,
     popover_height: 200.0,
     want_open: false,
@@ -136,12 +107,14 @@ fn make_base_node(
     font_size: 0.0,
     font_weight: None,
     color: Primary,
+    button_variant: "",
     button_title: "",
     button_symbol: "",
     last_text_value: "",
     slider_min: 0.0,
     slider_max: 1.0,
     slider_step: 0.0,
+    last_frame: @Layout.Rect::new(x=0.0, y=0.0, w=0.0, h=0.0),
     parent_id: -1,
     children: [],
     testid: "",
@@ -156,9 +129,6 @@ fn make_base_node(
 ///|
 /// Create a new `AppKitSurface` attached to `window`'s content view.
 pub fn AppKitSurface::new(window : @AppKit.NSWindow) -> AppKitSurface {
-  let root_stack = make_stack(true)
-  root_stack.set_spacing(0.0)
-  let root_view = root_stack.as_nsview()
   let content = match window.content_view() {
     Some(cv) => cv
     None => {
@@ -169,15 +139,20 @@ pub fn AppKitSurface::new(window : @AppKit.NSWindow) -> AppKitSurface {
       v
     }
   }
+  let root_view = make_flipped_container_view()
   content.add_subview(root_view)
-  ignore(pin_all_edges(root_view, content))
+  root_view.fill_superview()
+  let b = content.bounds()
 
   let root_base = make_base_node(0, Root, root_view)
   let root_node : AppKitNode = {
     ..root_base,
-    container_stack: Some(root_stack),
-    is_vertical_stack: true,
-    fill_cross: true,
+    last_frame: @Layout.Rect::new(
+      x=b.origin.x,
+      y=b.origin.y,
+      w=b.size.width,
+      h=b.size.height,
+    ),
     testid: "root",
   }
   let nodes : Map[Int32, AppKitNode] = Map([])
@@ -191,6 +166,7 @@ pub fn AppKitSurface::new(window : @AppKit.NSWindow) -> AppKitSurface {
     last_clipboard: "",
     focused_node: None,
     flush_timer: None,
+    window_subs: [],
     closed: false,
   }
 }
@@ -199,6 +175,31 @@ pub fn AppKitSurface::new(window : @AppKit.NSWindow) -> AppKitSurface {
 /// Return the underlying `NSWindow` managed by `self`.
 pub fn AppKitSurface::window(self : AppKitSurface) -> @AppKit.NSWindow {
   self.window
+}
+
+///|
+fn AppKitSurface::add_window_sub(
+  self : AppKitSurface,
+  sub : @Objc2Runtime.Subscription,
+) -> Unit {
+  self.window_subs.push(sub)
+}
+
+///|
+fn AppKitSurface::sync_root_frame(self : AppKitSurface) -> Unit {
+  match (self.window.content_view(), self.nodes.get(0)) {
+    (Some(cv), Some(root_node)) => {
+      let b = cv.bounds()
+      root_node.view.set_frame(b)
+      root_node.last_frame = @Layout.Rect::new(
+        x=b.origin.x,
+        y=b.origin.y,
+        w=b.size.width,
+        h=b.size.height,
+      )
+    }
+    _ => ()
+  }
 }
 
 ///|
@@ -221,68 +222,95 @@ fn AppKitSurface::emit_event(
 }
 
 ///|
-fn pin_scroll_doc(node : AppKitNode, horizontal : Bool) -> Unit {
-  deactivate_constraints(node.scroll_doc_constraints)
-  guard node.container_stack is Some(doc_stack) else { return }
-  guard node.clip_view is Some(clip) else { return }
-  let dv = doc_stack.as_nsview()
-  let cv = clip.as_nsview()
-  let c_lead = dv
-    .leading_anchor()
-    .as_nslayoutanchor()
-    .constraint_equal_to_anchor(cv.leading_anchor().as_nslayoutanchor())
-  let c_top = dv
-    .top_anchor()
-    .as_nslayoutanchor()
-    .constraint_equal_to_anchor(cv.top_anchor().as_nslayoutanchor())
-  let c_cross = if horizontal {
-    dv
-    .height_anchor()
-    .as_nslayoutanchor()
-    .constraint_equal_to_anchor(cv.height_anchor().as_nslayoutanchor())
-  } else {
-    dv
-    .width_anchor()
-    .as_nslayoutanchor()
-    .constraint_equal_to_anchor(cv.width_anchor().as_nslayoutanchor())
+fn refresh_button_tint(node : AppKitNode) -> Unit {
+  guard node.button is Some(btn) else { return }
+  if node.kind == RowButton {
+    return
   }
-  c_lead.set_active(true)
-  c_top.set_active(true)
-  c_cross.set_active(true)
-  node.scroll_doc_constraints.push(c_lead)
-  node.scroll_doc_constraints.push(c_top)
-  node.scroll_doc_constraints.push(c_cross)
+  if is_filled_button_variant(node.button_variant) {
+    btn.set_content_tint_color(Some(@AppKit.NSColor::white_color()))
+  } else {
+    btn.set_content_tint_color(Some(resolve_color(node.color)))
+  }
 }
 
 ///|
-fn configure_divider_orientation(node : AppKitNode, vertical : Bool) -> Unit {
-  match node.divider_constraint {
-    Some(old) => old.set_active(false)
+fn layout_text_child(node : AppKitNode, w : Double, h : Double) -> Unit {
+  guard node.field is Some(tf) else { return }
+  let pad = node.insets
+  let inner_w = (w - pad.left - pad.right).max(0.0)
+  let inner_h = (h - pad.top - pad.bottom).max(0.0)
+  if node.kind == Label && node.wrap_mode != Wrap {
+    tf.set_preferred_max_layout_width(0.0)
+    let fit = tf
+      .as_nscontrol()
+      .size_that_fits(@CoreFoundation.CGSize::new(inner_w.max(1.0), 10000.0))
+    let text_h = if inner_h > 0.0 {
+      fit.height.ceil().min(inner_h)
+    } else {
+      0.0
+    }
+    let y_off = pad.top + ((inner_h - text_h) / 2.0).max(0.0)
+    tf
+    .as_nsview()
+    .set_frame(@CoreFoundation.CGRect::new(pad.left, y_off, inner_w, text_h))
+  } else {
+    tf.set_preferred_max_layout_width(inner_w.max(1.0))
+    tf
+    .as_nsview()
+    .set_frame(@CoreFoundation.CGRect::new(pad.left, pad.top, inner_w, inner_h))
+  }
+}
+
+///|
+fn measure_switch_parts(
+  sw : @AppKit.NSSwitch,
+  title_tf : @AppKit.NSTextField?,
+) -> (Double, Double, Double, Double, Bool) {
+  let raw_sw = sw
+    .as_nscontrol()
+    .size_that_fits(@CoreFoundation.CGSize::new(10000.0, 10000.0))
+  let sw_w = if raw_sw.width > 0.0 { raw_sw.width.ceil() } else { 38.0 }
+  let sw_h = if raw_sw.height > 0.0 { raw_sw.height.ceil() } else { 22.0 }
+  match title_tf {
+    Some(tf) if !tf.text().is_empty() => {
+      let raw_tf = tf
+        .as_nscontrol()
+        .size_that_fits(@CoreFoundation.CGSize::new(10000.0, 10000.0))
+      (sw_w, sw_h, raw_tf.width.ceil(), raw_tf.height.ceil(), true)
+    }
+    _ => (sw_w, sw_h, 0.0, 0.0, false)
+  }
+}
+
+///|
+fn layout_switch_children(node : AppKitNode, w : Double, h : Double) -> Unit {
+  guard node.switch_ is Some(sw) else { return }
+  let (sw_w, sw_h, _tf_w, tf_h, has_title) = measure_switch_parts(
+    sw,
+    node.field,
+  )
+  let sw_y = ((h - sw_h) / 2.0).max(0.0)
+  sw.as_nsview().set_frame(@CoreFoundation.CGRect::new(0.0, sw_y, sw_w, sw_h))
+  match node.field {
+    Some(tf) =>
+      if has_title {
+        let tf_x = sw_w + 8.0
+        let tf_avail_w = (w - tf_x).max(0.0)
+        let eff_tf_h = tf_h.min(h).max(0.0)
+        let tf_y = ((h - eff_tf_h) / 2.0).max(0.0)
+        tf
+        .as_nsview()
+        .set_frame(
+          @CoreFoundation.CGRect::new(tf_x, tf_y, tf_avail_w, eff_tf_h),
+        )
+      } else {
+        tf
+        .as_nsview()
+        .set_frame(@CoreFoundation.CGRect::new(0.0, 0.0, 0.0, 0.0))
+      }
     None => ()
   }
-  let c = if vertical {
-    node.view.set_content_hugging_priority(
-      1000.0,
-      for_orientation=@AppKit.NSLayoutConstraintOrientation::horizontal(),
-    )
-    node.view.set_content_hugging_priority(
-      1.0,
-      for_orientation=@AppKit.NSLayoutConstraintOrientation::vertical(),
-    )
-    node.view.width_anchor().constraint_equal_to_constant(1.0)
-  } else {
-    node.view.set_content_hugging_priority(
-      1.0,
-      for_orientation=@AppKit.NSLayoutConstraintOrientation::horizontal(),
-    )
-    node.view.set_content_hugging_priority(
-      1000.0,
-      for_orientation=@AppKit.NSLayoutConstraintOrientation::vertical(),
-    )
-    node.view.height_anchor().constraint_equal_to_constant(1.0)
-  }
-  c.set_active(true)
-  node.divider_constraint = Some(c)
 }
 
 ///|
@@ -294,118 +322,67 @@ fn AppKitSurface::create_node(
   self.next_node_id.val = id + 1
 
   let node : AppKitNode = match kind {
-    Root | VStack => {
-      let s = make_stack(true)
-      let base = make_base_node(id, kind, s.as_nsview())
-      {
-        ..base,
-        container_stack: Some(s),
-        is_vertical_stack: true,
-        fill_cross: true,
-      }
+    Root | VStack | HStack | ZStack | Grid => {
+      let v = make_flipped_container_view()
+      make_base_node(id, kind, v)
     }
-    HStack => {
-      let s = make_stack(false)
-      let base = make_base_node(id, kind, s.as_nsview())
-      {
-        ..base,
-        container_stack: Some(s),
-        is_vertical_stack: false,
-        fill_cross: false,
-        align: Center,
-      }
-    }
-    ZStack => {
-      let v = @AppKit.NSView::with_frame(
-        @CoreFoundation.CGRect::new(0.0, 0.0, 10.0, 10.0),
-      )
-      v.set_translates_autoresizing_mask_into_constraints(false)
-      let base = make_base_node(id, kind, v)
-      { ..base, is_zstack: true, align: Stretch, }
+    Spacer => {
+      // Bare FlippedContainerView: zero subviews, zero layer, 100% transparent.
+      let v = make_flipped_container_view()
+      make_base_node(id, kind, v)
     }
     Scroll => {
       let sv = @AppKit.NSScrollView::new()
-      sv.as_nsview().set_translates_autoresizing_mask_into_constraints(false)
       sv.set_has_vertical_scroller(true)
       sv.set_has_horizontal_scroller(false)
       sv.set_autohides_scrollers(true)
       sv.set_draws_background(false)
-      sv
-      .as_nsview()
-      .set_content_hugging_priority(
-        1.0,
-        for_orientation=@AppKit.NSLayoutConstraintOrientation::vertical(),
-      )
-      sv
-      .as_nsview()
-      .set_content_hugging_priority(
-        1.0,
-        for_orientation=@AppKit.NSLayoutConstraintOrientation::horizontal(),
-      )
       let clip = make_flipped_clip_view()
       clip.set_draws_background(false)
       sv.set_content_view(clip)
-      let doc_stack = make_flipped_stack_view()
-      sv.set_document_view(Some(doc_stack.as_nsview()))
-      let base = make_base_node(id, kind, sv.as_nsview())
-      let n : AppKitNode = {
-        ..base,
-        container_stack: Some(doc_stack),
-        scroll_view: Some(sv),
-        clip_view: Some(clip),
-        is_vertical_stack: true,
-        fill_cross: true,
-      }
-      pin_scroll_doc(n, false)
-      n
-    }
-    Spacer => {
-      let v = @AppKit.NSView::with_frame(
-        @CoreFoundation.CGRect::new(0.0, 0.0, 1.0, 1.0),
+      let doc_view = make_flipped_container_view()
+      sv.set_document_view(Some(doc_view))
+      clip.as_nsview().set_posts_bounds_changed_notifications(true)
+      let base = make_base_node(id, kind, sv.as_nsview(), content_view=doc_view)
+      let applying = base.applying
+      let bounds_name = @AppKit.ns_view_bounds_did_change_notification().unwrap_or(
+        "NSViewBoundsDidChangeNotification",
       )
-      v.set_translates_autoresizing_mask_into_constraints(false)
-      v.set_content_hugging_priority(
-        1.0,
-        for_orientation=@AppKit.NSLayoutConstraintOrientation::horizontal(),
+      base.subs.push(
+        @Foundation.NSNotificationCenter::default_center().on_notification(
+          bounds_name,
+          object=clip.as_nsobject(),
+          fn(_) {
+            if !applying.val {
+              let b = clip.as_nsview().bounds()
+              self.emit_event(id, Scroll(b.origin.x, b.origin.y))
+            }
+          },
+        ),
       )
-      v.set_content_hugging_priority(
-        1.0,
-        for_orientation=@AppKit.NSLayoutConstraintOrientation::vertical(),
-      )
-      v.set_content_compression_resistance_priority(
-        1.0,
-        for_orientation=@AppKit.NSLayoutConstraintOrientation::horizontal(),
-      )
-      v.set_content_compression_resistance_priority(
-        1.0,
-        for_orientation=@AppKit.NSLayoutConstraintOrientation::vertical(),
-      )
-      make_base_node(id, kind, v)
+      { ..base, scroll_view: Some(sv), clip_view: Some(clip), }
     }
     Divider => {
       let bx = @AppKit.NSBox::new()
       bx.set_box_type(@AppKit.NSBoxType::separator())
-      let v = bx.as_nsview()
-      v.set_translates_autoresizing_mask_into_constraints(false)
-      let n = make_base_node(id, kind, v)
-      configure_divider_orientation(n, false)
-      n
+      make_base_node(id, kind, bx.as_nsview())
     }
     Popover => {
       let btn = @AppKit.NSButton::button_with_title("")
       btn.set_bordered(false)
-      btn.as_nsview().set_translates_autoresizing_mask_into_constraints(false)
+      btn.set_content_tint_color(Some(resolve_color(Primary)))
       let pop = @AppKit.NSPopover::new()
       pop.set_behavior(@AppKit.NSPopoverBehavior::transient())
       let vc = @AppKit.NSViewController::new()
-      let pop_stack = make_stack(true)
-      pop_stack.set_spacing(8.0)
-      pop_stack.set_edge_insets(
-        @Foundation.NSEdgeInsets::new(14.0, 14.0, 14.0, 14.0),
-      )
-      vc.set_view(pop_stack.as_nsview())
+      let pop_content = make_flipped_container_view()
+      vc.set_view(pop_content)
       pop.set_content_view_controller(Some(vc))
-      let base = make_base_node(id, kind, btn.as_nsview())
+      let base = make_base_node(
+        id,
+        kind,
+        btn.as_nsview(),
+        content_view=pop_content,
+      )
       let applying = base.applying
       base.subs.push(btn.on_click(fn(_) { self.emit_event(id, Press) }))
       let close_name = @AppKit.ns_popover_did_close_notification().unwrap_or(
@@ -428,93 +405,57 @@ fn AppKitSurface::create_node(
       )
       {
         ..base,
-        container_stack: Some(pop_stack),
         button: Some(btn),
         popover: Some(pop),
-        is_vertical_stack: true,
-        fill_cross: true,
-        insets: @UiNative.Insets::all(14.0),
+        button_variant: "plain",
       }
     }
     Label => {
-      let host = @AppKit.NSView::with_frame(
-        @CoreFoundation.CGRect::new(0.0, 0.0, 10.0, 10.0),
-      )
-      host.set_translates_autoresizing_mask_into_constraints(false)
+      let host = make_flipped_container_view()
       let tf = @AppKit.NSTextField::label("")
-      tf.as_nsview().set_translates_autoresizing_mask_into_constraints(false)
+      tf.set_maximum_number_of_lines(1L)
       tf
-      .as_nsview()
-      .set_content_compression_resistance_priority(
-        250.0,
-        for_orientation=@AppKit.NSLayoutConstraintOrientation::horizontal(),
-      )
+      .as_nscontrol()
+      .set_line_break_mode(@AppKit.NSLineBreakMode::by_truncating_tail())
       host.add_subview(tf.as_nsview())
-      let inset_cs = pin_all_edges(tf.as_nsview(), host)
       let base = make_base_node(id, kind, host)
-      { ..base, field: Some(tf), label_inset_constraints: inset_cs, }
+      { ..base, field: Some(tf), }
     }
     Paragraph => {
+      let host = make_flipped_container_view()
       let tf = @AppKit.NSTextField::wrapping_label_with_string("")
-      tf.as_nsview().set_translates_autoresizing_mask_into_constraints(false)
       tf.set_selectable(true)
-      tf
-      .as_nsview()
-      .set_content_compression_resistance_priority(
-        250.0,
-        for_orientation=@AppKit.NSLayoutConstraintOrientation::horizontal(),
-      )
-      let base = make_base_node(id, kind, tf.as_nsview())
-      { ..base, field: Some(tf), }
+      host.add_subview(tf.as_nsview())
+      let base = make_base_node(id, kind, host)
+      { ..base, field: Some(tf), wrap_mode: Wrap, }
     }
     Icon => {
       let iv = @AppKit.NSImageView::new()
-      iv.as_nsview().set_translates_autoresizing_mask_into_constraints(false)
       iv.set_image_scaling(
         @AppKit.NSImageScaling::scale_proportionally_up_or_down(),
       )
+      iv.set_content_tint_color(Some(resolve_color(Primary)))
       let base = make_base_node(id, kind, iv.as_nsview())
       { ..base, image_view: Some(iv), }
     }
     Button => {
       let btn = @AppKit.NSButton::button_with_title("")
-      btn.as_nsview().set_translates_autoresizing_mask_into_constraints(false)
+      btn.set_content_tint_color(Some(resolve_color(Primary)))
       let base = make_base_node(id, kind, btn.as_nsview())
       base.subs.push(btn.on_click(fn(_) { self.emit_event(id, Press) }))
       { ..base, button: Some(btn), }
     }
     RowButton => {
-      let host = @AppKit.NSView::with_frame(
-        @CoreFoundation.CGRect::new(0.0, 0.0, 120.0, 29.0),
-      )
-      host.set_translates_autoresizing_mask_into_constraints(false)
-      let s = make_stack(false)
-      host.add_subview(s.as_nsview())
-      ignore(pin_all_edges(s.as_nsview(), host))
+      let host = make_flipped_container_view()
       let hit = @AppKit.NSButton::button_with_title("")
       hit.set_bordered(false)
-      hit.as_nsview().set_translates_autoresizing_mask_into_constraints(false)
       host.add_subview(hit.as_nsview())
-      ignore(pin_all_edges(hit.as_nsview(), host))
       let base = make_base_node(id, kind, host)
       base.subs.push(hit.on_click(fn(_) { self.emit_event(id, Press) }))
-      {
-        ..base,
-        container_stack: Some(s),
-        button: Some(hit),
-        is_vertical_stack: false,
-        align: Center,
-      }
+      { ..base, button: Some(hit), }
     }
     Checkbox => {
       let btn = @AppKit.NSButton::checkbox_with_title("")
-      btn.as_nsview().set_translates_autoresizing_mask_into_constraints(false)
-      btn
-      .as_nsview()
-      .set_content_compression_resistance_priority(
-        250.0,
-        for_orientation=@AppKit.NSLayoutConstraintOrientation::horizontal(),
-      )
       let base = make_base_node(id, kind, btn.as_nsview())
       let applying = base.applying
       base.subs.push(
@@ -527,18 +468,13 @@ fn AppKitSurface::create_node(
       { ..base, button: Some(btn), }
     }
     Switch => {
-      let row = make_stack(false)
-      row.set_spacing(8.0)
+      let host = make_flipped_container_view()
       let sw = @AppKit.NSSwitch::new()
-      sw.as_nsview().set_translates_autoresizing_mask_into_constraints(false)
       let title_tf = @AppKit.NSTextField::label("")
-      title_tf
-      .as_nsview()
-      .set_translates_autoresizing_mask_into_constraints(false)
       title_tf.as_nsview().set_hidden(true)
-      row.add_arranged_subview(sw.as_nsview())
-      row.add_arranged_subview(title_tf.as_nsview())
-      let base = make_base_node(id, kind, row.as_nsview())
+      host.add_subview(sw.as_nsview())
+      host.add_subview(title_tf.as_nsview())
+      let base = make_base_node(id, kind, host)
       let applying = base.applying
       base.subs.push(
         sw
@@ -553,7 +489,6 @@ fn AppKitSurface::create_node(
     }
     Segmented => {
       let seg = @AppKit.NSSegmentedControl::new()
-      seg.as_nsview().set_translates_autoresizing_mask_into_constraints(false)
       let base = make_base_node(id, kind, seg.as_nsview())
       let applying = base.applying
       base.subs.push(
@@ -580,8 +515,8 @@ fn AppKitSurface::create_node(
     MenuButton => {
       let btn = @AppKit.NSButton::button_with_title("")
       btn.set_bordered(true)
-      btn.set_bezel_style(@AppKit.NSBezelStyle::glass())
-      btn.as_nsview().set_translates_autoresizing_mask_into_constraints(false)
+      btn.set_bezel_style(@AppKit.NSBezelStyle::toolbar())
+      btn.set_content_tint_color(Some(resolve_color(Primary)))
       let base = make_base_node(id, kind, btn.as_nsview())
       base.subs.push(
         btn.on_click(fn(b) {
@@ -606,12 +541,11 @@ fn AppKitSurface::create_node(
           }
         }),
       )
-      { ..base, button: Some(btn), }
+      { ..base, button: Some(btn), button_variant: "toolbar", }
     }
     SearchField => {
       let sf = @AppKit.NSSearchField::new()
       let tf = sf.as_nstextfield()
-      tf.as_nsview().set_translates_autoresizing_mask_into_constraints(false)
       let base = make_base_node(id, kind, tf.as_nsview())
       let applying = base.applying
       base.subs.push(
@@ -651,7 +585,6 @@ fn AppKitSurface::create_node(
     }
     TextField => {
       let tf = @AppKit.NSTextField::text_field_with_string("")
-      tf.as_nsview().set_translates_autoresizing_mask_into_constraints(false)
       let base = make_base_node(id, kind, tf.as_nsview())
       let applying = base.applying
       base.subs.push(
@@ -694,7 +627,6 @@ fn AppKitSurface::create_node(
         max_value=1.0,
       )
       sl.as_nscontrol().set_continuous(true)
-      sl.as_nsview().set_translates_autoresizing_mask_into_constraints(false)
       let base = make_base_node(id, kind, sl.as_nsview())
       let applying = base.applying
       base.subs.push(
@@ -732,97 +664,12 @@ fn AppKitSurface::create_node(
       prog.set_min_value(0.0)
       prog.set_max_value(1.0)
       prog.set_double_value(0.0)
-      prog.as_nsview().set_translates_autoresizing_mask_into_constraints(false)
       let base = make_base_node(id, kind, prog.as_nsview())
       { ..base, progress: Some(prog), }
     }
   }
   self.nodes[id] = node
   id
-}
-
-///|
-fn apply_cross_constraint(parent : AppKitNode, child : AppKitNode) -> Unit {
-  if !parent.fill_cross {
-    return
-  }
-  guard parent.container_stack is Some(p_stack) else { return }
-  match parent.cross_constraints.get(child.id) {
-    Some(old) => {
-      old.set_active(false)
-      parent.cross_constraints.remove(child.id)
-    }
-    None => ()
-  }
-  let p_view = p_stack.as_nsview()
-  let c = if parent.is_vertical_stack {
-    let inset = -(parent.insets.left + parent.insets.right)
-    child.view
-    .width_anchor()
-    .as_nslayoutanchor()
-    .constraint_equal_to_anchor_constant(
-      p_view.width_anchor().as_nslayoutanchor(),
-      inset,
-    )
-  } else {
-    let inset = -(parent.insets.top + parent.insets.bottom)
-    child.view
-    .height_anchor()
-    .as_nslayoutanchor()
-    .constraint_equal_to_anchor_constant(
-      p_view.height_anchor().as_nslayoutanchor(),
-      inset,
-    )
-  }
-  c.set_priority(999.0)
-  c.set_active(true)
-  parent.cross_constraints[child.id] = c
-}
-
-///|
-fn AppKitSurface::refresh_stack_cross_constraints(
-  self : AppKitSurface,
-  parent : AppKitNode,
-) -> Unit {
-  for _, c in parent.cross_constraints {
-    c.set_active(false)
-  }
-  parent.cross_constraints.clear()
-  if !parent.fill_cross {
-    return
-  }
-  for cid in parent.children {
-    match self.nodes.get(cid) {
-      Some(child) => apply_cross_constraint(parent, child)
-      None => ()
-    }
-  }
-}
-
-///|
-fn AppKitSurface::refresh_zstack_constraints(
-  self : AppKitSurface,
-  parent : AppKitNode,
-) -> Unit {
-  if !parent.is_zstack {
-    return
-  }
-  for _, cs in parent.z_constraints {
-    deactivate_constraints(cs)
-  }
-  parent.z_constraints.clear()
-  for cid in parent.children {
-    match self.nodes.get(cid) {
-      Some(child) =>
-        parent.z_constraints[cid] = pin_zstack_child(
-          child.view,
-          parent.view,
-          parent.insets,
-          parent.align,
-        )
-      None => ()
-    }
-  }
 }
 
 ///|
@@ -844,34 +691,7 @@ fn AppKitSurface::detach_node(self : AppKitSurface, node_id : Int32) -> Unit {
   guard self.nodes.get(node_id) is Some(node) else { return }
   if node.parent_id >= 0 {
     match self.nodes.get(node.parent_id) {
-      Some(parent) => {
-        remove_child_id(parent.children, node_id)
-        match parent.cross_constraints.get(node_id) {
-          Some(c) => {
-            c.set_active(false)
-            parent.cross_constraints.remove(node_id)
-          }
-          None => ()
-        }
-        match parent.root_height_constraints.get(node_id) {
-          Some(c) => {
-            c.set_active(false)
-            parent.root_height_constraints.remove(node_id)
-          }
-          None => ()
-        }
-        match parent.z_constraints.get(node_id) {
-          Some(cs) => {
-            deactivate_constraints(cs)
-            parent.z_constraints.remove(node_id)
-          }
-          None => ()
-        }
-        match parent.container_stack {
-          Some(ps) => ps.remove_arranged_subview(node.view)
-          None => ()
-        }
-      }
+      Some(parent) => remove_child_id(parent.children, node_id)
       None => ()
     }
     node.parent_id = -1
@@ -892,7 +712,6 @@ fn AppKitSurface::insert_before(
     self.detach_node(child_id)
   }
 
-  // Record logical child order
   let mut logical_idx = parent.children.length()
   match before_id {
     Some(bid) =>
@@ -910,79 +729,38 @@ fn AppKitSurface::insert_before(
     parent.children.push(child_id)
   }
 
-  if parent.is_zstack {
-    match before_id {
-      Some(bid) =>
-        match self.nodes.get(bid) {
-          Some(before_node) =>
-            parent.view.add_subview_positioned(
-              child.view,
-              @AppKit.NSWindowOrderingMode::below(),
-              relative_to=before_node.view,
-            )
-          None => parent.view.add_subview(child.view)
-        }
-      None => parent.view.add_subview(child.view)
-    }
-    child.parent_id = parent_id
-    parent.z_constraints[child_id] = pin_zstack_child(
-      child.view,
-      parent.view,
-      parent.insets,
-      parent.align,
-    )
-    return
-  }
-
-  guard parent.container_stack is Some(p_stack) else { return }
-  match before_id {
+  let host = parent.content_view
+  let relative_view : @AppKit.NSView? = match before_id {
     Some(bid) =>
       match self.nodes.get(bid) {
-        Some(before_node) => {
-          let arranged = p_stack.arranged_subviews()
-          let count = arranged.len()
-          let mut insert_idx = -1L
-          for i in 0..<count {
-            match arranged.get_as(i) {
-              Some(v) =>
-                if v == before_node.view {
-                  insert_idx = i.to_int64()
-                  break
-                }
-              None => ()
-            }
-          }
-          if insert_idx >= 0L {
-            p_stack.insert_arranged_subview(child.view, at_index=insert_idx)
-          } else {
-            p_stack.add_arranged_subview(child.view)
-          }
-        }
-        None => p_stack.add_arranged_subview(child.view)
+        Some(before_node) => Some(before_node.view)
+        None => None
       }
-    None => p_stack.add_arranged_subview(child.view)
+    None =>
+      if parent.kind == RowButton {
+        match parent.button {
+          Some(hit) => Some(hit.as_nsview())
+          None => None
+        }
+      } else if parent.kind != Scroll {
+        match parent.border_box {
+          Some(bx) => Some(bx.as_nsview())
+          None => None
+        }
+      } else {
+        None
+      }
+  }
+  match relative_view {
+    Some(rel) =>
+      host.add_subview_positioned(
+        child.view,
+        @AppKit.NSWindowOrderingMode::below(),
+        relative_to=rel,
+      )
+    None => host.add_subview(child.view)
   }
   child.parent_id = parent_id
-  apply_cross_constraint(parent, child)
-  if parent_id == 0 {
-    let hc = child.view
-      .height_anchor()
-      .as_nslayoutanchor()
-      .constraint_equal_to_anchor(
-        parent.view.height_anchor().as_nslayoutanchor(),
-      )
-    hc.set_priority(999.0)
-    hc.set_active(true)
-    parent.root_height_constraints[child_id] = hc
-  }
-}
-
-///|
-fn deactivate_opt_constraint(c : @AppKit.NSLayoutConstraint?) -> Unit {
-  match c {
-    Some(constraint) => constraint.set_active(false)
-    None => ()
-  }
 }
 
 ///|
@@ -1001,29 +779,6 @@ fn AppKitSurface::destroy_node(self : AppKitSurface, node_id : Int32) -> Unit {
         }
         None => ()
       }
-      for _, c in node.cross_constraints {
-        c.set_active(false)
-      }
-      node.cross_constraints.clear()
-      for _, c in node.root_height_constraints {
-        c.set_active(false)
-      }
-      node.root_height_constraints.clear()
-      for _, cs in node.z_constraints {
-        deactivate_constraints(cs)
-      }
-      node.z_constraints.clear()
-      deactivate_constraints(node.scroll_doc_constraints)
-      deactivate_constraints(node.label_inset_constraints)
-      deactivate_constraints(node.backdrop_constraints)
-      deactivate_constraints(node.border_constraints)
-      deactivate_opt_constraint(node.width_constraint)
-      deactivate_opt_constraint(node.height_constraint)
-      deactivate_opt_constraint(node.min_width_constraint)
-      deactivate_opt_constraint(node.min_height_constraint)
-      deactivate_opt_constraint(node.divider_constraint)
-      deactivate_opt_constraint(node.icon_w_constraint)
-      deactivate_opt_constraint(node.icon_h_constraint)
       match node.backdrop_view {
         Some(bv) => bv.remove_from_superview()
         None => ()
@@ -1059,19 +814,21 @@ fn AppKitSurface::destroy_node(self : AppKitSurface, node_id : Int32) -> Unit {
 
 ///|
 fn surface_target_view(node : AppKitNode) -> @AppKit.NSView {
-  match (node.kind, node.container_stack) {
-    (Popover, Some(pop_stack)) => pop_stack.as_nsview()
-    _ => node.view
+  if node.kind == Popover {
+    node.content_view
+  } else {
+    node.view
   }
 }
 
 ///|
 fn apply_surface_and_chrome(node : AppKitNode) -> Unit {
+  if node.kind == Spacer {
+    return
+  }
   let target = surface_target_view(node)
-  // Remove previous backdrop NSVisualEffectView if present
   match node.backdrop_view {
     Some(old_bv) => {
-      deactivate_constraints(node.backdrop_constraints)
       old_bv.remove_from_superview()
       node.backdrop_view = None
     }
@@ -1084,7 +841,7 @@ fn apply_surface_and_chrome(node : AppKitNode) -> Unit {
     Card => {
       target.set_background_rgba(0.0, 0.0, 0.0, 0.0)
       let vev = @AppKit.make_visual_effect_view(
-        @CoreFoundation.CGRect::new(0.0, 0.0, 100.0, 100.0),
+        target.bounds(),
         material=@AppKit.NSVisualEffectMaterial::content_background(),
         blending_mode=@AppKit.NSVisualEffectBlendingMode::within_window(),
         passthrough_hit_test=true,
@@ -1092,10 +849,7 @@ fn apply_surface_and_chrome(node : AppKitNode) -> Unit {
       if node.corner_radius > 0.0 {
         vev.set_corner_radius(node.corner_radius)
       }
-      let cs = insert_backdrop_behind(target, vev)
-      for c in cs {
-        node.backdrop_constraints.push(c)
-      }
+      insert_backdrop_behind(target, vev)
       node.backdrop_view = Some(vev)
     }
     SelectedRow => target.set_background_rgba(0.50, 0.54, 0.62, 0.16)
@@ -1108,7 +862,7 @@ fn apply_surface_and_chrome(node : AppKitNode) -> Unit {
       } else {
         target.set_background_rgba(0.0, 0.0, 0.0, 0.0)
         let vev = @AppKit.make_visual_effect_view(
-          @CoreFoundation.CGRect::new(0.0, 0.0, 100.0, 100.0),
+          target.bounds(),
           material=@AppKit.NSVisualEffectMaterial::popover(),
           blending_mode=@AppKit.NSVisualEffectBlendingMode::within_window(),
           passthrough_hit_test=true,
@@ -1116,31 +870,27 @@ fn apply_surface_and_chrome(node : AppKitNode) -> Unit {
         if node.corner_radius > 0.0 {
           vev.set_corner_radius(node.corner_radius)
         }
-        let cs = insert_backdrop_behind(target, vev)
-        for c in cs {
-          node.backdrop_constraints.push(c)
-        }
+        insert_backdrop_behind(target, vev)
         node.backdrop_view = Some(vev)
       }
   }
   target.set_corner_radius(node.corner_radius)
   if node.has_border {
     match node.border_box {
-      Some(bx) => bx.set_corner_radius(node.corner_radius)
+      Some(bx) => {
+        bx.set_corner_radius(node.corner_radius)
+        bx.as_nsview().set_frame(target.bounds())
+      }
       None => {
         let bx = make_passthrough_border_box(node.corner_radius)
+        bx.as_nsview().set_frame(target.bounds())
         target.add_subview(bx.as_nsview())
-        let cs = pin_all_edges(bx.as_nsview(), target)
-        for c in cs {
-          node.border_constraints.push(c)
-        }
         node.border_box = Some(bx)
       }
     }
   } else {
     match node.border_box {
       Some(bx) => {
-        deactivate_constraints(node.border_constraints)
         bx.as_nsview().remove_from_superview()
         node.border_box = None
       }
@@ -1158,6 +908,10 @@ fn refresh_text_style(node : AppKitNode) -> Unit {
     Some(resolve_font(node.text_role, node.font_size, node.font_weight)),
   )
   tf.set_text_color(Some(resolve_color(node.color)))
+  if (node.kind == Label || node.kind == Paragraph) &&
+    (node.last_frame.w > 0.0 || node.last_frame.h > 0.0) {
+    layout_text_child(node, node.last_frame.w, node.last_frame.h)
+  }
 }
 
 ///|
@@ -1191,48 +945,15 @@ fn try_open_popover(node : AppKitNode) -> Unit {
   }
   let anchor = btn.as_nsview()
   guard anchor.window() is Some(_) else { return }
-  pop.set_content_size(
-    @CoreFoundation.CGSize::new(node.popover_width, node.popover_height),
-  )
+  let w = if node.popover_width > 0.0 { node.popover_width } else { 240.0 }
+  let h = if node.popover_height > 0.0 { node.popover_height } else { 120.0 }
+  node.content_view.set_frame(@CoreFoundation.CGRect::new(0.0, 0.0, w, h))
+  pop.set_content_size(@CoreFoundation.CGSize::new(w, h))
   pop.show_relative_to_rect(
     anchor.bounds(),
     of_view=anchor,
     preferred_edge=@Foundation.NSRectEdge::max_y(),
   )
-}
-
-///|
-fn set_fixed_width(
-  node : AppKitNode,
-  target : @AppKit.NSView,
-  w : Double,
-) -> Unit {
-  deactivate_opt_constraint(node.width_constraint)
-  node.width_constraint = None
-  if w > 0.0 {
-    let c = target.width_anchor().constraint_equal_to_constant(w)
-    c.set_active(true)
-    node.width_constraint = Some(c)
-    target.set_content_hugging_priority(
-      1000.0,
-      for_orientation=@AppKit.NSLayoutConstraintOrientation::horizontal(),
-    )
-  }
-}
-
-///|
-fn set_fixed_height(
-  node : AppKitNode,
-  target : @AppKit.NSView,
-  h : Double,
-) -> Unit {
-  deactivate_opt_constraint(node.height_constraint)
-  node.height_constraint = None
-  if h > 0.0 {
-    let c = target.height_anchor().constraint_equal_to_constant(h)
-    c.set_active(true)
-    node.height_constraint = Some(c)
-  }
 }
 
 ///|
@@ -1266,183 +987,114 @@ fn AppKitSurface::set_prop(
       }
     Padding(insets) => {
       node.insets = insets
-      match node.container_stack {
-        Some(st) => {
-          st.set_edge_insets(
-            @Foundation.NSEdgeInsets::new(
-              insets.top,
-              insets.left,
-              insets.bottom,
-              insets.right,
-            ),
-          )
-          self.refresh_stack_cross_constraints(node)
-        }
-        None => ()
-      }
-      if node.is_zstack {
-        self.refresh_zstack_constraints(node)
-      }
-      if node.kind == Label && node.label_inset_constraints.length() == 4 {
-        node.label_inset_constraints[0].set_constant(insets.top)
-        node.label_inset_constraints[1].set_constant(insets.left)
-        node.label_inset_constraints[2].set_constant(-insets.bottom)
-        node.label_inset_constraints[3].set_constant(-insets.right)
+      if (node.kind == Label || node.kind == Paragraph) &&
+        (node.last_frame.w > 0.0 || node.last_frame.h > 0.0) {
+        layout_text_child(node, node.last_frame.w, node.last_frame.h)
       }
     }
-    Spacing(s) =>
-      match node.container_stack {
-        Some(st) => st.set_spacing(s)
-        None => ()
-      }
-    Grow(g) => {
-      let prio = if g { 1.0 } else { 250.0 }
-      node.view.set_content_hugging_priority(
-        prio,
-        for_orientation=@AppKit.NSLayoutConstraintOrientation::horizontal(),
-      )
-      node.view.set_content_hugging_priority(
-        prio,
-        for_orientation=@AppKit.NSLayoutConstraintOrientation::vertical(),
-      )
-    }
-    FillCross(fc) =>
-      if node.fill_cross != fc {
-        node.fill_cross = fc
-        self.refresh_stack_cross_constraints(node)
-      }
-    Align(a) => {
-      node.align = a
-      match node.container_stack {
-        Some(st) =>
-          st.set_alignment(resolve_stack_alignment(node.is_vertical_stack, a))
-        None => ()
-      }
-      if node.is_zstack {
-        self.refresh_zstack_constraints(node)
-      }
+    Align(a) =>
       match node.field {
         Some(tf) if node.kind == Label || node.kind == Paragraph =>
           tf.as_nscontrol().set_alignment(resolve_text_alignment(a))
         _ => ()
       }
-    }
-    Width(w) =>
-      if node.kind == Popover {
-        node.popover_width = if w > 0.0 { w } else { 290.0 }
-        match node.popover {
-          Some(pop) if pop.is_shown() =>
-            pop.set_content_size(
-              @CoreFoundation.CGSize::new(
-                node.popover_width,
-                node.popover_height,
-              ),
-            )
-          _ => ()
-        }
-      } else {
-        set_fixed_width(node, node.view, w)
-      }
-    Height(h) =>
-      if node.kind == Popover {
-        node.popover_height = if h > 0.0 { h } else { 200.0 }
-        match node.popover {
-          Some(pop) if pop.is_shown() =>
-            pop.set_content_size(
-              @CoreFoundation.CGSize::new(
-                node.popover_width,
-                node.popover_height,
-              ),
-            )
-          _ => ()
-        }
-      } else {
-        set_fixed_height(node, node.view, h)
-      }
-    MinWidth(w) => {
-      deactivate_opt_constraint(node.min_width_constraint)
-      node.min_width_constraint = None
-      if w > 0.0 {
-        let c = node.view
-          .width_anchor()
-          .constraint_greater_than_or_equal_to_constant(w)
-        c.set_active(true)
-        node.min_width_constraint = Some(c)
-      }
-    }
-    MinHeight(h) => {
-      deactivate_opt_constraint(node.min_height_constraint)
-      node.min_height_constraint = None
-      if h > 0.0 {
-        let c = node.view
-          .height_anchor()
-          .constraint_greater_than_or_equal_to_constant(h)
-        c.set_active(true)
-        node.min_height_constraint = Some(c)
-      }
-    }
-    Vertical(v) =>
-      if node.kind == Divider {
-        configure_divider_orientation(node, v)
-      } else {
-        match node.slider {
-          Some(sl) => sl.set_vertical(v)
+    Wrap(w) => {
+      node.wrap_mode = w
+      if node.kind == Label {
+        match node.field {
+          Some(tf) =>
+            match w {
+              Wrap => {
+                tf.set_maximum_number_of_lines(0L)
+                tf
+                .as_nscontrol()
+                .set_line_break_mode(
+                  @AppKit.NSLineBreakMode::by_word_wrapping(),
+                )
+              }
+              NoWrap => {
+                tf.set_maximum_number_of_lines(1L)
+                tf
+                .as_nscontrol()
+                .set_line_break_mode(
+                  @AppKit.NSLineBreakMode::by_truncating_tail(),
+                )
+              }
+            }
           None => ()
         }
+        if node.last_frame.w > 0.0 || node.last_frame.h > 0.0 {
+          layout_text_child(node, node.last_frame.w, node.last_frame.h)
+        }
+      }
+    }
+    Width(w) => if node.kind == Popover && w > 0.0 { node.popover_width = w }
+    Height(h) => if node.kind == Popover && h > 0.0 { node.popover_height = h }
+    Spacing(_)
+    | Grow(_)
+    | FlexGrow(_)
+    | FlexShrink(_)
+    | FillCross(_)
+    | Justify(_)
+    | MinWidth(_)
+    | MaxWidth(_)
+    | MinHeight(_)
+    | MaxHeight(_)
+    | GridColumns(_)
+    | GridRows(_)
+    | RowGap(_)
+    | ColumnGap(_)
+    | TitlebarSafeArea(_)
+    | AnchorWidth(_) => ()
+    Vertical(v) =>
+      match node.slider {
+        Some(sl) => sl.set_vertical(v)
+        None => ()
       }
     Horizontal(h) =>
       if node.kind == Scroll {
-        match (node.scroll_view, node.container_stack) {
-          (Some(sv), Some(doc_stack)) => {
+        match node.scroll_view {
+          Some(sv) => {
             sv.set_has_horizontal_scroller(h)
             sv.set_has_vertical_scroller(!h)
-            node.is_vertical_stack = !h
-            if h {
-              doc_stack.set_orientation(
-                @AppKit.NSUserInterfaceLayoutOrientation::horizontal(),
-              )
-              doc_stack.set_alignment(@AppKit.NSLayoutAttribute::center_y())
-            } else {
-              doc_stack.set_orientation(
-                @AppKit.NSUserInterfaceLayoutOrientation::vertical(),
-              )
-              doc_stack.set_alignment(@AppKit.NSLayoutAttribute::leading())
-            }
-            pin_scroll_doc(node, h)
-            self.refresh_stack_cross_constraints(node)
           }
-          _ => ()
+          None => ()
         }
       }
     Surface(tok) =>
-      if node.surface_token != tok {
+      if node.kind != Spacer && node.surface_token != tok {
         node.surface_token = tok
         apply_surface_and_chrome(node)
       }
-    CornerRadius(r) => {
-      node.corner_radius = if r > 0.0 { r } else { 0.0 }
-      let target = surface_target_view(node)
-      target.set_corner_radius(node.corner_radius)
-      match node.backdrop_view {
-        Some(bv) => bv.set_corner_radius(node.corner_radius)
-        None => ()
+    CornerRadius(r) =>
+      if node.kind != Spacer {
+        node.corner_radius = if r > 0.0 { r } else { 0.0 }
+        let target = surface_target_view(node)
+        target.set_corner_radius(node.corner_radius)
+        match node.backdrop_view {
+          Some(bv) => bv.set_corner_radius(node.corner_radius)
+          None => ()
+        }
+        match node.border_box {
+          Some(bx) => bx.set_corner_radius(node.corner_radius)
+          None => ()
+        }
       }
-      match node.border_box {
-        Some(bx) => bx.set_corner_radius(node.corner_radius)
-        None => ()
-      }
-    }
     Border(b) =>
-      if node.has_border != b {
+      if node.kind != Spacer && node.has_border != b {
         node.has_border = b
         apply_surface_and_chrome(node)
       }
-    Variant(v) =>
+    Variant(v) => {
+      node.button_variant = v
       match node.button {
-        Some(btn) if node.kind != RowButton && node.kind != Checkbox =>
-          configure_button_variant(btn, v)
+        Some(btn) if node.kind != RowButton && node.kind != Checkbox => {
+          configure_button_variant(btn, v, is_menu=node.kind == MenuButton)
+          refresh_button_tint(node)
+        }
         _ => ()
       }
+    }
     TextRole(role) => {
       node.text_role = role
       refresh_text_style(node)
@@ -1450,30 +1102,11 @@ fn AppKitSurface::set_prop(
     FontSize(sz) => {
       node.font_size = sz
       if node.kind == Icon {
-        deactivate_opt_constraint(node.icon_w_constraint)
-        deactivate_opt_constraint(node.icon_h_constraint)
-        node.icon_w_constraint = None
-        node.icon_h_constraint = None
-        if sz > 0.0 {
-          match node.image_view {
-            Some(iv) => {
-              let cw = iv
-                .as_nsview()
-                .width_anchor()
-                .constraint_equal_to_constant(sz)
-              let ch = iv
-                .as_nsview()
-                .height_anchor()
-                .constraint_equal_to_constant(sz)
-              cw.set_active(true)
-              ch.set_active(true)
-              node.icon_w_constraint = Some(cw)
-              node.icon_h_constraint = Some(ch)
-            }
-            None => ()
-          }
-        }
-      } else if node.kind == Checkbox || node.kind == Button {
+        ()
+      } else if node.kind == Checkbox ||
+        node.kind == Button ||
+        node.kind == MenuButton ||
+        node.kind == Popover {
         match node.button {
           Some(btn) => {
             let eff = if sz > 0.0 { sz } else { 13.0 }
@@ -1498,11 +1131,11 @@ fn AppKitSurface::set_prop(
           Some(iv) => iv.set_content_tint_color(Some(resolve_color(c)))
           None => ()
         }
-      } else if node.kind == Button || node.kind == Checkbox {
-        match node.button {
-          Some(btn) => btn.set_content_tint_color(Some(resolve_color(c)))
-          None => ()
-        }
+      } else if node.kind == Button ||
+        node.kind == MenuButton ||
+        node.kind == Popover ||
+        node.kind == Checkbox {
+        refresh_button_tint(node)
       } else {
         refresh_text_style(node)
       }
@@ -1515,7 +1148,14 @@ fn AppKitSurface::set_prop(
       }
     Text(txt) =>
       match node.field {
-        Some(tf) => if tf.text() != txt { tf.set_text(txt) }
+        Some(tf) =>
+          if tf.text() != txt {
+            tf.set_text(txt)
+            if (node.kind == Label || node.kind == Paragraph) &&
+              (node.last_frame.w > 0.0 || node.last_frame.h > 0.0) {
+              layout_text_child(node, node.last_frame.w, node.last_frame.h)
+            }
+          }
         None => ()
       }
     Title(t) =>
@@ -1524,6 +1164,9 @@ fn AppKitSurface::set_prop(
           Some(tf) => {
             tf.set_text(t)
             tf.as_nsview().set_hidden(t.is_empty())
+            if node.last_frame.w > 0.0 || node.last_frame.h > 0.0 {
+              layout_switch_children(node, node.last_frame.w, node.last_frame.h)
+            }
           }
           None => ()
         }
@@ -1534,6 +1177,7 @@ fn AppKitSurface::set_prop(
             btn.set_title(t)
             if !node.button_symbol.is_empty() {
               configure_button_symbol(btn, node.button_symbol, !t.is_empty())
+              refresh_button_tint(node)
             }
           }
           None => ()
@@ -1656,7 +1300,14 @@ fn AppKitSurface::set_prop(
           if sym.is_empty() {
             iv.set_image(None)
           } else {
-            iv.set_image(@AppKit.NSImage::image_with_system_symbol_name(sym))
+            match @AppKit.NSImage::image_with_system_symbol_name(sym) {
+              Some(img) => {
+                img.set_template(true)
+                iv.set_image(Some(img))
+                iv.set_content_tint_color(Some(resolve_color(node.color)))
+              }
+              None => iv.set_image(None)
+            }
           }
         None => ()
       }
@@ -1664,6 +1315,7 @@ fn AppKitSurface::set_prop(
         Some(btn) if node.kind != RowButton && node.kind != Checkbox => {
           node.button_symbol = sym
           configure_button_symbol(btn, sym, !node.button_title.is_empty())
+          refresh_button_tint(node)
         }
         _ => ()
       }
@@ -1687,9 +1339,7 @@ fn AppKitSurface::set_prop(
       match node.popover {
         Some(pop) => {
           node.want_open = is_open
-          if is_open {
-            try_open_popover(node)
-          } else if pop.is_shown() {
+          if !is_open && pop.is_shown() {
             node.applying.val = true
             pop.perform_close()
             if pop.is_shown() {
@@ -1699,10 +1349,6 @@ fn AppKitSurface::set_prop(
           }
         }
         None => ()
-      }
-    AnchorWidth(w) =>
-      if node.kind == Popover {
-        set_fixed_width(node, node.view, w)
       }
     Disabled(d) => {
       let enabled = !d
@@ -1742,6 +1388,249 @@ fn AppKitSurface::set_listener(
 ) -> Unit {
   match self.nodes.get(node_id) {
     Some(node) => node.listener = listener
+    None => ()
+  }
+}
+
+///|
+fn AppKitSurface::viewport_size(
+  self : AppKitSurface,
+) -> (Double, Double, Double) {
+  self.sync_root_frame()
+  let (w, h) = match self.window.content_view() {
+    Some(cv) => {
+      let b = cv.bounds()
+      (b.size.width, b.size.height)
+    }
+    None => (1280.0, 800.0)
+  }
+  let raw_scale = self.window.backing_scale_factor()
+  let scale = if raw_scale > 0.0 { raw_scale } else { 1.0 }
+  (w, h, scale)
+}
+
+///|
+fn AppKitSurface::titlebar_safe_insets(
+  self : AppKitSurface,
+) -> @UiNative.Insets {
+  let mask = self.window.style_mask()
+  if mask.contains(@AppKit.NSWindowStyleMask::full_size_content_view()) {
+    @UiNative.Insets::make(left=76.0)
+  } else {
+    @UiNative.Insets::zero()
+  }
+}
+
+///|
+fn AppKitSurface::measure_leaf(
+  self : AppKitSurface,
+  node_id : Int32,
+  avail_w : Double?,
+  avail_h : Double?,
+) -> (Double, Double) {
+  guard self.nodes.get(node_id) is Some(node) else { return (0.0, 0.0) }
+  let pad_w = node.insets.left + node.insets.right
+  let pad_h = node.insets.top + node.insets.bottom
+  let aw = avail_w.unwrap_or(10000.0)
+  let ah = avail_h.unwrap_or(10000.0)
+  match node.kind {
+    Label | Paragraph =>
+      match node.field {
+        Some(tf) => {
+          let is_wrapping = node.kind == Paragraph || node.wrap_mode == Wrap
+          let inner_avail_w = match avail_w {
+            Some(v) => (v - pad_w).max(1.0)
+            None => 10000.0
+          }
+          if is_wrapping {
+            tf.set_preferred_max_layout_width(
+              match avail_w {
+                Some(_) => inner_avail_w
+                None => 0.0
+              },
+            )
+          } else {
+            tf.set_preferred_max_layout_width(0.0)
+          }
+          let sz = tf
+            .as_nscontrol()
+            .size_that_fits(@CoreFoundation.CGSize::new(inner_avail_w, 10000.0))
+          (sz.width.ceil() + pad_w, sz.height.ceil() + pad_h)
+        }
+        None => (pad_w, pad_h)
+      }
+    Icon => {
+      let sz = if node.font_size > 0.0 { node.font_size } else { 16.0 }
+      (sz + pad_w, sz + pad_h)
+    }
+    Button | MenuButton | Popover | Checkbox =>
+      match node.button {
+        Some(btn) => {
+          let sz = btn
+            .as_nscontrol()
+            .size_that_fits(@CoreFoundation.CGSize::new(aw, ah))
+          let w = if sz.width > 0.0 { sz.width.ceil() } else { 24.0 }
+          let h = if sz.height > 0.0 { sz.height.ceil() } else { 22.0 }
+          (w, h)
+        }
+        None => (24.0, 22.0)
+      }
+    Switch =>
+      match node.switch_ {
+        Some(sw) => {
+          let (sw_w, sw_h, tf_w, tf_h, has_title) = measure_switch_parts(
+            sw,
+            node.field,
+          )
+          if has_title {
+            (sw_w + 8.0 + tf_w, sw_h.max(tf_h))
+          } else {
+            (sw_w, sw_h)
+          }
+        }
+        None => (38.0, 22.0)
+      }
+    Segmented =>
+      match node.segmented {
+        Some(seg) => {
+          let sz = seg
+            .as_nscontrol()
+            .size_that_fits(@CoreFoundation.CGSize::new(aw, ah))
+          let w = if sz.width > 0.0 { sz.width.ceil() } else { 80.0 }
+          let h = if sz.height > 0.0 { sz.height.ceil() } else { 24.0 }
+          (w, h)
+        }
+        None => (80.0, 24.0)
+      }
+    SearchField | TextField =>
+      match node.field {
+        Some(tf) => {
+          let sz = tf
+            .as_nscontrol()
+            .size_that_fits(@CoreFoundation.CGSize::new(aw, ah))
+          let min_w = match avail_w {
+            Some(v) => 120.0.min(v)
+            None => 120.0
+          }
+          let w = sz.width.ceil().max(min_w)
+          let h = sz.height.ceil().max(22.0)
+          (w, h)
+        }
+        None => (120.0, 22.0)
+      }
+    Slider =>
+      match node.slider {
+        Some(sl) => {
+          let sz = sl
+            .as_nscontrol()
+            .size_that_fits(@CoreFoundation.CGSize::new(aw, ah))
+          let min_w = match avail_w {
+            Some(v) => 120.0.min(v)
+            None => 120.0
+          }
+          let w = sz.width.ceil().max(min_w)
+          let h = sz.height.ceil().max(20.0)
+          (w, h)
+        }
+        None => (120.0, 20.0)
+      }
+    Progress =>
+      match node.progress {
+        Some(prog) => {
+          let isz = prog.as_nsview().intrinsic_content_size()
+          let raw_w = if isz.width > 0.0 { isz.width.ceil() } else { 120.0 }
+          let w = match avail_w {
+            Some(v) => raw_w.min(v)
+            None => raw_w
+          }
+          let h = if isz.height > 0.0 { isz.height.ceil() } else { 16.0 }
+          (w, h)
+        }
+        None => (120.0, 16.0)
+      }
+    _ => (0.0, 0.0)
+  }
+}
+
+///|
+fn AppKitSurface::set_frame(
+  self : AppKitSurface,
+  node_id : Int32,
+  x : Double,
+  y : Double,
+  w : Double,
+  h : Double,
+) -> Unit {
+  guard self.nodes.get(node_id) is Some(node) else { return }
+  node.last_frame = @Layout.Rect::new(x~, y~, w~, h~)
+  node.view.set_frame(@CoreFoundation.CGRect::new(x, y, w, h))
+  if node.kind != Popover {
+    match node.backdrop_view {
+      Some(bv) => bv.set_frame(@CoreFoundation.CGRect::new(0.0, 0.0, w, h))
+      None => ()
+    }
+    match node.border_box {
+      Some(bx) =>
+        bx.as_nsview().set_frame(@CoreFoundation.CGRect::new(0.0, 0.0, w, h))
+      None => ()
+    }
+  }
+  if node.kind == RowButton {
+    match node.button {
+      Some(hit) =>
+        hit.as_nsview().set_frame(@CoreFoundation.CGRect::new(0.0, 0.0, w, h))
+      None => ()
+    }
+  } else if node.kind == Label || node.kind == Paragraph {
+    layout_text_child(node, w, h)
+  } else if node.kind == Switch {
+    layout_switch_children(node, w, h)
+  }
+}
+
+///|
+fn AppKitSurface::set_scroll_content_size(
+  self : AppKitSurface,
+  node_id : Int32,
+  doc_w : Double,
+  doc_h : Double,
+) -> Unit {
+  guard self.nodes.get(node_id) is Some(node) else { return }
+  if node.kind != Scroll {
+    return
+  }
+  node.content_view.set_frame(
+    @CoreFoundation.CGRect::new(0.0, 0.0, doc_w, doc_h),
+  )
+}
+
+///|
+fn AppKitSurface::set_popover_frame(
+  self : AppKitSurface,
+  node_id : Int32,
+  pop_w : Double,
+  pop_h : Double,
+) -> Unit {
+  guard self.nodes.get(node_id) is Some(node) else { return }
+  if node.kind != Popover {
+    return
+  }
+  let w = if pop_w > 0.0 { pop_w } else { 1.0 }
+  let h = if pop_h > 0.0 { pop_h } else { 1.0 }
+  node.popover_width = w
+  node.popover_height = h
+  node.content_view.set_frame(@CoreFoundation.CGRect::new(0.0, 0.0, w, h))
+  match node.backdrop_view {
+    Some(bv) => bv.set_frame(@CoreFoundation.CGRect::new(0.0, 0.0, w, h))
+    None => ()
+  }
+  match node.border_box {
+    Some(bx) =>
+      bx.as_nsview().set_frame(@CoreFoundation.CGRect::new(0.0, 0.0, w, h))
+    None => ()
+  }
+  match node.popover {
+    Some(pop) => pop.set_content_size(@CoreFoundation.CGSize::new(w, h))
     None => ()
   }
 }
@@ -1879,7 +1768,7 @@ fn AppKitSurface::commit(self : AppKitSurface) -> Unit {
   if self.closed {
     return
   }
-  // Realize any popovers requested open before their anchor joined a window.
+  // Open any popovers requested open after layout_popover_subpass has sized them.
   for _, node in self.nodes {
     if node.kind == Popover && node.want_open {
       try_open_popover(node)
@@ -1908,6 +1797,19 @@ pub fn AppKitSurface::host_ops(
     set_window_title=fn(title) { self.set_window_title(title) },
     schedule_flush=fn(cb) { self.schedule_flush(cb) },
     commit=fn() { self.commit() },
+    engine_layout=true,
+    viewport_size=fn() { self.viewport_size() },
+    titlebar_safe_insets=fn() { self.titlebar_safe_insets() },
+    measure_leaf=fn(id, avail_w, avail_h) {
+      self.measure_leaf(id, avail_w, avail_h)
+    },
+    set_frame=fn(id, x, y, w, h) { self.set_frame(id, x, y, w, h) },
+    set_scroll_content_size=fn(id, doc_w, doc_h) {
+      self.set_scroll_content_size(id, doc_w, doc_h)
+    },
+    set_popover_frame=fn(id, pop_w, pop_h) {
+      self.set_popover_frame(id, pop_w, pop_h)
+    },
   )
 }
 
@@ -1928,6 +1830,32 @@ pub fn AppKitSurface::view_of(
 ) -> @AppKit.NSView? {
   match self.nodes.get(node_id) {
     Some(n) => Some(n.view)
+    None => None
+  }
+}
+
+///|
+/// Return the live native frame (`@Layout.Rect`) of the widget identified by `testid`.
+pub fn AppKitSurface::frame_by_testid(
+  self : AppKitSurface,
+  testid : String,
+) -> @Layout.Rect? {
+  match self.by_testid.get(testid) {
+    Some(id) =>
+      match self.nodes.get(id) {
+        Some(node) => {
+          let fr = node.view.frame()
+          Some(
+            @Layout.Rect::new(
+              x=fr.origin.x,
+              y=fr.origin.y,
+              w=fr.size.width,
+              h=fr.size.height,
+            ),
+          )
+        }
+        None => None
+      }
     None => None
   }
 }
@@ -1954,6 +1882,31 @@ pub fn AppKitSurface::text_by_testid(
       }
     None => None
   }
+}
+
+///|
+/// Programmatically scroll a `Scroll` view identified by `testid` to `(x, y)`
+/// and emit its `NativeEvent::Scroll`.
+pub fn AppKitSurface::scroll_testid(
+  self : AppKitSurface,
+  testid : String,
+  x : Double,
+  y : Double,
+) -> Bool {
+  guard self.by_testid.get(testid) is Some(id) else { return false }
+  guard self.nodes.get(id) is Some(node) else { return false }
+  if node.kind != Scroll {
+    return false
+  }
+  guard node.scroll_view is Some(sv) else { return false }
+  guard node.clip_view is Some(clip) else { return false }
+  node.applying.val = true
+  clip.scroll_to_point(@CoreFoundation.CGPoint::new(x, y))
+  sv.reflect_scrolled_clip_view(clip)
+  node.applying.val = false
+  let b = clip.as_nsview().bounds()
+  self.emit_event(id, Scroll(b.origin.x, b.origin.y))
+  true
 }
 
 ///|
@@ -2165,10 +2118,16 @@ fn prop_to_json(prop : @UiNativeReconciler.NativeProp) -> @json.Json {
         ]),
       )
     Spacing(v)
+    | FlexGrow(v)
+    | FlexShrink(v)
     | Width(v)
     | Height(v)
     | MinWidth(v)
+    | MaxWidth(v)
     | MinHeight(v)
+    | MaxHeight(v)
+    | RowGap(v)
+    | ColumnGap(v)
     | CornerRadius(v)
     | FontSize(v)
     | NumValue(v)
@@ -2178,6 +2137,7 @@ fn prop_to_json(prop : @UiNativeReconciler.NativeProp) -> @json.Json {
     | AnchorWidth(v) => @json.Json::number(v)
     Grow(b)
     | FillCross(b)
+    | TitlebarSafeArea(b)
     | Vertical(b)
     | Horizontal(b)
     | Border(b)
@@ -2187,10 +2147,19 @@ fn prop_to_json(prop : @UiNativeReconciler.NativeProp) -> @json.Json {
     | Open(b)
     | Disabled(b) => @json.Json::boolean(b)
     Align(a) => @json.Json::string(a.to_token())
+    Justify(j) => @json.Json::string(j.to_token())
+    Wrap(w) => @json.Json::string(w.to_token())
     Surface(s) => @json.Json::string(s.to_token())
     TextRole(r) => @json.Json::string(r.to_token())
     FontWeight(w) => @json.Json::string(w.to_token())
     Color(c) => @json.Json::string(c.to_token())
+    GridColumns(tracks) | GridRows(tracks) => {
+      let arr : Array[@json.Json] = Array(capacity=tracks.length())
+      for t in tracks {
+        arr.push(@json.Json::string(t.to_token()))
+      }
+      @json.Json::array(arr)
+    }
     Variant(s)
     | Text(s)
     | Title(s)
@@ -2275,8 +2244,13 @@ pub fn AppKitSurface::snapshot_json(self : AppKitSurface) -> @json.Json {
           None => ()
         }
         match n.popover {
-          Some(pop) =>
+          Some(pop) => {
             native_obj["popover_shown"] = @json.Json::boolean(pop.is_shown())
+            native_obj["popover_size"] = @json.Json::array([
+              @json.Json::number(n.popover_width),
+              @json.Json::number(n.popover_height),
+            ])
+          }
           None => ()
         }
         let kids : Array[@json.Json] = Array(capacity=n.children.length())
@@ -2351,6 +2325,10 @@ pub fn AppKitSurface::close(self : AppKitSurface) -> Unit {
     }
     None => ()
   }
+  for sub in self.window_subs {
+    sub.cancel()
+  }
+  self.window_subs.clear()
   let ids : Array[Int32] = []
   for id, _ in self.nodes {
     if id != 0 {
@@ -2362,14 +2340,6 @@ pub fn AppKitSurface::close(self : AppKitSurface) -> Unit {
   }
   match self.nodes.get(0) {
     Some(root) => {
-      for _, c in root.cross_constraints {
-        c.set_active(false)
-      }
-      root.cross_constraints.clear()
-      for _, c in root.root_height_constraints {
-        c.set_active(false)
-      }
-      root.root_height_constraints.clear()
       root.children.clear()
       root.view.remove_from_superview()
     }

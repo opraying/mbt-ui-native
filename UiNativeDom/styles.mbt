@@ -164,6 +164,7 @@ const DOM_THEME_CSS : String =
   #|.uin-hstack { display: flex; flex-direction: row; align-items: center; min-width: 0; min-height: 0; }
   #|.uin-zstack { position: relative; display: grid; min-width: 0; min-height: 0; }
   #|.uin-zstack > * { grid-area: 1 / 1; }
+  #|.uin-grid { display: grid; min-width: 0; min-height: 0; }
   #|.uin-scroll { display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden; min-width: 0; min-height: 0; }
   #|.uin-scroll-horizontal { flex-direction: row; overflow-x: auto; overflow-y: hidden; }
   #|.uin-spacer { flex: 1 1 auto; pointer-events: none; }

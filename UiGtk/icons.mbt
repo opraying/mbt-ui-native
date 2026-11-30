@@ -116,7 +116,7 @@ const GTK_THEME_CSS : String =
   #|.uin-color-purple { color: #813d9c; }
   #|.uin-color-pink { color: #c01c78; }
   #|.uin-color-danger { color: #e01b24; }
-  #|.uin-row-button { padding: 4px 8px; border-radius: 7px; }
+  #|.uin-row-button { padding: 0; min-width: 0; min-height: 0; border-radius: 7px; }
   #|.uin-row-button:hover { background-color: alpha(@window_fg_color, 0.06); }
   #|.uin-row-button-selected { background-color: alpha(@accent_bg_color, 0.16); }
   #|

@@ -240,3 +240,123 @@ test "Tag filtering, Hide Completed menu, Pin/Close reader actions, and Enter su
 
   root.dispose()
 }
+
+///|
+fn abs_x_of(host : @UiNativeTesting.MockNativeHost, target : Int32) -> Double? {
+  fn walk(id : Int32, acc_x : Double) -> Double? {
+    let cur_x = match host.frame_of(id) {
+      Some(f) => acc_x + f.x
+      None => acc_x
+    }
+    if id == target {
+      return Some(cur_x)
+    }
+    for child in host.children_of(id) {
+      match walk(child, cur_x) {
+        Some(hit) => return Some(hit)
+        None => ()
+      }
+    }
+    None
+  }
+  walk(host.root_id(), 0.0)
+}
+
+///|
+test "LayoutTree geometry: reader-column max_width=680 centered, 3-col 1fr trip-stats-grid, and titlebar_safe_area" {
+  // 1. macOS-like chromeless window (1440x900, titlebar_safe_left=76.0)
+  let (host, root) = @UiNativeTesting.mount_mock_root(
+    @app.notebook_app(),
+    (),
+    viewport_w=1440.0,
+    viewport_h=900.0,
+    titlebar_safe_left=76.0,
+  )
+
+  // Reader column is bounded to max_width=680.0 and centered inside the Reader scroll view
+  let scroll_id = host.node_by_testid("reader-scroll").unwrap()
+  let col_id = host.node_by_testid("reader-column").unwrap()
+  let scroll_f = host.frame_of(scroll_id).unwrap()
+  let col_f = host.frame_of(col_id).unwrap()
+  assert_true(col_f.w <= 680.0)
+  assert_eq(col_f.w, 680.0)
+  let expected_rel_x = (scroll_f.w - col_f.w) / 2.0
+  assert_true((col_f.x - expected_rel_x).abs() <= 1.5)
+  // Window-absolute X is well past 300.0 on a 1440px display
+  let col_abs_x = abs_x_of(host, col_id).unwrap()
+  assert_true(col_abs_x > 300.0)
+
+  // 3-column 1fr Trip Stats Grid renders 3 equal-width cards with live counts
+  let grid_id = host.node_by_testid("trip-stats-grid").unwrap()
+  let grid_f = host.frame_of(grid_id).unwrap()
+  assert_eq(grid_f.w, 680.0)
+  let c0 = host.frame_of(host.node_by_testid("stat-notes").unwrap()).unwrap()
+  let c1 = host.frame_of(host.node_by_testid("stat-open").unwrap()).unwrap()
+  let c2 = host
+    .frame_of(host.node_by_testid("stat-completed").unwrap())
+    .unwrap()
+  assert_true(c0.w > 200.0 && c1.w > 200.0 && c2.w > 200.0)
+  // Equal 1fr tracks (cumulative device-pixel rounding allows at most 1px diff)
+  assert_true((c0.w - c1.w).abs() <= 1.0)
+  assert_true((c1.w - c2.w).abs() <= 1.0)
+  assert_eq(c0.w + c1.w + c2.w + 20.0, grid_f.w)
+  assert_eq(c0.x, 0.0)
+  assert_eq(c1.x, c0.w + 10.0)
+  assert_eq(c2.x, c1.x + c1.w + 10.0)
+  assert_eq(c0.h, 68.0)
+  assert_eq(c1.h, 68.0)
+  assert_eq(c2.h, 68.0)
+  assert_eq(host.text_of(host.node_by_testid("stat-val-notes").unwrap()), "8")
+  assert_eq(host.text_of(host.node_by_testid("stat-val-open").unwrap()), "7")
+  assert_eq(
+    host.text_of(host.node_by_testid("stat-val-completed").unwrap()),
+    "3",
+  )
+
+  // macOS titlebar_safe_left=76.0 shifts sidebar toolbar toggle right (8 + 76 = 84)
+  let sb_toggle_mac = host
+    .frame_of(host.node_by_testid("sidebar-toggle").unwrap())
+    .unwrap()
+  assert_eq(sb_toggle_mac.x, 84.0)
+  // While sidebar is visible, queue-toolbar does NOT apply titlebar_safe_area (left=18)
+  let sec_title_open = host
+    .frame_of(host.node_by_testid("section-title").unwrap())
+    .unwrap()
+  assert_eq(sec_title_open.x, 18.0)
+
+  // Collapse sidebar -> queue-toolbar now carries titlebar_safe_area (10 + 76 = 86)!
+  host.click(host.node_by_testid("sidebar-toggle").unwrap())
+  assert_eq(root.model().show_sidebar, false)
+  let q_toggle_mac = host
+    .frame_of(host.node_by_testid("sidebar-toggle").unwrap())
+    .unwrap()
+  assert_eq(q_toggle_mac.x, 86.0)
+
+  // Wide monitor resize: reader-column stays bounded at 680 and even relative x > 300!
+  host.set_viewport(1920.0, 1080.0)
+  root.relayout()
+  let col_wide = host.frame_of(col_id).unwrap()
+  assert_eq(col_wide.w, 680.0)
+  assert_true(col_wide.x > 300.0)
+
+  root.dispose()
+
+  // 2. Linux / Web host (titlebar_safe_left=0.0): zero wasted left padding in both states!
+  let (host_lin, root_lin) = @UiNativeTesting.mount_mock_root(
+    @app.notebook_app(),
+    (),
+    viewport_w=1440.0,
+    viewport_h=900.0,
+    titlebar_safe_left=0.0,
+  )
+  let sb_toggle_lin = host_lin
+    .frame_of(host_lin.node_by_testid("sidebar-toggle").unwrap())
+    .unwrap()
+  assert_eq(sb_toggle_lin.x, 8.0)
+  host_lin.click(host_lin.node_by_testid("sidebar-toggle").unwrap())
+  let q_toggle_lin = host_lin
+    .frame_of(host_lin.node_by_testid("sidebar-toggle").unwrap())
+    .unwrap()
+  assert_eq(q_toggle_lin.x, 10.0)
+  root_lin.dispose()
+}

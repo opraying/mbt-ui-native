@@ -44,7 +44,7 @@ priv struct DomNode {
 ///|
 /// Semantic HTML5 / Browser DOM host surface for `opraying/ui-native`.
 ///
-/// Renders all 21 `@UiNative.NativeKind` widgets as accessible HTML5 elements
+/// Renders all 22 `@UiNative.NativeKind` widgets as accessible HTML5 elements
 /// styled via CSS custom properties so any `@UiNative` application runs in Web
 /// browsers with zero application code changes.
 pub struct DomNativeSurface {
@@ -292,6 +292,47 @@ fn px(v : Double) -> String {
 }
 
 ///|
+fn dom_grid_tracks_css(tracks : Array[@UiNative.GridTrack]) -> String {
+  if tracks.is_empty() {
+    return ""
+  }
+  let buf = StringBuilder()
+  for i in 0..<tracks.length() {
+    if i > 0 {
+      buf.write_string(" ")
+    }
+    match tracks[i] {
+      Px(v) => buf.write_string("\{v}px")
+      Fr(v) => buf.write_string("\{v}fr")
+      Percent(v) => buf.write_string("\{v}%")
+      Auto => buf.write_string("auto")
+      MinMaxPxFr(a, b) => buf.write_string("minmax(\{a}px, \{b}fr)")
+    }
+  }
+  buf.to_string()
+}
+
+///|
+fn dom_justify_css(j : @UiNative.Justify) -> String {
+  match j {
+    Start => "flex-start"
+    Center => "center"
+    End => "flex-end"
+    SpaceBetween => "space-between"
+    SpaceAround => "space-around"
+    SpaceEvenly => "space-evenly"
+  }
+}
+
+///|
+fn dom_wrap_css(w : @UiNative.WrapMode) -> String {
+  match w {
+    NoWrap => "nowrap"
+    Wrap => "wrap"
+  }
+}
+
+///|
 fn render_button_label(
   doc : @Dom.Document,
   btn : @Dom.Element,
@@ -487,6 +528,12 @@ fn DomNativeSurface::create_node(
       el.set_class_name("uin-zstack")
       DContainer(el)
     }
+    Grid => {
+      let el = create_el_or_abort(self.doc, "div")
+      el.set_class_name("uin-grid")
+      set_style(el, "display", "grid")
+      DContainer(el)
+    }
     Scroll => {
       let el = create_el_or_abort(self.doc, "div")
       el.set_class_name("uin-scroll")
@@ -642,6 +689,26 @@ fn DomNativeSurface::create_node(
   let node = new_dom_node(kind, widget)
   // Wire semantic DOM events once; handlers consult `node.listener` & `node.syncing`.
   match widget {
+    DContainer(el) =>
+      if kind == Scroll {
+        node.subs.push(
+          el.on("scroll", fn(_ev) {
+            let sx_any = el.as_any().get_prop("scrollLeft")
+            let sy_any = el.as_any().get_prop("scrollTop")
+            let sx : Double = if @JsRuntime.is_nullish(sx_any) {
+              0.0
+            } else {
+              @JsRuntime.from_any(sx_any)
+            }
+            let sy : Double = if @JsRuntime.is_nullish(sy_any) {
+              0.0
+            } else {
+              @JsRuntime.from_any(sy_any)
+            }
+            node.emit(Scroll(sx, sy))
+          }),
+        )
+      }
     DButton(btn) | DRowButton(btn) =>
       node.subs.push(btn.on("click", fn(_ev) { node.emit(Press) }))
     DPopover(_, btn, _) =>
@@ -912,6 +979,8 @@ fn DomNativeSurface::set_prop(
       } else {
         set_style(outer, "flex", "0 0 auto")
       }
+    FlexGrow(v) => set_style(outer, "flexGrow", v.to_string())
+    FlexShrink(v) => set_style(outer, "flexShrink", v.to_string())
     FillCross(fc) =>
       set_style(outer, "alignItems", if fc { "stretch" } else { "flex-start" })
     Align(a) =>
@@ -934,6 +1003,9 @@ fn DomNativeSurface::set_prop(
           set_style(outer, "alignItems", css_align)
         }
       }
+    Justify(j) =>
+      set_style(node.child_host_el(), "justifyContent", dom_justify_css(j))
+    Wrap(w) => set_style(node.child_host_el(), "flexWrap", dom_wrap_css(w))
     Width(w) => {
       let target = match node.widget {
         DPopover(_, _, panel) => panel
@@ -950,8 +1022,55 @@ fn DomNativeSurface::set_prop(
     }
     MinWidth(mw) =>
       set_style(outer, "minWidth", if mw > 0.0 { px(mw) } else { "" })
+    MaxWidth(mw) => {
+      let target = match node.widget {
+        DPopover(_, _, panel) => panel
+        _ => outer
+      }
+      set_style(target, "maxWidth", if mw > 0.0 { px(mw) } else { "" })
+    }
     MinHeight(mh) =>
       set_style(outer, "minHeight", if mh > 0.0 { px(mh) } else { "" })
+    MaxHeight(mh) => {
+      let target = match node.widget {
+        DPopover(_, _, panel) => panel
+        _ => outer
+      }
+      set_style(target, "maxHeight", if mh > 0.0 { px(mh) } else { "" })
+    }
+    GridColumns(tracks) =>
+      set_style(
+        node.child_host_el(),
+        "gridTemplateColumns",
+        dom_grid_tracks_css(tracks),
+      )
+    GridRows(tracks) =>
+      set_style(
+        node.child_host_el(),
+        "gridTemplateRows",
+        dom_grid_tracks_css(tracks),
+      )
+    RowGap(g) =>
+      set_style(
+        node.child_host_el(),
+        "rowGap",
+        if g > 0.0 {
+          px(g)
+        } else {
+          ""
+        },
+      )
+    ColumnGap(g) =>
+      set_style(
+        node.child_host_el(),
+        "columnGap",
+        if g > 0.0 {
+          px(g)
+        } else {
+          ""
+        },
+      )
+    TitlebarSafeArea(_) => ()
     Vertical(v) =>
       match node.widget {
         DDivider(el) => {
@@ -1342,6 +1461,7 @@ pub fn DomNativeSurface::host_ops(
         @JsRuntime.from_fn0(fn() { if !self.closed { flush_cb() } }),
       )
     },
+    engine_layout=false,
   )
 }
 

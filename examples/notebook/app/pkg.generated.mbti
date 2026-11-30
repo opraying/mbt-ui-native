@@ -32,8 +32,10 @@ pub struct NotebookModel {
   note_body_draft : String
   status_toast : String
 }
+pub fn NotebookModel::active_doc_count(Self) -> Int32
 pub fn NotebookModel::archived_doc_count(Self) -> Int32
 pub fn NotebookModel::done_task_count(Self) -> Int32
+pub fn NotebookModel::open_task_count(Self) -> Int32
 pub fn NotebookModel::selected_doc(Self) -> TravelDoc?
 pub fn NotebookModel::summary_json(Self) -> String
 

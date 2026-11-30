@@ -1,16 +1,41 @@
 ///|
-/// Pure-MoonBit macOS AppKit widget helpers: flipped scroll views, passthrough
-/// hairline borders, semantic color/font/alignment resolvers, button styling,
-/// and AutoLayout pinning utilities.
+/// Pure-MoonBit macOS AppKit widget helpers: flipped frame-driven containers,
+/// flipped scroll clip views, passthrough hairline borders, semantic
+/// color/font/alignment resolvers, and Light/Dark-aware button & symbol styling.
+
+///|
+let flipped_container_decl : Ref[@Objc2Runtime.ClassDecl?] = { val: None, }
 
 ///|
 let flipped_clip_decl : Ref[@Objc2Runtime.ClassDecl?] = { val: None, }
 
 ///|
-let flipped_stack_decl : Ref[@Objc2Runtime.ClassDecl?] = { val: None, }
+let passthrough_box_decl : Ref[@Objc2Runtime.ClassDecl?] = { val: None, }
 
 ///|
-let passthrough_box_decl : Ref[@Objc2Runtime.ClassDecl?] = { val: None, }
+fn make_flipped_container_view() -> @AppKit.NSView {
+  let decl = match flipped_container_decl.val {
+    Some(d) => d
+    None => {
+      let d = @Objc2Runtime.ClassDecl::deriving(
+          "MbtUiAppKitFlippedContainerView_\{@Objc2Runtime.image_id()}",
+          @AppKit.NSView::static_class(),
+        )
+        |> @AppKit.NSView::on_is_flipped(fn(_) { true })
+      flipped_container_decl.val = Some(d)
+      d
+    }
+  }
+  let v = match decl.instance() {
+    Some(obj) => @AppKit.NSView::from_object(obj)
+    None =>
+      @AppKit.NSView::with_frame(
+        @CoreFoundation.CGRect::new(0.0, 0.0, 0.0, 0.0),
+      )
+  }
+  v.set_translates_autoresizing_mask_into_constraints(true)
+  v
+}
 
 ///|
 fn make_flipped_clip_view() -> @AppKit.NSClipView {
@@ -30,32 +55,6 @@ fn make_flipped_clip_view() -> @AppKit.NSClipView {
     Some(obj) => @AppKit.NSClipView::from_object(obj)
     None => @AppKit.NSClipView::alloc().init()
   }
-}
-
-///|
-fn make_flipped_stack_view() -> @AppKit.NSStackView {
-  let decl = match flipped_stack_decl.val {
-    Some(d) => d
-    None => {
-      let d = @Objc2Runtime.ClassDecl::deriving(
-          "MbtUiAppKitFlippedStackView_\{@Objc2Runtime.image_id()}",
-          @AppKit.NSStackView::static_class(),
-        )
-        |> @AppKit.NSView::on_is_flipped(fn(_) { true })
-      flipped_stack_decl.val = Some(d)
-      d
-    }
-  }
-  let s = match decl.instance() {
-    Some(obj) => @AppKit.NSStackView::from_object(obj)
-    None => @AppKit.NSStackView::new()
-  }
-  s.as_nsview().set_translates_autoresizing_mask_into_constraints(false)
-  s.set_orientation(@AppKit.NSUserInterfaceLayoutOrientation::vertical())
-  s.set_alignment(@AppKit.NSLayoutAttribute::leading())
-  s.set_distribution(@AppKit.NSStackViewDistribution::fill())
-  s.set_spacing(0.0)
-  s
 }
 
 ///|
@@ -82,215 +81,8 @@ fn make_passthrough_border_box(corner_radius : Double) -> @AppKit.NSBox {
   bx.set_border_color(@AppKit.NSColor::separator_color())
   bx.set_fill_color(@AppKit.NSColor::clear_color())
   bx.set_corner_radius(corner_radius)
-  bx.as_nsview().set_translates_autoresizing_mask_into_constraints(false)
+  bx.as_nsview().set_translates_autoresizing_mask_into_constraints(true)
   bx
-}
-
-///|
-fn make_stack(vertical : Bool) -> @AppKit.NSStackView {
-  let s = @AppKit.NSStackView::new()
-  s.as_nsview().set_translates_autoresizing_mask_into_constraints(false)
-  if vertical {
-    s.set_orientation(@AppKit.NSUserInterfaceLayoutOrientation::vertical())
-    s.set_alignment(@AppKit.NSLayoutAttribute::leading())
-  } else {
-    s.set_orientation(@AppKit.NSUserInterfaceLayoutOrientation::horizontal())
-    s.set_alignment(@AppKit.NSLayoutAttribute::center_y())
-  }
-  s.set_distribution(@AppKit.NSStackViewDistribution::fill())
-  s.set_spacing(0.0)
-  s
-}
-
-///|
-fn pin_all_edges(
-  child : @AppKit.NSView,
-  parent : @AppKit.NSView,
-) -> Array[@AppKit.NSLayoutConstraint] {
-  child.set_translates_autoresizing_mask_into_constraints(false)
-  let c_lead = child
-    .leading_anchor()
-    .as_nslayoutanchor()
-    .constraint_equal_to_anchor(parent.leading_anchor().as_nslayoutanchor())
-  let c_trail = child
-    .trailing_anchor()
-    .as_nslayoutanchor()
-    .constraint_equal_to_anchor(parent.trailing_anchor().as_nslayoutanchor())
-  let c_top = child
-    .top_anchor()
-    .as_nslayoutanchor()
-    .constraint_equal_to_anchor(parent.top_anchor().as_nslayoutanchor())
-  let c_bot = child
-    .bottom_anchor()
-    .as_nslayoutanchor()
-    .constraint_equal_to_anchor(parent.bottom_anchor().as_nslayoutanchor())
-  c_lead.set_active(true)
-  c_trail.set_active(true)
-  c_top.set_active(true)
-  c_bot.set_active(true)
-  [c_top, c_lead, c_bot, c_trail]
-}
-
-///|
-fn pin_zstack_child(
-  child : @AppKit.NSView,
-  parent : @AppKit.NSView,
-  insets : @UiNative.Insets,
-  align : @UiNative.Align,
-) -> Array[@AppKit.NSLayoutConstraint] {
-  child.set_translates_autoresizing_mask_into_constraints(false)
-  let out : Array[@AppKit.NSLayoutConstraint] = []
-  match align {
-    Stretch => {
-      let c_top = child
-        .top_anchor()
-        .as_nslayoutanchor()
-        .constraint_equal_to_anchor_constant(
-          parent.top_anchor().as_nslayoutanchor(),
-          insets.top,
-        )
-      let c_lead = child
-        .leading_anchor()
-        .as_nslayoutanchor()
-        .constraint_equal_to_anchor_constant(
-          parent.leading_anchor().as_nslayoutanchor(),
-          insets.left,
-        )
-      let c_bot = child
-        .bottom_anchor()
-        .as_nslayoutanchor()
-        .constraint_equal_to_anchor_constant(
-          parent.bottom_anchor().as_nslayoutanchor(),
-          -insets.bottom,
-        )
-      let c_trail = child
-        .trailing_anchor()
-        .as_nslayoutanchor()
-        .constraint_equal_to_anchor_constant(
-          parent.trailing_anchor().as_nslayoutanchor(),
-          -insets.right,
-        )
-      out.push(c_top)
-      out.push(c_lead)
-      out.push(c_bot)
-      out.push(c_trail)
-    }
-    Start => {
-      let c_top = child
-        .top_anchor()
-        .as_nslayoutanchor()
-        .constraint_equal_to_anchor_constant(
-          parent.top_anchor().as_nslayoutanchor(),
-          insets.top,
-        )
-      let c_lead = child
-        .leading_anchor()
-        .as_nslayoutanchor()
-        .constraint_equal_to_anchor_constant(
-          parent.leading_anchor().as_nslayoutanchor(),
-          insets.left,
-        )
-      let c_bot = child
-        .bottom_anchor()
-        .as_nslayoutanchor()
-        .constraint_less_than_or_equal_to_anchor_constant(
-          parent.bottom_anchor().as_nslayoutanchor(),
-          -insets.bottom,
-        )
-      let c_trail = child
-        .trailing_anchor()
-        .as_nslayoutanchor()
-        .constraint_less_than_or_equal_to_anchor_constant(
-          parent.trailing_anchor().as_nslayoutanchor(),
-          -insets.right,
-        )
-      out.push(c_top)
-      out.push(c_lead)
-      out.push(c_bot)
-      out.push(c_trail)
-    }
-    Center => {
-      let c_cx = child
-        .center_x_anchor()
-        .as_nslayoutanchor()
-        .constraint_equal_to_anchor_constant(
-          parent.center_x_anchor().as_nslayoutanchor(),
-          (insets.left - insets.right) / 2.0,
-        )
-      let c_cy = child
-        .center_y_anchor()
-        .as_nslayoutanchor()
-        .constraint_equal_to_anchor_constant(
-          parent.center_y_anchor().as_nslayoutanchor(),
-          (insets.top - insets.bottom) / 2.0,
-        )
-      let c_lead = child
-        .leading_anchor()
-        .as_nslayoutanchor()
-        .constraint_greater_than_or_equal_to_anchor_constant(
-          parent.leading_anchor().as_nslayoutanchor(),
-          insets.left,
-        )
-      let c_top = child
-        .top_anchor()
-        .as_nslayoutanchor()
-        .constraint_greater_than_or_equal_to_anchor_constant(
-          parent.top_anchor().as_nslayoutanchor(),
-          insets.top,
-        )
-      out.push(c_cx)
-      out.push(c_cy)
-      out.push(c_lead)
-      out.push(c_top)
-    }
-    End => {
-      let c_bot = child
-        .bottom_anchor()
-        .as_nslayoutanchor()
-        .constraint_equal_to_anchor_constant(
-          parent.bottom_anchor().as_nslayoutanchor(),
-          -insets.bottom,
-        )
-      let c_trail = child
-        .trailing_anchor()
-        .as_nslayoutanchor()
-        .constraint_equal_to_anchor_constant(
-          parent.trailing_anchor().as_nslayoutanchor(),
-          -insets.right,
-        )
-      let c_top = child
-        .top_anchor()
-        .as_nslayoutanchor()
-        .constraint_greater_than_or_equal_to_anchor_constant(
-          parent.top_anchor().as_nslayoutanchor(),
-          insets.top,
-        )
-      let c_lead = child
-        .leading_anchor()
-        .as_nslayoutanchor()
-        .constraint_greater_than_or_equal_to_anchor_constant(
-          parent.leading_anchor().as_nslayoutanchor(),
-          insets.left,
-        )
-      out.push(c_bot)
-      out.push(c_trail)
-      out.push(c_top)
-      out.push(c_lead)
-    }
-  }
-  for c in out {
-    c.set_priority(999.0)
-    c.set_active(true)
-  }
-  out
-}
-
-///|
-fn deactivate_constraints(cs : Array[@AppKit.NSLayoutConstraint]) -> Unit {
-  for c in cs {
-    c.set_active(false)
-  }
-  cs.clear()
 }
 
 ///|
@@ -353,26 +145,6 @@ fn resolve_text_alignment(align : @UiNative.Align) -> @AppKit.NSTextAlignment {
 }
 
 ///|
-fn resolve_stack_alignment(
-  vertical : Bool,
-  align : @UiNative.Align,
-) -> @AppKit.NSLayoutAttribute {
-  if vertical {
-    match align {
-      Start | Stretch => @AppKit.NSLayoutAttribute::leading()
-      Center => @AppKit.NSLayoutAttribute::center_x()
-      End => @AppKit.NSLayoutAttribute::trailing()
-    }
-  } else {
-    match align {
-      Start => @AppKit.NSLayoutAttribute::top()
-      Center | Stretch => @AppKit.NSLayoutAttribute::center_y()
-      End => @AppKit.NSLayoutAttribute::bottom()
-    }
-  }
-}
-
-///|
 fn has_active_ime_marked_text(tf : @AppKit.NSTextField) -> Bool {
   match tf.as_nscontrol().current_editor() {
     Some(ed) =>
@@ -385,7 +157,19 @@ fn has_active_ime_marked_text(tf : @AppKit.NSTextField) -> Bool {
 }
 
 ///|
-fn configure_button_variant(btn : @AppKit.NSButton, variant : String) -> Unit {
+fn is_filled_button_variant(variant : String) -> Bool {
+  match variant {
+    "accent" | "primary" | "danger" | "destructive" => true
+    _ => false
+  }
+}
+
+///|
+fn configure_button_variant(
+  btn : @AppKit.NSButton,
+  variant : String,
+  is_menu~ : Bool = false,
+) -> Unit {
   btn.set_bezel_color(None)
   match variant {
     "plain" | "ghost" | "borderless" => btn.set_bordered(false)
@@ -413,7 +197,11 @@ fn configure_button_variant(btn : @AppKit.NSButton, variant : String) -> Unit {
     }
     _ => {
       btn.set_bordered(true)
-      btn.set_bezel_style(@AppKit.NSBezelStyle::push())
+      if is_menu {
+        btn.set_bezel_style(@AppKit.NSBezelStyle::toolbar())
+      } else {
+        btn.set_bezel_style(@AppKit.NSBezelStyle::push())
+      }
     }
   }
 }
@@ -431,6 +219,7 @@ fn configure_button_symbol(
   }
   match @AppKit.NSImage::image_with_system_symbol_name(symbol) {
     Some(img) => {
+      img.set_template(true)
       btn.set_image(Some(img))
       if has_title {
         btn.set_image_position(@AppKit.NSCellImagePosition::image_leading())
@@ -447,8 +236,9 @@ fn configure_button_symbol(
 fn insert_backdrop_behind(
   parent : @AppKit.NSView,
   backdrop : @AppKit.NSView,
-) -> Array[@AppKit.NSLayoutConstraint] {
-  backdrop.set_translates_autoresizing_mask_into_constraints(false)
+) -> Unit {
+  backdrop.set_translates_autoresizing_mask_into_constraints(true)
+  backdrop.set_frame(parent.bounds())
   let subs = parent.subviews()
   match subs.get_as(0) {
     Some(first) =>
@@ -459,7 +249,6 @@ fn insert_backdrop_behind(
       )
     None => parent.add_subview(backdrop)
   }
-  pin_all_edges(backdrop, parent)
 }
 
 ///|

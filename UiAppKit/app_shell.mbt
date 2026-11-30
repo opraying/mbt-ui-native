@@ -63,16 +63,28 @@ pub fn make_vibrant_window(
 /// Switch `app`'s effective appearance (`None` = System, `Some(false)` = Light,
 /// `Some(true)` = Dark).
 pub fn set_app_appearance(app : @AppKit.NSApplication, dark : Bool?) -> Unit {
-  match dark {
-    None => app.set_appearance(None)
+  let ap : @AppKit.NSAppearance? = match dark {
+    None => None
     Some(false) =>
-      app.set_appearance(
-        @AppKit.NSAppearance::appearance_named("NSAppearanceNameAqua"),
-      )
+      @AppKit.NSAppearance::appearance_named("NSAppearanceNameAqua")
     Some(true) =>
-      app.set_appearance(
-        @AppKit.NSAppearance::appearance_named("NSAppearanceNameDarkAqua"),
-      )
+      @AppKit.NSAppearance::appearance_named("NSAppearanceNameDarkAqua")
+  }
+  app.set_appearance(ap)
+  let wins = app.windows()
+  for i in 0..<wins.len() {
+    let opt_win : @AppKit.NSWindow? = wins.get_as(i)
+    match opt_win {
+      Some(win) => {
+        win.as_nsappearancecustomization().set_appearance(ap)
+        match win.content_view() {
+          Some(cv) => cv.set_needs_display(true)
+          None => ()
+        }
+        win.display_if_needed()
+      }
+      None => ()
+    }
   }
 }
 
@@ -205,6 +217,21 @@ pub fn[Props, Model, Msg] mount_appkit_window(
     initial_url~,
     hydrated_state?,
     graph?,
+  )
+  let resize_name = @AppKit.ns_window_did_resize_notification().unwrap_or(
+    "NSWindowDidResizeNotification",
+  )
+  surface.add_window_sub(
+    @Foundation.NSNotificationCenter::default_center().on_notification(
+      resize_name,
+      object=window.as_nsobject(),
+      fn(_) {
+        if !surface.closed {
+          surface.sync_root_frame()
+          root.relayout()
+        }
+      },
+    ),
   )
   (surface, root)
 }

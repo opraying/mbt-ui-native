@@ -15,6 +15,8 @@ extern "js" fn make_fake_dom_js() -> @JsRuntime.Any =
   #|      checked: false,
   #|      disabled: false,
   #|      focused: false,
+  #|      scrollLeft: 0,
+  #|      scrollTop: 0,
   #|      style: {},
   #|      classList: {
   #|        add(c) { classes.add(c); el.className = [...classes].join(" "); },
@@ -310,4 +312,114 @@ test "DomNativeSurface mounts and interacts with UiNative widgets" {
   mounted.dispose()
   surface.close()
   assert_eq(surface.node_by_testid("btn"), None)
+}
+
+///|
+priv struct V2Model {
+  scroll_x : Double
+  scroll_y : Double
+}
+
+///|
+priv enum V2Msg {
+  Scrolled(Double, Double)
+}
+
+///|
+test "DomNativeSurface supports Grid tracks, MaxWidth/Justify/Wrap, and Scroll events" {
+  let env = make_fake_dom_js()
+  let doc : @Dom.Document = @JsRuntime.from_any(env.get_prop("doc"))
+  let container : @Dom.Element = @JsRuntime.from_any(env.get_prop("root"))
+  let comp : @Ui.UiComp[Unit, V2Model, V2Msg, @Ui.NoEnv] = @Ui.UiComp::make(
+    "V2LayoutWebApp",
+    init=fn(ctx) { ctx.set({ scroll_x: 0.0, scroll_y: 0.0, }) },
+    update=fn(ctx, msg) {
+      match msg {
+        Scrolled(x, y) => ctx.set({ scroll_x: x, scroll_y: y, })
+      }
+    },
+    view=fn(_ctx, _model) {
+      @UiNative.vstack(
+        padding=@UiNative.Insets::all(10.0),
+        max_width=960.0,
+        max_height=720.0,
+        justify=@UiNative.Justify::SpaceBetween,
+        titlebar_safe_area=true,
+        testid="outer",
+        [
+          @UiNative.hstack(
+            justify=@UiNative.Justify::SpaceEvenly,
+            wrap=@UiNative.WrapMode::Wrap,
+            flex_grow=2.0,
+            flex_shrink=0.5,
+            testid="toolbar",
+            [@UiNative.label("One"), @UiNative.label("Two")],
+          ),
+          @UiNative.grid(
+            columns=[
+              @UiNative.GridTrack::Px(120.0),
+              @UiNative.GridTrack::Fr(1.0),
+              @UiNative.GridTrack::Percent(25.0),
+              @UiNative.GridTrack::Auto,
+              @UiNative.GridTrack::MinMaxPxFr(180.0, 1.0),
+            ],
+            rows=[@UiNative.GridTrack::Auto, @UiNative.GridTrack::Fr(2.0)],
+            row_gap=12.0,
+            column_gap=16.0,
+            testid="cards",
+            [@UiNative.label("A"), @UiNative.label("B")],
+          ),
+          @UiNative.scroll(
+            on_scroll=fn(x, y) { Scrolled(x, y) },
+            testid="scroller",
+            [@UiNative.label("Row 1"), @UiNative.label("Row 2")],
+          ),
+        ],
+      )
+    },
+  )
+  let (surface, mounted) = @UiNativeDom.mount_in_dom(doc, container, comp, ())
+  // Verify MaxWidth / MaxHeight / Justify / TitlebarSafeArea (0px on web).
+  let outer_el = surface
+    .element_of(surface.node_by_testid("outer").unwrap())
+    .unwrap()
+  let outer_style = outer_el.as_any().get_prop("style")
+  assert_eq(outer_style.get_prop("maxWidth").to_string(), "960px")
+  assert_eq(outer_style.get_prop("maxHeight").to_string(), "720px")
+  assert_eq(outer_style.get_prop("justifyContent").to_string(), "space-between")
+  assert_eq(outer_style.get_prop("padding").to_string(), "10px 10px 10px 10px")
+  // Verify Justify / Wrap / FlexGrow / FlexShrink on HStack.
+  let tb_el = surface
+    .element_of(surface.node_by_testid("toolbar").unwrap())
+    .unwrap()
+  let tb_style = tb_el.as_any().get_prop("style")
+  assert_eq(tb_style.get_prop("justifyContent").to_string(), "space-evenly")
+  assert_eq(tb_style.get_prop("flexWrap").to_string(), "wrap")
+  assert_eq(tb_style.get_prop("flexGrow").to_string(), "2")
+  assert_eq(tb_style.get_prop("flexShrink").to_string(), "0.5")
+  // Verify Grid display, template tracks, and row/column gaps.
+  let grid_el = surface
+    .element_of(surface.node_by_testid("cards").unwrap())
+    .unwrap()
+  let grid_style = grid_el.as_any().get_prop("style")
+  assert_eq(grid_style.get_prop("display").to_string(), "grid")
+  assert_eq(
+    grid_style.get_prop("gridTemplateColumns").to_string(),
+    "120px 1fr 25% auto minmax(180px, 1fr)",
+  )
+  assert_eq(grid_style.get_prop("gridTemplateRows").to_string(), "auto 2fr")
+  assert_eq(grid_style.get_prop("rowGap").to_string(), "12px")
+  assert_eq(grid_style.get_prop("columnGap").to_string(), "16px")
+  // Verify Scroll event dispatches NativeEvent::Scroll(scrollLeft, scrollTop).
+  let scroller_el = surface
+    .element_of(surface.node_by_testid("scroller").unwrap())
+    .unwrap()
+  scroller_el.as_any().set_prop("scrollLeft", @JsRuntime.any(24.0))
+  scroller_el.as_any().set_prop("scrollTop", @JsRuntime.any(180.0))
+  let ev_scroll = @JsRuntime.from_entries([("type", @JsRuntime.any("scroll"))])
+  ignore(scroller_el.as_any().call("dispatchEvent", [ev_scroll]))
+  assert_eq(mounted.model().scroll_x, 24.0)
+  assert_eq(mounted.model().scroll_y, 180.0)
+  mounted.dispose()
+  surface.close()
 }

@@ -64,43 +64,45 @@ fn render_sidebar(m : NotebookModel) -> @Ui.ViewNode[NotebookMsg, @Ui.NoEnv] {
       symbol="square.and.pencil",
       variant="plain",
       width=310.0,
-      height=29.0,
       key="new-note-popover",
       testid="new-note-popover",
       [
-        @UiNative.label("New Note", font_size=14.0, weight=Semibold),
-        @UiNative.text_field(
-          value=m.note_title_draft,
-          placeholder="Note title",
-          on_edit=fn(s) { EditNoteTitle(s) },
-          key="note-title-input",
-          testid="note-title-input",
-        ),
-        @UiNative.text_field(
-          value=m.note_body_draft,
-          placeholder="Write a short note…",
-          on_edit=fn(s) { EditNoteBody(s) },
-          on_submit=fn(_) { SubmitQuickNote },
-          key="note-body-input",
-          testid="note-body-input",
-        ),
-        @UiNative.hstack(spacing=8.0, [
-          @UiNative.spacer(),
-          @UiNative.button(
-            "Cancel",
-            on_press=DismissQuickNotePopover,
-            variant="bezel",
-            key="cancel-note-btn",
-            testid="cancel-note-btn",
+        @UiNative.vstack(spacing=10.0, padding=@UiNative.Insets::all(14.0), [
+          @UiNative.label("New Note", font_size=14.0, weight=Semibold),
+          @UiNative.text_field(
+            value=m.note_title_draft,
+            placeholder="Note title",
+            on_edit=fn(s) { EditNoteTitle(s) },
+            key="note-title-input",
+            testid="note-title-input",
           ),
-          @UiNative.button(
-            "Add to Inbox",
-            on_press=SubmitQuickNote,
-            variant="accent",
-            disabled=m.note_title_draft.trim().is_empty(),
-            key="save-note-btn",
-            testid="save-note-btn",
+          @UiNative.text_field(
+            value=m.note_body_draft,
+            placeholder="Write a short note…",
+            on_edit=fn(s) { EditNoteBody(s) },
+            on_submit=fn(_) { SubmitQuickNote },
+            key="note-body-input",
+            testid="note-body-input",
           ),
+          @UiNative.hstack(spacing=8.0, align=Center, [
+            @UiNative.spacer(),
+            @UiNative.button(
+              "Cancel",
+              on_press=DismissQuickNotePopover,
+              variant="bezel",
+              color=Primary,
+              key="cancel-note-btn",
+              testid="cancel-note-btn",
+            ),
+            @UiNative.button(
+              "Add to Inbox",
+              on_press=SubmitQuickNote,
+              variant="accent",
+              disabled=m.note_title_draft.trim().is_empty(),
+              key="save-note-btn",
+              testid="save-note-btn",
+            ),
+          ]),
         ]),
       ],
     ),
@@ -154,14 +156,23 @@ fn render_sidebar(m : NotebookModel) -> @Ui.ViewNode[NotebookMsg, @Ui.NoEnv] {
     [
       @UiNative.hstack(
         spacing=6.0,
-        padding=@UiNative.Insets::make(top=12.0, left=80.0, right=10.0),
+        padding=@UiNative.Insets::make(
+          top=10.0,
+          bottom=4.0,
+          left=8.0,
+          right=10.0,
+        ),
+        align=Center,
         height=38.0,
+        titlebar_safe_area=true,
+        key="sidebar-toolbar",
+        testid="sidebar-toolbar",
         [
           @UiNative.button(
             "",
             on_press=ToggleSidebar,
             symbol="sidebar.left",
-            variant="plain",
+            variant="toolbar",
             color=Secondary,
             width=28.0,
             height=24.0,
@@ -211,6 +222,7 @@ fn render_due_badge(
   let is_accent = !checked && in_queue && due == "Today"
   @UiNative.hstack(
     padding=@UiNative.Insets::xy(7.0, 2.0),
+    align=Center,
     surface=if is_accent { Banner } else { SubtleCard },
     corner_radius=8.0,
     [
@@ -231,6 +243,39 @@ fn render_due_badge(
 }
 
 ///|
+fn render_stat_card(
+  title : String,
+  value : String,
+  symbol : String,
+  color : @UiNative.ColorToken,
+  id : String,
+) -> @Ui.ViewNode[NotebookMsg, @Ui.NoEnv] {
+  @UiNative.vstack(
+    spacing=4.0,
+    padding=@UiNative.Insets::make(top=10.0, bottom=10.0, left=12.0, right=12.0),
+    surface=SubtleCard,
+    corner_radius=10.0,
+    border=true,
+    key="stat-\{id}",
+    testid="stat-\{id}",
+    [
+      @UiNative.hstack(spacing=5.0, align=Center, [
+        @UiNative.icon(symbol, size=12.0, color~),
+        @UiNative.label(title, font_size=11.0, weight=Medium, color=Secondary),
+      ]),
+      @UiNative.label(
+        value,
+        font_size=20.0,
+        weight=Bold,
+        color=Primary,
+        key="stat-val-\{id}",
+        testid="stat-val-\{id}",
+      ),
+    ],
+  )
+}
+
+///|
 fn render_queue_pane(
   m : NotebookModel,
   selected_doc : TravelDoc?,
@@ -243,7 +288,7 @@ fn render_queue_pane(
         "",
         on_press=ToggleSidebar,
         symbol="sidebar.left",
-        variant="plain",
+        variant="toolbar",
         color=Secondary,
         width=28.0,
         height=24.0,
@@ -259,6 +304,7 @@ fn render_queue_pane(
       role=Title,
       font_size=16.0,
       weight=Semibold,
+      color=Primary,
       key="section-title",
       testid="section-title",
     ),
@@ -288,8 +334,12 @@ fn render_queue_pane(
       ],
       on_select=fn(a) { QueueMenuAction(a) },
       symbol="ellipsis.circle",
+      variant="toolbar",
+      width=30.0,
+      height=26.0,
       key="queue-more-menu",
       testid="queue-more-menu",
+      tooltip="Task Options",
     ),
   )
 
@@ -299,6 +349,7 @@ fn render_queue_pane(
       @UiNative.vstack(
         spacing=6.0,
         padding=@UiNative.Insets::make(top=60.0, left=20.0, right=20.0),
+        align=Center,
         key="queue-empty",
         testid="queue-empty",
         [
@@ -375,6 +426,7 @@ fn render_queue_pane(
               left=8.0,
               right=4.0,
             ),
+            align=Center,
             key="qrow-\{tid}",
             row_children,
           ),
@@ -395,11 +447,16 @@ fn render_queue_pane(
     @UiNative.hstack(
       spacing=6.0,
       padding=@UiNative.Insets::make(
-        top=if m.show_sidebar { 10.0 } else { 14.0 },
-        left=if m.show_sidebar { 18.0 } else { 84.0 },
+        top=10.0,
+        bottom=6.0,
+        left=if m.show_sidebar { 18.0 } else { 10.0 },
         right=12.0,
       ),
+      align=Center,
       height=50.0,
+      titlebar_safe_area=!m.show_sidebar,
+      key="queue-toolbar",
+      testid="queue-toolbar",
       header_children,
     ),
     @UiNative.scroll(
@@ -431,6 +488,7 @@ fn render_queue_pane(
                   left=12.0,
                   right=10.0,
                 ),
+                align=Center,
                 surface=Banner,
                 corner_radius=14.0,
                 key="archive-banner",
@@ -472,6 +530,7 @@ fn render_queue_pane(
         left=16.0,
         right=16.0,
       ),
+      align=Center,
       [
         @UiNative.spacer(),
         @UiNative.popover(
@@ -480,42 +539,48 @@ fn render_queue_pane(
           on_dismiss=DismissAddTaskPopover,
           title="New Task",
           symbol="plus",
-          variant="glass",
+          variant="toolbar",
           anchor_width=166.0,
           width=290.0,
-          height=32.0,
           disabled=selected_doc is None,
           key="new-task-popover",
           testid="new-task-popover",
           [
-            @UiNative.label("New Task", font_size=14.0, weight=Semibold),
-            @UiNative.label(selected_title, font_size=12.0, color=Secondary),
-            @UiNative.text_field(
-              value=m.task_draft,
-              placeholder="Task title",
-              on_edit=fn(s) { EditTaskDraft(s) },
-              on_submit=fn(_) { SubmitNewTask },
-              key="new-task-input",
-              testid="new-task-input",
+            @UiNative.vstack(
+              spacing=10.0,
+              padding=@UiNative.Insets::all(14.0),
+              [
+                @UiNative.label("New Task", font_size=14.0, weight=Semibold),
+                @UiNative.label(selected_title, font_size=12.0, color=Secondary),
+                @UiNative.text_field(
+                  value=m.task_draft,
+                  placeholder="Task title",
+                  on_edit=fn(s) { EditTaskDraft(s) },
+                  on_submit=fn(_) { SubmitNewTask },
+                  key="new-task-input",
+                  testid="new-task-input",
+                ),
+                @UiNative.hstack(spacing=8.0, align=Center, [
+                  @UiNative.spacer(),
+                  @UiNative.button(
+                    "Cancel",
+                    on_press=DismissAddTaskPopover,
+                    variant="bezel",
+                    color=Primary,
+                    key="cancel-task-btn",
+                    testid="cancel-task-btn",
+                  ),
+                  @UiNative.button(
+                    "Add Task",
+                    on_press=SubmitNewTask,
+                    variant="accent",
+                    disabled=m.task_draft.trim().is_empty(),
+                    key="confirm-task-btn",
+                    testid="confirm-task-btn",
+                  ),
+                ]),
+              ],
             ),
-            @UiNative.hstack(spacing=8.0, [
-              @UiNative.spacer(),
-              @UiNative.button(
-                "Cancel",
-                on_press=DismissAddTaskPopover,
-                variant="bezel",
-                key="cancel-task-btn",
-                testid="cancel-task-btn",
-              ),
-              @UiNative.button(
-                "Add Task",
-                on_press=SubmitNewTask,
-                variant="accent",
-                disabled=m.task_draft.trim().is_empty(),
-                key="confirm-task-btn",
-                testid="confirm-task-btn",
-              ),
-            ]),
           ],
         ),
         @UiNative.spacer(),
@@ -546,6 +611,7 @@ fn render_reader_pane(
         @UiNative.vstack(
           spacing=8.0,
           padding=@UiNative.Insets::make(top=140.0, left=40.0, right=40.0),
+          align=Center,
           grow=true,
           key="reader-empty",
           testid="reader-empty",
@@ -575,10 +641,10 @@ fn render_reader_pane(
           "",
           on_press=SelectDoc(""),
           symbol="xmark",
-          variant="plain",
+          variant="toolbar",
           color=Secondary,
-          width=30.0,
-          height=28.0,
+          width=28.0,
+          height=26.0,
           key="close-doc-btn",
           testid="close-doc-btn",
           tooltip="Close Note",
@@ -602,7 +668,9 @@ fn render_reader_pane(
           "Copy Note",
           on_press=CopySelectedNote,
           symbol="doc.on.doc",
-          variant="capsule",
+          variant="toolbar",
+          color=Primary,
+          height=26.0,
           key="copy-note-btn",
           testid="copy-note-btn",
         ),
@@ -616,8 +684,12 @@ fn render_reader_pane(
             ("17", "Large (17pt)"),
           ],
           on_select=fn(a) { SetTextSize(a) },
+          variant="toolbar",
+          width=38.0,
+          height=26.0,
           key="text-size-menu",
           testid="text-size-menu",
+          tooltip="Text Size",
         ),
       )
       toolbar_items.push(
@@ -629,8 +701,12 @@ fn render_reader_pane(
           ],
           on_select=fn(a) { ReaderMenuAction(a) },
           symbol="ellipsis",
+          variant="toolbar",
+          width=30.0,
+          height=26.0,
           key="reader-more-menu",
           testid="reader-more-menu",
+          tooltip="Note Actions",
         ),
       )
       card_children.push(
@@ -642,8 +718,11 @@ fn render_reader_pane(
             left=14.0,
             right=14.0,
           ),
+          align=Center,
           height=48.0,
           surface=Toolbar,
+          key="reader-toolbar",
+          testid="reader-toolbar",
           toolbar_items,
         ),
       )
@@ -653,6 +732,7 @@ fn render_reader_pane(
       let meta_nodes : Array[@Ui.ViewNode[NotebookMsg, @Ui.NoEnv]] = [
         @UiNative.hstack(
           padding=@UiNative.Insets::xy(8.0, 2.0),
+          align=Center,
           surface=SubtleCard,
           corner_radius=8.0,
           [
@@ -670,6 +750,7 @@ fn render_reader_pane(
           @UiNative.hstack(
             spacing=4.0,
             padding=@UiNative.Insets::xy(7.0, 2.0),
+            align=Center,
             surface=Banner,
             corner_radius=8.0,
             [
@@ -687,10 +768,10 @@ fn render_reader_pane(
       for tag in doc.tags {
         meta_nodes.push(@UiNative.label(tag, font_size=11.5, color=Secondary))
       }
-      article.push(@UiNative.hstack(spacing=8.0, meta_nodes))
+      article.push(@UiNative.hstack(spacing=8.0, align=Center, meta_nodes))
 
       article.push(
-        @UiNative.hstack(spacing=10.0, [
+        @UiNative.hstack(spacing=10.0, align=Center, [
           @UiNative.icon(ring_sym, size=22.0, color=ring_color),
           @UiNative.paragraph(
             doc.title,
@@ -698,15 +779,50 @@ fn render_reader_pane(
             font_size=m.text_size + 11.0,
             weight=Bold,
             selectable=true,
+            grow=true,
+            flex_shrink=1.0,
             key="reader-title",
             testid="reader-title",
           ),
         ]),
       )
 
+      article.push(
+        @UiNative.grid(
+          columns=[Fr(1.0), Fr(1.0), Fr(1.0)],
+          rows=[Px(68.0)],
+          column_gap=10.0,
+          key="trip-stats-grid",
+          testid="trip-stats-grid",
+          [
+            render_stat_card(
+              "Notes",
+              m.active_doc_count().to_string(),
+              "doc.text",
+              Blue,
+              "notes",
+            ),
+            render_stat_card(
+              "Open Stops",
+              m.open_task_count().to_string(),
+              "map",
+              Orange,
+              "open",
+            ),
+            render_stat_card(
+              "Completed",
+              m.done_task_count().to_string(),
+              "checkmark.circle.fill",
+              Green,
+              "completed",
+            ),
+          ],
+        ),
+      )
+
       if total_cnt > 0 {
         article.push(
-          @UiNative.hstack(spacing=10.0, [
+          @UiNative.hstack(spacing=10.0, align=Center, [
             @UiNative.progress(
               value=done_cnt.to_double(),
               min=0.0,
@@ -760,6 +876,7 @@ fn render_reader_pane(
             @UiNative.hstack(
               spacing=8.0,
               padding=@UiNative.Insets::xy(0.0, 3.0),
+              align=Center,
               key="rrow-\{tid}",
               r_row,
             ),
@@ -768,7 +885,7 @@ fn render_reader_pane(
         article.push(
           @UiNative.vstack(
             spacing=4.0,
-            padding=@UiNative.Insets::make(top=12.0),
+            padding=@UiNative.Insets::make(top=10.0),
             checklist_nodes,
           ),
         )
@@ -810,7 +927,7 @@ fn render_reader_pane(
         article.push(
           @UiNative.vstack(
             spacing=12.0,
-            padding=@UiNative.Insets::make(top=18.0),
+            padding=@UiNative.Insets::make(top=14.0),
             story,
           ),
         )
@@ -820,7 +937,12 @@ fn render_reader_pane(
         article.push(
           @UiNative.vstack(
             spacing=8.0,
-            padding=@UiNative.Insets::all(16.0),
+            padding=@UiNative.Insets::make(
+              top=16.0,
+              bottom=24.0,
+              left=16.0,
+              right=16.0,
+            ),
             surface=SubtleCard,
             corner_radius=12.0,
             border=true,
@@ -843,16 +965,27 @@ fn render_reader_pane(
 
       card_children.push(
         @UiNative.scroll(
-          spacing=12.0,
+          spacing=0.0,
           padding=@UiNative.Insets::make(
-            top=14.0,
+            top=18.0,
             bottom=44.0,
-            left=36.0,
-            right=36.0,
+            left=28.0,
+            right=28.0,
           ),
+          align=Center,
           grow=true,
           key="reader-scroll-\{doc.id}",
-          article,
+          testid="reader-scroll",
+          [
+            @UiNative.vstack(
+              spacing=14.0,
+              max_width=680.0,
+              fill_cross=true,
+              key="reader-column",
+              testid="reader-column",
+              article,
+            ),
+          ],
         ),
       )
     }

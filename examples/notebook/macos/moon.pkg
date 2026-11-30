@@ -1,5 +1,6 @@
 import {
   "moonbitlang/core/env",
+  "opraying/objc2/CoreFoundation",
   "opraying/objc2/Foundation",
   "opraying/objc2/AppKit",
   "opraying/ui-native/UiAppKit",
