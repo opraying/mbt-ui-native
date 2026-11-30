@@ -1,0 +1,12 @@
+import {
+  "moonbitlang/core/json",
+  "opraying/ui/Ui",
+  "opraying/ui-native/UiNative",
+  "opraying/ui-native/UiNativeReconciler",
+  "opraying/objc2/Objc2Runtime",
+  "opraying/objc2/CoreFoundation",
+  "opraying/objc2/Foundation",
+  "opraying/objc2/AppKit",
+}
+
+supported_targets = "native"

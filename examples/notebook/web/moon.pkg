@@ -1,0 +1,10 @@
+import {
+  "opraying/js/Dom",
+  "opraying/js/JsRuntime",
+  "opraying/ui-native/UiNativeDom",
+  "opraying/ui-native/examples/notebook/app",
+}
+
+supported_targets = "js"
+
+pkgtype(kind: "executable")

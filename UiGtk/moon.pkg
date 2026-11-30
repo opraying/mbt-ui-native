@@ -1,0 +1,12 @@
+import {
+  "opraying/linux/Gdk",
+  "opraying/linux/GLib",
+  "opraying/linux/Gtk",
+  "opraying/linux/LinuxRuntime",
+  "opraying/linux/Pango",
+  "opraying/ui/Ui",
+  "opraying/ui-native/UiNative",
+  "opraying/ui-native/UiNativeReconciler",
+}
+
+supported_targets = "native"

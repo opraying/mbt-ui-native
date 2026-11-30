@@ -1,0 +1,88 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "opraying/ui-native/examples/notebook/app"
+
+import {
+  "moonbitlang/core/json",
+  "opraying/ui/Ui",
+}
+
+// Values
+pub fn initial_notebook() -> NotebookModel
+
+pub fn notebook_app() -> @Ui.UiComp[Unit, NotebookModel, NotebookMsg, @Ui.NoEnv]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @json.FromJson, @json.ToJson)
+pub struct NotebookModel {
+  documents : Array[TravelDoc]
+  tasks : Array[TravelTask]
+  document_id : String
+  section : String
+  filter : String
+  query : String
+  show_sidebar : Bool
+  show_completed : Bool
+  text_size : Double
+  adding_task : Bool
+  task_draft : String
+  composing_note : Bool
+  note_title_draft : String
+  note_body_draft : String
+  status_toast : String
+}
+pub fn NotebookModel::archived_doc_count(Self) -> Int32
+pub fn NotebookModel::done_task_count(Self) -> Int32
+pub fn NotebookModel::selected_doc(Self) -> TravelDoc?
+pub fn NotebookModel::summary_json(Self) -> String
+
+pub(all) enum NotebookMsg {
+  ToggleSidebar
+  SetSection(String)
+  SetFilter(String)
+  SetQuery(String)
+  SelectDoc(String)
+  SetTaskDone(String, Bool)
+  ArchiveDoc(String)
+  ToggleAddTaskPopover
+  DismissAddTaskPopover
+  EditTaskDraft(String)
+  SubmitNewTask
+  ToggleQuickNotePopover
+  DismissQuickNotePopover
+  EditNoteTitle(String)
+  EditNoteBody(String)
+  SubmitQuickNote
+  QueueMenuAction(String)
+  SetTextSize(String)
+  CopySelectedNote
+  ClipboardCopied(String)
+  ReaderMenuAction(String)
+}
+
+#derive(Eq, @json.FromJson, @json.ToJson)
+pub struct TravelDoc {
+  id : String
+  title : String
+  space : String
+  tags : Array[String]
+  pinned : Bool
+  archived : Bool
+  lead : String
+  body : String
+  next_stop : String
+}
+
+#derive(Eq, @json.FromJson, @json.ToJson)
+pub struct TravelTask {
+  id : String
+  document_id : String
+  title : String
+  due : String
+  done : Bool
+}
+
+// Type aliases
+
+// Traits

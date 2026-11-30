@@ -1,0 +1,1105 @@
+///|
+/// Kestrel Travel Notebook ("From Naples to the Alps") rendered 100%
+/// declaratively via pure MoonBit `@Ui` + `@UiNative` (zero JS engine!).
+
+///|
+fn completion_symbol(
+  done : Int32,
+  total : Int32,
+) -> (String, @UiNative.ColorToken) {
+  if total > 0 && done == total {
+    ("checkmark.circle.fill", Blue)
+  } else if done > 0 {
+    ("circle.lefthalf.filled", Blue)
+  } else {
+    ("circle.dotted", Secondary)
+  }
+}
+
+///|
+fn render_sidebar_row(
+  m : NotebookModel,
+  name : String,
+  symbol : String,
+  color : @UiNative.ColorToken,
+) -> @Ui.ViewNode[NotebookMsg, @Ui.NoEnv] {
+  let selected = m.section == name
+  let badge = section_badge_count(m, name)
+  let children : Array[@Ui.ViewNode[NotebookMsg, @Ui.NoEnv]] = [
+    @UiNative.icon(symbol, size=14.0, color~),
+    @UiNative.label(
+      name,
+      font_size=13.0,
+      weight=if selected { Semibold } else { Regular },
+      color=Primary,
+    ),
+    @UiNative.spacer(),
+  ]
+  if badge > 0 {
+    children.push(
+      @UiNative.label(badge.to_string(), font_size=11.5, color=Secondary),
+    )
+  }
+  @UiNative.row_button(
+    on_press=SetSection(name),
+    selected~,
+    spacing=7.0,
+    padding=@UiNative.Insets::xy(8.0, 0.0),
+    height=28.0,
+    corner_radius=7.0,
+    key="sec-\{name}",
+    testid="sec-\{name}",
+    children,
+  )
+}
+
+///|
+fn render_sidebar(m : NotebookModel) -> @Ui.ViewNode[NotebookMsg, @Ui.NoEnv] {
+  let nav_items : Array[@Ui.ViewNode[NotebookMsg, @Ui.NoEnv]] = [
+    @UiNative.popover(
+      open=m.composing_note,
+      on_toggle=ToggleQuickNotePopover,
+      on_dismiss=DismissQuickNotePopover,
+      title="New Note",
+      symbol="square.and.pencil",
+      variant="plain",
+      width=310.0,
+      height=29.0,
+      key="new-note-popover",
+      testid="new-note-popover",
+      [
+        @UiNative.label("New Note", font_size=14.0, weight=Semibold),
+        @UiNative.text_field(
+          value=m.note_title_draft,
+          placeholder="Note title",
+          on_edit=fn(s) { EditNoteTitle(s) },
+          key="note-title-input",
+          testid="note-title-input",
+        ),
+        @UiNative.text_field(
+          value=m.note_body_draft,
+          placeholder="Write a short note…",
+          on_edit=fn(s) { EditNoteBody(s) },
+          on_submit=fn(_) { SubmitQuickNote },
+          key="note-body-input",
+          testid="note-body-input",
+        ),
+        @UiNative.hstack(spacing=8.0, [
+          @UiNative.spacer(),
+          @UiNative.button(
+            "Cancel",
+            on_press=DismissQuickNotePopover,
+            variant="bezel",
+            key="cancel-note-btn",
+            testid="cancel-note-btn",
+          ),
+          @UiNative.button(
+            "Add to Inbox",
+            on_press=SubmitQuickNote,
+            variant="accent",
+            disabled=m.note_title_draft.trim().is_empty(),
+            key="save-note-btn",
+            testid="save-note-btn",
+          ),
+        ]),
+      ],
+    ),
+    render_sidebar_row(m, "All Notes", "doc.text", Secondary),
+    render_sidebar_row(m, "Inbox", "tray", Secondary),
+    render_sidebar_row(m, "Tasks", "checklist", Primary),
+    render_sidebar_row(m, "Pinned", "pin", Secondary),
+    render_sidebar_row(m, "Archive", "archivebox", Secondary),
+    @UiNative.vstack(
+      padding=@UiNative.Insets::make(top=12.0, bottom=2.0, left=8.0),
+      [
+        @UiNative.label(
+          "Travel notebook",
+          role=SectionHeader,
+          font_size=11.0,
+          weight=Semibold,
+          color=Secondary,
+        ),
+      ],
+    ),
+  ]
+  for item in space_items() {
+    let (name, sym, color) = item
+    nav_items.push(render_sidebar_row(m, name, sym, color))
+  }
+  nav_items.push(
+    @UiNative.vstack(
+      padding=@UiNative.Insets::make(top=12.0, bottom=2.0, left=8.0),
+      [
+        @UiNative.label(
+          "Tags",
+          role=SectionHeader,
+          font_size=11.0,
+          weight=Semibold,
+          color=Secondary,
+        ),
+      ],
+    ),
+  )
+  for tag in sorted_unique_tags(m.documents) {
+    nav_items.push(render_sidebar_row(m, tag, "tag", Secondary))
+  }
+
+  @UiNative.vstack(
+    spacing=8.0,
+    width=224.0,
+    fill_cross=true,
+    surface=Sidebar,
+    key="sidebar-pane",
+    testid="sidebar-pane",
+    [
+      @UiNative.hstack(
+        spacing=6.0,
+        padding=@UiNative.Insets::make(top=12.0, left=80.0, right=10.0),
+        height=38.0,
+        [
+          @UiNative.button(
+            "",
+            on_press=ToggleSidebar,
+            symbol="sidebar.left",
+            variant="plain",
+            color=Secondary,
+            width=28.0,
+            height=24.0,
+            key="sidebar-toggle",
+            testid="sidebar-toggle",
+            tooltip="Hide Sidebar",
+          ),
+          @UiNative.spacer(),
+          @UiNative.label(
+            "Kestrel",
+            font_size=11.5,
+            weight=Semibold,
+            color=Secondary,
+          ),
+        ],
+      ),
+      @UiNative.vstack(padding=@UiNative.Insets::xy(10.0, 0.0), [
+        @UiNative.search_field(
+          value=m.query,
+          placeholder="Search trip notes…",
+          on_edit=fn(q) { SetQuery(q) },
+          key="search-notes",
+          testid="search-notes",
+        ),
+      ]),
+      @UiNative.scroll(
+        spacing=2.0,
+        padding=@UiNative.Insets::make(
+          top=2.0,
+          bottom=14.0,
+          left=8.0,
+          right=8.0,
+        ),
+        grow=true,
+        nav_items,
+      ),
+    ],
+  )
+}
+
+///|
+fn render_due_badge(
+  due : String,
+  checked : Bool,
+  in_queue : Bool,
+) -> @Ui.ViewNode[NotebookMsg, @Ui.NoEnv] {
+  let is_accent = !checked && in_queue && due == "Today"
+  @UiNative.hstack(
+    padding=@UiNative.Insets::xy(7.0, 2.0),
+    surface=if is_accent { Banner } else { SubtleCard },
+    corner_radius=8.0,
+    [
+      @UiNative.label(
+        due,
+        font_size=11.0,
+        weight=Medium,
+        color=if is_accent {
+          Accent
+        } else if checked {
+          Tertiary
+        } else {
+          Secondary
+        },
+      ),
+    ],
+  )
+}
+
+///|
+fn render_queue_pane(
+  m : NotebookModel,
+  selected_doc : TravelDoc?,
+) -> @Ui.ViewNode[NotebookMsg, @Ui.NoEnv] {
+  let docs = visible_documents(m)
+  let header_children : Array[@Ui.ViewNode[NotebookMsg, @Ui.NoEnv]] = []
+  if !m.show_sidebar {
+    header_children.push(
+      @UiNative.button(
+        "",
+        on_press=ToggleSidebar,
+        symbol="sidebar.left",
+        variant="plain",
+        color=Secondary,
+        width=28.0,
+        height=24.0,
+        key="sidebar-toggle",
+        testid="sidebar-toggle",
+        tooltip="Show Sidebar",
+      ),
+    )
+  }
+  header_children.push(
+    @UiNative.label(
+      m.section,
+      role=Title,
+      font_size=16.0,
+      weight=Semibold,
+      key="section-title",
+      testid="section-title",
+    ),
+  )
+  header_children.push(@UiNative.spacer())
+  header_children.push(
+    @UiNative.segmented(
+      [("All", "All"), ("Today", "Today"), ("Upcoming", "Upcoming")],
+      selected=m.filter,
+      on_change=fn(f) { SetFilter(f) },
+      key="task-filter",
+      testid="task-filter",
+    ),
+  )
+  header_children.push(
+    @UiNative.menu_button(
+      "",
+      [
+        (
+          "toggle_completed",
+          if m.show_completed {
+            "Hide Completed"
+          } else {
+            "Show Completed"
+          },
+        ),
+      ],
+      on_select=fn(a) { QueueMenuAction(a) },
+      symbol="ellipsis.circle",
+      key="queue-more-menu",
+      testid="queue-more-menu",
+    ),
+  )
+
+  let list_nodes : Array[@Ui.ViewNode[NotebookMsg, @Ui.NoEnv]] = []
+  if docs.is_empty() {
+    list_nodes.push(
+      @UiNative.vstack(
+        spacing=6.0,
+        padding=@UiNative.Insets::make(top=60.0, left=20.0, right=20.0),
+        key="queue-empty",
+        testid="queue-empty",
+        [
+          @UiNative.icon("checklist", size=28.0, color=Secondary),
+          @UiNative.label("No matching notes", font_size=15.0, weight=Semibold),
+          @UiNative.label(
+            "Try another section, filter, or search query.",
+            font_size=12.5,
+            color=Secondary,
+          ),
+        ],
+      ),
+    )
+  } else {
+    for doc in docs {
+      let group_tasks = visible_tasks_for(m, doc.id)
+      let (done_cnt, total_cnt) = doc_completion(m.tasks, doc.id)
+      let (ring_sym, ring_color) = completion_symbol(done_cnt, total_cnt)
+      let is_selected = doc.id == m.document_id
+      let group_children : Array[@Ui.ViewNode[NotebookMsg, @Ui.NoEnv]] = [
+        @UiNative.row_button(
+          on_press=SelectDoc(doc.id),
+          selected=is_selected,
+          spacing=8.0,
+          padding=@UiNative.Insets::xy(6.0, 0.0),
+          height=30.0,
+          corner_radius=7.0,
+          key="doc-row-\{doc.id}",
+          testid="doc-row-\{doc.id}",
+          [
+            @UiNative.icon(ring_sym, size=15.0, color=ring_color),
+            @UiNative.label(
+              doc.title,
+              font_size=14.0,
+              weight=Semibold,
+              color=Primary,
+            ),
+            @UiNative.spacer(),
+            if total_cnt > 0 {
+              @UiNative.label(
+                "\{done_cnt}/\{total_cnt}",
+                font_size=11.0,
+                color=Secondary,
+              )
+            } else {
+              @UiNative.label(doc.space, font_size=11.0, color=Secondary)
+            },
+          ],
+        ),
+      ]
+      for task in group_tasks {
+        let tid = task.id
+        let row_children : Array[@Ui.ViewNode[NotebookMsg, @Ui.NoEnv]] = [
+          @UiNative.checkbox(
+            task.title,
+            checked=task.done,
+            on_change=fn(c) { SetTaskDone(tid, c) },
+            font_size=13.0,
+            color=if task.done { Tertiary } else { Primary },
+            key="task-check-\{tid}",
+            testid="task-check-\{tid}",
+          ),
+          @UiNative.spacer(),
+        ]
+        if !task.due.is_empty() {
+          row_children.push(render_due_badge(task.due, task.done, true))
+        }
+        group_children.push(
+          @UiNative.hstack(
+            spacing=6.0,
+            padding=@UiNative.Insets::make(
+              top=3.0,
+              bottom=3.0,
+              left=8.0,
+              right=4.0,
+            ),
+            key="qrow-\{tid}",
+            row_children,
+          ),
+        )
+      }
+      list_nodes.push(
+        @UiNative.vstack(
+          spacing=2.0,
+          padding=@UiNative.Insets::make(bottom=14.0),
+          key="grp-\{doc.id}",
+          group_children,
+        ),
+      )
+    }
+  }
+
+  let pane_children : Array[@Ui.ViewNode[NotebookMsg, @Ui.NoEnv]] = [
+    @UiNative.hstack(
+      spacing=6.0,
+      padding=@UiNative.Insets::make(
+        top=if m.show_sidebar { 10.0 } else { 14.0 },
+        left=if m.show_sidebar { 18.0 } else { 84.0 },
+        right=12.0,
+      ),
+      height=50.0,
+      header_children,
+    ),
+    @UiNative.scroll(
+      spacing=4.0,
+      padding=@UiNative.Insets::make(
+        top=6.0,
+        bottom=14.0,
+        left=14.0,
+        right=14.0,
+      ),
+      grow=true,
+      list_nodes,
+    ),
+  ]
+
+  match selected_doc {
+    Some(doc) => {
+      let (done_cnt, total_cnt) = doc_completion(m.tasks, doc.id)
+      if !doc.archived && total_cnt > 0 && done_cnt == total_cnt {
+        pane_children.push(
+          @UiNative.vstack(
+            padding=@UiNative.Insets::make(bottom=4.0, left=16.0, right=16.0),
+            [
+              @UiNative.hstack(
+                spacing=8.0,
+                padding=@UiNative.Insets::make(
+                  top=6.0,
+                  bottom=6.0,
+                  left=12.0,
+                  right=10.0,
+                ),
+                surface=Banner,
+                corner_radius=14.0,
+                key="archive-banner",
+                testid="archive-banner",
+                [
+                  @UiNative.label(
+                    "\{doc.title} is done",
+                    font_size=12.0,
+                    color=Secondary,
+                  ),
+                  @UiNative.spacer(),
+                  @UiNative.button(
+                    "Archive",
+                    on_press=ArchiveDoc(doc.id),
+                    variant="capsule",
+                    color=Accent,
+                    key="archive-doc-btn",
+                    testid="archive-doc-btn",
+                  ),
+                ],
+              ),
+            ],
+          ),
+        )
+      }
+    }
+    None => ()
+  }
+
+  let selected_title = match selected_doc {
+    Some(d) => d.title
+    None => "No note selected"
+  }
+  pane_children.push(
+    @UiNative.hstack(
+      padding=@UiNative.Insets::make(
+        top=6.0,
+        bottom=14.0,
+        left=16.0,
+        right=16.0,
+      ),
+      [
+        @UiNative.spacer(),
+        @UiNative.popover(
+          open=m.adding_task,
+          on_toggle=ToggleAddTaskPopover,
+          on_dismiss=DismissAddTaskPopover,
+          title="New Task",
+          symbol="plus",
+          variant="glass",
+          anchor_width=166.0,
+          width=290.0,
+          height=32.0,
+          disabled=selected_doc is None,
+          key="new-task-popover",
+          testid="new-task-popover",
+          [
+            @UiNative.label("New Task", font_size=14.0, weight=Semibold),
+            @UiNative.label(selected_title, font_size=12.0, color=Secondary),
+            @UiNative.text_field(
+              value=m.task_draft,
+              placeholder="Task title",
+              on_edit=fn(s) { EditTaskDraft(s) },
+              on_submit=fn(_) { SubmitNewTask },
+              key="new-task-input",
+              testid="new-task-input",
+            ),
+            @UiNative.hstack(spacing=8.0, [
+              @UiNative.spacer(),
+              @UiNative.button(
+                "Cancel",
+                on_press=DismissAddTaskPopover,
+                variant="bezel",
+                key="cancel-task-btn",
+                testid="cancel-task-btn",
+              ),
+              @UiNative.button(
+                "Add Task",
+                on_press=SubmitNewTask,
+                variant="accent",
+                disabled=m.task_draft.trim().is_empty(),
+                key="confirm-task-btn",
+                testid="confirm-task-btn",
+              ),
+            ]),
+          ],
+        ),
+        @UiNative.spacer(),
+      ],
+    ),
+  )
+
+  @UiNative.vstack(
+    spacing=0.0,
+    width=364.0,
+    fill_cross=true,
+    key="queue-pane",
+    testid="queue-pane",
+    pane_children,
+  )
+}
+
+///|
+fn render_reader_pane(
+  m : NotebookModel,
+  selected_doc : TravelDoc?,
+) -> @Ui.ViewNode[NotebookMsg, @Ui.NoEnv] {
+  let card_children : Array[@Ui.ViewNode[NotebookMsg, @Ui.NoEnv]] = []
+
+  match selected_doc {
+    None =>
+      card_children.push(
+        @UiNative.vstack(
+          spacing=8.0,
+          padding=@UiNative.Insets::make(top=140.0, left=40.0, right=40.0),
+          grow=true,
+          key="reader-empty",
+          testid="reader-empty",
+          [
+            @UiNative.icon("doc.text", size=34.0, color=Secondary),
+            @UiNative.label(
+              "No document selected",
+              role=Title,
+              font_size=18.0,
+              weight=Semibold,
+            ),
+            @UiNative.label(
+              "Choose a note in the list to read it here.",
+              font_size=13.5,
+              color=Secondary,
+            ),
+          ],
+        ),
+      )
+    Some(doc) => {
+      let doc_tasks = doc_tasks_all(m.tasks, doc.id)
+      let (done_cnt, total_cnt) = doc_completion(m.tasks, doc.id)
+      let (ring_sym, ring_color) = completion_symbol(done_cnt, total_cnt)
+
+      let toolbar_items : Array[@Ui.ViewNode[NotebookMsg, @Ui.NoEnv]] = [
+        @UiNative.button(
+          "",
+          on_press=SelectDoc(""),
+          symbol="xmark",
+          variant="plain",
+          color=Secondary,
+          width=30.0,
+          height=28.0,
+          key="close-doc-btn",
+          testid="close-doc-btn",
+          tooltip="Close Note",
+        ),
+        @UiNative.spacer(),
+      ]
+      if !m.status_toast.is_empty() {
+        toolbar_items.push(
+          @UiNative.label(
+            m.status_toast,
+            font_size=11.5,
+            weight=Medium,
+            color=Accent,
+            key="reader-toast",
+            testid="reader-toast",
+          ),
+        )
+      }
+      toolbar_items.push(
+        @UiNative.button(
+          "Copy Note",
+          on_press=CopySelectedNote,
+          symbol="doc.on.doc",
+          variant="capsule",
+          key="copy-note-btn",
+          testid="copy-note-btn",
+        ),
+      )
+      toolbar_items.push(
+        @UiNative.menu_button(
+          "Aa",
+          [
+            ("13", "Small (13pt)"),
+            ("15", "Standard (15pt)"),
+            ("17", "Large (17pt)"),
+          ],
+          on_select=fn(a) { SetTextSize(a) },
+          key="text-size-menu",
+          testid="text-size-menu",
+        ),
+      )
+      toolbar_items.push(
+        @UiNative.menu_button(
+          "",
+          [
+            ("toggle_pin", if doc.pinned { "Unpin Note" } else { "Pin Note" }),
+            ("close_doc", "Close Note"),
+          ],
+          on_select=fn(a) { ReaderMenuAction(a) },
+          symbol="ellipsis",
+          key="reader-more-menu",
+          testid="reader-more-menu",
+        ),
+      )
+      card_children.push(
+        @UiNative.hstack(
+          spacing=8.0,
+          padding=@UiNative.Insets::make(
+            top=10.0,
+            bottom=8.0,
+            left=14.0,
+            right=14.0,
+          ),
+          height=48.0,
+          surface=Toolbar,
+          toolbar_items,
+        ),
+      )
+
+      let article : Array[@Ui.ViewNode[NotebookMsg, @Ui.NoEnv]] = []
+
+      let meta_nodes : Array[@Ui.ViewNode[NotebookMsg, @Ui.NoEnv]] = [
+        @UiNative.hstack(
+          padding=@UiNative.Insets::xy(8.0, 2.0),
+          surface=SubtleCard,
+          corner_radius=8.0,
+          [
+            @UiNative.label(
+              doc.space,
+              font_size=11.5,
+              weight=Medium,
+              color=Secondary,
+            ),
+          ],
+        ),
+      ]
+      if doc.pinned {
+        meta_nodes.push(
+          @UiNative.hstack(
+            spacing=4.0,
+            padding=@UiNative.Insets::xy(7.0, 2.0),
+            surface=Banner,
+            corner_radius=8.0,
+            [
+              @UiNative.icon("pin.fill", size=10.0, color=Accent),
+              @UiNative.label(
+                "Pinned",
+                font_size=11.0,
+                weight=Medium,
+                color=Accent,
+              ),
+            ],
+          ),
+        )
+      }
+      for tag in doc.tags {
+        meta_nodes.push(@UiNative.label(tag, font_size=11.5, color=Secondary))
+      }
+      article.push(@UiNative.hstack(spacing=8.0, meta_nodes))
+
+      article.push(
+        @UiNative.hstack(spacing=10.0, [
+          @UiNative.icon(ring_sym, size=22.0, color=ring_color),
+          @UiNative.paragraph(
+            doc.title,
+            role=HeroTitle,
+            font_size=m.text_size + 11.0,
+            weight=Bold,
+            selectable=true,
+            key="reader-title",
+            testid="reader-title",
+          ),
+        ]),
+      )
+
+      if total_cnt > 0 {
+        article.push(
+          @UiNative.hstack(spacing=10.0, [
+            @UiNative.progress(
+              value=done_cnt.to_double(),
+              min=0.0,
+              max=total_cnt.to_double(),
+              grow=true,
+              height=6.0,
+              key="reader-progress",
+              testid="reader-progress",
+            ),
+            @UiNative.label(
+              "\{done_cnt} of \{total_cnt} done",
+              font_size=11.5,
+              color=Secondary,
+              key="reader-progress-label",
+              testid="reader-progress-label",
+            ),
+          ]),
+        )
+      }
+
+      if !doc_tasks.is_empty() {
+        let checklist_nodes : Array[@Ui.ViewNode[NotebookMsg, @Ui.NoEnv]] = [
+          @UiNative.label(
+            if doc.next_stop.is_empty() {
+              "Checklist"
+            } else {
+              "Before we go"
+            },
+            font_size=m.text_size + 3.0,
+            weight=Semibold,
+          ),
+        ]
+        for task in doc_tasks {
+          let tid = task.id
+          let r_row : Array[@Ui.ViewNode[NotebookMsg, @Ui.NoEnv]] = [
+            @UiNative.checkbox(
+              task.title,
+              checked=task.done,
+              on_change=fn(c) { SetTaskDone(tid, c) },
+              font_size=m.text_size,
+              color=if task.done { Tertiary } else { Primary },
+              key="reader-task-check-\{tid}",
+              testid="reader-task-check-\{tid}",
+            ),
+            @UiNative.spacer(),
+          ]
+          if !task.due.is_empty() {
+            r_row.push(render_due_badge(task.due, task.done, false))
+          }
+          checklist_nodes.push(
+            @UiNative.hstack(
+              spacing=8.0,
+              padding=@UiNative.Insets::xy(0.0, 3.0),
+              key="rrow-\{tid}",
+              r_row,
+            ),
+          )
+        }
+        article.push(
+          @UiNative.vstack(
+            spacing=4.0,
+            padding=@UiNative.Insets::make(top=12.0),
+            checklist_nodes,
+          ),
+        )
+      }
+
+      if !doc.lead.is_empty() || !doc.body.is_empty() {
+        let story : Array[@Ui.ViewNode[NotebookMsg, @Ui.NoEnv]] = []
+        if !doc.next_stop.is_empty() {
+          story.push(
+            @UiNative.label(
+              "The route",
+              font_size=m.text_size + 5.0,
+              weight=Bold,
+            ),
+          )
+        }
+        if !doc.lead.is_empty() {
+          story.push(
+            @UiNative.paragraph(
+              doc.lead,
+              font_size=m.text_size + 0.5,
+              weight=Bold,
+              selectable=true,
+            ),
+          )
+        }
+        if !doc.body.is_empty() {
+          story.push(
+            @UiNative.paragraph(
+              doc.body,
+              font_size=m.text_size,
+              weight=Regular,
+              selectable=true,
+              key="reader-body",
+              testid="reader-body",
+            ),
+          )
+        }
+        article.push(
+          @UiNative.vstack(
+            spacing=12.0,
+            padding=@UiNative.Insets::make(top=18.0),
+            story,
+          ),
+        )
+      }
+
+      if !doc.next_stop.is_empty() {
+        article.push(
+          @UiNative.vstack(
+            spacing=8.0,
+            padding=@UiNative.Insets::all(16.0),
+            surface=SubtleCard,
+            corner_radius=12.0,
+            border=true,
+            [
+              @UiNative.label(
+                "First stop",
+                font_size=m.text_size + 3.0,
+                weight=Bold,
+              ),
+              @UiNative.paragraph(
+                doc.next_stop,
+                font_size=m.text_size,
+                weight=Regular,
+                selectable=true,
+              ),
+            ],
+          ),
+        )
+      }
+
+      card_children.push(
+        @UiNative.scroll(
+          spacing=12.0,
+          padding=@UiNative.Insets::make(
+            top=14.0,
+            bottom=44.0,
+            left=36.0,
+            right=36.0,
+          ),
+          grow=true,
+          key="reader-scroll-\{doc.id}",
+          article,
+        ),
+      )
+    }
+  }
+
+  @UiNative.vstack(
+    padding=@UiNative.Insets::make(top=8.0, bottom=8.0, left=4.0, right=8.0),
+    min_width=400.0,
+    grow=true,
+    fill_cross=true,
+    key="reader-pane",
+    testid="reader-pane",
+    [
+      @UiNative.vstack(
+        spacing=0.0,
+        grow=true,
+        fill_cross=true,
+        surface=Card,
+        corner_radius=16.0,
+        border=true,
+        card_children,
+      ),
+    ],
+  )
+}
+
+///|
+/// Build the cross-platform pure-MoonBit Kestrel Travel Notebook `@Ui.UiComp`.
+/// Runs unchanged on macOS (`UiAppKit`), Linux (`UiGtk`), Web (`UiNativeDom`), and headless tests (`UiNativeTesting`).
+pub fn notebook_app() -> @Ui.UiComp[Unit, NotebookModel, NotebookMsg, @Ui.NoEnv] {
+  @Ui.UiComp::make(
+    "KestrelTravelNotebook",
+    model_codec=@Ui.Codec::json(),
+    init=fn(ctx) {
+      let m = initial_notebook()
+      ctx.set(m).run_one(@UiNative.set_window_title_cmd(window_title_for(m)))
+    },
+    update=fn(ctx, msg) {
+      let m = ctx.model()
+      match msg {
+        ToggleSidebar => ctx.set({ ..m, show_sidebar: !m.show_sidebar, })
+        SetSection(sec) => {
+          let mut first_doc = ""
+          for d in m.documents {
+            if belongs_to(sec, d, m.tasks) {
+              first_doc = d.id
+              break
+            }
+          }
+          let next = {
+            ..m,
+            section: sec,
+            filter: "All",
+            query: "",
+            document_id: first_doc,
+            status_toast: "",
+          }
+          ctx
+          .set(next)
+          .run_one(@UiNative.set_window_title_cmd(window_title_for(next)))
+        }
+        SetFilter(f) => ctx.set({ ..m, filter: f, })
+        SetQuery(q) => ctx.set({ ..m, query: q, })
+        SelectDoc(id) => {
+          let next = { ..m, document_id: id, status_toast: "", }
+          ctx
+          .set(next)
+          .run_one(@UiNative.set_window_title_cmd(window_title_for(next)))
+        }
+        SetTaskDone(tid, checked) => {
+          let next_tasks : Array[TravelTask] = []
+          for t in m.tasks {
+            if t.id == tid {
+              next_tasks.push({ ..t, done: checked, })
+            } else {
+              next_tasks.push(t)
+            }
+          }
+          ctx.set({ ..m, tasks: next_tasks, })
+        }
+        ArchiveDoc(target_id) => {
+          let (done_cnt, total_cnt) = doc_completion(m.tasks, target_id)
+          if total_cnt == 0 || done_cnt != total_cnt {
+            ctx.set(m)
+          } else {
+            let next_docs : Array[TravelDoc] = []
+            for d in m.documents {
+              if d.id == target_id {
+                next_docs.push({ ..d, archived: true, })
+              } else {
+                next_docs.push(d)
+              }
+            }
+            let mut next_doc_id = ""
+            for d in next_docs {
+              if belongs_to(m.section, d, m.tasks) {
+                next_doc_id = d.id
+                break
+              }
+            }
+            let next = {
+              ..m,
+              documents: next_docs,
+              document_id: next_doc_id,
+              status_toast: "Archived note",
+            }
+            ctx
+            .set(next)
+            .run_one(@UiNative.set_window_title_cmd(window_title_for(next)))
+          }
+        }
+        ToggleAddTaskPopover =>
+          ctx.set({ ..m, adding_task: !m.adding_task, task_draft: "", })
+        DismissAddTaskPopover => ctx.set({ ..m, adding_task: false, })
+        EditTaskDraft(s) => ctx.set({ ..m, task_draft: s, })
+        SubmitNewTask => {
+          let title = m.task_draft.trim().to_owned()
+          if title.is_empty() || m.document_id.is_empty() {
+            ctx.set(m)
+          } else {
+            let next_tasks = m.tasks.copy()
+            next_tasks.push(
+              make_task("new-\{m.tasks.length() + 1}", m.document_id, title),
+            )
+            ctx.set({
+              ..m,
+              tasks: next_tasks,
+              task_draft: "",
+              adding_task: false,
+            })
+          }
+        }
+        ToggleQuickNotePopover =>
+          ctx.set({
+            ..m,
+            composing_note: !m.composing_note,
+            note_title_draft: "",
+            note_body_draft: "",
+          })
+        DismissQuickNotePopover => ctx.set({ ..m, composing_note: false, })
+        EditNoteTitle(s) => ctx.set({ ..m, note_title_draft: s, })
+        EditNoteBody(s) => ctx.set({ ..m, note_body_draft: s, })
+        SubmitQuickNote => {
+          let title = m.note_title_draft.trim().to_owned()
+          if title.is_empty() {
+            ctx.set(m)
+          } else {
+            let new_id = "note-\{m.documents.length() + 1}"
+            let next_docs = m.documents.copy()
+            next_docs.push(
+              make_note(
+                new_id,
+                title,
+                "Inbox",
+                [],
+                "",
+                m.note_body_draft.trim().to_owned(),
+              ),
+            )
+            let next = {
+              ..m,
+              documents: next_docs,
+              document_id: new_id,
+              section: "Inbox",
+              filter: "All",
+              query: "",
+              composing_note: false,
+              note_title_draft: "",
+              note_body_draft: "",
+              status_toast: "Added to Inbox",
+            }
+            ctx
+            .set(next)
+            .run_one(@UiNative.set_window_title_cmd(window_title_for(next)))
+          }
+        }
+        QueueMenuAction(act) =>
+          if act == "toggle_completed" {
+            ctx.set({ ..m, show_completed: !m.show_completed, })
+          } else {
+            ctx.set(m)
+          }
+        SetTextSize(sz) => {
+          let next_size = match sz {
+            "13" => 13.0
+            "17" => 17.0
+            _ => 15.0
+          }
+          ctx.set({ ..m, text_size: next_size, })
+        }
+        CopySelectedNote =>
+          match find_document(m.documents, m.document_id) {
+            Some(doc) =>
+              ctx
+              .set(m)
+              .run_one(
+                @UiNative.copy_clipboard_cmd(format_note_for_clipboard(doc), on_done=fn(
+                  res,
+                ) {
+                  ClipboardCopied(res)
+                }),
+              )
+            None => ctx.set(m)
+          }
+        ClipboardCopied(_) =>
+          ctx.set({ ..m, status_toast: "Copied note to clipboard", })
+        ReaderMenuAction(act) =>
+          match act {
+            "toggle_pin" => {
+              let next_docs : Array[TravelDoc] = []
+              for d in m.documents {
+                if d.id == m.document_id {
+                  next_docs.push({ ..d, pinned: !d.pinned, })
+                } else {
+                  next_docs.push(d)
+                }
+              }
+              ctx.set({ ..m, documents: next_docs, })
+            }
+            "close_doc" => {
+              let next = { ..m, document_id: "", }
+              ctx
+              .set(next)
+              .run_one(@UiNative.set_window_title_cmd(window_title_for(next)))
+            }
+            _ => ctx.set(m)
+          }
+      }
+    },
+    view=fn(_ctx, m) {
+      let selected_doc = find_document(m.documents, m.document_id)
+      let panes : Array[@Ui.ViewNode[NotebookMsg, @Ui.NoEnv]] = []
+      if m.show_sidebar {
+        panes.push(render_sidebar(m))
+        panes.push(@UiNative.divider(vertical=true, key="sidebar-divider"))
+      }
+      panes.push(render_queue_pane(m, selected_doc))
+      panes.push(render_reader_pane(m, selected_doc))
+      @UiNative.hstack(
+        spacing=0.0,
+        fill_cross=true,
+        grow=true,
+        surface=Window,
+        key="notebook-root",
+        testid="notebook-root",
+        panes,
+      )
+    },
+  )
+}

@@ -1,0 +1,208 @@
+///|
+/// High-level macOS AppKit application shell helpers: vibrant chromeless
+/// window construction, standard menu bar with Appearance & `⌘R` State Snapshot
+/// Reload, and one-line `mount_appkit_window` entry point.
+
+///|
+/// Create a centered macOS `NSWindow` with optional chromeless full-bleed
+/// titlebar and behind-window vibrancy (`NSVisualEffectView`).
+pub fn make_vibrant_window(
+  title~ : String,
+  width~ : Double = 1280.0,
+  height~ : Double = 800.0,
+  min_width~ : Double = 720.0,
+  min_height~ : Double = 480.0,
+  chromeless~ : Bool = true,
+) -> @AppKit.NSWindow {
+  let screen_sz = match @AppKit.NSScreen::main_screen() {
+    Some(sc) => sc.visible_frame().size
+    None => @CoreFoundation.CGSize::new(1440.0, 900.0)
+  }
+  let max_w = if screen_sz.width > 40.0 {
+    screen_sz.width - 40.0
+  } else {
+    width
+  }
+  let max_h = if screen_sz.height > 60.0 {
+    screen_sz.height - 60.0
+  } else {
+    height
+  }
+  let win_w = if width < max_w { width } else { max_w }
+  let win_h = if height < max_h { height } else { max_h }
+
+  let style = @AppKit.NSWindowStyleMask::titled() |
+    @AppKit.NSWindowStyleMask::closable() |
+    @AppKit.NSWindowStyleMask::miniaturizable() |
+    @AppKit.NSWindowStyleMask::resizable()
+  let window = @AppKit.NSWindow::buffered_rect(
+    @CoreFoundation.CGRect::new(0.0, 0.0, win_w, win_h),
+    style,
+  )
+  window.set_title(title)
+  window.set_content_min_size(
+    @CoreFoundation.CGSize::new(min_width, min_height),
+  )
+  if chromeless {
+    window.configure_chromeless_titlebar(
+      hidden_titlebar=true,
+      transparent=true,
+      full_size_content=true,
+    )
+  }
+  let root_container = @AppKit.NSView::with_frame(
+    @CoreFoundation.CGRect::new(0.0, 0.0, win_w, win_h),
+  )
+  window.set_view(view=root_container)
+  ignore(@AppKit.install_vibrancy_view(window))
+  window.center()
+  window
+}
+
+///|
+/// Switch `app`'s effective appearance (`None` = System, `Some(false)` = Light,
+/// `Some(true)` = Dark).
+pub fn set_app_appearance(app : @AppKit.NSApplication, dark : Bool?) -> Unit {
+  match dark {
+    None => app.set_appearance(None)
+    Some(false) =>
+      app.set_appearance(
+        @AppKit.NSAppearance::appearance_named("NSAppearanceNameAqua"),
+      )
+    Some(true) =>
+      app.set_appearance(
+        @AppKit.NSAppearance::appearance_named("NSAppearanceNameDarkAqua"),
+      )
+  }
+}
+
+///|
+/// Install standard macOS menus on `app`:
+/// - App menu (`Quit`, `⌘Q`)
+/// - Edit menu (`Cut` `⌘X`, `Copy` `⌘C`, `Paste` `⌘V`, `Select All` `⌘A`)
+/// - View menu (optional `⌘R` State Snapshot Reload callback + System/Light/Dark Appearance)
+///
+/// Returns menu action `Subscription`s that the caller should keep alive for
+/// the lifetime of the application.
+pub fn setup_standard_menus(
+  app : @AppKit.NSApplication,
+  app_name~ : String = "App",
+  on_reload? : () -> Unit,
+) -> Array[@Objc2Runtime.Subscription] {
+  let subs : Array[@Objc2Runtime.Subscription] = []
+  let menu_bar = @AppKit.NSMenu::new()
+
+  let app_item = @AppKit.NSMenuItem::alloc().init_with_title(
+    "",
+    action=None,
+    key_equivalent="",
+  )
+  let app_menu = @AppKit.NSMenu::new_with_title(app_name)
+  ignore(
+    app_menu.add_item_with_title(
+      "Quit " + app_name,
+      action=Some(@Objc2Runtime.sel_register(b"terminate:")),
+      key_equivalent="q",
+    ),
+  )
+  app_item.set_submenu(Some(app_menu))
+  menu_bar.add_item(app_item)
+
+  let edit_item = @AppKit.NSMenuItem::alloc().init_with_title(
+    "Edit",
+    action=None,
+    key_equivalent="",
+  )
+  let edit_menu = @AppKit.NSMenu::new_with_title("Edit")
+  ignore(
+    edit_menu.add_item_with_title(
+      "Cut",
+      action=Some(@Objc2Runtime.sel_register(b"cut:")),
+      key_equivalent="x",
+    ),
+  )
+  ignore(
+    edit_menu.add_item_with_title(
+      "Copy",
+      action=Some(@Objc2Runtime.sel_register(b"copy:")),
+      key_equivalent="c",
+    ),
+  )
+  ignore(
+    edit_menu.add_item_with_title(
+      "Paste",
+      action=Some(@Objc2Runtime.sel_register(b"paste:")),
+      key_equivalent="v",
+    ),
+  )
+  ignore(
+    edit_menu.add_item_with_title(
+      "Select All",
+      action=Some(@Objc2Runtime.sel_register(b"selectAll:")),
+      key_equivalent="a",
+    ),
+  )
+  edit_item.set_submenu(Some(edit_menu))
+  menu_bar.add_item(edit_item)
+
+  let view_item = @AppKit.NSMenuItem::alloc().init_with_title(
+    "View",
+    action=None,
+    key_equivalent="",
+  )
+  let view_menu = @AppKit.NSMenu::new_with_title("View")
+  match on_reload {
+    Some(reload_fn) => {
+      subs.push(
+        view_menu.add_action_item(
+          "Reload State Snapshot",
+          fn(_) { reload_fn() },
+          key_equivalent="r",
+        ),
+      )
+      view_menu.add_separator()
+    }
+    None => ()
+  }
+  subs.push(
+    view_menu.add_action_item("System Appearance", fn(_) {
+      set_app_appearance(app, None)
+    }),
+  )
+  subs.push(
+    view_menu.add_action_item("Light Appearance", fn(_) {
+      set_app_appearance(app, Some(false))
+    }),
+  )
+  subs.push(
+    view_menu.add_action_item("Dark Appearance", fn(_) {
+      set_app_appearance(app, Some(true))
+    }),
+  )
+  view_item.set_submenu(Some(view_menu))
+  menu_bar.add_item(view_item)
+
+  app.set_main_menu(Some(menu_bar))
+  subs
+}
+
+///|
+/// Mount a requirement-free `@Ui.UiComp` directly onto an `NSWindow`, returning
+/// the live `(AppKitSurface, MountedNativeRoot)` pair.
+pub fn[Props, Model, Msg] mount_appkit_window(
+  window : @AppKit.NSWindow,
+  comp : @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv],
+  props : Props,
+  initial_url~ : String = "/",
+  hydrated_state? : @json.Json,
+) -> (AppKitSurface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg]) {
+  let surface = AppKitSurface::new(window)
+  let root = @UiNativeReconciler.mount_native_root(
+    surface.host_ops(),
+    comp,
+    props,
+    initial_url~,
+    hydrated_state?,
+  )
+  (surface, root)
+}

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kestrel Travel Notebook — Effect UI Native (Web)</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg-window: #f5f5f7;
+        --bg-sidebar: #eceef2;
+        --bg-card: #ffffff;
+        --bg-subtle: #f2f3f6;
+        --bg-banner: rgba(0, 122, 255, 0.12);
+        --bg-selected: rgba(0, 122, 255, 0.14);
+        --border: rgba(0, 0, 0, 0.1);
+        --fg-primary: #1d1d1f;
+        --fg-secondary: #6e6e73;
+        --fg-accent: #007aff;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg-window: #1c1c1e;
+          --bg-sidebar: #252528;
+          --bg-card: #2c2c2e;
+          --bg-subtle: #343438;
+          --bg-banner: rgba(10, 132, 255, 0.2);
+          --bg-selected: rgba(10, 132, 255, 0.24);
+          --border: rgba(255, 255, 255, 0.12);
+          --fg-primary: #f5f5f7;
+          --fg-secondary: #a1a1a6;
+          --fg-accent: #0a84ff;
+        }
+      }
+      html,
+      body,
+      #app {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: var(--bg-window);
+        color: var(--fg-primary);
+        font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI",
+          Roboto, sans-serif;
+      }
+      * {
+        box-sizing: border-box;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script src="../../../dist/notebook-web.js"></script>
+  </body>
+</html>

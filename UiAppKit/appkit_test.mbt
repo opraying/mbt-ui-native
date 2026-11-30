@@ -1,0 +1,392 @@
+///|
+/// Native AppKit E2E tests verifying widget creation across all 21 NativeKinds,
+/// controlled-widget guards, host effects, E2E testid helpers, snapshot_json,
+/// and TCC-free Retina PNG capture.
+
+///|
+priv struct DemoModel {
+  clicks : Int32
+  query : String
+  submitted : String
+  checked : Bool
+  switched : Bool
+  tab : String
+  menu_choice : String
+  slider_val : Double
+  popover_open : Bool
+  dismiss_count : Int32
+  focus_ok : Bool
+  blur_ok : Bool
+}
+
+///|
+priv enum DemoMsg {
+  ClickBtn
+  ClickRow
+  EditQuery(String)
+  SubmitQuery(String)
+  ToggleCheck(Bool)
+  ToggleSwitch(Bool)
+  SelectTab(String)
+  PickMenu(String)
+  ChangeSlider(Double)
+  TogglePopover
+  DismissPopover
+  FocusInput
+  BlurInput
+  FocusDone(Bool)
+  BlurDone(Bool)
+  CopyNote
+  UpdateTitle(String)
+}
+
+///|
+fn demo_comp(
+  input_ref : @Ui.ElemRef[Unit],
+) -> @Ui.UiComp[Unit, DemoModel, DemoMsg, @Ui.NoEnv] {
+  @Ui.UiComp::make(
+    "AppKitDemo",
+    init=fn(ctx) {
+      ctx.set({
+        clicks: 0,
+        query: "init",
+        submitted: "",
+        checked: false,
+        switched: true,
+        tab: "all",
+        menu_choice: "",
+        slider_val: 0.25,
+        popover_open: false,
+        dismiss_count: 0,
+        focus_ok: false,
+        blur_ok: false,
+      })
+    },
+    update=fn(ctx, msg) {
+      let model = ctx.model()
+      match msg {
+        ClickBtn => ctx.set({ ..model, clicks: model.clicks + 1, })
+        ClickRow => ctx.set({ ..model, clicks: model.clicks + 10, })
+        EditQuery(s) =>
+          // Controlled guard test: reject edits containing "BLOCK"
+          if s.contains("BLOCK") {
+            ctx.set(model)
+          } else {
+            ctx.set({ ..model, query: s, })
+          }
+        SubmitQuery(s) => ctx.set({ ..model, submitted: s, })
+        ToggleCheck(b) => ctx.set({ ..model, checked: b, })
+        ToggleSwitch(b) => ctx.set({ ..model, switched: b, })
+        SelectTab(id) => ctx.set({ ..model, tab: id, })
+        PickMenu(id) => ctx.set({ ..model, menu_choice: id, })
+        ChangeSlider(v) => ctx.set({ ..model, slider_val: v, })
+        TogglePopover =>
+          ctx.set({ ..model, popover_open: !model.popover_open, })
+        DismissPopover =>
+          ctx.set({
+            ..model,
+            popover_open: false,
+            dismiss_count: model.dismiss_count + 1,
+          })
+        FocusInput =>
+          ctx.run_one(
+            @UiNative.focus_cmd(input_ref, on_done=fn(ok) { FocusDone(ok) }),
+          )
+        BlurInput =>
+          ctx.run_one(
+            @UiNative.blur_cmd(input_ref, on_done=fn(ok) { BlurDone(ok) }),
+          )
+        FocusDone(ok) => ctx.set({ ..model, focus_ok: ok, })
+        BlurDone(ok) => ctx.set({ ..model, blur_ok: ok, })
+        CopyNote =>
+          ctx.run_one(@UiNative.copy_clipboard_cmd("copied-from-appkit"))
+        UpdateTitle(t) => ctx.run_one(@UiNative.set_window_title_cmd(t))
+      }
+    },
+    view=fn(_ctx, model) {
+      @UiNative.vstack(
+        spacing=10.0,
+        padding=@UiNative.Insets::all(16.0),
+        surface=@UiNative.SurfaceToken::Window,
+        testid="root-vstack",
+        [
+          @UiNative.hstack(
+            spacing=8.0,
+            surface=@UiNative.SurfaceToken::Toolbar,
+            padding=@UiNative.Insets::xy(10.0, 6.0),
+            corner_radius=8.0,
+            border=true,
+            testid="toolbar",
+            [
+              @UiNative.icon(
+                "sparkles",
+                size=16.0,
+                color=@UiNative.ColorToken::Accent,
+                testid="hdr-icon",
+              ),
+              @UiNative.label(
+                "Clicks: \{model.clicks}",
+                role=@UiNative.TextRole::HeroTitle,
+                color=@UiNative.ColorToken::Primary,
+                testid="hdr-title",
+              ),
+              @UiNative.label(
+                "badge",
+                role=@UiNative.TextRole::Caption,
+                surface=@UiNative.SurfaceToken::SubtleCard,
+                padding=@UiNative.Insets::xy(8.0, 2.0),
+                corner_radius=6.0,
+                testid="hdr-badge",
+              ),
+              @UiNative.spacer(),
+              @UiNative.segmented(
+                [("all", "All"), ("open", "Open"), ("done", "Done")],
+                selected=model.tab,
+                on_change=fn(id) { SelectTab(id) },
+                testid="seg-filter",
+              ),
+              @UiNative.menu_button(
+                "Actions",
+                [("export", "Export"), ("archive", "Archive")],
+                on_select=fn(id) { PickMenu(id) },
+                symbol="ellipsis.circle",
+                variant="glass",
+                testid="menu-actions",
+              ),
+              @UiNative.popover(
+                open=model.popover_open,
+                on_toggle=TogglePopover,
+                on_dismiss=DismissPopover,
+                title="Info",
+                symbol="info.circle",
+                variant="plain",
+                anchor_width=64.0,
+                width=240.0,
+                height=120.0,
+                testid="pop-info",
+                [
+                  @UiNative.label(
+                    "Popover Body",
+                    role=@UiNative.TextRole::Body,
+                    testid="pop-body",
+                  ),
+                ],
+              ),
+            ],
+          ),
+          @UiNative.divider(testid="div-h"),
+          @UiNative.hstack(spacing=12.0, fill_cross=true, grow=true, [
+            @UiNative.scroll(
+              spacing=6.0,
+              padding=@UiNative.Insets::all(8.0),
+              width=220.0,
+              surface=@UiNative.SurfaceToken::Sidebar,
+              corner_radius=8.0,
+              testid="sidebar-scroll",
+              [
+                @UiNative.row_button(
+                  on_press=ClickRow,
+                  selected=true,
+                  padding=@UiNative.Insets::xy(10.0, 6.0),
+                  corner_radius=6.0,
+                  testid="row-first",
+                  [
+                    @UiNative.label(
+                      "First Row",
+                      role=@UiNative.TextRole::Body,
+                      weight=@UiNative.FontWeight::Medium,
+                    ),
+                  ],
+                ),
+                @UiNative.checkbox(
+                  "Enable feature",
+                  checked=model.checked,
+                  on_change=fn(b) { ToggleCheck(b) },
+                  testid="chk-feature",
+                ),
+                @UiNative.switch_(
+                  checked=model.switched,
+                  on_change=fn(b) { ToggleSwitch(b) },
+                  title="Live sync",
+                  testid="sw-sync",
+                ),
+              ],
+            ),
+            @UiNative.divider(vertical=true, testid="div-v"),
+            @UiNative.zstack(
+              grow=true,
+              padding=@UiNative.Insets::all(12.0),
+              surface=@UiNative.SurfaceToken::Card,
+              corner_radius=10.0,
+              border=true,
+              testid="main-card",
+              [
+                @UiNative.vstack(spacing=8.0, [
+                  @UiNative.paragraph(
+                    "Pure MoonBit AppKit host rendering without JavaScriptCore.",
+                    role=@UiNative.TextRole::Body,
+                    selectable=true,
+                    testid="para-desc",
+                  ),
+                  @UiNative.search_field(
+                    value=model.query,
+                    on_edit=fn(s) { EditQuery(s) },
+                    on_submit=fn(s) { SubmitQuery(s) },
+                    placeholder="Search...",
+                    testid="search-box",
+                  ),
+                  @UiNative.text_field(
+                    value=model.query,
+                    on_edit=fn(s) { EditQuery(s) },
+                    on_submit=fn(s) { SubmitQuery(s) },
+                    placeholder="Notes...",
+                    ref_=input_ref,
+                    testid="text-input",
+                  ),
+                  @UiNative.slider(
+                    value=model.slider_val,
+                    on_change=fn(v) { ChangeSlider(v) },
+                    min=0.0,
+                    max=1.0,
+                    step=0.25,
+                    width=200.0,
+                    testid="slider-zoom",
+                  ),
+                  @UiNative.progress(
+                    value=model.slider_val,
+                    min=0.0,
+                    max=1.0,
+                    indeterminate=false,
+                    width=200.0,
+                    testid="prog-zoom",
+                  ),
+                  @UiNative.button(
+                    "Increment",
+                    on_press=ClickBtn,
+                    symbol="plus",
+                    variant="accent",
+                    tooltip="Add one",
+                    testid="btn-inc",
+                  ),
+                ]),
+              ],
+            ),
+          ]),
+        ],
+      )
+    },
+  )
+}
+
+///|
+test "AppKitSurface mounts all 21 kinds, E2E helpers, controlled guard, effects, and PNG capture" {
+  let app = @AppKit.ns_app()
+  let win = @UiAppKit.make_vibrant_window(
+    title="UiAppKit Smoke",
+    width=960.0,
+    height=640.0,
+  )
+  let menu_subs = @UiAppKit.setup_standard_menus(app, app_name="UiAppKitTest")
+  let input_ref : @Ui.ElemRef[Unit] = @Ui.elem_ref("input-ref")
+  let (surface, root) = @UiAppKit.mount_appkit_window(
+    win,
+    demo_comp(input_ref),
+    (),
+  )
+
+  // Verify initial mount & testid lookup
+  let hdr_id = surface.node_by_testid("hdr-title")
+  assert_true(hdr_id is Some(_))
+  assert_true(surface.view_of(hdr_id.unwrap()) is Some(_))
+  assert_eq(surface.text_by_testid("hdr-title"), Some("Clicks: 0"))
+  assert_eq(surface.text_by_testid("text-input"), Some("init"))
+
+  // Click button & row_button
+  assert_true(surface.click_testid("btn-inc"))
+  assert_eq(root.model().clicks, 1)
+  assert_eq(surface.text_by_testid("hdr-title"), Some("Clicks: 1"))
+
+  assert_true(surface.click_testid("row-first"))
+  assert_eq(root.model().clicks, 11)
+
+  // Toggle checkbox & switch
+  assert_true(surface.toggle_testid("chk-feature", true))
+  assert_true(root.model().checked)
+  assert_true(surface.toggle_testid("sw-sync", false))
+  assert_false(root.model().switched)
+
+  // Select segmented & menu button
+  assert_true(surface.select_testid("seg-filter", "done"))
+  assert_eq(root.model().tab, "done")
+  assert_true(surface.select_testid("menu-actions", "archive"))
+  assert_eq(root.model().menu_choice, "archive")
+
+  // Edit text & controlled rejection guard
+  assert_true(surface.edit_testid("text-input", "alpine"))
+  assert_eq(root.model().query, "alpine")
+  assert_eq(surface.text_by_testid("text-input"), Some("alpine"))
+
+  assert_true(surface.edit_testid("text-input", "BLOCK_ME"))
+  // Model rejected it, reconciler forced native widget back to "alpine"
+  assert_eq(root.model().query, "alpine")
+  assert_eq(surface.text_by_testid("text-input"), Some("alpine"))
+
+  // Submit via Enter key
+  assert_true(surface.press_key_testid("text-input", "Enter"))
+  assert_eq(root.model().submitted, "alpine")
+
+  // Slider step snapping
+  assert_true(surface.set_num_testid("slider-zoom", 0.72))
+  assert_eq(root.model().slider_val, 0.75)
+
+  // Popover toggle & dismiss
+  assert_true(surface.click_testid("pop-info"))
+  assert_true(root.model().popover_open)
+  assert_true(surface.dismiss_testid("pop-info"))
+  assert_false(root.model().popover_open)
+  assert_eq(root.model().dismiss_count, 1)
+
+  // Host effects: window title, clipboard, focus/blur
+  root.send(UpdateTitle("UiAppKit Updated"))
+  root.flush()
+  assert_eq(win.title(), "UiAppKit Updated")
+
+  root.send(CopyNote)
+  root.flush()
+  let snap = surface.snapshot_json().stringify()
+  assert_true(snap.contains("UiAppKit Updated"))
+  assert_true(snap.contains("copied-from-appkit"))
+  assert_true(snap.contains("hdr-title"))
+
+  root.send(FocusInput)
+  root.flush()
+  let _ = root.model().focus_ok
+  root.send(BlurInput)
+  root.flush()
+  let _ = root.model().blur_ok
+
+  // TCC-free in-process Retina PNG capture
+  let png_path = "/tmp/mbt_ui_appkit_smoke_test.png"
+  assert_true(surface.capture_window_png(png_path))
+  let png_data = @Foundation.NSData::data_with_contents_of_file(png_path)
+  assert_true(png_data is Some(_))
+  match png_data {
+    Some(d) => {
+      let bytes = d.to_bytes()
+      assert_true(bytes.length() > 100)
+      // Verify PNG magic signature 0x89 'P' 'N' 'G'
+      assert_eq(bytes[0], b'\x89')
+      assert_eq(bytes[1], b'P')
+      assert_eq(bytes[2], b'N')
+      assert_eq(bytes[3], b'G')
+    }
+    None => ()
+  }
+
+  // Clean teardown
+  root.dispose()
+  surface.close()
+  for s in menu_subs {
+    s.cancel()
+  }
+}

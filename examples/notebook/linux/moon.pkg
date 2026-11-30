@@ -1,0 +1,9 @@
+import {
+  "opraying/linux/Gtk",
+  "opraying/ui-native/UiGtk",
+  "opraying/ui-native/examples/notebook/app",
+}
+
+supported_targets = "native"
+
+pkgtype(kind: "executable")

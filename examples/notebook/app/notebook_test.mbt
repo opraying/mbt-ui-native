@@ -1,0 +1,242 @@
+///|
+test "Kestrel Travel Notebook mounts 3 panes with 9 notes, 10 tasks, and dynamic window title" {
+  let (host, root) = @UiNativeTesting.mount_mock_root(@app.notebook_app(), ())
+  assert_eq(root.model().documents.length(), 9)
+  assert_eq(root.model().tasks.length(), 10)
+  assert_eq(root.model().done_task_count(), 3)
+  assert_eq(root.model().archived_doc_count(), 1)
+  assert_eq(root.model().document_id, "alpine-trip")
+  assert_eq(
+    host.window_title(),
+    "Kestrel Travel Notebook — From Naples to the Alps",
+  )
+
+  // All 3 panes are mounted
+  assert_true(host.node_by_testid("sidebar-pane") is Some(_))
+  assert_true(host.node_by_testid("queue-pane") is Some(_))
+  assert_true(host.node_by_testid("reader-pane") is Some(_))
+
+  let title_id = host.node_by_testid("reader-title").unwrap()
+  assert_eq(host.text_of(title_id), "From Naples to the Alps")
+
+  // Sidebar toggle hides and restores sidebar pane cleanly
+  let toggle_id = host.node_by_testid("sidebar-toggle").unwrap()
+  host.click(toggle_id)
+  assert_eq(root.model().show_sidebar, false)
+  assert_eq(host.node_by_testid("sidebar-pane"), None)
+  let reopen_id = host.node_by_testid("sidebar-toggle").unwrap()
+  host.click(reopen_id)
+  assert_eq(root.model().show_sidebar, true)
+  assert_true(host.node_by_testid("sidebar-pane") is Some(_))
+
+  root.dispose()
+}
+
+///|
+test "Sidebar navigation, live search, and All|Today|Upcoming segmented filter" {
+  let (host, root) = @UiNativeTesting.mount_mock_root(@app.notebook_app(), ())
+
+  // Segmented filter: Today shows only Postcards from Naples (due=Today)
+  let seg_id = host.node_by_testid("task-filter").unwrap()
+  host.select_item(seg_id, "Today")
+  assert_eq(root.model().filter, "Today")
+  assert_true(host.node_by_testid("doc-row-naples") is Some(_))
+  assert_eq(host.node_by_testid("doc-row-alpine-trip"), None)
+  assert_true(host.node_by_testid("task-check-notebook") is Some(_))
+
+  // Segmented filter: Upcoming shows only From Naples to the Alps
+  host.select_item(seg_id, "Upcoming")
+  assert_eq(root.model().filter, "Upcoming")
+  assert_true(host.node_by_testid("doc-row-alpine-trip") is Some(_))
+  assert_eq(host.node_by_testid("doc-row-naples"), None)
+  assert_true(host.node_by_testid("task-check-trail-map") is Some(_))
+  assert_eq(host.node_by_testid("task-check-levanto"), None)
+
+  // Reset to All and switch to All Notes
+  host.select_item(seg_id, "All")
+  let all_notes_row = host.node_by_testid("sec-All Notes").unwrap()
+  host.click(all_notes_row)
+  assert_eq(root.model().section, "All Notes")
+  assert_true(host.node_by_testid("doc-row-turin") is Some(_))
+  assert_true(host.node_by_testid("doc-row-zermatt") is Some(_))
+  // Archived ferry ticket is excluded from All Notes
+  assert_eq(host.node_by_testid("doc-row-ferry"), None)
+
+  // Live search narrows notes in All Notes
+  let search_id = host.node_by_testid("search-notes").unwrap()
+  host.edit_text(search_id, "Zermatt")
+  assert_eq(root.model().query, "Zermatt")
+  assert_true(host.node_by_testid("doc-row-zermatt") is Some(_))
+  assert_eq(host.node_by_testid("doc-row-turin"), None)
+
+  // Clicking Archive shows archived note
+  let archive_row = host.node_by_testid("sec-Archive").unwrap()
+  host.click(archive_row)
+  assert_eq(root.model().section, "Archive")
+  assert_true(host.node_by_testid("doc-row-ferry") is Some(_))
+  assert_eq(
+    host.window_title(),
+    "Kestrel Travel Notebook — The ferry ticket I kept",
+  )
+
+  // Clicking Pinned shows alpine-trip
+  let pinned_row = host.node_by_testid("sec-Pinned").unwrap()
+  host.click(pinned_row)
+  assert_eq(root.model().section, "Pinned")
+  assert_true(host.node_by_testid("doc-row-alpine-trip") is Some(_))
+  assert_eq(host.node_by_testid("doc-row-naples"), None)
+
+  root.dispose()
+}
+
+///|
+test "Creating a note via popover, adding a task, toggling tasks, archiving, clipboard copy, and state reload" {
+  let (host, root) = @UiNativeTesting.mount_mock_root(
+    @app.notebook_app(),
+    (),
+    echo_controlled=true,
+  )
+
+  // 1. Create a new note via New Note popover
+  let note_pop = host.node_by_testid("new-note-popover").unwrap()
+  host.click(note_pop)
+  assert_eq(root.model().composing_note, true)
+  let title_input = host.node_by_testid("note-title-input").unwrap()
+  let body_input = host.node_by_testid("note-body-input").unwrap()
+  host.edit_text(title_input, "Espresso in Como")
+  host.edit_text(body_input, "Morning ferry across the lake.")
+  let save_btn = host.node_by_testid("save-note-btn").unwrap()
+  host.click(save_btn)
+  assert_eq(root.model().composing_note, false)
+  assert_eq(root.model().documents.length(), 10)
+  assert_eq(root.model().section, "Inbox")
+  assert_eq(
+    host.text_of(host.node_by_testid("reader-title").unwrap()),
+    "Espresso in Como",
+  )
+  assert_eq(host.window_title(), "Kestrel Travel Notebook — Espresso in Como")
+
+  // 2. Add a task via New Task popover
+  let task_pop = host.node_by_testid("new-task-popover").unwrap()
+  host.click(task_pop)
+  assert_eq(root.model().adding_task, true)
+  let task_input = host.node_by_testid("new-task-input").unwrap()
+  host.edit_text(task_input, "Buy lake ferry pass")
+  let confirm_task = host.node_by_testid("confirm-task-btn").unwrap()
+  host.click(confirm_task)
+  assert_eq(root.model().adding_task, false)
+  assert_eq(root.model().tasks.length(), 11)
+
+  // 3. Switch to Naples, complete remaining task -> Archive banner appears -> Archive!
+  let naples_sec = host.node_by_testid("sec-Naples").unwrap()
+  host.click(naples_sec)
+  assert_eq(root.model().document_id, "naples")
+  assert_eq(host.node_by_testid("archive-doc-btn"), None)
+  let nb_chk = host.node_by_testid("task-check-notebook").unwrap()
+  host.toggle_bool(nb_chk, true)
+  assert_eq(root.model().done_task_count(), 4)
+  let archive_btn = host.node_by_testid("archive-doc-btn").unwrap()
+  host.click(archive_btn)
+  assert_eq(root.model().archived_doc_count(), 2)
+
+  // 4. Switch back to Tasks, change Reader text size via Aa menu, and Copy Note
+  host.click(host.node_by_testid("sec-Tasks").unwrap())
+  assert_eq(root.model().document_id, "alpine-trip")
+  let size_menu = host.node_by_testid("text-size-menu").unwrap()
+  host.select_item(size_menu, "17")
+  assert_eq(root.model().text_size, 17.0)
+  let copy_btn = host.node_by_testid("copy-note-btn").unwrap()
+  host.click(copy_btn)
+  assert_true(host.clipboard_text().contains("From Naples to the Alps"))
+  assert_true(host.clipboard_text().contains("Cinque Terre"))
+  assert_eq(
+    host.text_of(host.node_by_testid("reader-toast").unwrap()),
+    "Copied note to clipboard",
+  )
+
+  // 5. Pure-MoonBit JSON state snapshot & in-place reload preserves all live edits!
+  let exported = root.export_state_json()
+  host.click(host.node_by_testid("sec-Archive").unwrap())
+  assert_eq(root.model().section, "Archive")
+  root.reload_state_json(exported)
+  assert_eq(root.model().section, "Tasks")
+  assert_eq(root.model().document_id, "alpine-trip")
+  assert_eq(root.model().documents.length(), 10)
+  assert_eq(root.model().tasks.length(), 11)
+  assert_eq(root.model().done_task_count(), 4)
+  assert_eq(root.model().archived_doc_count(), 2)
+  assert_eq(root.model().text_size, 17.0)
+  assert_eq(
+    host.text_of(host.node_by_testid("reader-title").unwrap()),
+    "From Naples to the Alps",
+  )
+
+  root.dispose()
+}
+
+///|
+test "Tag filtering, Hide Completed menu, Pin/Close reader actions, and Enter submission" {
+  let (host, root) = @UiNativeTesting.mount_mock_root(
+    @app.notebook_app(),
+    (),
+    echo_controlled=true,
+  )
+
+  // Tag filter: #rail shows rail-tagged notes
+  host.click(host.node_by_testid("sec-#rail").unwrap())
+  assert_eq(root.model().section, "#rail")
+  assert_true(host.node_by_testid("doc-row-alpine-trip") is Some(_))
+  assert_true(host.node_by_testid("doc-row-milan") is Some(_))
+  assert_eq(host.node_by_testid("doc-row-naples"), None)
+
+  // Switch to Tasks and hide completed tasks via queue-more-menu
+  host.click(host.node_by_testid("sec-Tasks").unwrap())
+  assert_true(host.node_by_testid("task-check-postcards") is Some(_))
+  host.select_item(
+    host.node_by_testid("queue-more-menu").unwrap(),
+    "toggle_completed",
+  )
+  assert_eq(root.model().show_completed, false)
+  assert_eq(host.node_by_testid("task-check-postcards"), None)
+  assert_true(host.node_by_testid("task-check-notebook") is Some(_))
+
+  // Toggle pin and close note via reader-more-menu
+  host.click(host.node_by_testid("doc-row-alpine-trip").unwrap())
+  assert_eq(root.model().selected_doc().unwrap().pinned, true)
+  host.select_item(
+    host.node_by_testid("reader-more-menu").unwrap(),
+    "toggle_pin",
+  )
+  assert_eq(root.model().selected_doc().unwrap().pinned, false)
+  host.select_item(
+    host.node_by_testid("reader-more-menu").unwrap(),
+    "close_doc",
+  )
+  assert_eq(root.model().document_id, "")
+  assert_true(host.node_by_testid("reader-empty") is Some(_))
+  assert_eq(host.window_title(), "Kestrel Travel Notebook — Tasks")
+
+  // Popover dismiss and Enter-key submission
+  let pop_id = host.node_by_testid("new-note-popover").unwrap()
+  host.click(pop_id)
+  assert_eq(root.model().composing_note, true)
+  host.dismiss_popover(pop_id)
+  assert_eq(root.model().composing_note, false)
+
+  host.click(pop_id)
+  host.edit_text(
+    host.node_by_testid("note-title-input").unwrap(),
+    "Gelato in Bellagio",
+  )
+  let body_input = host.node_by_testid("note-body-input").unwrap()
+  host.edit_text(body_input, "Pistachio by the pier.")
+  host.press_key(body_input, "Enter")
+  assert_eq(root.model().composing_note, false)
+  assert_eq(root.model().documents.length(), 10)
+  assert_eq(
+    host.text_of(host.node_by_testid("reader-title").unwrap()),
+    "Gelato in Bellagio",
+  )
+
+  root.dispose()
+}

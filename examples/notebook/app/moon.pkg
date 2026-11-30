@@ -1,0 +1,11 @@
+import {
+  "moonbitlang/core/json",
+  "opraying/ui/Ui",
+  "opraying/ui-native/UiNative",
+}
+
+import {
+  "opraying/ui-native/UiNativeTesting",
+} for "test"
+
+supported_targets = "native+js"
