@@ -6,12 +6,23 @@ pub(all) enum NativeProp {
   Padding(@UiNative.Insets)
   Spacing(Double)
   Grow(Bool)
+  FlexGrow(Double)
+  FlexShrink(Double)
   FillCross(Bool)
   Align(@UiNative.Align)
+  Justify(@UiNative.Justify)
+  Wrap(@UiNative.WrapMode)
   Width(Double)
   Height(Double)
   MinWidth(Double)
+  MaxWidth(Double)
   MinHeight(Double)
+  MaxHeight(Double)
+  GridColumns(Array[@UiNative.GridTrack])
+  GridRows(Array[@UiNative.GridTrack])
+  RowGap(Double)
+  ColumnGap(Double)
+  TitlebarSafeArea(Bool)
   Vertical(Bool)
   Horizontal(Bool)
   // Surface & chrome
@@ -58,16 +69,35 @@ pub impl Show for NativeProp with fn output(self, logger) {
     }
     Spacing(v) => logger.write_string("Spacing(\{v})")
     Grow(v) => logger.write_string("Grow(\{v})")
+    FlexGrow(v) => logger.write_string("FlexGrow(\{v})")
+    FlexShrink(v) => logger.write_string("FlexShrink(\{v})")
     FillCross(v) => logger.write_string("FillCross(\{v})")
     Align(v) => {
       logger.write_string("Align(")
       Show::output(v, logger)
       logger.write_string(")")
     }
+    Justify(v) => {
+      logger.write_string("Justify(")
+      Show::output(v, logger)
+      logger.write_string(")")
+    }
+    Wrap(v) => {
+      logger.write_string("Wrap(")
+      Show::output(v, logger)
+      logger.write_string(")")
+    }
     Width(v) => logger.write_string("Width(\{v})")
     Height(v) => logger.write_string("Height(\{v})")
     MinWidth(v) => logger.write_string("MinWidth(\{v})")
+    MaxWidth(v) => logger.write_string("MaxWidth(\{v})")
     MinHeight(v) => logger.write_string("MinHeight(\{v})")
+    MaxHeight(v) => logger.write_string("MaxHeight(\{v})")
+    GridColumns(v) => logger.write_string("GridColumns(len=\{v.length()})")
+    GridRows(v) => logger.write_string("GridRows(len=\{v.length()})")
+    RowGap(v) => logger.write_string("RowGap(\{v})")
+    ColumnGap(v) => logger.write_string("ColumnGap(\{v})")
+    TitlebarSafeArea(v) => logger.write_string("TitlebarSafeArea(\{v})")
     Vertical(v) => logger.write_string("Vertical(\{v})")
     Horizontal(v) => logger.write_string("Horizontal(\{v})")
     Surface(v) => {
@@ -123,12 +153,23 @@ pub fn NativeProp::key(self : NativeProp) -> String {
     Padding(_) => "padding"
     Spacing(_) => "spacing"
     Grow(_) => "grow"
+    FlexGrow(_) => "flex_grow"
+    FlexShrink(_) => "flex_shrink"
     FillCross(_) => "fill_cross"
     Align(_) => "align"
+    Justify(_) => "justify"
+    Wrap(_) => "wrap"
     Width(_) => "width"
     Height(_) => "height"
     MinWidth(_) => "min_width"
+    MaxWidth(_) => "max_width"
     MinHeight(_) => "min_height"
+    MaxHeight(_) => "max_height"
+    GridColumns(_) => "grid_columns"
+    GridRows(_) => "grid_rows"
+    RowGap(_) => "row_gap"
+    ColumnGap(_) => "column_gap"
+    TitlebarSafeArea(_) => "titlebar_safe_area"
     Vertical(_) => "vertical"
     Horizontal(_) => "horizontal"
     Surface(_) => "surface"
@@ -167,12 +208,23 @@ fn default_reset_prop(key : String) -> NativeProp? {
     "padding" => Some(Padding(@UiNative.Insets::zero()))
     "spacing" => Some(Spacing(0.0))
     "grow" => Some(Grow(false))
+    "flex_grow" => Some(FlexGrow(0.0))
+    "flex_shrink" => Some(FlexShrink(0.0))
     "fill_cross" => Some(FillCross(false))
     "align" => Some(Align(@UiNative.Align::Start))
+    "justify" => Some(Justify(@UiNative.Justify::Start))
+    "wrap" => Some(Wrap(@UiNative.WrapMode::NoWrap))
     "width" => Some(Width(0.0))
     "height" => Some(Height(0.0))
     "min_width" => Some(MinWidth(0.0))
+    "max_width" => Some(MaxWidth(0.0))
     "min_height" => Some(MinHeight(0.0))
+    "max_height" => Some(MaxHeight(0.0))
+    "grid_columns" => Some(GridColumns([]))
+    "grid_rows" => Some(GridRows([]))
+    "row_gap" => Some(RowGap(0.0))
+    "column_gap" => Some(ColumnGap(0.0))
+    "titlebar_safe_area" => Some(TitlebarSafeArea(false))
     "vertical" => Some(Vertical(false))
     "horizontal" => Some(Horizontal(false))
     "surface" => Some(Surface(@UiNative.SurfaceToken::None))
@@ -216,16 +268,36 @@ fn decode_native_prop(name : String, val : @Ui.PropValue) -> NativeProp? {
       }
     ("spacing", Num(n)) => Some(Spacing(n))
     ("grow", Bool(b)) => Some(Grow(b))
+    ("flex_grow", Num(n)) => Some(FlexGrow(n))
+    ("flex_shrink", Num(n)) => Some(FlexShrink(n))
     ("fill_cross", Bool(b)) => Some(FillCross(b))
     ("align", Str(s)) =>
       match @UiNative.Align::from_token(s) {
         Some(a) => Some(Align(a))
         None => None
       }
+    ("justify", Str(s)) =>
+      match @UiNative.Justify::from_token(s) {
+        Some(j) => Some(Justify(j))
+        None => None
+      }
+    ("wrap", Str(s)) =>
+      match @UiNative.WrapMode::from_token(s) {
+        Some(w) => Some(Wrap(w))
+        None => None
+      }
     ("width", Num(n)) => Some(Width(n))
     ("height", Num(n)) => Some(Height(n))
     ("min_width", Num(n)) => Some(MinWidth(n))
+    ("max_width", Num(n)) => Some(MaxWidth(n))
     ("min_height", Num(n)) => Some(MinHeight(n))
+    ("max_height", Num(n)) => Some(MaxHeight(n))
+    ("grid_columns", Str(s)) =>
+      Some(GridColumns(@UiNative.decode_grid_tracks(s)))
+    ("grid_rows", Str(s)) => Some(GridRows(@UiNative.decode_grid_tracks(s)))
+    ("row_gap", Num(n)) => Some(RowGap(n))
+    ("column_gap", Num(n)) => Some(ColumnGap(n))
+    ("titlebar_safe_area", Bool(b)) => Some(TitlebarSafeArea(b))
     ("vertical", Bool(b)) => Some(Vertical(b))
     ("horizontal", Bool(b)) => Some(Horizontal(b))
     ("surface", Str(s)) =>
@@ -282,12 +354,23 @@ fn dyn_prop_key(attr_key : String) -> String? {
     "ui_prop:padding" => Some("padding")
     "ui_prop:spacing" => Some("spacing")
     "ui_prop:grow" => Some("grow")
+    "ui_prop:flex_grow" => Some("flex_grow")
+    "ui_prop:flex_shrink" => Some("flex_shrink")
     "ui_prop:fill_cross" => Some("fill_cross")
     "ui_prop:align" => Some("align")
+    "ui_prop:justify" => Some("justify")
+    "ui_prop:wrap" => Some("wrap")
     "ui_prop:width" => Some("width")
     "ui_prop:height" => Some("height")
     "ui_prop:min_width" => Some("min_width")
+    "ui_prop:max_width" => Some("max_width")
     "ui_prop:min_height" => Some("min_height")
+    "ui_prop:max_height" => Some("max_height")
+    "ui_prop:grid_columns" => Some("grid_columns")
+    "ui_prop:grid_rows" => Some("grid_rows")
+    "ui_prop:row_gap" => Some("row_gap")
+    "ui_prop:column_gap" => Some("column_gap")
+    "ui_prop:titlebar_safe_area" => Some("titlebar_safe_area")
     "ui_prop:vertical" => Some("vertical")
     "ui_prop:horizontal" => Some("horizontal")
     "ui_prop:surface" => Some("surface")
@@ -335,10 +418,30 @@ fn decode_native_dyn_prop(attr_key : String, raw : String) -> NativeProp? {
         None => None
       }
     "ui_prop:grow" => Some(Grow(raw == "true"))
+    "ui_prop:flex_grow" =>
+      match @UiNative.parse_double_wire(raw) {
+        Some(n) => Some(FlexGrow(n))
+        None => None
+      }
+    "ui_prop:flex_shrink" =>
+      match @UiNative.parse_double_wire(raw) {
+        Some(n) => Some(FlexShrink(n))
+        None => None
+      }
     "ui_prop:fill_cross" => Some(FillCross(raw == "true"))
     "ui_prop:align" =>
       match @UiNative.Align::from_token(raw) {
         Some(a) => Some(Align(a))
+        None => None
+      }
+    "ui_prop:justify" =>
+      match @UiNative.Justify::from_token(raw) {
+        Some(j) => Some(Justify(j))
+        None => None
+      }
+    "ui_prop:wrap" =>
+      match @UiNative.WrapMode::from_token(raw) {
+        Some(w) => Some(Wrap(w))
         None => None
       }
     "ui_prop:width" =>
@@ -356,11 +459,35 @@ fn decode_native_dyn_prop(attr_key : String, raw : String) -> NativeProp? {
         Some(n) => Some(MinWidth(n))
         None => None
       }
+    "ui_prop:max_width" =>
+      match @UiNative.parse_double_wire(raw) {
+        Some(n) => Some(MaxWidth(n))
+        None => None
+      }
     "ui_prop:min_height" =>
       match @UiNative.parse_double_wire(raw) {
         Some(n) => Some(MinHeight(n))
         None => None
       }
+    "ui_prop:max_height" =>
+      match @UiNative.parse_double_wire(raw) {
+        Some(n) => Some(MaxHeight(n))
+        None => None
+      }
+    "ui_prop:grid_columns" =>
+      Some(GridColumns(@UiNative.decode_grid_tracks(raw)))
+    "ui_prop:grid_rows" => Some(GridRows(@UiNative.decode_grid_tracks(raw)))
+    "ui_prop:row_gap" =>
+      match @UiNative.parse_double_wire(raw) {
+        Some(n) => Some(RowGap(n))
+        None => None
+      }
+    "ui_prop:column_gap" =>
+      match @UiNative.parse_double_wire(raw) {
+        Some(n) => Some(ColumnGap(n))
+        None => None
+      }
+    "ui_prop:titlebar_safe_area" => Some(TitlebarSafeArea(raw == "true"))
     "ui_prop:vertical" => Some(Vertical(raw == "true"))
     "ui_prop:horizontal" => Some(Horizontal(raw == "true"))
     "ui_prop:surface" =>
@@ -448,6 +575,7 @@ pub(all) enum NativeEvent {
   ChangeNum(Double)
   Dismiss
   KeyDown(String)
+  Scroll(Double, Double)
 }
 
 ///|
@@ -460,6 +588,7 @@ pub impl Show for NativeEvent with fn output(self, logger) {
     ChangeNum(n) => logger.write_string("ChangeNum(\{n})")
     Dismiss => logger.write_string("Dismiss")
     KeyDown(k) => logger.write_string("KeyDown(\{k})")
+    Scroll(x, y) => logger.write_string("Scroll(\{x}, \{y})")
   }
 }
 
@@ -477,10 +606,17 @@ pub struct HostOps[Node] {
   set_window_title : (String) -> Unit
   schedule_flush : ((() -> Unit) -> Unit)?
   commit : () -> Unit
+  engine_layout : Bool
+  viewport_size : () -> (Double, Double, Double)
+  titlebar_safe_insets : () -> @UiNative.Insets
+  measure_leaf : (Node, Double?, Double?) -> (Double, Double)
+  set_frame : (Node, Double, Double, Double, Double) -> Unit
+  set_scroll_content_size : (Node, Double, Double) -> Unit
+  set_popover_frame : (Node, Double, Double) -> Unit
 }
 
 ///|
-/// Construct a `HostOps[Node]` capability table with optional defaults for effects, title, scheduling, and commit.
+/// Construct a `HostOps[Node]` capability table with optional defaults for effects, title, scheduling, layout engine, and commit.
 pub fn[Node] HostOps::make(
   root_node~ : () -> Node,
   create_node~ : (@UiNative.NativeKind) -> Node,
@@ -493,6 +629,13 @@ pub fn[Node] HostOps::make(
   set_window_title? : (String) -> Unit,
   schedule_flush? : (() -> Unit) -> Unit,
   commit? : () -> Unit,
+  engine_layout~ : Bool = false,
+  viewport_size? : () -> (Double, Double, Double),
+  titlebar_safe_insets? : () -> @UiNative.Insets,
+  measure_leaf? : (Node, Double?, Double?) -> (Double, Double),
+  set_frame? : (Node, Double, Double, Double, Double) -> Unit,
+  set_scroll_content_size? : (Node, Double, Double) -> Unit,
+  set_popover_frame? : (Node, Double, Double) -> Unit,
 ) -> HostOps[Node] {
   {
     root_node,
@@ -506,5 +649,20 @@ pub fn[Node] HostOps::make(
     set_window_title: set_window_title.unwrap_or(fn(_title) { () }),
     schedule_flush,
     commit: commit.unwrap_or(fn() { () }),
+    engine_layout,
+    viewport_size: viewport_size.unwrap_or(fn() { (1280.0, 820.0, 1.0) }),
+    titlebar_safe_insets: titlebar_safe_insets.unwrap_or(fn() {
+      @UiNative.Insets::zero()
+    }),
+    measure_leaf: measure_leaf.unwrap_or(fn(_node, _w, _h) { (0.0, 0.0) }),
+    set_frame: set_frame.unwrap_or(fn(_node, _x, _y, _w, _h) { () }),
+    set_scroll_content_size: set_scroll_content_size.unwrap_or(fn(
+      _node,
+      _w,
+      _h,
+    ) {
+      ()
+    }),
+    set_popover_frame: set_popover_frame.unwrap_or(fn(_node, _w, _h) { () }),
   }
 }

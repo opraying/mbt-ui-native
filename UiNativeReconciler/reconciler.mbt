@@ -34,6 +34,13 @@ priv struct LiveNode[Node] {
   mut syncing : Bool
   mut disposed : Bool
   mut dyn_owner : @Reactive.Owner?
+  mut layout_id : @Layout.NodeId?
+  mut sub_layout_id : @Layout.NodeId?
+  mut style_dirty : Bool
+  mut content_dirty : Bool
+  mut last_frame : @Layout.Rect?
+  mut last_scroll_size : (Double, Double)?
+  mut last_popover_size : (Double, Double)?
 }
 
 ///|
@@ -115,7 +122,7 @@ fn flatten_rendered(node : @Ui.RenderedNode, out : Array[FlatNode]) -> Unit {
       dyn_attrs~,
       props~,
       events~,
-      children~
+      children~,
     ) => {
       let kind = @UiNative.NativeKind::from_tag(tag).unwrap_or(
         @UiNative.NativeKind::VStack,
@@ -124,17 +131,54 @@ fn flatten_rendered(node : @Ui.RenderedNode, out : Array[FlatNode]) -> Unit {
         capacity=props.length() + 1,
       )
       let mut has_testid = false
+      let mut has_pad_nums = false
+      let mut pad_top = 0.0
+      let mut pad_right = 0.0
+      let mut pad_bottom = 0.0
+      let mut pad_left = 0.0
       for pair in props {
-        match decode_native_prop(pair.0, pair.1) {
-          Some(np) => {
-            let k = np.key()
-            if k == "testid" {
-              has_testid = true
-            }
-            decoded_props.push((k, np))
+        match pair {
+          ("pad_top", Num(v)) => {
+            has_pad_nums = true
+            pad_top = v
           }
-          None => ()
+          ("pad_right", Num(v)) => {
+            has_pad_nums = true
+            pad_right = v
+          }
+          ("pad_bottom", Num(v)) => {
+            has_pad_nums = true
+            pad_bottom = v
+          }
+          ("pad_left", Num(v)) => {
+            has_pad_nums = true
+            pad_left = v
+          }
+          _ =>
+            match decode_native_prop(pair.0, pair.1) {
+              Some(np) => {
+                let k = np.key()
+                if k == "testid" {
+                  has_testid = true
+                }
+                decoded_props.push((k, np))
+              }
+              None => ()
+            }
         }
+      }
+      if has_pad_nums {
+        decoded_props.push(
+          (
+            "padding",
+            Padding({
+              top: pad_top,
+              right: pad_right,
+              bottom: pad_bottom,
+              left: pad_left,
+            }),
+          ),
+        )
       }
       if !has_testid {
         for pair in attrs {
@@ -217,8 +261,30 @@ fn[Node] write_prop_guarded(
 }
 
 ///|
+fn[Node] mark_layout_prop_dirty(
+  layout_engine : LayoutEngine[Node]?,
+  live : LiveNode[Node],
+  k : String,
+) -> Unit {
+  match layout_engine {
+    Some(eng) => {
+      if is_layout_style_prop(k) {
+        live.style_dirty = true
+        eng.needs_layout = true
+      }
+      if is_layout_content_prop(k) {
+        live.content_dirty = true
+        eng.needs_layout = true
+      }
+    }
+    None => ()
+  }
+}
+
+///|
 fn[Node] apply_single_prop(
   host : HostOps[Node],
+  layout_engine : LayoutEngine[Node]?,
   live : LiveNode[Node],
   k : String,
   np : NativeProp,
@@ -230,6 +296,7 @@ fn[Node] apply_single_prop(
       if live.actual != Some(cv) {
         live.actual = Some(cv)
         write_prop_guarded(host, live, np)
+        mark_layout_prop_dirty(layout_engine, live, k)
         true
       } else {
         false
@@ -243,6 +310,7 @@ fn[Node] apply_single_prop(
       if changed {
         live.props[k] = np
         write_prop_guarded(host, live, np)
+        mark_layout_prop_dirty(layout_engine, live, k)
         true
       } else {
         false
@@ -256,6 +324,8 @@ fn[Node] apply_props_diff(
   graph : @Reactive.Graph,
   in_reconcile : Ref[Bool],
   host : HostOps[Node],
+  layout_engine : LayoutEngine[Node]?,
+  relayout_if_needed : () -> Unit,
   live : LiveNode[Node],
   next_props : Array[(String, NativeProp)],
   next_dyn_props : Array[(String, () -> NativeProp?)],
@@ -281,6 +351,7 @@ fn[Node] apply_props_diff(
     if is_controlled_prop_key(live.kind, k) {
       live.wanted = None
     }
+    mark_layout_prop_dirty(layout_engine, live, k)
     match default_reset_prop(k) {
       Some(reset_prop) => {
         match controlled_value_of(live.kind, reset_prop) {
@@ -297,7 +368,7 @@ fn[Node] apply_props_diff(
     if dyn_keys.contains(pair.0) {
       continue
     }
-    ignore(apply_single_prop(host, live, pair.0, pair.1))
+    ignore(apply_single_prop(host, layout_engine, live, pair.0, pair.1))
   }
   // Bind fine-grained reactive properties in a dedicated per-widget @Reactive.Owner.
   if !next_dyn_props.is_empty() {
@@ -312,7 +383,9 @@ fn[Node] apply_props_diff(
             }
             match compute_prop() {
               Some(np) =>
-                if apply_single_prop(host, live, k, np) && !in_reconcile.val {
+                if apply_single_prop(host, layout_engine, live, k, np) &&
+                  !in_reconcile.val {
+                  relayout_if_needed()
                   (host.commit)()
                 }
               None => ()
@@ -451,6 +524,14 @@ fn[Node] sync_node_listener(
             ),
           )
         }
+        Scroll(x, y) =>
+          ignore(
+            dispatch_dom_events(
+              live.events,
+              ["scroll"],
+              @Ui.DomEventPayload::make(value="\{x},\{y}"),
+            ),
+          )
       }
       // Flush synchronously so controlled `live.wanted` reflects the post-update Model.
       flush_if_dirty()
@@ -496,6 +577,7 @@ fn[Node] update_ref(
 ///|
 fn[Node] dispose_live_tree(
   host : HostOps[Node],
+  layout_engine : LayoutEngine[Node]?,
   refs : Map[String, Node],
   live : LiveNode[Node],
   detach_top : Bool,
@@ -514,9 +596,13 @@ fn[Node] dispose_live_tree(
     (host.set_listener)(live.node, None)
   }
   for child in live.children {
-    dispose_live_tree(host, refs, child, false)
+    dispose_live_tree(host, layout_engine, refs, child, false)
   }
   live.children = []
+  match layout_engine {
+    Some(eng) => detach_layout_node(eng, live)
+    None => ()
+  }
   if detach_top {
     (host.detach_node)(live.node)
   }
@@ -524,10 +610,33 @@ fn[Node] dispose_live_tree(
 }
 
 ///|
+fn[Node] sync_live_container_layout_children(
+  layout_engine : LayoutEngine[Node]?,
+  live : LiveNode[Node],
+) -> Unit {
+  match layout_engine {
+    Some(eng) => {
+      let parent_lid = if live.kind == Scroll || live.kind == Popover {
+        live.sub_layout_id
+      } else {
+        live.layout_id
+      }
+      match parent_lid {
+        Some(pid) => sync_layout_children(eng, pid, live.children)
+        None => ()
+      }
+    }
+    None => ()
+  }
+}
+
+///|
 fn[Node] create_live_node(
   graph : @Reactive.Graph,
   in_reconcile : Ref[Bool],
   host : HostOps[Node],
+  layout_engine : LayoutEngine[Node]?,
+  relayout_if_needed : () -> Unit,
   refs : Map[String, Node],
   flat : FlatNode,
   flush_if_dirty : () -> Unit,
@@ -547,9 +656,29 @@ fn[Node] create_live_node(
     syncing: false,
     disposed: false,
     dyn_owner: None,
+    layout_id: None,
+    sub_layout_id: None,
+    style_dirty: true,
+    content_dirty: true,
+    last_frame: None,
+    last_scroll_size: None,
+    last_popover_size: None,
+  }
+  match layout_engine {
+    Some(eng) => attach_layout_node(eng, live)
+    None => ()
   }
   update_ref(refs, live, flat.ref_name)
-  apply_props_diff(graph, in_reconcile, host, live, flat.props, flat.dyn_props)
+  apply_props_diff(
+    graph,
+    in_reconcile,
+    host,
+    layout_engine,
+    relayout_if_needed,
+    live,
+    flat.props,
+    flat.dyn_props,
+  )
   sync_node_listener(host, live, flush_if_dirty)
   if !flat.children.is_empty() {
     let created_children : Array[LiveNode[Node]] = Array(
@@ -557,12 +686,16 @@ fn[Node] create_live_node(
     )
     for child_flat in flat.children {
       let child_live = create_live_node(
-        graph, in_reconcile, host, refs, child_flat, flush_if_dirty,
+        graph, in_reconcile, host, layout_engine, relayout_if_needed, refs, child_flat,
+        flush_if_dirty,
       )
       (host.insert_before)(node, child_live.node, None)
       created_children.push(child_live)
     }
     live.children = created_children
+  }
+  if live.kind.is_container() {
+    sync_live_container_layout_children(layout_engine, live)
   }
   live
 }
@@ -572,6 +705,8 @@ fn[Node] patch_live_node(
   graph : @Reactive.Graph,
   in_reconcile : Ref[Bool],
   host : HostOps[Node],
+  layout_engine : LayoutEngine[Node]?,
+  relayout_if_needed : () -> Unit,
   refs : Map[String, Node],
   live : LiveNode[Node],
   flat : FlatNode,
@@ -579,19 +714,31 @@ fn[Node] patch_live_node(
 ) -> Unit {
   live.events = flat.events
   update_ref(refs, live, flat.ref_name)
-  apply_props_diff(graph, in_reconcile, host, live, flat.props, flat.dyn_props)
+  apply_props_diff(
+    graph,
+    in_reconcile,
+    host,
+    layout_engine,
+    relayout_if_needed,
+    live,
+    flat.props,
+    flat.dyn_props,
+  )
   sync_node_listener(host, live, flush_if_dirty)
   if live.kind.is_container() {
     live.children = reconcile_children(
       graph,
       in_reconcile,
       host,
+      layout_engine,
+      relayout_if_needed,
       refs,
       live.node,
       live.children,
       flat.children,
       flush_if_dirty,
     )
+    sync_live_container_layout_children(layout_engine, live)
   }
 }
 
@@ -600,6 +747,8 @@ fn[Node] reconcile_children(
   graph : @Reactive.Graph,
   in_reconcile : Ref[Bool],
   host : HostOps[Node],
+  layout_engine : LayoutEngine[Node]?,
+  relayout_if_needed : () -> Unit,
   refs : Map[String, Node],
   parent : Node,
   old_list : Array[LiveNode[Node]],
@@ -613,7 +762,7 @@ fn[Node] reconcile_children(
   }
   if next_len == 0 {
     for old_node in old_list {
-      dispose_live_tree(host, refs, old_node, true)
+      dispose_live_tree(host, layout_engine, refs, old_node, true)
     }
     return []
   }
@@ -652,7 +801,7 @@ fn[Node] reconcile_children(
   // 2. Dispose removed old nodes before computing placements.
   for i in 0..<old_len {
     if !used_old[i] {
-      dispose_live_tree(host, refs, old_list[i], true)
+      dispose_live_tree(host, layout_engine, refs, old_list[i], true)
     }
   }
   // 3. Compute Longest Increasing Subsequence over surviving old indices for minimal moves.
@@ -683,6 +832,8 @@ fn[Node] reconcile_children(
         graph,
         in_reconcile,
         host,
+        layout_engine,
+        relayout_if_needed,
         refs,
         live,
         next_list[i],
@@ -695,6 +846,8 @@ fn[Node] reconcile_children(
           graph,
           in_reconcile,
           host,
+          layout_engine,
+          relayout_if_needed,
           refs,
           next_list[i],
           flush_if_dirty,
@@ -723,7 +876,9 @@ fn[Node] reconcile_children(
 pub struct MountedNativeRoot[Node, Model, Msg] {
   priv tree : Ref[@Ui.MountedTree[Model, Msg]]
   priv refs : Map[String, Node]
+  priv live_children : Ref[Array[LiveNode[Node]]]
   priv flush_fn : () -> Unit
+  priv relayout_fn : () -> Unit
   priv reload_fn : (Json) -> Unit
   priv dispose_fn : () -> Unit
 }
@@ -751,6 +906,41 @@ pub fn[Node, Model, Msg] MountedNativeRoot::flush(
   self : MountedNativeRoot[Node, Model, Msg],
 ) -> Unit {
   (self.flush_fn)()
+}
+
+///|
+/// Re-run the persistent `@Layout.LayoutTree` pass at the current `host.viewport_size()`
+/// and diff `set_frame` updates without re-rendering any VNodes.
+pub fn[Node, Model, Msg] MountedNativeRoot::relayout(
+  self : MountedNativeRoot[Node, Model, Msg],
+) -> Unit {
+  (self.relayout_fn)()
+}
+
+///|
+fn[Node : Eq] find_live_frame(
+  nodes : Array[LiveNode[Node]],
+  target : Node,
+) -> @Layout.Rect? {
+  for live in nodes {
+    if live.node == target {
+      return live.last_frame
+    }
+    match find_live_frame(live.children, target) {
+      Some(f) => return Some(f)
+      None => ()
+    }
+  }
+  None
+}
+
+///|
+/// Look up the last rounded layout frame computed for `node` (when `engine_layout == true`).
+pub fn[Node : Eq, Model, Msg] MountedNativeRoot::frame_of(
+  self : MountedNativeRoot[Node, Model, Msg],
+  node : Node,
+) -> @Layout.Rect? {
+  find_live_frame(self.live_children.val, node)
 }
 
 ///|
@@ -819,6 +1009,11 @@ pub fn[Node, Props, Model, Msg] mount_native_root(
 ) -> MountedNativeRoot[Node, Model, Msg] {
   let dyn_graph = graph.unwrap_or(@Reactive.Graph::default_graph())
   let root = (host.root_node)()
+  let layout_engine : LayoutEngine[Node]? = if host.engine_layout {
+    Some(LayoutEngine::new(host))
+  } else {
+    None
+  }
   let refs : Map[String, Node] = Map([])
   let live_children : Ref[Array[LiveNode[Node]]] = Ref([])
   let dirty : Ref[Bool] = Ref(false)
@@ -829,6 +1024,30 @@ pub fn[Node, Props, Model, Msg] mount_native_root(
   let disposed : Ref[Bool] = Ref(false)
   let tree_ref : Ref[@Ui.MountedTree[Model, Msg]?] = Ref(None)
   let flush_ref : Ref[() -> Unit] = Ref(fn() { () })
+  fn relayout_if_needed() -> Unit {
+    if disposed.val {
+      return
+    }
+    match layout_engine {
+      Some(eng) =>
+        if eng.needs_layout {
+          run_layout_pass(host, eng, live_children.val)
+        }
+      None => ()
+    }
+  }
+  fn do_relayout() -> Unit {
+    if disposed.val {
+      return
+    }
+    match layout_engine {
+      Some(eng) => {
+        run_layout_pass(host, eng, live_children.val, force=true)
+        (host.commit)()
+      }
+      None => ()
+    }
+  }
   fn flush_if_dirty() -> Unit {
     if dirty.val && !disposed.val {
       (flush_ref.val)()
@@ -856,6 +1075,8 @@ pub fn[Node, Props, Model, Msg] mount_native_root(
             dyn_graph,
             in_reconcile,
             host,
+            layout_engine,
+            relayout_if_needed,
             refs,
             root,
             live_children.val,
@@ -863,6 +1084,13 @@ pub fn[Node, Props, Model, Msg] mount_native_root(
             flush_if_dirty,
           )
           in_reconcile.val = false
+          match layout_engine {
+            Some(eng) => {
+              sync_layout_children(eng, eng.root_id, live_children.val)
+              run_layout_pass(host, eng, live_children.val)
+            }
+            None => ()
+          }
           (host.commit)()
         }
         None => ()
@@ -918,7 +1146,9 @@ pub fn[Node, Props, Model, Msg] mount_native_root(
   {
     tree: tree_box,
     refs,
+    live_children,
     flush_fn: do_flush,
+    relayout_fn: do_relayout,
     reload_fn: fn(state : Json) {
       if disposed.val {
         return
@@ -941,9 +1171,16 @@ pub fn[Node, Props, Model, Msg] mount_native_root(
       }
       disposed.val = true
       for live in live_children.val {
-        dispose_live_tree(host, refs, live, true)
+        dispose_live_tree(host, layout_engine, refs, live, true)
       }
       live_children.val = []
+      match layout_engine {
+        Some(eng) => {
+          eng.node_by_layout.clear()
+          eng.tree.remove(eng.root_id)
+        }
+        None => ()
+      }
       refs.clear()
       tree_box.val.dispose()
       (host.commit)()

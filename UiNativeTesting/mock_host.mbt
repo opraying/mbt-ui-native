@@ -7,6 +7,9 @@ priv struct MockNode {
   props : Map[String, @UiNativeReconciler.NativeProp]
   mut listener : ((@UiNativeReconciler.NativeEvent) -> Unit)?
   mut destroyed : Bool
+  mut frame : @Layout.Rect?
+  mut scroll_content_size : (Double, Double)?
+  mut popover_size : (Double, Double)?
 }
 
 ///|
@@ -24,12 +27,22 @@ pub struct MockNativeHost {
   priv mut prop_writes : Int32
   priv mut commits : Int32
   priv echo_controlled : Bool
+  priv mut viewport_w : Double
+  priv mut viewport_h : Double
+  priv mut scale : Double
+  priv titlebar_safe_left : Double
 }
 
 ///|
-/// Create a fresh `MockNativeHost` with root node id `0`.
+/// Create a fresh `MockNativeHost` with root node id `0` and `engine_layout = true` by default.
 /// Pass `echo_controlled=true` to simulate OS widgets that synchronously echo controlled events during `set_prop`.
-pub fn MockNativeHost::new(echo_controlled~ : Bool = false) -> MockNativeHost {
+pub fn MockNativeHost::new(
+  echo_controlled~ : Bool = false,
+  viewport_w~ : Double = 1280.0,
+  viewport_h~ : Double = 820.0,
+  scale~ : Double = 1.0,
+  titlebar_safe_left~ : Double = 0.0,
+) -> MockNativeHost {
   let nodes : Map[Int32, MockNode] = Map([])
   nodes[0] = {
     id: 0,
@@ -39,6 +52,9 @@ pub fn MockNativeHost::new(echo_controlled~ : Bool = false) -> MockNativeHost {
     props: Map([]),
     listener: None,
     destroyed: false,
+    frame: Some(@Layout.Rect::new(x=0.0, y=0.0, w=viewport_w, h=viewport_h)),
+    scroll_content_size: None,
+    popover_size: None,
   }
   {
     root_node_id: 0,
@@ -53,6 +69,10 @@ pub fn MockNativeHost::new(echo_controlled~ : Bool = false) -> MockNativeHost {
     prop_writes: 0,
     commits: 0,
     echo_controlled,
+    viewport_w,
+    viewport_h,
+    scale,
+    titlebar_safe_left,
   }
 }
 
@@ -92,7 +112,118 @@ fn MockNativeHost::unlink(self : MockNativeHost, node_id : Int32) -> Unit {
 }
 
 ///|
-/// Build a `HostOps[Int32]` capability table backed by this `MockNativeHost`.
+fn MockNativeHost::measure_mock_leaf(
+  self : MockNativeHost,
+  node_id : Int32,
+  avail_w : Double?,
+  _avail_h : Double?,
+) -> (Double, Double) {
+  match self.nodes.get(node_id) {
+    None => (0.0, 0.0)
+    Some(n) => {
+      let font_size = match n.props.get("font_size") {
+        Some(FontSize(sz)) if sz > 0.0 => sz
+        _ =>
+          match n.props.get("text_role") {
+            Some(TextRole(r)) => r.default_font_size()
+            _ => 13.0
+          }
+      }
+      let pad = match n.props.get("padding") {
+        Some(Padding(p)) => p
+        _ => @UiNative.Insets::zero()
+      }
+      let char_w = font_size * 0.6
+      let line_h = (font_size * 1.4).ceil()
+      match n.kind {
+        Label => {
+          let text = match n.props.get("text") {
+            Some(Text(s)) => s
+            _ => ""
+          }
+          let w = text.length().to_double() * char_w + pad.left + pad.right
+          let h = line_h + pad.top + pad.bottom
+          (w, h)
+        }
+        Paragraph => {
+          let text = match n.props.get("text") {
+            Some(Text(s)) => s
+            _ => ""
+          }
+          let natural_w = text.length().to_double() * char_w
+          let content_avail : Double? = match avail_w {
+            Some(aw) => {
+              let inner = aw - pad.left - pad.right
+              if inner > 0.0 {
+                Some(inner)
+              } else {
+                None
+              }
+            }
+            None => None
+          }
+          let (w, h) = match content_avail {
+            Some(cw) if natural_w > cw => {
+              let lines = (natural_w / cw).ceil().max(1.0)
+              (cw, lines * line_h)
+            }
+            _ => (natural_w, line_h)
+          }
+          (w + pad.left + pad.right, h + pad.top + pad.bottom)
+        }
+        Button | MenuButton => {
+          let title = match n.props.get("title") {
+            Some(Title(s)) => s
+            _ => ""
+          }
+          let w = (title.length().to_double() * 8.0 + 24.0).max(44.0)
+          (w, 28.0)
+        }
+        Popover => {
+          let w = match n.props.get("anchor_width") {
+            Some(AnchorWidth(aw)) if aw > 0.0 => aw
+            _ => {
+              let title = match n.props.get("title") {
+                Some(Title(s)) => s
+                _ => ""
+              }
+              (title.length().to_double() * 8.0 + 24.0).max(44.0)
+            }
+          }
+          (w, 28.0)
+        }
+        Icon => (font_size, font_size)
+        TextField | SearchField => (180.0, 28.0)
+        Checkbox => {
+          let title = match n.props.get("title") {
+            Some(Title(s)) => s
+            _ => ""
+          }
+          (title.length().to_double() * 8.0 + 24.0, 22.0)
+        }
+        Switch => (44.0, 24.0)
+        Segmented => {
+          let count = match n.props.get("items") {
+            Some(Items(xs)) if !xs.is_empty() => xs.length()
+            _ => 1
+          }
+          (count.to_double() * 72.0, 28.0)
+        }
+        Slider => (140.0, 22.0)
+        Progress => (140.0, 8.0)
+        Divider =>
+          match n.props.get("vertical") {
+            Some(Vertical(true)) => (1.0, 16.0)
+            _ => (16.0, 1.0)
+          }
+        _ => (0.0, 0.0)
+      }
+    }
+  }
+}
+
+///|
+/// Build a `HostOps[Int32]` capability table backed by this `MockNativeHost` (with `engine_layout = true`).
 pub fn MockNativeHost::host_ops(
   self : MockNativeHost,
 ) -> @UiNativeReconciler.HostOps[Int32] {
@@ -110,6 +241,9 @@ pub fn MockNativeHost::host_ops(
         props: Map([]),
         listener: None,
         destroyed: false,
+        frame: None,
+        scroll_content_size: None,
+        popover_size: None,
       }
       id
     },
@@ -210,6 +344,32 @@ pub fn MockNativeHost::host_ops(
     },
     set_window_title=fn(title) { self.title = title },
     commit=fn() { self.commits += 1 },
+    engine_layout=true,
+    viewport_size=fn() { (self.viewport_w, self.viewport_h, self.scale) },
+    titlebar_safe_insets=fn() {
+      @UiNative.Insets::make(left=self.titlebar_safe_left)
+    },
+    measure_leaf=fn(node_id, avail_w, avail_h) {
+      self.measure_mock_leaf(node_id, avail_w, avail_h)
+    },
+    set_frame=fn(node_id, x, y, w, h) {
+      match self.nodes.get(node_id) {
+        Some(n) => n.frame = Some(@Layout.Rect::new(x~, y~, w~, h~))
+        None => ()
+      }
+    },
+    set_scroll_content_size=fn(node_id, w, h) {
+      match self.nodes.get(node_id) {
+        Some(n) => n.scroll_content_size = Some((w, h))
+        None => ()
+      }
+    },
+    set_popover_frame=fn(node_id, w, h) {
+      match self.nodes.get(node_id) {
+        Some(n) => n.popover_size = Some((w, h))
+        None => ()
+      }
+    },
   )
 }
 
@@ -221,8 +381,18 @@ pub fn[Props, Model, Msg] mount_mock_root(
   initial_url~ : String = "/",
   hydrated_state? : Json,
   echo_controlled~ : Bool = false,
+  viewport_w~ : Double = 1280.0,
+  viewport_h~ : Double = 820.0,
+  scale~ : Double = 1.0,
+  titlebar_safe_left~ : Double = 0.0,
 ) -> (MockNativeHost, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg]) {
-  let host = MockNativeHost::new(echo_controlled~)
+  let host = MockNativeHost::new(
+    echo_controlled~,
+    viewport_w~,
+    viewport_h~,
+    scale~,
+    titlebar_safe_left~,
+  )
   let root = @UiNativeReconciler.mount_native_root(
     host.host_ops(),
     comp,
@@ -231,6 +401,75 @@ pub fn[Props, Model, Msg] mount_mock_root(
     hydrated_state?,
   )
   (host, root)
+}
+
+///|
+/// Return the last layout frame assigned to `node_id` via `HostOps::set_frame`.
+pub fn MockNativeHost::frame_of(
+  self : MockNativeHost,
+  node_id : Int32,
+) -> @Layout.Rect? {
+  match self.nodes.get(node_id) {
+    Some(n) => n.frame
+    None => None
+  }
+}
+
+///|
+/// Return the last scroll document content `(width, height)` assigned to `node_id`.
+pub fn MockNativeHost::scroll_content_size_of(
+  self : MockNativeHost,
+  node_id : Int32,
+) -> (Double, Double)? {
+  match self.nodes.get(node_id) {
+    Some(n) => n.scroll_content_size
+    None => None
+  }
+}
+
+///|
+/// Return the last popover panel `(width, height)` assigned to `node_id`.
+pub fn MockNativeHost::popover_size_of(
+  self : MockNativeHost,
+  node_id : Int32,
+) -> (Double, Double)? {
+  match self.nodes.get(node_id) {
+    Some(n) => n.popover_size
+    None => None
+  }
+}
+
+///|
+/// Update the mock host's logical viewport dimensions and optional display scale factor.
+/// Call `mounted.relayout()` afterward to recompute frames without re-rendering VNodes.
+pub fn MockNativeHost::set_viewport(
+  self : MockNativeHost,
+  width : Double,
+  height : Double,
+  scale? : Double,
+) -> Unit {
+  self.viewport_w = width
+  self.viewport_h = height
+  match scale {
+    Some(s) => self.scale = s
+    None => ()
+  }
+  match self.nodes.get(self.root_node_id) {
+    Some(root) =>
+      root.frame = Some(@Layout.Rect::new(x=0.0, y=0.0, w=width, h=height))
+    None => ()
+  }
+}
+
+///|
+/// Return the number of currently mounted live native widget nodes (excluding root `0`).
+pub fn MockNativeHost::live_node_count(self : MockNativeHost) -> Int32 {
+  let total = self.nodes.length()
+  if total > 0 {
+    total - 1
+  } else {
+    0
+  }
 }
 
 ///|
@@ -393,10 +632,16 @@ fn prop_to_json(prop : @UiNativeReconciler.NativeProp) -> Json {
   match prop {
     Padding(i) => Json::string(i.encode())
     Spacing(v)
+    | FlexGrow(v)
+    | FlexShrink(v)
     | Width(v)
     | Height(v)
     | MinWidth(v)
+    | MaxWidth(v)
     | MinHeight(v)
+    | MaxHeight(v)
+    | RowGap(v)
+    | ColumnGap(v)
     | CornerRadius(v)
     | FontSize(v)
     | NumValue(v)
@@ -406,6 +651,7 @@ fn prop_to_json(prop : @UiNativeReconciler.NativeProp) -> Json {
     | AnchorWidth(v) => Json::number(v)
     Grow(b)
     | FillCross(b)
+    | TitlebarSafeArea(b)
     | Vertical(b)
     | Horizontal(b)
     | Border(b)
@@ -415,6 +661,10 @@ fn prop_to_json(prop : @UiNativeReconciler.NativeProp) -> Json {
     | Open(b)
     | Disabled(b) => Json::boolean(b)
     Align(a) => Json::string(a.to_token())
+    Justify(j) => Json::string(j.to_token())
+    Wrap(w) => Json::string(w.to_token())
+    GridColumns(ts) | GridRows(ts) =>
+      Json::string(@UiNative.encode_grid_tracks(ts))
     Surface(s) => Json::string(s.to_token())
     TextRole(r) => Json::string(r.to_token())
     FontWeight(w) => Json::string(w.to_token())
@@ -578,4 +828,15 @@ pub fn MockNativeHost::press_key(
   key : String,
 ) -> Unit {
   self.emit(node_id, KeyDown(key))
+}
+
+///|
+/// Simulate scrolling a `Scroll` widget to offset `(x, y)` (emits `NativeEvent::Scroll(x, y)`).
+pub fn MockNativeHost::scroll_to(
+  self : MockNativeHost,
+  node_id : Int32,
+  x : Double,
+  y : Double,
+) -> Unit {
+  self.emit(node_id, Scroll(x, y))
 }

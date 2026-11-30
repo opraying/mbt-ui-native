@@ -236,7 +236,8 @@ test "zero-VDOM dyn_label, dyn_progress, bind_color, bind_disabled, and RDynText
   let base_slots = g.topology().slots().0
 
   let mut next_id : Int32 = 1
-  let props_map : Map[Int32, Map[String, @UiNativeReconciler.NativeProp]] = Map([])
+  let props_map : Map[Int32, Map[String, @UiNativeReconciler.NativeProp]] = Map([],
+  )
   let testid_map : Map[String, Int32] = Map([])
   let mut creates : Int32 = 0
   let mut destroys : Int32 = 0

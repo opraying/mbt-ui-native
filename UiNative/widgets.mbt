@@ -33,24 +33,51 @@ fn[Msg, R] apply_identity(
 }
 
 ///|
+fn parse_scroll_pair(raw : String) -> (Double, Double)? {
+  let parts : Array[StringView] = []
+  for part in raw.split(",") {
+    parts.push(part)
+  }
+  if parts.length() != 2 {
+    return Option::None
+  }
+  match (parse_double_view(parts[0]), parse_double_view(parts[1])) {
+    (Some(x), Some(y)) => Some((x, y))
+    _ => Option::None
+  }
+}
+
+///|
 fn[Msg, R] apply_layout(
   builder : @Ui.ViewBuilder[Msg, R],
-  padding : Insets?,
-  spacing : Double?,
-  grow : Bool?,
-  fill_cross : Bool?,
-  align : Align?,
-  width : Double?,
-  height : Double?,
-  min_width : Double?,
-  min_height : Double?,
-  surface : SurfaceToken?,
-  corner_radius : Double?,
-  border : Bool?,
+  padding? : Insets,
+  spacing? : Double,
+  grow? : Bool,
+  flex_grow? : Double,
+  flex_shrink? : Double,
+  fill_cross? : Bool,
+  align? : Align,
+  justify? : Justify,
+  wrap? : WrapMode,
+  width? : Double,
+  height? : Double,
+  min_width? : Double,
+  max_width? : Double,
+  min_height? : Double,
+  max_height? : Double,
+  surface? : SurfaceToken,
+  corner_radius? : Double,
+  border? : Bool,
+  titlebar_safe_area? : Bool,
 ) -> @Ui.ViewBuilder[Msg, R] {
   let mut b = builder
   match padding {
-    Some(p) => b = b.prop_str("padding", p.encode())
+    Some(p) =>
+      b = b
+        .prop_num("pad_top", p.top)
+        .prop_num("pad_right", p.right)
+        .prop_num("pad_bottom", p.bottom)
+        .prop_num("pad_left", p.left)
     Option::None => ()
   }
   match spacing {
@@ -61,12 +88,28 @@ fn[Msg, R] apply_layout(
     Some(g) => b = b.prop_bool("grow", g)
     Option::None => ()
   }
+  match flex_grow {
+    Some(fg) => b = b.prop_num("flex_grow", fg)
+    Option::None => ()
+  }
+  match flex_shrink {
+    Some(fs) => b = b.prop_num("flex_shrink", fs)
+    Option::None => ()
+  }
   match fill_cross {
     Some(fc) => b = b.prop_bool("fill_cross", fc)
     Option::None => ()
   }
   match align {
     Some(a) => b = b.prop_str("align", a.to_token())
+    Option::None => ()
+  }
+  match justify {
+    Some(j) => b = b.prop_str("justify", j.to_token())
+    Option::None => ()
+  }
+  match wrap {
+    Some(w) => b = b.prop_str("wrap", w.to_token())
     Option::None => ()
   }
   match width {
@@ -81,8 +124,16 @@ fn[Msg, R] apply_layout(
     Some(mw) => b = b.prop_num("min_width", mw)
     Option::None => ()
   }
+  match max_width {
+    Some(mw) => b = b.prop_num("max_width", mw)
+    Option::None => ()
+  }
   match min_height {
     Some(mh) => b = b.prop_num("min_height", mh)
+    Option::None => ()
+  }
+  match max_height {
+    Some(mh) => b = b.prop_num("max_height", mh)
     Option::None => ()
   }
   match surface {
@@ -97,6 +148,10 @@ fn[Msg, R] apply_layout(
     Some(flag) => b = b.prop_bool("border", flag)
     Option::None => ()
   }
+  match titlebar_safe_area {
+    Some(flag) => b = b.prop_bool("titlebar_safe_area", flag)
+    Option::None => ()
+  }
   b
 }
 
@@ -106,15 +161,22 @@ pub fn[Msg, R] vstack(
   spacing? : Double,
   padding? : Insets,
   align? : Align,
+  justify? : Justify,
+  wrap? : WrapMode,
   fill_cross? : Bool,
   grow? : Bool,
+  flex_grow? : Double,
+  flex_shrink? : Double,
   width? : Double,
   height? : Double,
   min_width? : Double,
+  max_width? : Double,
   min_height? : Double,
+  max_height? : Double,
   surface? : SurfaceToken,
   corner_radius? : Double,
   border? : Bool,
+  titlebar_safe_area? : Bool,
   key? : String,
   testid? : String,
   ref_? : @Ui.ElemRef[Unit],
@@ -124,18 +186,25 @@ pub fn[Msg, R] vstack(
   let b = apply_identity(
     apply_layout(
       @Ui.ViewBuilder::make(VStack.tag()),
-      padding,
-      spacing,
-      grow,
-      fill_cross,
-      align,
-      width,
-      height,
-      min_width,
-      min_height,
-      surface,
-      corner_radius,
-      border,
+      padding?,
+      spacing?,
+      grow?,
+      flex_grow?,
+      flex_shrink?,
+      fill_cross?,
+      align?,
+      justify?,
+      wrap?,
+      width?,
+      height?,
+      min_width?,
+      max_width?,
+      min_height?,
+      max_height?,
+      surface?,
+      corner_radius?,
+      border?,
+      titlebar_safe_area?,
     ),
     key,
     testid,
@@ -152,15 +221,22 @@ pub fn[Msg, R] hstack(
   spacing? : Double,
   padding? : Insets,
   align? : Align,
+  justify? : Justify,
+  wrap? : WrapMode,
   fill_cross? : Bool,
   grow? : Bool,
+  flex_grow? : Double,
+  flex_shrink? : Double,
   width? : Double,
   height? : Double,
   min_width? : Double,
+  max_width? : Double,
   min_height? : Double,
+  max_height? : Double,
   surface? : SurfaceToken,
   corner_radius? : Double,
   border? : Bool,
+  titlebar_safe_area? : Bool,
   key? : String,
   testid? : String,
   ref_? : @Ui.ElemRef[Unit],
@@ -170,18 +246,25 @@ pub fn[Msg, R] hstack(
   let b = apply_identity(
     apply_layout(
       @Ui.ViewBuilder::make(HStack.tag()),
-      padding,
-      spacing,
-      grow,
-      fill_cross,
-      align,
-      width,
-      height,
-      min_width,
-      min_height,
-      surface,
-      corner_radius,
-      border,
+      padding?,
+      spacing?,
+      grow?,
+      flex_grow?,
+      flex_shrink?,
+      fill_cross?,
+      align?,
+      justify?,
+      wrap?,
+      width?,
+      height?,
+      min_width?,
+      max_width?,
+      min_height?,
+      max_height?,
+      surface?,
+      corner_radius?,
+      border?,
+      titlebar_safe_area?,
     ),
     key,
     testid,
@@ -197,14 +280,21 @@ pub fn[Msg, R] hstack(
 pub fn[Msg, R] zstack(
   padding? : Insets,
   align? : Align,
+  justify? : Justify,
+  wrap? : WrapMode,
   grow? : Bool,
+  flex_grow? : Double,
+  flex_shrink? : Double,
   width? : Double,
   height? : Double,
   min_width? : Double,
+  max_width? : Double,
   min_height? : Double,
+  max_height? : Double,
   surface? : SurfaceToken,
   corner_radius? : Double,
   border? : Bool,
+  titlebar_safe_area? : Bool,
   key? : String,
   testid? : String,
   ref_? : @Ui.ElemRef[Unit],
@@ -214,18 +304,97 @@ pub fn[Msg, R] zstack(
   let b = apply_identity(
     apply_layout(
       @Ui.ViewBuilder::make(ZStack.tag()),
-      padding,
-      Option::None,
-      grow,
-      Option::None,
-      align,
-      width,
-      height,
-      min_width,
-      min_height,
-      surface,
-      corner_radius,
-      border,
+      padding?,
+      grow?,
+      flex_grow?,
+      flex_shrink?,
+      align?,
+      justify?,
+      wrap?,
+      width?,
+      height?,
+      min_width?,
+      max_width?,
+      min_height?,
+      max_height?,
+      surface?,
+      corner_radius?,
+      border?,
+      titlebar_safe_area?,
+    ),
+    key,
+    testid,
+    ref_,
+    tooltip,
+    Option::None,
+  )
+  b.children(children)
+}
+
+///|
+/// CSS Grid layout container (`ui:grid`).
+pub fn[Msg, R] grid(
+  columns~ : ArrayView[GridTrack],
+  rows? : ArrayView[GridTrack],
+  row_gap? : Double,
+  column_gap? : Double,
+  padding? : Insets,
+  align? : Align,
+  justify? : Justify,
+  grow? : Bool,
+  flex_grow? : Double,
+  flex_shrink? : Double,
+  width? : Double,
+  height? : Double,
+  min_width? : Double,
+  max_width? : Double,
+  min_height? : Double,
+  max_height? : Double,
+  surface? : SurfaceToken,
+  corner_radius? : Double,
+  border? : Bool,
+  titlebar_safe_area? : Bool,
+  key? : String,
+  testid? : String,
+  ref_? : @Ui.ElemRef[Unit],
+  tooltip? : String,
+  children : ArrayView[@Ui.ViewNode[Msg, R]],
+) -> @Ui.ViewNode[Msg, R] {
+  let mut b = @Ui.ViewBuilder::make(Grid.tag()).prop_str(
+    "grid_columns",
+    encode_grid_tracks(columns),
+  )
+  match rows {
+    Some(rs) => b = b.prop_str("grid_rows", encode_grid_tracks(rs))
+    Option::None => ()
+  }
+  match row_gap {
+    Some(rg) => b = b.prop_num("row_gap", rg)
+    Option::None => ()
+  }
+  match column_gap {
+    Some(cg) => b = b.prop_num("column_gap", cg)
+    Option::None => ()
+  }
+  b = apply_identity(
+    apply_layout(
+      b,
+      padding?,
+      grow?,
+      flex_grow?,
+      flex_shrink?,
+      align?,
+      justify?,
+      width?,
+      height?,
+      min_width?,
+      max_width?,
+      min_height?,
+      max_height?,
+      surface?,
+      corner_radius?,
+      border?,
+      titlebar_safe_area?,
     ),
     key,
     testid,
@@ -242,14 +411,23 @@ pub fn[Msg, R] scroll(
   spacing? : Double,
   padding? : Insets,
   horizontal? : Bool,
+  on_scroll? : (Double, Double) -> Msg,
+  align? : Align,
+  justify? : Justify,
+  wrap? : WrapMode,
   grow? : Bool,
+  flex_grow? : Double,
+  flex_shrink? : Double,
   width? : Double,
   height? : Double,
   min_width? : Double,
+  max_width? : Double,
   min_height? : Double,
+  max_height? : Double,
   surface? : SurfaceToken,
   corner_radius? : Double,
   border? : Bool,
+  titlebar_safe_area? : Bool,
   key? : String,
   testid? : String,
   ref_? : @Ui.ElemRef[Unit],
@@ -259,18 +437,24 @@ pub fn[Msg, R] scroll(
   let mut b = apply_identity(
     apply_layout(
       @Ui.ViewBuilder::make(Scroll.tag()),
-      padding,
-      spacing,
-      grow,
-      Option::None,
-      Option::None,
-      width,
-      height,
-      min_width,
-      min_height,
-      surface,
-      corner_radius,
-      border,
+      padding?,
+      spacing?,
+      grow?,
+      flex_grow?,
+      flex_shrink?,
+      align?,
+      justify?,
+      wrap?,
+      width?,
+      height?,
+      min_width?,
+      max_width?,
+      min_height?,
+      max_height?,
+      surface?,
+      corner_radius?,
+      border?,
+      titlebar_safe_area?,
     ),
     key,
     testid,
@@ -280,6 +464,16 @@ pub fn[Msg, R] scroll(
   )
   match horizontal {
     Some(h) => b = b.prop_bool("horizontal", h)
+    Option::None => ()
+  }
+  match on_scroll {
+    Some(f) =>
+      b = b.on_with("scroll", fn(p) {
+        match parse_scroll_pair(p.value()) {
+          Some((x, y)) => Some(f(x, y))
+          Option::None => Option::None
+        }
+      })
     Option::None => ()
   }
   b.children(children)
@@ -299,18 +493,11 @@ pub fn[Msg, R] spacer(
   let b = apply_identity(
     apply_layout(
       @Ui.ViewBuilder::make(Spacer.tag()),
-      Option::None,
-      Option::None,
-      Some(grow),
-      Option::None,
-      Option::None,
-      width,
-      height,
-      min_width,
-      min_height,
-      Option::None,
-      Option::None,
-      Option::None,
+      grow~,
+      width?,
+      height?,
+      min_width?,
+      min_height?,
     ),
     key,
     testid,
@@ -384,21 +571,7 @@ pub fn[Msg, R] popover(
     Option::None => ()
   }
   b = apply_identity(
-    apply_layout(
-      b,
-      Option::None,
-      Option::None,
-      Option::None,
-      Option::None,
-      Option::None,
-      width,
-      height,
-      Option::None,
-      Option::None,
-      surface,
-      corner_radius,
-      Option::None,
-    ),
+    apply_layout(b, width?, height?, surface?, corner_radius?),
     key,
     testid,
     ref_,
@@ -420,9 +593,16 @@ pub fn[Msg, R] label(
   padding? : Insets,
   corner_radius? : Double,
   align? : Align,
+  justify? : Justify,
+  wrap? : WrapMode,
   grow? : Bool,
+  flex_grow? : Double,
+  flex_shrink? : Double,
   width? : Double,
   min_width? : Double,
+  max_width? : Double,
+  max_height? : Double,
+  titlebar_safe_area? : Bool,
   key? : String,
   testid? : String,
   ref_? : @Ui.ElemRef[Unit],
@@ -448,18 +628,20 @@ pub fn[Msg, R] label(
   b = apply_identity(
     apply_layout(
       b,
-      padding,
-      Option::None,
-      grow,
-      Option::None,
-      align,
-      width,
-      Option::None,
-      min_width,
-      Option::None,
-      surface,
-      corner_radius,
-      Option::None,
+      padding?,
+      grow?,
+      flex_grow?,
+      flex_shrink?,
+      align?,
+      justify?,
+      wrap?,
+      width?,
+      min_width?,
+      max_width?,
+      max_height?,
+      surface?,
+      corner_radius?,
+      titlebar_safe_area?,
     ),
     key,
     testid,
@@ -480,9 +662,16 @@ pub fn[Msg, R] paragraph(
   color? : ColorToken,
   selectable? : Bool,
   align? : Align,
+  justify? : Justify,
+  wrap? : WrapMode,
   grow? : Bool,
+  flex_grow? : Double,
+  flex_shrink? : Double,
   width? : Double,
   min_width? : Double,
+  max_width? : Double,
+  max_height? : Double,
+  titlebar_safe_area? : Bool,
   key? : String,
   testid? : String,
   ref_? : @Ui.ElemRef[Unit],
@@ -512,18 +701,17 @@ pub fn[Msg, R] paragraph(
   b = apply_identity(
     apply_layout(
       b,
-      Option::None,
-      Option::None,
-      grow,
-      Option::None,
-      align,
-      width,
-      Option::None,
-      min_width,
-      Option::None,
-      Option::None,
-      Option::None,
-      Option::None,
+      grow?,
+      flex_grow?,
+      flex_shrink?,
+      align?,
+      justify?,
+      wrap?,
+      width?,
+      min_width?,
+      max_width?,
+      max_height?,
+      titlebar_safe_area?,
     ),
     key,
     testid,
@@ -560,21 +748,7 @@ pub fn[Msg, R] icon(
     Option::None => ()
   }
   b = apply_identity(
-    apply_layout(
-      b,
-      Option::None,
-      Option::None,
-      Option::None,
-      Option::None,
-      Option::None,
-      width,
-      height,
-      Option::None,
-      Option::None,
-      Option::None,
-      Option::None,
-      Option::None,
-    ),
+    apply_layout(b, width?, height?),
     key,
     testid,
     ref_,
@@ -625,18 +799,13 @@ pub fn[Msg, R] button(
   b = apply_identity(
     apply_layout(
       b,
-      Option::None,
-      Option::None,
-      grow,
-      Option::None,
-      Option::None,
-      width,
-      height,
-      min_width,
-      min_height,
-      surface,
-      corner_radius,
-      Option::None,
+      grow?,
+      width?,
+      height?,
+      min_width?,
+      min_height?,
+      surface?,
+      corner_radius?,
     ),
     key,
     testid,
@@ -655,6 +824,8 @@ pub fn[Msg, R] row_button(
   spacing? : Double,
   padding? : Insets,
   align? : Align,
+  justify? : Justify,
+  wrap? : WrapMode,
   fill_cross? : Bool,
   surface? : SurfaceToken,
   corner_radius? : Double,
@@ -662,8 +833,13 @@ pub fn[Msg, R] row_button(
   width? : Double,
   height? : Double,
   min_width? : Double,
+  max_width? : Double,
   min_height? : Double,
+  max_height? : Double,
   grow? : Bool,
+  flex_grow? : Double,
+  flex_shrink? : Double,
+  titlebar_safe_area? : Bool,
   disabled? : Bool,
   key? : String,
   testid? : String,
@@ -688,8 +864,26 @@ pub fn[Msg, R] row_button(
   }
   b = apply_identity(
     apply_layout(
-      b, padding, spacing, grow, fill_cross, align, width, height, min_width, min_height,
-      resolved_surface, corner_radius, border,
+      b,
+      padding?,
+      spacing?,
+      grow?,
+      flex_grow?,
+      flex_shrink?,
+      fill_cross?,
+      align?,
+      justify?,
+      wrap?,
+      width?,
+      height?,
+      min_width?,
+      max_width?,
+      min_height?,
+      max_height?,
+      surface?=resolved_surface,
+      corner_radius?,
+      border?,
+      titlebar_safe_area?,
     ),
     key,
     testid,
@@ -783,18 +977,9 @@ pub fn[Msg, R] segmented(
       .prop_str("items", encode_items(items))
       .prop_str("selected", selected)
       .on_with("change", fn(p) { Some(on_change(p.value())) }),
-      Option::None,
-      Option::None,
-      grow,
-      Option::None,
-      Option::None,
-      width,
-      height,
-      Option::None,
-      Option::None,
-      Option::None,
-      Option::None,
-      Option::None,
+      grow?,
+      width?,
+      height?,
     ),
     key,
     testid,
@@ -836,21 +1021,7 @@ pub fn[Msg, R] menu_button(
     Option::None => ()
   }
   b = apply_identity(
-    apply_layout(
-      b,
-      Option::None,
-      Option::None,
-      Option::None,
-      Option::None,
-      Option::None,
-      width,
-      height,
-      Option::None,
-      Option::None,
-      Option::None,
-      Option::None,
-      Option::None,
-    ),
+    apply_layout(b, width?, height?),
     key,
     testid,
     ref_,
@@ -895,21 +1066,7 @@ pub fn[Msg, R] search_field(
     Option::None => ()
   }
   b = apply_identity(
-    apply_layout(
-      b,
-      Option::None,
-      Option::None,
-      grow,
-      Option::None,
-      Option::None,
-      width,
-      height,
-      min_width,
-      Option::None,
-      Option::None,
-      Option::None,
-      Option::None,
-    ),
+    apply_layout(b, grow?, width?, height?, min_width?),
     key,
     testid,
     ref_,
@@ -954,21 +1111,7 @@ pub fn[Msg, R] text_field(
     Option::None => ()
   }
   b = apply_identity(
-    apply_layout(
-      b,
-      Option::None,
-      Option::None,
-      grow,
-      Option::None,
-      Option::None,
-      width,
-      height,
-      min_width,
-      Option::None,
-      Option::None,
-      Option::None,
-      Option::None,
-    ),
+    apply_layout(b, grow?, width?, height?, min_width?),
     key,
     testid,
     ref_,
@@ -1010,21 +1153,7 @@ pub fn[Msg, R] slider(
     Option::None => ()
   }
   b = apply_identity(
-    apply_layout(
-      b,
-      Option::None,
-      Option::None,
-      grow,
-      Option::None,
-      Option::None,
-      width,
-      Option::None,
-      Option::None,
-      Option::None,
-      Option::None,
-      Option::None,
-      Option::None,
-    ),
+    apply_layout(b, grow?, width?),
     key,
     testid,
     ref_,
@@ -1059,21 +1188,7 @@ pub fn[Msg, R] progress(
     Option::None => ()
   }
   b = apply_identity(
-    apply_layout(
-      b,
-      Option::None,
-      Option::None,
-      grow,
-      Option::None,
-      Option::None,
-      width,
-      height,
-      Option::None,
-      Option::None,
-      Option::None,
-      Option::None,
-      Option::None,
-    ),
+    apply_layout(b, grow?, width?, height?),
     key,
     testid,
     ref_,

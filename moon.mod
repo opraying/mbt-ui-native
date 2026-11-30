@@ -1,6 +1,6 @@
 name = "opraying/ui-native"
 
-version = "0.1.0"
+version = "0.2.0"
 
 repository = "https://github.com/opraying/mbt-ui-native"
 
@@ -28,6 +28,7 @@ description = "Effect UI Native: semantic native UI DSL, LIS keyed reconciler wi
 import {
   "opraying/ui@0.3.0",
   "opraying/reactive@0.1.0",
+  "opraying/layout@0.1.0",
   "opraying/objc2@0.1.4",
   "opraying/linux@0.1.5",
   "opraying/js@0.2.0",

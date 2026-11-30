@@ -44,6 +44,198 @@ pub fn Align::from_token(raw : String) -> Align? {
 }
 
 ///|
+/// Main-axis content justification token for flex and grid containers.
+#derive(Eq, Debug)
+pub(all) enum Justify {
+  Start
+  Center
+  End
+  SpaceBetween
+  SpaceAround
+  SpaceEvenly
+}
+
+///|
+pub impl Show for Justify with fn output(self, logger) {
+  logger.write_string(
+    match self {
+      Start => "Start"
+      Center => "Center"
+      End => "End"
+      SpaceBetween => "SpaceBetween"
+      SpaceAround => "SpaceAround"
+      SpaceEvenly => "SpaceEvenly"
+    },
+  )
+}
+
+///|
+/// Encode `Justify` into a canonical token string.
+pub fn Justify::to_token(self : Justify) -> String {
+  match self {
+    Start => "start"
+    Center => "center"
+    End => "end"
+    SpaceBetween => "space_between"
+    SpaceAround => "space_around"
+    SpaceEvenly => "space_evenly"
+  }
+}
+
+///|
+/// Parse a canonical `Justify` token string.
+pub fn Justify::from_token(raw : String) -> Justify? {
+  match raw {
+    "start" => Some(Start)
+    "center" => Some(Center)
+    "end" => Some(End)
+    "space_between" => Some(SpaceBetween)
+    "space_around" => Some(SpaceAround)
+    "space_evenly" => Some(SpaceEvenly)
+    _ => Option::None
+  }
+}
+
+///|
+/// Flex-line wrapping behavior token for stack containers.
+#derive(Eq, Debug)
+pub(all) enum WrapMode {
+  NoWrap
+  Wrap
+}
+
+///|
+pub impl Show for WrapMode with fn output(self, logger) {
+  logger.write_string(
+    match self {
+      NoWrap => "NoWrap"
+      Wrap => "Wrap"
+    },
+  )
+}
+
+///|
+/// Encode `WrapMode` into a canonical token string.
+pub fn WrapMode::to_token(self : WrapMode) -> String {
+  match self {
+    NoWrap => "nowrap"
+    Wrap => "wrap"
+  }
+}
+
+///|
+/// Parse a canonical `WrapMode` token string.
+pub fn WrapMode::from_token(raw : String) -> WrapMode? {
+  match raw {
+    "nowrap" => Some(NoWrap)
+    "wrap" => Some(Wrap)
+    _ => Option::None
+  }
+}
+
+///|
+/// CSS Grid track sizing token (`Px`, `Fr`, `Percent`, `Auto`, or `MinMaxPxFr`).
+#derive(Eq, Debug)
+pub(all) enum GridTrack {
+  Px(Double)
+  Fr(Double)
+  Percent(Double)
+  Auto
+  MinMaxPxFr(Double, Double)
+}
+
+///|
+pub impl Show for GridTrack with fn output(self, logger) {
+  match self {
+    Px(v) => logger.write_string("Px(\{v})")
+    Fr(v) => logger.write_string("Fr(\{v})")
+    Percent(v) => logger.write_string("Percent(\{v})")
+    Auto => logger.write_string("Auto")
+    MinMaxPxFr(min_px, max_fr) =>
+      logger.write_string("MinMaxPxFr(\{min_px}, \{max_fr})")
+  }
+}
+
+///|
+/// Encode a single `GridTrack` into a compact canonical token string.
+pub fn GridTrack::to_token(self : GridTrack) -> String {
+  match self {
+    Px(v) => "px:\{v}"
+    Fr(v) => "fr:\{v}"
+    Percent(v) => "pct:\{v}"
+    Auto => "auto"
+    MinMaxPxFr(min_px, max_fr) => "minmax:\{min_px}:\{max_fr}"
+  }
+}
+
+///|
+/// Parse a single `GridTrack` from its compact canonical token string.
+pub fn GridTrack::from_token(raw : String) -> GridTrack? {
+  let trimmed = raw.trim()
+  if trimmed == "auto" {
+    return Some(Auto)
+  }
+  let parts : Array[StringView] = []
+  for part in trimmed.split(":") {
+    parts.push(part)
+  }
+  match parts {
+    [tag, v_str] =>
+      match parse_double_view(v_str) {
+        Some(v) =>
+          if tag == "px" {
+            Some(Px(v))
+          } else if tag == "fr" {
+            Some(Fr(v))
+          } else if tag == "pct" {
+            Some(Percent(v))
+          } else {
+            Option::None
+          }
+        Option::None => Option::None
+      }
+    [tag, min_str, max_str] if tag == "minmax" =>
+      match (parse_double_view(min_str), parse_double_view(max_str)) {
+        (Some(min_px), Some(max_fr)) => Some(MinMaxPxFr(min_px, max_fr))
+        _ => Option::None
+      }
+    _ => Option::None
+  }
+}
+
+///|
+/// Encode a list of `GridTrack` definitions into a compact `;`-delimited wire string.
+pub fn encode_grid_tracks(tracks : ArrayView[GridTrack]) -> String {
+  if tracks.is_empty() {
+    return ""
+  }
+  let buf = StringBuilder()
+  for i, track in tracks {
+    if i > 0 {
+      buf.write_char(';')
+    }
+    buf.write_string(track.to_token())
+  }
+  buf.to_string()
+}
+
+///|
+/// Decode a compact `;`-delimited wire string into `Array[GridTrack]`.
+pub fn decode_grid_tracks(raw : String) -> Array[GridTrack] {
+  if raw.is_empty() {
+    return []
+  }
+  let out : Array[GridTrack] = []
+  for part in raw.split(";") {
+    match GridTrack::from_token(part.to_owned()) {
+      Some(track) => out.push(track)
+      Option::None => ()
+    }
+  }
+  out
+}
+
+///|
 /// Edge padding insets (`top`, `right`, `bottom`, `left` in points / logical pixels).
 #derive(Eq, Debug)
 pub(all) struct Insets {
@@ -413,6 +605,7 @@ pub(all) enum NativeKind {
   VStack
   HStack
   ZStack
+  Grid
   Scroll
   Spacer
   Divider
@@ -440,6 +633,7 @@ pub impl Show for NativeKind with fn output(self, logger) {
       VStack => "VStack"
       HStack => "HStack"
       ZStack => "ZStack"
+      Grid => "Grid"
       Scroll => "Scroll"
       Spacer => "Spacer"
       Divider => "Divider"
@@ -469,6 +663,7 @@ pub fn NativeKind::tag(self : NativeKind) -> String {
     VStack => "ui:vstack"
     HStack => "ui:hstack"
     ZStack => "ui:zstack"
+    Grid => "ui:grid"
     Scroll => "ui:scroll"
     Spacer => "ui:spacer"
     Divider => "ui:divider"
@@ -497,6 +692,7 @@ pub fn NativeKind::from_tag(tag : String) -> NativeKind? {
     "ui:vstack" => Some(VStack)
     "ui:hstack" => Some(HStack)
     "ui:zstack" => Some(ZStack)
+    "ui:grid" => Some(Grid)
     "ui:scroll" => Some(Scroll)
     "ui:spacer" => Some(Spacer)
     "ui:divider" => Some(Divider)
@@ -522,7 +718,8 @@ pub fn NativeKind::from_tag(tag : String) -> NativeKind? {
 /// Whether `self` hosts reconciled child native widgets.
 pub fn NativeKind::is_container(self : NativeKind) -> Bool {
   match self {
-    Root | VStack | HStack | ZStack | Scroll | Popover | RowButton => true
+    Root | VStack | HStack | ZStack | Grid | Scroll | Popover | RowButton =>
+      true
     _ => false
   }
 }

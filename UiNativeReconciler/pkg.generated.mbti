@@ -4,6 +4,7 @@ package "opraying/ui-native/UiNativeReconciler"
 import {
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
+  "opraying/layout/Layout",
   "opraying/reactive/Reactive",
   "opraying/ui-native/UiNative",
   "opraying/ui/Ui",
@@ -27,8 +28,15 @@ pub struct HostOps[Node] {
   set_window_title : (String) -> Unit
   schedule_flush : ((() -> Unit) -> Unit)?
   commit : () -> Unit
+  engine_layout : Bool
+  viewport_size : () -> (Double, Double, Double)
+  titlebar_safe_insets : () -> @UiNative.Insets
+  measure_leaf : (Node, Double?, Double?) -> (Double, Double)
+  set_frame : (Node, Double, Double, Double, Double) -> Unit
+  set_scroll_content_size : (Node, Double, Double) -> Unit
+  set_popover_frame : (Node, Double, Double) -> Unit
 }
-pub fn[Node] HostOps::make(root_node~ : () -> Node, create_node~ : (@UiNative.NativeKind) -> Node, insert_before~ : (Node, Node, Node?) -> Unit, detach_node~ : (Node) -> Unit, destroy_node~ : (Node) -> Unit, set_prop~ : (Node, NativeProp) -> Unit, set_listener~ : (Node, ((NativeEvent) -> Unit)?) -> Unit, run_host_effect? : (String, Node?, String) -> String, set_window_title? : (String) -> Unit, schedule_flush? : (() -> Unit) -> Unit, commit? : () -> Unit) -> Self[Node]
+pub fn[Node] HostOps::make(root_node~ : () -> Node, create_node~ : (@UiNative.NativeKind) -> Node, insert_before~ : (Node, Node, Node?) -> Unit, detach_node~ : (Node) -> Unit, destroy_node~ : (Node) -> Unit, set_prop~ : (Node, NativeProp) -> Unit, set_listener~ : (Node, ((NativeEvent) -> Unit)?) -> Unit, run_host_effect? : (String, Node?, String) -> String, set_window_title? : (String) -> Unit, schedule_flush? : (() -> Unit) -> Unit, commit? : () -> Unit, engine_layout? : Bool, viewport_size? : () -> (Double, Double, Double), titlebar_safe_insets? : () -> @UiNative.Insets, measure_leaf? : (Node, Double?, Double?) -> (Double, Double), set_frame? : (Node, Double, Double, Double, Double) -> Unit, set_scroll_content_size? : (Node, Double, Double) -> Unit, set_popover_frame? : (Node, Double, Double) -> Unit) -> Self[Node]
 
 pub struct MountedNativeRoot[Node, Model, Msg] {
   // private fields
@@ -36,8 +44,10 @@ pub struct MountedNativeRoot[Node, Model, Msg] {
 pub fn[Node, Model, Msg] MountedNativeRoot::dispose(Self[Node, Model, Msg]) -> Unit
 pub fn[Node, Model, Msg] MountedNativeRoot::export_state_json(Self[Node, Model, Msg]) -> @json.Json
 pub fn[Node, Model, Msg] MountedNativeRoot::flush(Self[Node, Model, Msg]) -> Unit
+pub fn[Node : Eq, Model, Msg] MountedNativeRoot::frame_of(Self[Node, Model, Msg], Node) -> @Layout.Rect?
 pub fn[Node, Model, Msg] MountedNativeRoot::model(Self[Node, Model, Msg]) -> Model
 pub fn[Node, Model, Msg, N] MountedNativeRoot::node_by_ref(Self[Node, Model, Msg], @Ui.ElemRef[N]) -> Node?
+pub fn[Node, Model, Msg] MountedNativeRoot::relayout(Self[Node, Model, Msg]) -> Unit
 pub fn[Node, Model, Msg] MountedNativeRoot::reload_state_json(Self[Node, Model, Msg], @json.Json) -> Unit
 pub fn[Node, Model, Msg] MountedNativeRoot::runtime(Self[Node, Model, Msg]) -> @Ui.RuntimeContext
 pub fn[Node, Model, Msg] MountedNativeRoot::send(Self[Node, Model, Msg], Msg) -> Unit
@@ -52,6 +62,7 @@ pub(all) enum NativeEvent {
   ChangeNum(Double)
   Dismiss
   KeyDown(String)
+  Scroll(Double, Double)
 }
 pub impl Show for NativeEvent
 
@@ -60,12 +71,23 @@ pub(all) enum NativeProp {
   Padding(@UiNative.Insets)
   Spacing(Double)
   Grow(Bool)
+  FlexGrow(Double)
+  FlexShrink(Double)
   FillCross(Bool)
   Align(@UiNative.Align)
+  Justify(@UiNative.Justify)
+  Wrap(@UiNative.WrapMode)
   Width(Double)
   Height(Double)
   MinWidth(Double)
+  MaxWidth(Double)
   MinHeight(Double)
+  MaxHeight(Double)
+  GridColumns(Array[@UiNative.GridTrack])
+  GridRows(Array[@UiNative.GridTrack])
+  RowGap(Double)
+  ColumnGap(Double)
+  TitlebarSafeArea(Bool)
   Vertical(Bool)
   Horizontal(Bool)
   Surface(@UiNative.SurfaceToken)

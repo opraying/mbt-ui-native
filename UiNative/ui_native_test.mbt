@@ -84,6 +84,7 @@ test "semantic tokens encode/decode roundtrip" {
     VStack,
     HStack,
     ZStack,
+    Grid,
     Scroll,
     Spacer,
     Divider,
@@ -102,17 +103,54 @@ test "semantic tokens encode/decode roundtrip" {
     Slider,
     Progress,
   ]
-  assert_eq(all_kinds.length(), 21)
+  assert_eq(all_kinds.length(), 22)
   for k in all_kinds {
     assert_eq(@UiNative.NativeKind::from_tag(k.tag()), Some(k))
     assert_true(k.tag().has_prefix("ui:"))
   }
   assert_true(@UiNative.NativeKind::VStack.is_container())
+  assert_true(@UiNative.NativeKind::Grid.is_container())
   assert_true(@UiNative.NativeKind::RowButton.is_container())
   assert_false(@UiNative.NativeKind::Button.is_container())
   assert_true(@UiNative.NativeKind::TextField.is_controlled())
   assert_true(@UiNative.NativeKind::Switch.is_controlled())
   assert_false(@UiNative.NativeKind::Label.is_controlled())
+
+  // Justify
+  for
+    j in [
+      @UiNative.Justify::Start,
+      Center,
+      End,
+      SpaceBetween,
+      SpaceAround,
+      SpaceEvenly,
+    ] {
+    assert_eq(@UiNative.Justify::from_token(j.to_token()), Some(j))
+  }
+  assert_eq(@UiNative.Justify::from_token("bogus"), None)
+
+  // WrapMode
+  for w in [@UiNative.WrapMode::NoWrap, Wrap] {
+    assert_eq(@UiNative.WrapMode::from_token(w.to_token()), Some(w))
+  }
+  assert_eq(@UiNative.WrapMode::from_token("bogus"), None)
+
+  // GridTrack
+  let tracks : Array[@UiNative.GridTrack] = [
+    Px(100.0),
+    Fr(1.0),
+    Fr(2.5),
+    Percent(0.25),
+    Auto,
+    MinMaxPxFr(120.0, 1.0),
+  ]
+  for tr in tracks {
+    assert_eq(@UiNative.GridTrack::from_token(tr.to_token()), Some(tr))
+  }
+  let encoded_tracks = @UiNative.encode_grid_tracks(tracks)
+  assert_eq(@UiNative.decode_grid_tracks(encoded_tracks), tracks)
+  assert_eq(@UiNative.decode_grid_tracks(""), [])
 }
 
 ///|
@@ -247,4 +285,62 @@ test "host effect commands encode expected kinds and targets" {
     }
     _ => abort("expected HostEffect")
   }
+}
+
+///|
+test "apply_layout uses zero-alloc numeric padding props and compute_virtual_window slices O(log N)" {
+  let node : @Ui.ViewNode[Unit, @Ui.NoEnv] = @UiNative.vstack(
+    padding=@UiNative.Insets::make(top=1.0, right=2.0, bottom=3.0, left=4.0),
+    max_width=680.0,
+    justify=Center,
+    wrap=Wrap,
+    titlebar_safe_area=true,
+    [],
+  )
+  match node.to_vnode() {
+    Element(props~, ..) => {
+      let mut saw_top = false
+      let mut saw_right = false
+      let mut saw_bottom = false
+      let mut saw_left = false
+      let mut saw_str_padding = false
+      for p in props {
+        match p {
+          ("pad_top", Num(v)) => saw_top = v == 1.0
+          ("pad_right", Num(v)) => saw_right = v == 2.0
+          ("pad_bottom", Num(v)) => saw_bottom = v == 3.0
+          ("pad_left", Num(v)) => saw_left = v == 4.0
+          ("padding", Str(_)) => saw_str_padding = true
+          _ => ()
+        }
+      }
+      assert_true(saw_top && saw_right && saw_bottom && saw_left)
+      assert_false(saw_str_padding)
+    }
+    _ => abort("expected Element")
+  }
+
+  let sizes : Array[Double] = Array::make(10000, 40.0)
+  let win0 = @UiNative.compute_virtual_window(
+    sizes,
+    scroll_y=0.0,
+    viewport_h=600.0,
+    overscan=200.0,
+  )
+  assert_eq(win0.start_index, 0)
+  assert_eq(win0.end_index, 20)
+  assert_eq(win0.top_spacer, 0.0)
+  assert_eq(win0.total_height, 400000.0)
+  assert_eq(win0.bottom_spacer, 399200.0)
+
+  let win_mid = @UiNative.compute_virtual_window(
+    sizes,
+    scroll_y=4000.0,
+    viewport_h=600.0,
+    overscan=200.0,
+  )
+  assert_eq(win_mid.start_index, 95)
+  assert_eq(win_mid.end_index, 120)
+  assert_eq(win_mid.top_spacer, 3800.0)
+  assert_eq(win_mid.bottom_spacer, 400000.0 - 4800.0)
 }
