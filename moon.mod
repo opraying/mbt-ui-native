@@ -1,6 +1,6 @@
 name = "opraying/ui-native"
 
-version = "0.3.0"
+version = "0.4.0"
 
 repository = "https://github.com/opraying/mbt-ui-native"
 
@@ -12,7 +12,13 @@ keywords = [
   "ui",
   "native",
   "appkit",
+  "uikit",
+  "ios",
   "gtk4",
+  "android",
+  "jni",
+  "win32",
+  "windows",
   "dom",
   "reactive",
   "tea",
@@ -23,7 +29,7 @@ preferred_target = "native"
 
 supported_targets = "native+js"
 
-description = "Effect UI Native: semantic native UI DSL, LIS keyed reconciler with controlled-widget guards, zero-VDOM reactive bindings, animations, gestures, native router, Virtualizer lists, and headless testing host"
+description = "Effect UI Native: semantic native UI DSL, LIS keyed reconciler with controlled-widget guards, zero-VDOM reactive bindings, animations, gestures, native router, Virtualizer lists, headless testing host, and 6 native/web backends (AppKit, UIKit/iOS, GTK4, Android/JNI, Win32, DOM)"
 
 import {
   "opraying/ui@0.4.0",
@@ -32,5 +38,7 @@ import {
   "opraying/taffy@0.3.0",
   "opraying/objc2@0.1.4",
   "opraying/linux@0.1.5",
+  "opraying/jni@0.1.5",
+  "opraying/win32@0.1.5",
   "opraying/js@0.2.0",
 }

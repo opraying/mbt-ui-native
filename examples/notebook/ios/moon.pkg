@@ -1,0 +1,14 @@
+import {
+  "moonbitlang/core/env",
+  "opraying/objc2/CoreFoundation",
+  "opraying/objc2/Foundation",
+  "opraying/objc2/UIKit",
+  "opraying/ui-native/UiNative",
+  "opraying/ui-native/UiNativeReconciler",
+  "opraying/ui-native/UiUIKit",
+  "opraying/ui-native/examples/notebook/app",
+}
+
+supported_targets = "native"
+
+pkgtype(kind: "executable")

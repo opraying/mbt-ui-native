@@ -1,0 +1,14 @@
+import {
+  "opraying/reactive/Reactive",
+  "opraying/taffy/Taffy",
+  "opraying/ui/Ui",
+  "opraying/ui-native/UiNative",
+  "opraying/ui-native/UiNativeReconciler",
+  "opraying/win32/Commctrl",
+  "opraying/win32/Shellapi",
+  "opraying/win32/Win32Runtime",
+  "opraying/win32/Wingdi",
+  "opraying/win32/Winuser",
+}
+
+supported_targets = "native"

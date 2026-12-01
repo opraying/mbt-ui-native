@@ -1,6 +1,6 @@
-# Effect UI Native (`opraying/ui-native` v0.3.0) — Architecture & Design
+# Effect UI Native (`opraying/ui-native` v0.4.0) — Architecture & Design
 
-`opraying/ui-native` brings MoonBit's TEA + fine-grained reactive component architecture (`opraying/ui@0.4.0` + `opraying/reactive@0.1.0` + `opraying/reconciler@0.1.0`) and deterministic Flexbox + CSS Grid layout engine (`opraying/taffy@0.3.0`) directly to **native OS toolkits** (macOS AppKit, Linux GTK4) and **Web HTML5 DOM** with **zero JavaScript engine**, **zero WebView**, and **zero handwritten C/ObjC bridge glue** in application code.
+`opraying/ui-native` brings MoonBit's TEA + fine-grained reactive component architecture (`opraying/ui@0.4.0` + `opraying/reactive@0.1.0` + `opraying/reconciler@0.1.0`) and deterministic Flexbox + CSS Grid layout engine (`opraying/taffy@0.3.0`) directly to **6 native & web OS toolkits** — **macOS AppKit**, **iOS/iPadOS/visionOS UIKit**, **Linux GTK4**, **Android (`android.view` / `android.widget` JNI)**, **Windows Win32**, and **Web HTML5 DOM** — with **zero JavaScript engine**, **zero WebView**, and **zero handwritten C/ObjC bridge glue** in application code.
 
 ## 1. Architecture Overview
 
@@ -31,17 +31,13 @@
                      │   • `define_view` custom widget hooks      │
                      │   • Keyed LIS moves + O(1) `@Reactive`     │
                      │   • Controlled guards + blur-on-unmount    │
-                     └───────┬──────────┬──────────┬──────────┬───┘
-                             │          │          │          │
-       HostOps[Int32]        │          │          │          │
-       (measure_leaf/        │          │          │          │
-        set_frame/           ▼          ▼          ▼          ▼
-        schedule_frame) ┌──────────┐┌──────────┐┌──────────┐┌────────────────┐
-                        │ UiAppKit ││  UiGtk   ││UiNative  ││UiNativeTesting │
-                        │  macOS   ││  Linux   ││   Dom    ││  Headless Mock │
-                        │ Flipped  ││ GtkFixed ││ Web CSS  ││  + TestDevice  │
-                        │  NSView  ││  GTK4    ││ Compat   ││  native + js   │
-                        └──────────┘└──────────┘└──────────┘└────────────────┘
+                     └──┬───────┬───────┬───────┬───────┬───────┬─┘
+                        │       │       │       │       │       │
+   HostOps[Int32]       ▼       ▼       ▼       ▼       ▼       ▼
+   (measure_leaf/   ┌───────┐┌───────┐┌─────┐┌───────┐┌─────┐┌────────┐
+    set_frame/      │AppKit ││UIKit  ││GTK4 ││Android││Win32││Dom /   │
+    schedule_frame) │macOS  ││iOS    ││Linux││JNI    ││HWND ││Testing │
+                    └───────┘└───────┘└─────┘└───────┘└─────┘└────────┘
 ```
 
 ## 2. Core Design Decisions
@@ -75,9 +71,12 @@
 - **Pinned Sticky Section Headers**: `layout_scroll_subpass` and live `NativeEvent::Scroll` updates pin direct `Sticky(true)` children flush at the scroll viewport start, smoothly pushing them off when the next sticky header approaches, and raise pinned headers to the front z-order via `HostOps::bring_to_front` with zero VDOM re-renders.
 - **Event/Send Effect Batching & Blur-on-Unmount**: Batches synchronous `HostEffect`s (like `layout_animation`) before flushing layout so animations arm deterministically across both sync and async hosts, and explicitly blurs focused `TextField`/`SearchField` widgets on unmount.
 
-### C. Platform Backends
+### C. Platform Backends (6 Toolkits + Headless Testing)
 
 - **`UiAppKit` (`supported_targets = "native"`)**: Direct Objective-C FFI via `opraying/objc2@0.1.4` (`AppKit`, `Foundation`, `CoreFoundation`). Supports `NSImageView` (`FilePath`/`RawBytes`/`Symbol` + `ImageFit` + tint), 60fps `NSTimer` animation frame ticks, `Opacity` & `Translate`/`Scale` frames, `FlippedContainerView` z-ordered pinned sticky headers, `NSSharingServicePicker` (+ test share hook), `NSHapticFeedbackManager`, `set_selection`/`clear_text`, and TCC-free Retina PNG capture. Links **zero `JavaScriptCore`**.
+- **`UiUIKit` (`supported_targets = "native"`)**: Direct Objective-C FFI via `opraying/objc2@0.1.4` (`UIKit`, `QuartzCore`, `CoreGraphics`, `Foundation`). Native top-left `UIView`/`UIScrollView`/`UIRefreshControl`, `UILabel::sizeThatFits:`, SF Symbols & `UIImageView`, `UITextField` IME `markedTextRange` guarded controlled editing, `bringSubviewToFront:` sticky headers, `CGAffineTransform` + `CALayer` borders/corners, `UIUserInterfaceStyle` Light/Dark tokens, `UIPanGestureRecognizer`, haptics, `DeviceHub` safe-area/keyboard sync, `define_view`, and 3x Retina PNG capture via `UIGraphicsImageRenderer`. Compiles cleanly on both `macos` host stubs and `ios-sim` / iOS targets.
 - **`UiGtk` (`supported_targets = "native"`)**: Direct GTK4 FFI via `opraying/linux@0.1.5` (`Gtk`, `Gdk`, `GLib`, `Pango`). Supports `@Gtk.Picture` (`FilePath` + `@Gdk.Texture::new_from_bytes` + `ContentFit`), `@Gtk.Spinner` for `RefreshControl`, `Widget::add_tick_callback` frame ticks, `Widget::set_opacity`, `@Gtk.Fixed` sticky z-order raising (`insert_after`), and `Editable::select_region`.
+- **`UiAndroid` (`supported_targets = "native"`)**: Direct JNI FFI via `opraying/jni@0.1.5` (`AndroidApp`, `AndroidView`, `AndroidWidget`, `AndroidGraphics`, `AndroidGraphicsDrawable`, `AndroidContent`, `AndroidOs`, `JniRuntime`). Wraps JNI passes in `@JniRuntime.with_local_frame(512, ...)`, positions children inside `FrameLayout` via dp-to-px `FrameLayout_LayoutParams`, raises sticky headers with `View::bring_to_front`, measures text via `MeasureSpec`, guards `EditText` `TextWatcher` with `Ref[Bool]` `syncing`, styles surfaces with `GradientDrawable`, drives 60fps frames via `View::post_delayed(..., 16L)`, wires `View_OnTouchListener`/`WindowInsets`/`OnBackInvokedDispatcher` to `DeviceHub`, and cross-compiles with Android NDK into `arm64-v8a` `.so`.
+- **`UiWin32` (`supported_targets = "native"`)**: Direct Win32 FFI via `opraying/win32@0.1.5` (`Winuser`, `Wingdi`, `Commctrl`, `Shellapi`, `Win32Runtime`). Positions `Window`/`Control` `HWND`s in DPI-scaled pixels (`GetDpiForWindow` / `96.0`), raises sticky headers via `SetWindowPos(HWND_TOP)`, handles `WM_MOUSEWHEEL` scrolling, Segoe Fluent / Unicode icons, controlled `TextField`/`SearchField`, `msctls_trackbar32`/`msctls_progress32`, BMP/PNG `MemoryDC` `Image`, 16ms animation timer tick, `Pan` mouse-drag tracking, DWM immersive dark mode, clipboard/`open_url`, `DeviceHub` sync, `define_view`, and cross-compiles on macOS into x86-64 `PE32+` `windows.exe`.
 - **`UiNativeDom` (`supported_targets = "js"`)**: Minimal-compat Browser HTML5 DOM backend (`engine_layout = false`, CSS `position: sticky`, `opacity`, `transform`, `<img>`) keeping `moon check --target js` and web tests 0-warning green.
 - **`UiNativeTesting` (`supported_targets = "native+js"`)**: Deterministic `MockNativeHost` + `TestDevice` running the exact same `engine_layout = true` `LayoutTree` pass with `advance_frame_ms`, gesture simulation (`pointer_*`, `hover`, `press_in`/`press_out`, `trigger_refresh`), sticky header frame & `front_child_of` assertions, `define_view`, and device service simulation.

@@ -1,0 +1,13 @@
+import {
+  "moonbitlang/core/env",
+  "opraying/ui-native/UiNative",
+  "opraying/ui-native/UiNativeReconciler",
+  "opraying/ui-native/UiWin32",
+  "opraying/ui-native/examples/notebook/app",
+  "opraying/win32/Win32Runtime",
+  "opraying/win32/Winuser",
+}
+
+supported_targets = "native"
+
+pkgtype(kind: "executable")

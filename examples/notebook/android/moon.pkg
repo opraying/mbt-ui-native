@@ -1,0 +1,16 @@
+import {
+  "moonbitlang/core/ref",
+  "opraying/jni/AndroidApp",
+  "opraying/ui-native/UiAndroid",
+  "opraying/ui-native/UiNative",
+  "opraying/ui-native/UiNativeReconciler",
+  "opraying/ui-native/examples/notebook/app",
+}
+
+pkgtype(kind: "foreign_library")
+
+supported_targets = "native"
+
+options(
+  "native-stub": [ "entry.c" ],
+)

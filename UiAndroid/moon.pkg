@@ -1,0 +1,25 @@
+import {
+  "moonbitlang/core/json",
+  "moonbitlang/core/ref",
+  "opraying/jni/AndroidApp",
+  "opraying/jni/AndroidContent",
+  "opraying/jni/AndroidContentRes",
+  "opraying/jni/AndroidGraphics",
+  "opraying/jni/AndroidGraphicsDrawable",
+  "opraying/jni/AndroidNet",
+  "opraying/jni/AndroidText",
+  "opraying/jni/AndroidUtil",
+  "opraying/jni/AndroidView",
+  "opraying/jni/AndroidViewAccessibility",
+  "opraying/jni/AndroidViewInputmethod",
+  "opraying/jni/AndroidWidget",
+  "opraying/jni/AndroidWindow",
+  "opraying/jni/JavaLang",
+  "opraying/jni/JniRuntime",
+  "opraying/reactive/Reactive",
+  "opraying/ui/Ui",
+  "opraying/ui-native/UiNative",
+  "opraying/ui-native/UiNativeReconciler",
+}
+
+supported_targets = "native"

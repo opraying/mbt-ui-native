@@ -1,0 +1,74 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "opraying/ui-native/UiAndroid"
+
+import {
+  "moonbitlang/core/json",
+  "opraying/jni/AndroidApp",
+  "opraying/jni/AndroidView",
+  "opraying/reactive/Reactive",
+  "opraying/ui-native/UiNative",
+  "opraying/ui-native/UiNativeReconciler",
+  "opraying/ui/Ui",
+}
+
+// Values
+pub fn border_argb(dark? : Bool) -> Int32
+
+pub fn clamp_double(Double, Double, Double) -> Double
+
+pub fn color_argb(@UiNative.ColorToken, dark? : Bool) -> Int32
+
+pub fn dp_to_px(Double, Double) -> Int32
+
+pub fn haptic_token_to_android_constant(StringView) -> Int32
+
+pub fn is_android_runtime() -> Bool
+
+pub fn measure_spec_make(Int32, Int32) -> Int32
+
+pub fn measure_spec_mode(Int32) -> Int32
+
+pub fn measure_spec_size(Int32) -> Int32
+
+pub fn[Props, Model, Msg] mount_activity(@AndroidApp.Activity, @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, device_hub? : @UiNative.DeviceHub, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph) -> (AndroidSurface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg])
+
+pub fn parse_alert_payload(StringView) -> (String, String)
+
+pub fn parse_selection_range(StringView) -> (Int32, Int32)?
+
+pub fn parse_share_payload(String) -> (String, String)
+
+pub fn px_to_dp(Int32, Double) -> Double
+
+pub fn sanitize_density(Double) -> Double
+
+pub fn sf_symbol_to_glyph(StringView) -> String
+
+pub fn surface_argb(@UiNative.SurfaceToken, dark? : Bool) -> Int32
+
+// Errors
+
+// Types and methods
+pub struct AndroidSurface {
+  // private fields
+}
+pub fn AndroidSurface::close(Self) -> Unit
+pub fn AndroidSurface::define_view(Self, String, @UiNativeReconciler.CustomViewSpec[Int32]) -> Unit
+pub fn AndroidSurface::density(Self) -> Double
+pub fn AndroidSurface::handle_back_pressed(Self) -> Bool
+pub fn AndroidSurface::host_ops(Self) -> @UiNativeReconciler.HostOps[Int32]
+pub fn AndroidSurface::is_dark(Self) -> Bool
+pub fn[Props, Model, Msg] AndroidSurface::mount_activity(@AndroidApp.Activity, @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, device_hub? : @UiNative.DeviceHub, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph) -> (Self, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg])
+pub fn AndroidSurface::new(@AndroidApp.Activity, device_hub? : @UiNative.DeviceHub) -> Self
+pub fn AndroidSurface::node_by_testid(Self, String) -> Int32?
+pub fn AndroidSurface::on_pause(Self) -> Unit
+pub fn AndroidSurface::on_resume(Self) -> Unit
+pub fn AndroidSurface::on_stop(Self) -> Unit
+pub fn AndroidSurface::register_view(Self, @AndroidView.View) -> Int32
+pub fn AndroidSurface::root_id(Self) -> Int32
+pub fn AndroidSurface::set_share_handler(Self, ((String) -> Bool)?) -> Unit
+pub fn AndroidSurface::view_of(Self, Int32) -> @AndroidView.View?
+
+// Type aliases
+
+// Traits
