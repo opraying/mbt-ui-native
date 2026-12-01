@@ -4,8 +4,8 @@ package "opraying/ui-native/UiNativeReconciler"
 import {
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
-  "opraying/layout/Layout",
   "opraying/reactive/Reactive",
+  "opraying/taffy/Taffy",
   "opraying/ui-native/UiNative",
   "opraying/ui/Ui",
 }
@@ -44,7 +44,7 @@ pub struct MountedNativeRoot[Node, Model, Msg] {
 pub fn[Node, Model, Msg] MountedNativeRoot::dispose(Self[Node, Model, Msg]) -> Unit
 pub fn[Node, Model, Msg] MountedNativeRoot::export_state_json(Self[Node, Model, Msg]) -> @json.Json
 pub fn[Node, Model, Msg] MountedNativeRoot::flush(Self[Node, Model, Msg]) -> Unit
-pub fn[Node : Eq, Model, Msg] MountedNativeRoot::frame_of(Self[Node, Model, Msg], Node) -> @Layout.Rect?
+pub fn[Node : Eq, Model, Msg] MountedNativeRoot::frame_of(Self[Node, Model, Msg], Node) -> @Taffy.Rect?
 pub fn[Node, Model, Msg] MountedNativeRoot::model(Self[Node, Model, Msg]) -> Model
 pub fn[Node, Model, Msg, N] MountedNativeRoot::node_by_ref(Self[Node, Model, Msg], @Ui.ElemRef[N]) -> Node?
 pub fn[Node, Model, Msg] MountedNativeRoot::relayout(Self[Node, Model, Msg]) -> Unit

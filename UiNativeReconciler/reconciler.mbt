@@ -34,11 +34,11 @@ priv struct LiveNode[Node] {
   mut syncing : Bool
   mut disposed : Bool
   mut dyn_owner : @Reactive.Owner?
-  mut layout_id : @Layout.NodeId?
-  mut sub_layout_id : @Layout.NodeId?
+  mut layout_id : @Taffy.NodeId?
+  mut sub_layout_id : @Taffy.NodeId?
   mut style_dirty : Bool
   mut content_dirty : Bool
-  mut last_frame : @Layout.Rect?
+  mut last_frame : @Taffy.Rect?
   mut last_scroll_size : (Double, Double)?
   mut last_popover_size : (Double, Double)?
 }
@@ -909,7 +909,7 @@ pub fn[Node, Model, Msg] MountedNativeRoot::flush(
 }
 
 ///|
-/// Re-run the persistent `@Layout.LayoutTree` pass at the current `host.viewport_size()`
+/// Re-run the persistent `@Taffy.LayoutTree` pass at the current `host.viewport_size()`
 /// and diff `set_frame` updates without re-rendering any VNodes.
 pub fn[Node, Model, Msg] MountedNativeRoot::relayout(
   self : MountedNativeRoot[Node, Model, Msg],
@@ -921,7 +921,7 @@ pub fn[Node, Model, Msg] MountedNativeRoot::relayout(
 fn[Node : Eq] find_live_frame(
   nodes : Array[LiveNode[Node]],
   target : Node,
-) -> @Layout.Rect? {
+) -> @Taffy.Rect? {
   for live in nodes {
     if live.node == target {
       return live.last_frame
@@ -939,7 +939,7 @@ fn[Node : Eq] find_live_frame(
 pub fn[Node : Eq, Model, Msg] MountedNativeRoot::frame_of(
   self : MountedNativeRoot[Node, Model, Msg],
   node : Node,
-) -> @Layout.Rect? {
+) -> @Taffy.Rect? {
   find_live_frame(self.live_children.val, node)
 }
 

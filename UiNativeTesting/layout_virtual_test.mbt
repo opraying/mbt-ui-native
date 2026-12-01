@@ -114,12 +114,12 @@ test "grid columns [Fr(1), Fr(2), Px(100)] compute exact column widths and devic
   let c11 = host.frame_of(host.node_by_testid("cell-1-1").unwrap()).unwrap()
   let c12 = host.frame_of(host.node_by_testid("cell-1-2").unwrap()).unwrap()
 
-  assert_eq(c00, @Layout.Rect::new(x=0.0, y=0.0, w=100.0, h=60.0))
-  assert_eq(c01, @Layout.Rect::new(x=110.0, y=0.0, w=200.0, h=60.0))
-  assert_eq(c02, @Layout.Rect::new(x=320.0, y=0.0, w=100.0, h=60.0))
-  assert_eq(c10, @Layout.Rect::new(x=0.0, y=68.0, w=100.0, h=80.0))
-  assert_eq(c11, @Layout.Rect::new(x=110.0, y=68.0, w=200.0, h=80.0))
-  assert_eq(c12, @Layout.Rect::new(x=320.0, y=68.0, w=100.0, h=80.0))
+  assert_eq(c00, @Taffy.Rect::new(x=0.0, y=0.0, w=100.0, h=60.0))
+  assert_eq(c01, @Taffy.Rect::new(x=110.0, y=0.0, w=200.0, h=60.0))
+  assert_eq(c02, @Taffy.Rect::new(x=320.0, y=0.0, w=100.0, h=60.0))
+  assert_eq(c10, @Taffy.Rect::new(x=0.0, y=68.0, w=100.0, h=80.0))
+  assert_eq(c11, @Taffy.Rect::new(x=110.0, y=68.0, w=200.0, h=80.0))
+  assert_eq(c12, @Taffy.Rect::new(x=320.0, y=68.0, w=100.0, h=80.0))
 
   // Also verify cumulative pixel rounding on fractional 1:2 grid width at scale=2.0:
   // width=400, no gap, Px(100) => free=300 => exact 100/200/100; try width=401 => free=301 => 100.333 / 200.666
@@ -439,7 +439,7 @@ test "ZStack alignment, Spacer push, Divider thickness, and horizontal Scroll su
   // ZStack(400x200, pad=20, align=Center) inner box = [20..380] x [20..180] (360x160)
   // Centered 100x60 child => x = 20 + (360-100)/2 = 150, y = 20 + (160-60)/2 = 70!
   let zchild_f = host.frame_of(host.node_by_testid("zchild").unwrap()).unwrap()
-  assert_eq(zchild_f, @Layout.Rect::new(x=150.0, y=70.0, w=100.0, h=60.0))
+  assert_eq(zchild_f, @Taffy.Rect::new(x=150.0, y=70.0, w=100.0, h=60.0))
 
   // Horizontal scroll viewport is 300x80, document content width is 500x80!
   let hscroll_id = host.node_by_testid("hscroll").unwrap()

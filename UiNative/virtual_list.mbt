@@ -1,4 +1,4 @@
-/// - **Overlay**: c-procedural — O(log N) Fenwick-indexed virtual scroll window calculation and `virtual_scroll` builder over `opraying/layout/LayoutVirtual`.
+/// - **Overlay**: c-procedural — O(log N) Fenwick-indexed virtual scroll window calculation and `virtual_scroll` builder over `opraying/taffy/TaffyVirtual`.
 
 ///|
 /// Visible window slice and top/bottom spacer extents computed from a Fenwick prefix-sum index.
@@ -20,7 +20,7 @@ pub impl Show for VirtualWindow with fn output(self, logger) {
 
 ///|
 /// Compute the visible item range `[start_index, end_index)` and exact top/bottom spacer heights
-/// for variable-height rows using `@LayoutVirtual.Fenwick::from_sizes` (`O(log N)` prefix/find).
+/// for variable-height rows using `@TaffyVirtual.Fenwick::from_sizes` (`O(log N)` prefix/find).
 pub fn compute_virtual_window(
   sizes : ArrayView[Double],
   scroll_y~ : Double,
@@ -37,7 +37,7 @@ pub fn compute_virtual_window(
       total_height: 0.0,
     }
   }
-  let fw = @LayoutVirtual.Fenwick::from_sizes(sizes)
+  let fw = @TaffyVirtual.Fenwick::from_sizes(sizes)
   let total_height = fw.total()
   let sy = if scroll_y < 0.0 { 0.0 } else { scroll_y }
   let vh = if viewport_h < 0.0 { 0.0 } else { viewport_h }

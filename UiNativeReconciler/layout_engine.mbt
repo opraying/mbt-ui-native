@@ -1,10 +1,10 @@
-/// - **Overlay**: c-procedural — Persistent `@Layout.LayoutTree` incremental layout engine, sub-layout passes for `Scroll`/`Popover`, cumulative device-pixel rounding, and frame diffing.
+/// - **Overlay**: c-procedural — Persistent `@Taffy.LayoutTree` incremental layout engine, sub-layout passes for `Scroll`/`Popover`, cumulative device-pixel rounding, and frame diffing.
 
 ///|
 priv struct LayoutEngine[Node] {
-  tree : @Layout.LayoutTree
-  root_id : @Layout.NodeId
-  node_by_layout : Map[@Layout.NodeId, LiveNode[Node]]
+  tree : @Taffy.LayoutTree
+  root_id : @Taffy.NodeId
+  node_by_layout : Map[@Taffy.NodeId, LiveNode[Node]]
   mut needs_layout : Bool
   mut last_vw : Double
   mut last_vh : Double
@@ -14,11 +14,11 @@ priv struct LayoutEngine[Node] {
 
 ///|
 fn[Node] LayoutEngine::new(host : HostOps[Node]) -> LayoutEngine[Node] {
-  let tree = @Layout.LayoutTree::new()
+  let tree = @Taffy.LayoutTree::new()
   let (vw, vh, scale) = (host.viewport_size)()
   let safe = (host.titlebar_safe_insets)()
-  let root_style : @Layout.LayoutStyle = {
-    ..@Layout.LayoutStyle::default(),
+  let root_style : @Taffy.LayoutStyle = {
+    ..@Taffy.LayoutStyle::default(),
     display: Flex,
     flex_direction: Column,
     align_items: Stretch,
@@ -115,17 +115,17 @@ fn[Node] attach_layout_node(
   live : LiveNode[Node],
 ) -> Unit {
   let lid = if live.kind.is_container() && live.kind != Popover {
-    engine.tree.new_leaf(@Layout.LayoutStyle::default())
+    engine.tree.new_leaf(@Taffy.LayoutStyle::default())
   } else {
     engine.tree.new_leaf_with_context(
-      @Layout.LayoutStyle::default(),
-      @Layout.LeafContext::new(text=leaf_context_text(live)),
+      @Taffy.LayoutStyle::default(),
+      @Taffy.LeafContext::new(text=leaf_context_text(live)),
     )
   }
   live.layout_id = Some(lid)
   engine.node_by_layout[lid] = live
   if live.kind == Scroll || live.kind == Popover {
-    let sub_id = engine.tree.new_leaf(@Layout.LayoutStyle::default())
+    let sub_id = engine.tree.new_leaf(@Taffy.LayoutStyle::default())
     live.sub_layout_id = Some(sub_id)
   }
   live.style_dirty = true
@@ -162,10 +162,10 @@ fn[Node] detach_layout_node(
 ///|
 fn[Node] sync_layout_children(
   engine : LayoutEngine[Node],
-  parent_lid : @Layout.NodeId,
+  parent_lid : @Taffy.NodeId,
   children : Array[LiveNode[Node]],
 ) -> Unit {
-  let next_ids : Array[@Layout.NodeId] = Array(capacity=children.length())
+  let next_ids : Array[@Taffy.NodeId] = Array(capacity=children.length())
   for c in children {
     match c.layout_id {
       Some(cid) => next_ids.push(cid)
@@ -189,7 +189,7 @@ fn[Node] sync_layout_children(
 }
 
 ///|
-fn map_align(a : @UiNative.Align) -> @Layout.AlignItems {
+fn map_align(a : @UiNative.Align) -> @Taffy.AlignItems {
   match a {
     Start => FlexStart
     Center => Center
@@ -199,7 +199,7 @@ fn map_align(a : @UiNative.Align) -> @Layout.AlignItems {
 }
 
 ///|
-fn map_justify(j : @UiNative.Justify) -> @Layout.AlignContent {
+fn map_justify(j : @UiNative.Justify) -> @Taffy.AlignContent {
   match j {
     Start => FlexStart
     Center => Center
@@ -211,7 +211,7 @@ fn map_justify(j : @UiNative.Justify) -> @Layout.AlignContent {
 }
 
 ///|
-fn map_wrap(w : @UiNative.WrapMode) -> @Layout.FlexWrap {
+fn map_wrap(w : @UiNative.WrapMode) -> @Taffy.FlexWrap {
   match w {
     NoWrap => NoWrap
     Wrap => Wrap
@@ -221,16 +221,16 @@ fn map_wrap(w : @UiNative.WrapMode) -> @Layout.FlexWrap {
 ///|
 fn map_grid_tracks(
   tracks : Array[@UiNative.GridTrack],
-) -> Array[@Layout.GridTrackSize] {
-  let out : Array[@Layout.GridTrackSize] = Array(capacity=tracks.length())
+) -> Array[@Taffy.GridTrackSize] {
+  let out : Array[@Taffy.GridTrackSize] = Array(capacity=tracks.length())
   for t in tracks {
     match t {
-      Px(v) => out.push(@Layout.GridTrackSize::length(v))
-      Fr(v) => out.push(@Layout.GridTrackSize::fr(v))
-      Percent(v) => out.push(@Layout.GridTrackSize::percent(v))
-      Auto => out.push(@Layout.GridTrackSize::auto())
+      Px(v) => out.push(@Taffy.GridTrackSize::length(v))
+      Fr(v) => out.push(@Taffy.GridTrackSize::fr(v))
+      Percent(v) => out.push(@Taffy.GridTrackSize::percent(v))
+      Auto => out.push(@Taffy.GridTrackSize::auto())
       MinMaxPxFr(min_px, max_fr) =>
-        out.push(@Layout.GridTrackSize::minmax(Length(min_px), Fr(max_fr)))
+        out.push(@Taffy.GridTrackSize::minmax(Length(min_px), Fr(max_fr)))
     }
   }
   out
@@ -240,7 +240,7 @@ fn map_grid_tracks(
 fn resolve_padding(
   props : Map[String, NativeProp],
   safe_insets : @UiNative.Insets,
-) -> @Layout.Edges {
+) -> @Taffy.Edges {
   let base = match props.get("padding") {
     Some(Padding(i)) => i
     _ => @UiNative.Insets::zero()
@@ -267,10 +267,10 @@ fn[Node] build_layout_style(
   parent_kind : @UiNative.NativeKind,
   parent_is_row : Bool,
   parent_align : @UiNative.Align,
-  parent_pad : @Layout.Edges,
+  parent_pad : @Taffy.Edges,
   parent_main_definite : Bool,
   safe_insets : @UiNative.Insets,
-) -> @Layout.LayoutStyle {
+) -> @Taffy.LayoutStyle {
   let props = live.props
   let pad = resolve_padding(props, safe_insets)
   let spacing = match props.get("spacing") {
@@ -317,45 +317,50 @@ fn[Node] build_layout_style(
       _ => None
     }
   }
-  let mut width : @Layout.Dimension = match explicit_w {
+  let mut width : @Taffy.Dimension = match explicit_w {
+    Some(v) => Length(v)
+    None =>
+      if live.kind.is_container() && props.contains("max_width") {
+        Percent(1.0)
+      } else {
+        Auto
+      }
+  }
+  let mut height : @Taffy.Dimension = match explicit_h {
     Some(v) => Length(v)
     None => Auto
   }
-  let mut height : @Layout.Dimension = match explicit_h {
-    Some(v) => Length(v)
-    None => Auto
-  }
-  let min_width : @Layout.Dimension = match props.get("min_width") {
+  let min_width : @Taffy.Dimension = match props.get("min_width") {
     Some(MinWidth(v)) => Length(v)
     _ => Length(0.0)
   }
-  let max_width : @Layout.Dimension = match props.get("max_width") {
+  let max_width : @Taffy.Dimension = match props.get("max_width") {
     Some(MaxWidth(v)) => Length(v)
     _ => Auto
   }
-  let min_height : @Layout.Dimension = match props.get("min_height") {
+  let min_height : @Taffy.Dimension = match props.get("min_height") {
     Some(MinHeight(v)) => Length(v)
     _ => Length(0.0)
   }
-  let max_height : @Layout.Dimension = match props.get("max_height") {
+  let max_height : @Taffy.Dimension = match props.get("max_height") {
     Some(MaxHeight(v)) => Length(v)
     _ => Auto
   }
-  let justify_content : @Layout.AlignContent = match props.get("justify") {
+  let justify_content : @Taffy.AlignContent = match props.get("justify") {
     Some(Justify(j)) => map_justify(j)
     _ => FlexStart
   }
-  let flex_wrap : @Layout.FlexWrap = match props.get("wrap") {
+  let flex_wrap : @Taffy.FlexWrap = match props.get("wrap") {
     Some(Wrap(w)) => map_wrap(w)
     _ => NoWrap
   }
-  let mut display : @Layout.LayoutDisplay = Flex
-  let mut flex_direction : @Layout.FlexDirection = Column
-  let mut align_items : @Layout.AlignItems = Stretch
-  let mut align_content : @Layout.AlignContent = Stretch
-  let mut align_self : @Layout.AlignItems? = None
-  let mut grid_template_columns : Array[@Layout.GridTrackSize] = []
-  let mut grid_template_rows : Array[@Layout.GridTrackSize] = []
+  let mut display : @Taffy.LayoutDisplay = Flex
+  let mut flex_direction : @Taffy.FlexDirection = Column
+  let mut align_items : @Taffy.AlignItems = Stretch
+  let mut align_content : @Taffy.AlignContent = Stretch
+  let mut align_self : @Taffy.AlignItems? = None
+  let mut grid_template_columns : Array[@Taffy.GridTrackSize] = []
+  let mut grid_template_rows : Array[@Taffy.GridTrackSize] = []
   match live.kind {
     VStack | Root => {
       display = Flex
@@ -438,7 +443,7 @@ fn[Node] build_layout_style(
   } else {
     explicit_h is Some(_)
   }
-  let flex_basis : @Layout.Dimension = if flex_grow > 0.0 &&
+  let flex_basis : @Taffy.Dimension = if flex_grow > 0.0 &&
     !has_explicit_main &&
     parent_main_definite &&
     parent_kind != Scroll &&
@@ -461,8 +466,8 @@ fn[Node] build_layout_style(
       }
   }
   // Out-of-flow positioning for children of ZStack.
-  let mut position : @Layout.Position = Relative
-  let mut inset : @Layout.InsetEdges = @Layout.InsetEdges::auto()
+  let mut position : @Taffy.Position = Relative
+  let mut inset : @Taffy.InsetEdges = @Taffy.InsetEdges::auto()
   if parent_kind == ZStack {
     position = Absolute
     match parent_align {
@@ -490,7 +495,7 @@ fn[Node] build_layout_style(
     }
   }
   {
-    ..@Layout.LayoutStyle::default(),
+    ..@Taffy.LayoutStyle::default(),
     display,
     flex_direction,
     flex_wrap,
@@ -504,7 +509,7 @@ fn[Node] build_layout_style(
     max_width,
     max_height,
     padding: if live.kind == Scroll || live.kind == Popover {
-      @Layout.Edges::zero()
+      @Taffy.Edges::zero()
     } else {
       pad
     },
@@ -529,7 +534,7 @@ fn[Node] sync_styles_tree(
   parent_kind : @UiNative.NativeKind,
   parent_is_row : Bool,
   parent_align : @UiNative.Align,
-  parent_pad : @Layout.Edges,
+  parent_pad : @Taffy.Edges,
   parent_w_def : Bool,
   parent_h_def : Bool,
   safe_insets : @UiNative.Insets,
@@ -555,7 +560,7 @@ fn[Node] sync_styles_tree(
           if !live.kind.is_container() || live.kind == Popover {
             engine.tree.set_node_context(
               lid,
-              Some(@Layout.LeafContext::new(text=leaf_context_text(live))),
+              Some(@Taffy.LeafContext::new(text=leaf_context_text(live))),
             )
           }
           live.content_dirty = false
@@ -663,25 +668,25 @@ fn[Node] make_measure_fn(
   host : HostOps[Node],
   engine : LayoutEngine[Node],
 ) -> (
-  @Layout.LayoutInput,
-  @Layout.NodeId,
-  @Layout.LeafContext?,
-  @Layout.LayoutStyle,
-) -> @Layout.LayoutOutput {
+  @Taffy.LayoutInput,
+  @Taffy.NodeId,
+  @Taffy.LeafContext?,
+  @Taffy.LayoutStyle,
+) -> @Taffy.LayoutOutput {
   fn(
-    input : @Layout.LayoutInput,
-    lid : @Layout.NodeId,
-    _ctx : @Layout.LeafContext?,
-    style : @Layout.LayoutStyle,
-  ) -> @Layout.LayoutOutput {
-    let parent_w = @Layout.flex_available_definite(input.available.width)
-    let parent_h = @Layout.flex_available_definite(input.available.height)
-    let styled_w = @Layout.flex_resolve_dimension(style.width, parent_w)
-    let styled_h = @Layout.flex_resolve_dimension(style.height, parent_h)
-    let min_w = @Layout.flex_resolve_dimension(style.min_width, parent_w)
-    let max_w = @Layout.flex_resolve_dimension(style.max_width, parent_w)
-    let min_h = @Layout.flex_resolve_dimension(style.min_height, parent_h)
-    let max_h = @Layout.flex_resolve_dimension(style.max_height, parent_h)
+    input : @Taffy.LayoutInput,
+    lid : @Taffy.NodeId,
+    _ctx : @Taffy.LeafContext?,
+    style : @Taffy.LayoutStyle,
+  ) -> @Taffy.LayoutOutput {
+    let parent_w = @Taffy.flex_available_definite(input.available.width)
+    let parent_h = @Taffy.flex_available_definite(input.available.height)
+    let styled_w = @Taffy.flex_resolve_dimension(style.width, parent_w)
+    let styled_h = @Taffy.flex_resolve_dimension(style.height, parent_h)
+    let min_w = @Taffy.flex_resolve_dimension(style.min_width, parent_w)
+    let max_w = @Taffy.flex_resolve_dimension(style.max_width, parent_w)
+    let min_h = @Taffy.flex_resolve_dimension(style.min_height, parent_h)
+    let max_h = @Taffy.flex_resolve_dimension(style.max_height, parent_h)
     let pad_w = style.padding.horizontal()
     let pad_h = style.padding.vertical()
     let known_or_styled_w : Double? = match input.known_width {
@@ -702,7 +707,7 @@ fn[Node] make_measure_fn(
           Some(v) => v
           None => pad_h
         }
-        @Layout.LayoutOutput::new(
+        @Taffy.LayoutOutput::new(
           width=clamp_axis(w, min_w, max_w),
           height=clamp_axis(h, min_h, max_h),
         )
@@ -718,7 +723,7 @@ fn[Node] make_measure_fn(
               Some(v) => v
               None => 0.0
             }
-            @Layout.LayoutOutput::new(
+            @Taffy.LayoutOutput::new(
               width=clamp_axis(w, min_w, max_w),
               height=clamp_axis(h, min_h, max_h),
             )
@@ -732,7 +737,7 @@ fn[Node] make_measure_fn(
               Some(v) => v
               None => 1.0
             }
-            @Layout.LayoutOutput::new(
+            @Taffy.LayoutOutput::new(
               width=clamp_axis(w, min_w, max_w),
               height=clamp_axis(h, min_h, max_h),
             )
@@ -754,7 +759,7 @@ fn[Node] make_measure_fn(
                   None => pad_h
                 }
             }
-            @Layout.LayoutOutput::new(
+            @Taffy.LayoutOutput::new(
               width=clamp_axis(w, min_w, max_w),
               height=clamp_axis(h, min_h, max_h),
             )
@@ -768,7 +773,7 @@ fn[Node] make_measure_fn(
               Some(v) => v
               None => pad_h
             }
-            @Layout.LayoutOutput::new(
+            @Taffy.LayoutOutput::new(
               width=clamp_axis(w, min_w, max_w),
               height=clamp_axis(h, min_h, max_h),
             )
@@ -807,7 +812,7 @@ fn[Node] make_measure_fn(
               Some(v) => v
               None => mh
             }
-            @Layout.LayoutOutput::new(
+            @Taffy.LayoutOutput::new(
               width=clamp_axis(w, min_w, max_w),
               height=clamp_axis(h, min_h, max_h),
             )
@@ -822,11 +827,11 @@ fn[Node] post_adjust_tree(
   engine : LayoutEngine[Node],
   nodes : Array[LiveNode[Node]],
   measure_fn : (
-    @Layout.LayoutInput,
-    @Layout.NodeId,
-    @Layout.LeafContext?,
-    @Layout.LayoutStyle,
-  ) -> @Layout.LayoutOutput,
+    @Taffy.LayoutInput,
+    @Taffy.NodeId,
+    @Taffy.LeafContext?,
+    @Taffy.LayoutStyle,
+  ) -> @Taffy.LayoutOutput,
 ) -> Unit {
   for live in nodes {
     match live.layout_id {
@@ -845,8 +850,8 @@ fn[Node] post_adjust_tree(
                   ignore(
                     engine.tree.compute_child_layout(
                       cid,
-                      @Layout.LayoutInput::perform_layout_known(
-                        @Layout.SizeSpace::definite(
+                      @Taffy.LayoutInput::perform_layout_known(
+                        @Taffy.SizeSpace::definite(
                           width=cell.width,
                           height=cell.height,
                         ),
@@ -904,7 +909,7 @@ fn[Node] apply_rounded_frames(
   host : HostOps[Node],
   engine : LayoutEngine[Node],
   nodes : Array[LiveNode[Node]],
-  rounded : Map[@Layout.NodeId, @Layout.LayoutBox],
+  rounded : Map[@Taffy.NodeId, @Taffy.LayoutBox],
   parent_abs_x : Double,
   parent_abs_y : Double,
   vw : Double,
@@ -912,18 +917,18 @@ fn[Node] apply_rounded_frames(
   scale : Double,
   safe_insets : @UiNative.Insets,
   measure_fn : (
-    @Layout.LayoutInput,
-    @Layout.NodeId,
-    @Layout.LeafContext?,
-    @Layout.LayoutStyle,
-  ) -> @Layout.LayoutOutput,
+    @Taffy.LayoutInput,
+    @Taffy.NodeId,
+    @Taffy.LeafContext?,
+    @Taffy.LayoutStyle,
+  ) -> @Taffy.LayoutOutput,
 ) -> Unit {
   for live in nodes {
     match live.layout_id {
       Some(lid) =>
         match rounded.get(lid) {
           Some(box_) => {
-            let next_frame = @Layout.Rect::new(
+            let next_frame = @Taffy.Rect::new(
               x=box_.x,
               y=box_.y,
               w=box_.width,
@@ -961,7 +966,7 @@ fn[Node] apply_rounded_frames(
                 host,
                 engine,
                 live,
-                @Layout.Rect::new(x=abs_x, y=abs_y, w=box_.width, h=box_.height),
+                @Taffy.Rect::new(x=abs_x, y=abs_y, w=box_.width, h=box_.height),
                 vw,
                 vh,
                 scale,
@@ -1005,11 +1010,11 @@ fn[Node] layout_scroll_subpass(
   scale : Double,
   safe_insets : @UiNative.Insets,
   measure_fn : (
-    @Layout.LayoutInput,
-    @Layout.NodeId,
-    @Layout.LeafContext?,
-    @Layout.LayoutStyle,
-  ) -> @Layout.LayoutOutput,
+    @Taffy.LayoutInput,
+    @Taffy.NodeId,
+    @Taffy.LeafContext?,
+    @Taffy.LayoutStyle,
+  ) -> @Taffy.LayoutOutput,
 ) -> Unit {
   match live.sub_layout_id {
     None => ()
@@ -1023,21 +1028,21 @@ fn[Node] layout_scroll_subpass(
         Some(Spacing(v)) => v
         _ => 0.0
       }
-      let align_items : @Layout.AlignItems = match live.props.get("align") {
+      let align_items : @Taffy.AlignItems = match live.props.get("align") {
         Some(Align(a)) => map_align(a)
         _ => Stretch
       }
-      let justify_content : @Layout.AlignContent = match
+      let justify_content : @Taffy.AlignContent = match
         live.props.get("justify") {
         Some(Justify(j)) => map_justify(j)
         _ => FlexStart
       }
-      let flex_wrap : @Layout.FlexWrap = match live.props.get("wrap") {
+      let flex_wrap : @Taffy.FlexWrap = match live.props.get("wrap") {
         Some(Wrap(w)) => map_wrap(w)
         _ => NoWrap
       }
-      let doc_style : @Layout.LayoutStyle = {
-        ..@Layout.LayoutStyle::default(),
+      let doc_style : @Taffy.LayoutStyle = {
+        ..@Taffy.LayoutStyle::default(),
         display: Flex,
         flex_direction: if horizontal {
           Row
@@ -1061,7 +1066,7 @@ fn[Node] layout_scroll_subpass(
         justify_content,
       }
       engine.tree.set_style(sub_lid, doc_style)
-      let avail : @Layout.SizeSpace = if horizontal {
+      let avail : @Taffy.SizeSpace = if horizontal {
         { width: MaxContent, height: Definite(inner_h), }
       } else {
         { width: Definite(inner_w), height: MaxContent, }
@@ -1107,17 +1112,17 @@ fn[Node] layout_popover_subpass(
   host : HostOps[Node],
   engine : LayoutEngine[Node],
   live : LiveNode[Node],
-  anchor_rect : @Layout.Rect,
+  anchor_rect : @Taffy.Rect,
   vw : Double,
   vh : Double,
   scale : Double,
   safe_insets : @UiNative.Insets,
   measure_fn : (
-    @Layout.LayoutInput,
-    @Layout.NodeId,
-    @Layout.LeafContext?,
-    @Layout.LayoutStyle,
-  ) -> @Layout.LayoutOutput,
+    @Taffy.LayoutInput,
+    @Taffy.NodeId,
+    @Taffy.LeafContext?,
+    @Taffy.LayoutStyle,
+  ) -> @Taffy.LayoutOutput,
 ) -> Unit {
   let is_open = match live.props.get("open") {
     Some(Open(true)) => true
@@ -1143,8 +1148,8 @@ fn[Node] layout_popover_subpass(
         Some(Spacing(v)) => v
         _ => 0.0
       }
-      let pop_style : @Layout.LayoutStyle = {
-        ..@Layout.LayoutStyle::default(),
+      let pop_style : @Taffy.LayoutStyle = {
+        ..@Taffy.LayoutStyle::default(),
         display: Flex,
         flex_direction: Column,
         align_items: Stretch,
@@ -1160,7 +1165,7 @@ fn[Node] layout_popover_subpass(
         gap: spacing,
       }
       engine.tree.set_style(sub_lid, pop_style)
-      let avail : @Layout.SizeSpace = {
+      let avail : @Taffy.SizeSpace = {
         width: match explicit_w {
           Some(w) => Definite(w)
           None => MaxContent
@@ -1180,15 +1185,15 @@ fn[Node] layout_popover_subpass(
         Some(h) => h
         None => nat_box.height
       }
-      let viewport_rect = @Layout.Rect::new(x=0.0, y=0.0, w=vw, h=vh)
-      let cfg : @LayoutVirtual.OverlayConfig = {
-        ..@LayoutVirtual.OverlayConfig::default(),
+      let viewport_rect = @Taffy.Rect::new(x=0.0, y=0.0, w=vw, h=vh)
+      let cfg : @TaffyVirtual.OverlayConfig = {
+        ..@TaffyVirtual.OverlayConfig::default(),
         placement: OverlayBottom,
         align: OverlayAlignStart,
         offset: 4.0,
         margin: 8.0,
       }
-      let placed = @LayoutVirtual.overlay_place_fitted(
+      let placed = @TaffyVirtual.overlay_place_fitted(
         anchor_rect,
         natural_w~,
         natural_h~,
@@ -1196,11 +1201,11 @@ fn[Node] layout_popover_subpass(
         cfg,
         rtl=false,
       )
-      let placed_w = @Layout.round_points_to_device(
+      let placed_w = @Taffy.round_points_to_device(
         natural_w.min(placed.available_w).max(0.0),
         scale,
       )
-      let placed_h = @Layout.round_points_to_device(
+      let placed_h = @Taffy.round_points_to_device(
         natural_h.min(placed.available_h).max(0.0),
         scale,
       )
@@ -1213,7 +1218,7 @@ fn[Node] layout_popover_subpass(
         ignore(
           engine.tree.compute_layout_with_measure(
             sub_lid,
-            @Layout.SizeSpace::definite(width=placed_w, height=placed_h),
+            @Taffy.SizeSpace::definite(width=placed_w, height=placed_h),
             measure_fn,
           ),
         )
@@ -1262,8 +1267,8 @@ fn[Node] run_layout_pass(
   engine.last_scale = scale
   engine.last_safe_insets = safe_insets
   engine.needs_layout = false
-  let root_style : @Layout.LayoutStyle = {
-    ..@Layout.LayoutStyle::default(),
+  let root_style : @Taffy.LayoutStyle = {
+    ..@Taffy.LayoutStyle::default(),
     display: Flex,
     flex_direction: Column,
     align_items: Stretch,
@@ -1287,7 +1292,7 @@ fn[Node] run_layout_pass(
     Root,
     false,
     Stretch,
-    @Layout.Edges::zero(),
+    @Taffy.Edges::zero(),
     true,
     true,
     safe_insets,
@@ -1298,7 +1303,7 @@ fn[Node] run_layout_pass(
   ignore(
     engine.tree.compute_layout_with_measure(
       engine.root_id,
-      @Layout.SizeSpace::definite(width=vw, height=vh),
+      @Taffy.SizeSpace::definite(width=vw, height=vh),
       measure_fn,
     ),
   )

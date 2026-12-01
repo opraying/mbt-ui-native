@@ -1,6 +1,6 @@
 ///|
 /// Pure-MoonBit macOS AppKit host driver (`AppKitSurface`) implementing
-/// `UiNativeReconciler.HostOps[Int32]` with pure frame-driven `opraying/layout`
+/// `UiNativeReconciler.HostOps[Int32]` with pure frame-driven `opraying/taffy`
 /// positioning (`engine_layout = true`) across all 22 `NativeKind`s and 49
 /// `NativeProp`s, plus E2E inspection helpers and TCC-free Retina PNG capture.
 
@@ -43,7 +43,7 @@ priv struct AppKitNode {
   mut slider_min : Double
   mut slider_max : Double
   mut slider_step : Double
-  mut last_frame : @Layout.Rect
+  mut last_frame : @Taffy.Rect
   mut parent_id : Int32
   children : Array[Int32]
   mut testid : String
@@ -114,7 +114,7 @@ fn make_base_node(
     slider_min: 0.0,
     slider_max: 1.0,
     slider_step: 0.0,
-    last_frame: @Layout.Rect::new(x=0.0, y=0.0, w=0.0, h=0.0),
+    last_frame: @Taffy.Rect::new(x=0.0, y=0.0, w=0.0, h=0.0),
     parent_id: -1,
     children: [],
     testid: "",
@@ -147,7 +147,7 @@ pub fn AppKitSurface::new(window : @AppKit.NSWindow) -> AppKitSurface {
   let root_base = make_base_node(0, Root, root_view)
   let root_node : AppKitNode = {
     ..root_base,
-    last_frame: @Layout.Rect::new(
+    last_frame: @Taffy.Rect::new(
       x=b.origin.x,
       y=b.origin.y,
       w=b.size.width,
@@ -191,7 +191,7 @@ fn AppKitSurface::sync_root_frame(self : AppKitSurface) -> Unit {
     (Some(cv), Some(root_node)) => {
       let b = cv.bounds()
       root_node.view.set_frame(b)
-      root_node.last_frame = @Layout.Rect::new(
+      root_node.last_frame = @Taffy.Rect::new(
         x=b.origin.x,
         y=b.origin.y,
         w=b.size.width,
@@ -1562,7 +1562,7 @@ fn AppKitSurface::set_frame(
   h : Double,
 ) -> Unit {
   guard self.nodes.get(node_id) is Some(node) else { return }
-  node.last_frame = @Layout.Rect::new(x~, y~, w~, h~)
+  node.last_frame = @Taffy.Rect::new(x~, y~, w~, h~)
   node.view.set_frame(@CoreFoundation.CGRect::new(x, y, w, h))
   if node.kind != Popover {
     match node.backdrop_view {
@@ -1835,18 +1835,18 @@ pub fn AppKitSurface::view_of(
 }
 
 ///|
-/// Return the live native frame (`@Layout.Rect`) of the widget identified by `testid`.
+/// Return the live native frame (`@Taffy.Rect`) of the widget identified by `testid`.
 pub fn AppKitSurface::frame_by_testid(
   self : AppKitSurface,
   testid : String,
-) -> @Layout.Rect? {
+) -> @Taffy.Rect? {
   match self.by_testid.get(testid) {
     Some(id) =>
       match self.nodes.get(id) {
         Some(node) => {
           let fr = node.view.frame()
           Some(
-            @Layout.Rect::new(
+            @Taffy.Rect::new(
               x=fr.origin.x,
               y=fr.origin.y,
               w=fr.size.width,

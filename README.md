@@ -1,13 +1,13 @@
 # Effect UI Native (`opraying/ui-native` v0.2.0)
 
-Pure-MoonBit declarative native UI built on `opraying/ui@0.3.0`, `opraying/reactive@0.1.0`, and `opraying/layout@0.1.0` — running the **exact same MoonBit application** natively on **macOS (AppKit)**, **Linux (GTK4)**, **Web (HTML5 DOM)**, and **headless tests**, with **zero JavaScript engine** (`JavaScriptCore` / Hermes / V8), **zero WebView**, and **deterministic cross-platform Flexbox + CSS Grid layout** (`LayoutTree` + `LayoutVirtual` Fenwick virtualization + `OverlayBook` popover placement).
+Pure-MoonBit declarative native UI built on `opraying/ui@0.3.0`, `opraying/reactive@0.1.0`, and `opraying/taffy@0.3.0` — running the **exact same MoonBit application** natively on **macOS (AppKit)**, **Linux (GTK4)**, **Web (HTML5 DOM)**, and **headless tests**, with **zero JavaScript engine** (`JavaScriptCore` / Hermes / V8), **zero WebView**, and **deterministic cross-platform Flexbox + CSS Grid layout** (`LayoutTree` + `TaffyVirtual` Fenwick virtualization + `OverlayBook` popover placement).
 
 ## Package Matrix
 
 | Package | Targets | Role |
 | --- | --- | --- |
 | `UiNative` | `native+js` | Semantic native widget DSL (22 `NativeKind`s including `Grid`, layout tokens `Justify`/`WrapMode`/`GridTrack`, `titlebar_safe_area`, `on_scroll`, Fenwick-backed `virtual_scroll`, `HostEffect` commands, and zero-VDOM reactive builders `dyn_label`/`dyn_paragraph`/`dyn_progress`/`bind_*`) |
-| `UiNativeReconciler` | `native+js` | Platform-agnostic LIS keyed reconciler + persistent incremental `@Layout.LayoutTree` engine (`measure_leaf`/`set_frame`, `Scroll`/`Popover` sub-passes, `round_tree_cumulative`, `relayout()`, `frame_of`), per-widget `@Reactive.Owner` O(1) prop patching, controlled-widget guards, JSON state reload |
+| `UiNativeReconciler` | `native+js` | Platform-agnostic LIS keyed reconciler + persistent incremental `@Taffy.LayoutTree` engine (`measure_leaf`/`set_frame`, `Scroll`/`Popover` sub-passes, `round_tree_cumulative`, `relayout()`, `frame_of`), per-widget `@Reactive.Owner` O(1) prop patching, controlled-widget guards, JSON state reload |
 | `UiNativeTesting` | `native+js` | Deterministic headless `MockNativeHost` with `engine_layout = true`, `frame_of`, `set_viewport`, `scroll_to`, `titlebar_safe_left`, and 10k-row `virtual_scroll` verification |
 | `UiAppKit` | `native` | Pure frame-driven macOS AppKit backend (`FlippedContainerView`, zero `NSStackView`/`NSLayoutConstraint`, `measure_leaf`/`set_frame`, `NSWindowDidResizeNotification` -> `relayout()`, Light/Dark Aqua `NSAppearance`, SF Symbols, Retina PNG capture) |
 | `UiGtk` | `native` | Pure frame-driven Linux GTK4 backend (`@Gtk.Fixed` + `@Gtk.Widget::measure` + `set_size_request`, `Grid`, `ScrolledWindow` scroll events, freedesktop icons, CSS themes) |
@@ -19,7 +19,7 @@ Pure-MoonBit declarative native UI built on `opraying/ui@0.3.0`, `opraying/react
 
 ## Binary Footprint (v0.2.0 Release)
 
-- **`examples/notebook/macos` (`opraying/ui-native` v0.2.0)**: **1.3 MB** single self-contained native Mach-O executable (includes full `opraying/layout@0.1.0` Flexbox + CSS Grid + Fenwick layout engine, AppKit driver, and Notebook app) — links `AppKit.framework` & `Foundation.framework`, links **zero `JavaScriptCore.framework`**, needs **zero external JS bundle**.
+- **`examples/notebook/macos` (`opraying/ui-native` v0.2.0)**: **1.3 MB** single self-contained native Mach-O executable (includes full `opraying/taffy@0.3.0` Flexbox + CSS Grid + Fenwick layout engine, AppKit driver, and Notebook app) — links `AppKit.framework` & `Foundation.framework`, links **zero `JavaScriptCore.framework`**, needs **zero external JS bundle**.
 - **`effect-appkit-mvp` (prior JS-bridged architecture)**: `~1.0 MB` native host binary + `956 KB` `app.bundle.js` (`~1.95 MB` total) + runtime `JavaScriptCore` VM.
 - **`examples/notebook/web`**: `1.6 MB` standalone JS bundle (`dist/notebook-web.js`).
 

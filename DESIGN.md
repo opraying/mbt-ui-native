@@ -1,6 +1,6 @@
 # Effect UI Native (`opraying/ui-native` v0.2.0) — Architecture & Design
 
-`opraying/ui-native` brings MoonBit's TEA + fine-grained reactive component architecture (`opraying/ui@0.3.0` + `opraying/reactive@0.1.0`) and deterministic Flexbox + CSS Grid layout engine (`opraying/layout@0.1.0`) directly to **native OS toolkits** (macOS AppKit, Linux GTK4) and **Web HTML5 DOM** with **zero JavaScript engine**, **zero WebView**, and **zero handwritten C/ObjC bridge glue** in application code.
+`opraying/ui-native` brings MoonBit's TEA + fine-grained reactive component architecture (`opraying/ui@0.3.0` + `opraying/reactive@0.1.0`) and deterministic Flexbox + CSS Grid layout engine (`opraying/taffy@0.3.0`) directly to **native OS toolkits** (macOS AppKit, Linux GTK4) and **Web HTML5 DOM** with **zero JavaScript engine**, **zero WebView**, and **zero handwritten C/ObjC bridge glue** in application code.
 
 ## 1. Architecture Overview
 
@@ -21,7 +21,7 @@
                                            ▼
                      ┌────────────────────────────────────────────┐
                      │      `UiNativeReconciler` (Core Engine)    │
-                     │   • Persistent `@Layout.LayoutTree` pass   │
+                     │   • Persistent `@Taffy.LayoutTree` pass   │
                      │   • `Scroll` & `Popover` sub-layout passes │
                      │   • `round_tree_cumulative` pixel snapping │
                      │   • Keyed LIS minimal child moves          │
@@ -46,16 +46,16 @@
 ### A. Semantic Native DSL (`UiNative`)
 - Encodes 22 portable `NativeKind` primitives (`Root`, `VStack`, `HStack`, `ZStack`, `Grid`, `Scroll`, `Spacer`, `Divider`, `Popover`, `Label`, `Paragraph`, `Icon`, `Button`, `RowButton`, `Checkbox`, `Switch`, `Segmented`, `MenuButton`, `SearchField`, `TextField`, `Slider`, `Progress`) onto `@Ui.ViewNode[Msg, R]` using structured `"ui:<kind>"` tags and typed `@Ui.PropValue`s (including 4 zero-allocation numeric padding props `pad_top`/`pad_right`/`pad_bottom`/`pad_left`).
 - Exposes portable layout tokens (`Align`, `Justify`, `WrapMode`, `GridTrack` (`Px`/`Fr`/`Percent`/`Auto`/`MinMaxPxFr`), `Insets`, `TextRole`, `FontWeight`, `ColorToken`, `SurfaceToken`) plus `max_width`, `max_height`, `flex_grow`, `flex_shrink`, `titlebar_safe_area`, and `on_scroll`.
-- **Fenwick-Backed `virtual_scroll` (`UiNative/virtual_list.mbt`)**: Uses `@LayoutVirtual.Fenwick::from_sizes` (`compute_virtual_window`) to compute the visible `[start_index, end_index)` slice and top/bottom spacer heights in $O(\log N)$ time, keeping 10,000-row lists under ~40 live OS widgets.
+- **Fenwick-Backed `virtual_scroll` (`UiNative/virtual_list.mbt`)**: Uses `@TaffyVirtual.Fenwick::from_sizes` (`compute_virtual_window`) to compute the visible `[start_index, end_index)` slice and top/bottom spacer heights in $O(\log N)$ time, keeping 10,000-row lists under ~40 live OS widgets.
 - Exposes host effects as pure `@Ui.IssuedCmd` values (`set_window_title_cmd`, `copy_clipboard_cmd`, `focus_cmd`, `blur_cmd`) without breaking TEA purity.
 
 ### B. Platform-Independent Reconciler & `LayoutTree` Engine (`UiNativeReconciler`)
 - **Extended `HostOps[Node]`**: Combines widget lifecycle (`root_node`, `create_node`, `insert_before`, `detach_node`, `destroy_node`, `set_prop`, `set_listener`, `run_host_effect`, `set_window_title`, `schedule_flush`, `commit`) with pure frame-driven layout hooks (`engine_layout`, `viewport_size`, `titlebar_safe_insets`, `measure_leaf`, `set_frame`, `set_scroll_content_size`, `set_popover_frame`).
-- **Persistent Incremental `@Layout.LayoutTree` (`layout_engine.mbt`)**:
+- **Persistent Incremental `@Taffy.LayoutTree` (`layout_engine.mbt`)**:
   - Computes full CSS Flexbox and CSS Grid geometry in pure MoonBit, querying native text/control intrinsic sizes via `measure_leaf(node, avail_w, avail_h)`.
-  - Runs dedicated sub-layout passes for `Scroll` (unbounded scroll axis -> `set_scroll_content_size`) and `Popover` (`@LayoutVirtual.overlay_place_fitted` viewport clamping -> `set_popover_frame`).
+  - Runs dedicated sub-layout passes for `Scroll` (unbounded scroll axis -> `set_scroll_content_size`) and `Popover` (`@TaffyVirtual.overlay_place_fitted` viewport clamping -> `set_popover_frame`).
   - Applies `round_tree_cumulative` at the display's backing scale factor (`1.0` / `2.0` Retina) so adjacent flex/grid siblings have zero subpixel seams.
-  - Emits `set_frame` only when a node's rounded `@Layout.Rect` actually changes, and exposes `MountedNativeRoot::relayout()` to recompute all frames on window resize with **zero** `view()` re-renders and `MountedNativeRoot::frame_of(Node)` for geometry inspection.
+  - Emits `set_frame` only when a node's rounded `@Taffy.Rect` actually changes, and exposes `MountedNativeRoot::relayout()` to recompute all frames on window resize with **zero** `view()` re-renders and `MountedNativeRoot::frame_of(Node)` for geometry inspection.
 - **Titlebar Safe Area**: Containers marked `titlebar_safe_area=true` automatically merge the host's `titlebar_safe_insets()` (`left=76.0` on chromeless macOS windows, `Insets::zero()` on Linux and Web), eliminating hardcoded platform offsets.
 - **Keyed LIS Reconciliation & O(1) Reactive Bindings**: Uses `@Reactive.longest_increasing_subsequence` for minimal sibling moves, and binds `dyn_label`/`dyn_paragraph`/`dyn_progress`/`bind_*` thunks under per-widget `@Reactive.Owner`s so high-frequency updates patch native widgets in O(1) without VDOM re-renders.
 - **Centralized Controlled-Widget Guards**: Tracks `wanted` vs. `actual` values and a `syncing` re-entrancy guard inside the reconciler for `TextField`, `SearchField`, `Checkbox`, `Switch`, `Segmented`, and `Slider`.
@@ -74,8 +74,8 @@
 | Dimension | `effect-appkit-mvp` (JS-Bridged) | `opraying/ui-native` v0.2.0 (Pure Native) |
 | --- | --- | --- |
 | App execution runtime | `JavaScriptCore` VM (`JSContext`) | Compiled MoonBit native binary (AOT) |
-| Layout engine | Ad-hoc AutoLayout / `NSStackView` | Deterministic `opraying/layout@0.1.0` Flexbox + CSS Grid (`LayoutTree`) |
-| Virtualization & Overlays | Manual | `@LayoutVirtual.Fenwick` ($O(\log N)$) + `overlay_place_fitted` |
+| Layout engine | Ad-hoc AutoLayout / `NSStackView` | Deterministic `opraying/taffy@0.3.0` Flexbox + CSS Grid (`LayoutTree`) |
+| Virtualization & Overlays | Manual | `@TaffyVirtual.Fenwick` ($O(\log N)$) + `overlay_place_fitted` |
 | Shipped macOS artifacts | `~1.0 MB` host exe + `956 KB` `app.bundle.js` (`~1.95 MB` total) | **Single `1.3 MB` executable** (zero JS bundle) |
 | Linked JS engine | `JavaScriptCore.framework` | **None** (`otool -L` verified) |
 | Multi-target reuse | macOS + JSC only | **macOS (AppKit) + Linux (GTK4) + Web (DOM) + Headless tests** |

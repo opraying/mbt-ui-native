@@ -56,7 +56,7 @@ priv struct GtkNode {
 /// Native Linux GTK4 host surface for `opraying/ui-native`.
 ///
 /// Maps all 22 `@UiNative.NativeKind` widgets and all `NativeProp`s onto real
-/// GTK4 widgets positioned by `UiNativeReconciler`'s `@Layout.LayoutTree`
+/// GTK4 widgets positioned by `UiNativeReconciler`'s `@Taffy.LayoutTree`
 /// engine (`engine_layout = true`) inside `@Gtk.Fixed` containers, batches
 /// dirty flushes onto the `@GLib.MainContext` idle loop, and exposes
 /// `HostOps[Int32]` for `UiNativeReconciler`.

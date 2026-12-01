@@ -3,7 +3,7 @@ package "opraying/ui-native/UiNativeTesting"
 
 import {
   "moonbitlang/core/json",
-  "opraying/layout/Layout",
+  "opraying/taffy/Taffy",
   "opraying/ui-native/UiNative",
   "opraying/ui-native/UiNativeReconciler",
   "opraying/ui/Ui",
@@ -28,7 +28,7 @@ pub fn MockNativeHost::destroyed_count(Self) -> Int32
 pub fn MockNativeHost::dismiss_popover(Self, Int32) -> Unit
 pub fn MockNativeHost::edit_text(Self, Int32, String) -> Unit
 pub fn MockNativeHost::focused_node(Self) -> Int32?
-pub fn MockNativeHost::frame_of(Self, Int32) -> @Layout.Rect?
+pub fn MockNativeHost::frame_of(Self, Int32) -> @Taffy.Rect?
 pub fn MockNativeHost::host_ops(Self) -> @UiNativeReconciler.HostOps[Int32]
 pub fn MockNativeHost::insert_count(Self) -> Int32
 pub fn MockNativeHost::kind_of(Self, Int32) -> @UiNative.NativeKind?

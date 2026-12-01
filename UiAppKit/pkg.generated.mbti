@@ -3,10 +3,10 @@ package "opraying/ui-native/UiAppKit"
 
 import {
   "moonbitlang/core/json",
-  "opraying/layout/Layout",
   "opraying/objc2/AppKit",
   "opraying/objc2/Objc2Runtime",
   "opraying/reactive/Reactive",
+  "opraying/taffy/Taffy",
   "opraying/ui-native/UiNativeReconciler",
   "opraying/ui/Ui",
 }
@@ -31,7 +31,7 @@ pub fn AppKitSurface::click_testid(Self, String) -> Bool
 pub fn AppKitSurface::close(Self) -> Unit
 pub fn AppKitSurface::dismiss_testid(Self, String) -> Bool
 pub fn AppKitSurface::edit_testid(Self, String, String) -> Bool
-pub fn AppKitSurface::frame_by_testid(Self, String) -> @Layout.Rect?
+pub fn AppKitSurface::frame_by_testid(Self, String) -> @Taffy.Rect?
 pub fn AppKitSurface::host_ops(Self) -> @UiNativeReconciler.HostOps[Int32]
 pub fn AppKitSurface::new(@AppKit.NSWindow) -> Self
 pub fn AppKitSurface::node_by_testid(Self, String) -> Int32?

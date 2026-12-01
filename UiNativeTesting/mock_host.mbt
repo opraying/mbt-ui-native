@@ -7,7 +7,7 @@ priv struct MockNode {
   props : Map[String, @UiNativeReconciler.NativeProp]
   mut listener : ((@UiNativeReconciler.NativeEvent) -> Unit)?
   mut destroyed : Bool
-  mut frame : @Layout.Rect?
+  mut frame : @Taffy.Rect?
   mut scroll_content_size : (Double, Double)?
   mut popover_size : (Double, Double)?
 }
@@ -52,7 +52,7 @@ pub fn MockNativeHost::new(
     props: Map([]),
     listener: None,
     destroyed: false,
-    frame: Some(@Layout.Rect::new(x=0.0, y=0.0, w=viewport_w, h=viewport_h)),
+    frame: Some(@Taffy.Rect::new(x=0.0, y=0.0, w=viewport_w, h=viewport_h)),
     scroll_content_size: None,
     popover_size: None,
   }
@@ -354,7 +354,7 @@ pub fn MockNativeHost::host_ops(
     },
     set_frame=fn(node_id, x, y, w, h) {
       match self.nodes.get(node_id) {
-        Some(n) => n.frame = Some(@Layout.Rect::new(x~, y~, w~, h~))
+        Some(n) => n.frame = Some(@Taffy.Rect::new(x~, y~, w~, h~))
         None => ()
       }
     },
@@ -408,7 +408,7 @@ pub fn[Props, Model, Msg] mount_mock_root(
 pub fn MockNativeHost::frame_of(
   self : MockNativeHost,
   node_id : Int32,
-) -> @Layout.Rect? {
+) -> @Taffy.Rect? {
   match self.nodes.get(node_id) {
     Some(n) => n.frame
     None => None
@@ -456,7 +456,7 @@ pub fn MockNativeHost::set_viewport(
   }
   match self.nodes.get(self.root_node_id) {
     Some(root) =>
-      root.frame = Some(@Layout.Rect::new(x=0.0, y=0.0, w=width, h=height))
+      root.frame = Some(@Taffy.Rect::new(x=0.0, y=0.0, w=width, h=height))
     None => ()
   }
 }
