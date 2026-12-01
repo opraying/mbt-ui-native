@@ -17,3 +17,5 @@
 **/.DS_Store
 /examples/
 /scripts/
+/flake.nix
+/flake.lock
