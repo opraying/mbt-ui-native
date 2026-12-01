@@ -161,7 +161,7 @@ test "DomNativeSurface mounts and interacts with UiNative widgets" {
         volume: 0.5,
         pop_open: false,
       })
-      .run_one(@UiNative.set_window_title_cmd("Demo Web Title"))
+      .run_one(@UiNative.set_window_title("Demo Web Title"))
     },
     update=fn(ctx, msg) {
       let model = ctx.model()
@@ -174,8 +174,8 @@ test "DomNativeSurface mounts and interacts with UiNative widgets" {
         TogglePop => ctx.set({ ..model, pop_open: !model.pop_open, })
         DismissPop => ctx.set({ ..model, pop_open: false, })
         SelectMenu(id) => ctx.set({ ..model, tab: id, })
-        FocusSearch => ctx.set(model).run_one(@UiNative.focus_cmd(input_ref))
-        BlurSearch => ctx.set(model).run_one(@UiNative.blur_cmd(input_ref))
+        FocusSearch => ctx.set(model).run_one(@UiNative.focus(input_ref))
+        BlurSearch => ctx.set(model).run_one(@UiNative.blur(input_ref))
       }
     },
     view=fn(_ctx, model) {
@@ -209,7 +209,7 @@ test "DomNativeSurface mounts and interacts with UiNative widgets" {
             on_change=fn(b) { SetChecked(b) },
             testid="chk",
           ),
-          @UiNative.switch_(
+          @UiNative.switch(
             checked=model.checked,
             on_change=fn(b) { SetChecked(b) },
             title="Live",
@@ -254,7 +254,7 @@ test "DomNativeSurface mounts and interacts with UiNative widgets" {
       )
     },
   )
-  let (surface, mounted) = @UiNativeDom.mount_in_dom(doc, container, comp, ())
+  let (surface, mounted) = @UiNativeDom.mount(doc, container, comp, ())
   assert_eq(doc.title(), "Demo Web Title")
   // Verify button click increments count and updates label text.
   let btn_id = surface.node_by_testid("btn").unwrap()
@@ -378,7 +378,7 @@ test "DomNativeSurface supports Grid tracks, MaxWidth/Justify/Wrap, and Scroll e
       )
     },
   )
-  let (surface, mounted) = @UiNativeDom.mount_in_dom(doc, container, comp, ())
+  let (surface, mounted) = @UiNativeDom.mount(doc, container, comp, ())
   // Verify MaxWidth / MaxHeight / Justify / TitlebarSafeArea (0px on web).
   let outer_el = surface
     .element_of(surface.node_by_testid("outer").unwrap())

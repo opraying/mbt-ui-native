@@ -1,6 +1,73 @@
 /// - **Overlay**: raii-async — Fine-grained zero-VDOM reactive widget builders and property binders over `opraying/ui@0.3.0` & `opraying/reactive@0.1.0`.
 
 ///|
+fn[Msg, R] with_props_and_events(
+  node : @Ui.ViewNode[Msg, R],
+  extra_props : ArrayView[(String, @Ui.PropValue)],
+  extra_events : ArrayView[(String, (@Ui.DomEventPayload) -> Msg?)],
+) -> @Ui.ViewNode[Msg, R] {
+  match node.to_vnode() {
+    Element(
+      tag~,
+      key~,
+      ref_name~,
+      attrs~,
+      dyn_attrs~,
+      props~,
+      events~,
+      children~,
+    ) => {
+      let mut b : @Ui.ViewBuilder[Msg, R] = @Ui.ViewBuilder::make(tag)
+      match key {
+        Some(k) => b = b.key(k)
+        Option::None => ()
+      }
+      match ref_name {
+        Some(r) => {
+          let er : @Ui.ElemRef[Unit] = @Ui.elem_ref(r)
+          b = b.ref_(er)
+        }
+        Option::None => ()
+      }
+      for pair in attrs {
+        b = b.attr(pair.0, pair.1)
+      }
+      for pair in dyn_attrs {
+        b = b.dyn_attr(pair.0, pair.1)
+      }
+      for pair in props {
+        match pair.1 {
+          Str(s) => b = b.prop_str(pair.0, s)
+          Bool(flag) => b = b.prop_bool(pair.0, flag)
+          Num(n) => b = b.prop_num(pair.0, n)
+        }
+      }
+      for pair in extra_props {
+        match pair.1 {
+          Str(s) => b = b.prop_str(pair.0, s)
+          Bool(flag) => b = b.prop_bool(pair.0, flag)
+          Num(n) => b = b.prop_num(pair.0, n)
+        }
+      }
+      for ev in events {
+        b = b.on_ex(ev.event, ev.handler, prevent_default=ev.prevent_default)
+      }
+      for ev in extra_events {
+        b = b.on_ex(ev.0, ev.1)
+      }
+      let wrapped : Array[@Ui.ViewNode[Msg, R]] = Array(
+        capacity=children.length(),
+      )
+      for c in children {
+        wrapped.push(@Ui.ViewNode::from_vnode(c))
+      }
+      b.children(wrapped)
+    }
+    _ => node
+  }
+}
+
+///|
 fn[Msg, R] with_dyn_prop(
   node : @Ui.ViewNode[Msg, R],
   prop_name : String,

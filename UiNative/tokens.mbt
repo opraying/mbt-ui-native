@@ -598,6 +598,130 @@ pub fn SurfaceToken::from_token(raw : String) -> SurfaceToken? {
 }
 
 ///|
+/// Image content scaling mode for `NativeKind::Image`.
+#derive(Eq, Debug)
+pub(all) enum ImageFit {
+  Contain
+  Cover
+  Fill
+  Center
+}
+
+///|
+pub impl Show for ImageFit with fn output(self, logger) {
+  logger.write_string(
+    match self {
+      Contain => "Contain"
+      Cover => "Cover"
+      Fill => "Fill"
+      Center => "Center"
+    },
+  )
+}
+
+///|
+/// Encode `ImageFit` into a canonical token string.
+pub fn ImageFit::to_token(self : ImageFit) -> String {
+  match self {
+    Contain => "contain"
+    Cover => "cover"
+    Fill => "fill"
+    Center => "center"
+  }
+}
+
+///|
+/// Parse a canonical `ImageFit` token string.
+pub fn ImageFit::from_token(raw : String) -> ImageFit? {
+  match raw {
+    "contain" => Some(Contain)
+    "cover" => Some(Cover)
+    "fill" => Some(Fill)
+    "center" => Some(Center)
+    _ => Option::None
+  }
+}
+
+///|
+/// Axis constraint for `Pan` gesture recognition.
+#derive(Eq, Debug)
+pub(all) enum PanAxis {
+  Any
+  Horizontal
+  Vertical
+}
+
+///|
+pub impl Show for PanAxis with fn output(self, logger) {
+  logger.write_string(
+    match self {
+      Any => "Any"
+      Horizontal => "Horizontal"
+      Vertical => "Vertical"
+    },
+  )
+}
+
+///|
+/// Encode `PanAxis` into a canonical token string.
+pub fn PanAxis::to_token(self : PanAxis) -> String {
+  match self {
+    Any => "any"
+    Horizontal => "horizontal"
+    Vertical => "vertical"
+  }
+}
+
+///|
+/// Parse a canonical `PanAxis` token string.
+pub fn PanAxis::from_token(raw : String) -> PanAxis? {
+  match raw {
+    "any" => Some(Any)
+    "horizontal" => Some(Horizontal)
+    "vertical" => Some(Vertical)
+    _ => Option::None
+  }
+}
+
+///|
+/// Edge from which a `Drawer` slides into view.
+#derive(Eq, Debug)
+pub(all) enum DrawerEdge {
+  Left
+  Right
+}
+
+///|
+pub impl Show for DrawerEdge with fn output(self, logger) {
+  logger.write_string(
+    match self {
+      Left => "Left"
+      Right => "Right"
+    },
+  )
+}
+
+///|
+/// How `keyboard_avoiding_view` compensates for an open on-screen keyboard.
+#derive(Eq, Debug)
+pub(all) enum KeyboardAvoidingBehavior {
+  Padding
+  Height
+  Position
+}
+
+///|
+pub impl Show for KeyboardAvoidingBehavior with fn output(self, logger) {
+  logger.write_string(
+    match self {
+      Padding => "Padding"
+      Height => "Height"
+      Position => "Position"
+    },
+  )
+}
+
+///|
 /// Canonical native widget kind recognized by `UiNativeReconciler` and platform backends.
 #derive(Eq, Debug)
 pub(all) enum NativeKind {
@@ -613,6 +737,7 @@ pub(all) enum NativeKind {
   Label
   Paragraph
   Icon
+  Image
   Button
   RowButton
   Checkbox
@@ -623,36 +748,39 @@ pub(all) enum NativeKind {
   TextField
   Slider
   Progress
+  RefreshControl
+  Custom(String)
 }
 
 ///|
 pub impl Show for NativeKind with fn output(self, logger) {
-  logger.write_string(
-    match self {
-      Root => "Root"
-      VStack => "VStack"
-      HStack => "HStack"
-      ZStack => "ZStack"
-      Grid => "Grid"
-      Scroll => "Scroll"
-      Spacer => "Spacer"
-      Divider => "Divider"
-      Popover => "Popover"
-      Label => "Label"
-      Paragraph => "Paragraph"
-      Icon => "Icon"
-      Button => "Button"
-      RowButton => "RowButton"
-      Checkbox => "Checkbox"
-      Switch => "Switch"
-      Segmented => "Segmented"
-      MenuButton => "MenuButton"
-      SearchField => "SearchField"
-      TextField => "TextField"
-      Slider => "Slider"
-      Progress => "Progress"
-    },
-  )
+  match self {
+    Root => logger.write_string("Root")
+    VStack => logger.write_string("VStack")
+    HStack => logger.write_string("HStack")
+    ZStack => logger.write_string("ZStack")
+    Grid => logger.write_string("Grid")
+    Scroll => logger.write_string("Scroll")
+    Spacer => logger.write_string("Spacer")
+    Divider => logger.write_string("Divider")
+    Popover => logger.write_string("Popover")
+    Label => logger.write_string("Label")
+    Paragraph => logger.write_string("Paragraph")
+    Icon => logger.write_string("Icon")
+    Image => logger.write_string("Image")
+    Button => logger.write_string("Button")
+    RowButton => logger.write_string("RowButton")
+    Checkbox => logger.write_string("Checkbox")
+    Switch => logger.write_string("Switch")
+    Segmented => logger.write_string("Segmented")
+    MenuButton => logger.write_string("MenuButton")
+    SearchField => logger.write_string("SearchField")
+    TextField => logger.write_string("TextField")
+    Slider => logger.write_string("Slider")
+    Progress => logger.write_string("Progress")
+    RefreshControl => logger.write_string("RefreshControl")
+    Custom(name) => logger.write_string("Custom(\{name})")
+  }
 }
 
 ///|
@@ -671,6 +799,7 @@ pub fn NativeKind::tag(self : NativeKind) -> String {
     Label => "ui:label"
     Paragraph => "ui:paragraph"
     Icon => "ui:icon"
+    Image => "ui:image"
     Button => "ui:button"
     RowButton => "ui:row_button"
     Checkbox => "ui:checkbox"
@@ -681,6 +810,8 @@ pub fn NativeKind::tag(self : NativeKind) -> String {
     TextField => "ui:text_field"
     Slider => "ui:slider"
     Progress => "ui:progress"
+    RefreshControl => "ui:refresh_control"
+    Custom(name) => "ui:custom:" + name
   }
 }
 
@@ -700,6 +831,7 @@ pub fn NativeKind::from_tag(tag : String) -> NativeKind? {
     "ui:label" => Some(Label)
     "ui:paragraph" => Some(Paragraph)
     "ui:icon" => Some(Icon)
+    "ui:image" => Some(Image)
     "ui:button" => Some(Button)
     "ui:row_button" => Some(RowButton)
     "ui:checkbox" => Some(Checkbox)
@@ -710,7 +842,13 @@ pub fn NativeKind::from_tag(tag : String) -> NativeKind? {
     "ui:text_field" => Some(TextField)
     "ui:slider" => Some(Slider)
     "ui:progress" => Some(Progress)
-    _ => Option::None
+    "ui:refresh_control" => Some(RefreshControl)
+    _ =>
+      if tag.has_prefix("ui:custom:") && tag.length() > 10 {
+        Some(Custom(tag[10:].to_owned()))
+      } else {
+        Option::None
+      }
   }
 }
 
@@ -718,8 +856,15 @@ pub fn NativeKind::from_tag(tag : String) -> NativeKind? {
 /// Whether `self` hosts reconciled child native widgets.
 pub fn NativeKind::is_container(self : NativeKind) -> Bool {
   match self {
-    Root | VStack | HStack | ZStack | Grid | Scroll | Popover | RowButton =>
-      true
+    Root
+    | VStack
+    | HStack
+    | ZStack
+    | Grid
+    | Scroll
+    | Popover
+    | RowButton
+    | Custom(_) => true
     _ => false
   }
 }

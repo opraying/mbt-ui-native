@@ -25,18 +25,26 @@ pub(all) enum NativeProp {
   TitlebarSafeArea(Bool)
   Vertical(Bool)
   Horizontal(Bool)
-  // Surface & chrome
+  Sticky(Bool)
+  ScrollOffsetX(Double)
+  ScrollOffsetY(Double)
+  // Surface, chrome & animation transforms
   Surface(@UiNative.SurfaceToken)
   CornerRadius(Double)
   Border(Bool)
   Variant(String)
+  Opacity(Double)
+  TranslateX(Double)
+  TranslateY(Double)
+  ScaleX(Double)
+  ScaleY(Double)
   // Typography & color
   TextRole(@UiNative.TextRole)
   FontSize(Double)
   FontWeight(@UiNative.FontWeight)
   Color(@UiNative.ColorToken)
   Selectable(Bool)
-  // Content & controlled values
+  // Content, image & controlled values
   Text(String)
   Title(String)
   Value(String)
@@ -49,14 +57,27 @@ pub(all) enum NativeProp {
   Indeterminate(Bool)
   Placeholder(String)
   Symbol(String)
+  ImageSource(@UiNative.ImageSource)
+  ImageFit(@UiNative.ImageFit)
   Items(Array[(String, String)])
   // Popover
   Open(Bool)
   AnchorWidth(Double)
-  // State & metadata
+  // Gestures & Pressable states
+  PanEnabled(Bool)
+  PanThreshold(Double)
+  PanAxis(@UiNative.PanAxis)
+  PanCapture(Bool)
+  PanCancelable(Bool)
+  HoverEnabled(Bool)
+  PressedSurface(@UiNative.SurfaceToken)
+  HoverSurface(@UiNative.SurfaceToken)
+  PressedOpacity(Double)
+  // State, metadata & custom views
   Disabled(Bool)
   TestId(String)
   Tooltip(String)
+  CustomProp(String, @Ui.PropValue)
 }
 
 ///|
@@ -100,6 +121,9 @@ pub impl Show for NativeProp with fn output(self, logger) {
     TitlebarSafeArea(v) => logger.write_string("TitlebarSafeArea(\{v})")
     Vertical(v) => logger.write_string("Vertical(\{v})")
     Horizontal(v) => logger.write_string("Horizontal(\{v})")
+    Sticky(v) => logger.write_string("Sticky(\{v})")
+    ScrollOffsetX(v) => logger.write_string("ScrollOffsetX(\{v})")
+    ScrollOffsetY(v) => logger.write_string("ScrollOffsetY(\{v})")
     Surface(v) => {
       logger.write_string("Surface(")
       Show::output(v, logger)
@@ -108,6 +132,11 @@ pub impl Show for NativeProp with fn output(self, logger) {
     CornerRadius(v) => logger.write_string("CornerRadius(\{v})")
     Border(v) => logger.write_string("Border(\{v})")
     Variant(v) => logger.write_string("Variant(\{v})")
+    Opacity(v) => logger.write_string("Opacity(\{v})")
+    TranslateX(v) => logger.write_string("TranslateX(\{v})")
+    TranslateY(v) => logger.write_string("TranslateY(\{v})")
+    ScaleX(v) => logger.write_string("ScaleX(\{v})")
+    ScaleY(v) => logger.write_string("ScaleY(\{v})")
     TextRole(v) => {
       logger.write_string("TextRole(")
       Show::output(v, logger)
@@ -137,12 +166,44 @@ pub impl Show for NativeProp with fn output(self, logger) {
     Indeterminate(v) => logger.write_string("Indeterminate(\{v})")
     Placeholder(v) => logger.write_string("Placeholder(\{v})")
     Symbol(v) => logger.write_string("Symbol(\{v})")
+    ImageSource(v) => {
+      logger.write_string("ImageSource(")
+      Show::output(v, logger)
+      logger.write_string(")")
+    }
+    ImageFit(v) => {
+      logger.write_string("ImageFit(")
+      Show::output(v, logger)
+      logger.write_string(")")
+    }
     Items(v) => logger.write_string("Items(len=\{v.length()})")
     Open(v) => logger.write_string("Open(\{v})")
     AnchorWidth(v) => logger.write_string("AnchorWidth(\{v})")
+    PanEnabled(v) => logger.write_string("PanEnabled(\{v})")
+    PanThreshold(v) => logger.write_string("PanThreshold(\{v})")
+    PanAxis(v) => {
+      logger.write_string("PanAxis(")
+      Show::output(v, logger)
+      logger.write_string(")")
+    }
+    PanCapture(v) => logger.write_string("PanCapture(\{v})")
+    PanCancelable(v) => logger.write_string("PanCancelable(\{v})")
+    HoverEnabled(v) => logger.write_string("HoverEnabled(\{v})")
+    PressedSurface(v) => {
+      logger.write_string("PressedSurface(")
+      Show::output(v, logger)
+      logger.write_string(")")
+    }
+    HoverSurface(v) => {
+      logger.write_string("HoverSurface(")
+      Show::output(v, logger)
+      logger.write_string(")")
+    }
+    PressedOpacity(v) => logger.write_string("PressedOpacity(\{v})")
     Disabled(v) => logger.write_string("Disabled(\{v})")
     TestId(v) => logger.write_string("TestId(\{v})")
     Tooltip(v) => logger.write_string("Tooltip(\{v})")
+    CustomProp(k, _) => logger.write_string("CustomProp(\{k})")
   }
 }
 
@@ -172,10 +233,18 @@ pub fn NativeProp::key(self : NativeProp) -> String {
     TitlebarSafeArea(_) => "titlebar_safe_area"
     Vertical(_) => "vertical"
     Horizontal(_) => "horizontal"
+    Sticky(_) => "sticky"
+    ScrollOffsetX(_) => "scroll_offset_x"
+    ScrollOffsetY(_) => "scroll_offset_y"
     Surface(_) => "surface"
     CornerRadius(_) => "corner_radius"
     Border(_) => "border"
     Variant(_) => "variant"
+    Opacity(_) => "opacity"
+    TranslateX(_) => "translate_x"
+    TranslateY(_) => "translate_y"
+    ScaleX(_) => "scale_x"
+    ScaleY(_) => "scale_y"
     TextRole(_) => "text_role"
     FontSize(_) => "font_size"
     FontWeight(_) => "font_weight"
@@ -193,12 +262,24 @@ pub fn NativeProp::key(self : NativeProp) -> String {
     Indeterminate(_) => "indeterminate"
     Placeholder(_) => "placeholder"
     Symbol(_) => "symbol"
+    ImageSource(_) => "image_source"
+    ImageFit(_) => "image_fit"
     Items(_) => "items"
     Open(_) => "open"
     AnchorWidth(_) => "anchor_width"
+    PanEnabled(_) => "pan_enabled"
+    PanThreshold(_) => "pan_threshold"
+    PanAxis(_) => "pan_axis"
+    PanCapture(_) => "pan_capture"
+    PanCancelable(_) => "pan_cancelable"
+    HoverEnabled(_) => "hover_enabled"
+    PressedSurface(_) => "pressed_surface"
+    HoverSurface(_) => "hover_surface"
+    PressedOpacity(_) => "pressed_opacity"
     Disabled(_) => "disabled"
     TestId(_) => "testid"
     Tooltip(_) => "tooltip"
+    CustomProp(k, _) => "custom:" + k
   }
 }
 
@@ -227,10 +308,18 @@ fn default_reset_prop(key : String) -> NativeProp? {
     "titlebar_safe_area" => Some(TitlebarSafeArea(false))
     "vertical" => Some(Vertical(false))
     "horizontal" => Some(Horizontal(false))
+    "sticky" => Some(Sticky(false))
+    "scroll_offset_x" => Some(ScrollOffsetX(0.0))
+    "scroll_offset_y" => Some(ScrollOffsetY(0.0))
     "surface" => Some(Surface(@UiNative.SurfaceToken::None))
     "corner_radius" => Some(CornerRadius(0.0))
     "border" => Some(Border(false))
     "variant" => Some(Variant(""))
+    "opacity" => Some(Opacity(1.0))
+    "translate_x" => Some(TranslateX(0.0))
+    "translate_y" => Some(TranslateY(0.0))
+    "scale_x" => Some(ScaleX(1.0))
+    "scale_y" => Some(ScaleY(1.0))
     "text_role" => Some(TextRole(@UiNative.TextRole::Body))
     "font_size" => Some(FontSize(0.0))
     "font_weight" => Some(FontWeight(@UiNative.FontWeight::Regular))
@@ -248,9 +337,20 @@ fn default_reset_prop(key : String) -> NativeProp? {
     "indeterminate" => Some(Indeterminate(false))
     "placeholder" => Some(Placeholder(""))
     "symbol" => Some(Symbol(""))
+    "image_source" => Some(ImageSource(@UiNative.ImageSource::FilePath("")))
+    "image_fit" => Some(ImageFit(@UiNative.ImageFit::Contain))
     "items" => Some(Items([]))
     "open" => Some(Open(false))
     "anchor_width" => Some(AnchorWidth(0.0))
+    "pan_enabled" => Some(PanEnabled(false))
+    "pan_threshold" => Some(PanThreshold(10.0))
+    "pan_axis" => Some(PanAxis(@UiNative.PanAxis::Any))
+    "pan_capture" => Some(PanCapture(false))
+    "pan_cancelable" => Some(PanCancelable(true))
+    "hover_enabled" => Some(HoverEnabled(false))
+    "pressed_surface" => Some(PressedSurface(@UiNative.SurfaceToken::None))
+    "hover_surface" => Some(HoverSurface(@UiNative.SurfaceToken::None))
+    "pressed_opacity" => Some(PressedOpacity(1.0))
     "disabled" => Some(Disabled(false))
     "testid" => Some(TestId(""))
     "tooltip" => Some(Tooltip(""))
@@ -300,6 +400,9 @@ fn decode_native_prop(name : String, val : @Ui.PropValue) -> NativeProp? {
     ("titlebar_safe_area", Bool(b)) => Some(TitlebarSafeArea(b))
     ("vertical", Bool(b)) => Some(Vertical(b))
     ("horizontal", Bool(b)) => Some(Horizontal(b))
+    ("sticky", Bool(b)) => Some(Sticky(b))
+    ("scroll_offset_x", Num(n)) => Some(ScrollOffsetX(n))
+    ("scroll_offset_y", Num(n)) => Some(ScrollOffsetY(n))
     ("surface", Str(s)) =>
       match @UiNative.SurfaceToken::from_token(s) {
         Some(tok) => Some(Surface(tok))
@@ -308,6 +411,11 @@ fn decode_native_prop(name : String, val : @Ui.PropValue) -> NativeProp? {
     ("corner_radius", Num(n)) => Some(CornerRadius(n))
     ("border", Bool(b)) => Some(Border(b))
     ("variant", Str(s)) => Some(Variant(s))
+    ("opacity", Num(n)) => Some(Opacity(n))
+    ("translate_x", Num(n)) => Some(TranslateX(n))
+    ("translate_y", Num(n)) => Some(TranslateY(n))
+    ("scale_x", Num(n)) => Some(ScaleX(n))
+    ("scale_y", Num(n)) => Some(ScaleY(n))
     ("text_role", Str(s)) =>
       match @UiNative.TextRole::from_token(s) {
         Some(r) => Some(TextRole(r))
@@ -337,9 +445,40 @@ fn decode_native_prop(name : String, val : @Ui.PropValue) -> NativeProp? {
     ("indeterminate", Bool(b)) => Some(Indeterminate(b))
     ("placeholder", Str(s)) => Some(Placeholder(s))
     ("symbol", Str(s)) => Some(Symbol(s))
+    ("image_source", Str(s)) =>
+      match @UiNative.ImageSource::from_wire(s) {
+        Some(src) => Some(ImageSource(src))
+        None => None
+      }
+    ("image_fit", Str(s)) =>
+      match @UiNative.ImageFit::from_token(s) {
+        Some(f) => Some(ImageFit(f))
+        None => None
+      }
     ("items", Str(s)) => Some(Items(@UiNative.decode_items(s)))
     ("open", Bool(b)) => Some(Open(b))
     ("anchor_width", Num(n)) => Some(AnchorWidth(n))
+    ("pan_enabled", Bool(b)) => Some(PanEnabled(b))
+    ("pan_threshold", Num(n)) => Some(PanThreshold(n))
+    ("pan_axis", Str(s)) =>
+      match @UiNative.PanAxis::from_token(s) {
+        Some(a) => Some(PanAxis(a))
+        None => None
+      }
+    ("pan_capture", Bool(b)) => Some(PanCapture(b))
+    ("pan_cancelable", Bool(b)) => Some(PanCancelable(b))
+    ("hover_enabled", Bool(b)) => Some(HoverEnabled(b))
+    ("pressed_surface", Str(s)) =>
+      match @UiNative.SurfaceToken::from_token(s) {
+        Some(tok) => Some(PressedSurface(tok))
+        None => None
+      }
+    ("hover_surface", Str(s)) =>
+      match @UiNative.SurfaceToken::from_token(s) {
+        Some(tok) => Some(HoverSurface(tok))
+        None => None
+      }
+    ("pressed_opacity", Num(n)) => Some(PressedOpacity(n))
     ("disabled", Bool(b)) => Some(Disabled(b))
     ("testid", Str(s)) => Some(TestId(s))
     ("tooltip", Str(s)) => Some(Tooltip(s))
@@ -373,10 +512,18 @@ fn dyn_prop_key(attr_key : String) -> String? {
     "ui_prop:titlebar_safe_area" => Some("titlebar_safe_area")
     "ui_prop:vertical" => Some("vertical")
     "ui_prop:horizontal" => Some("horizontal")
+    "ui_prop:sticky" => Some("sticky")
+    "ui_prop:scroll_offset_x" => Some("scroll_offset_x")
+    "ui_prop:scroll_offset_y" => Some("scroll_offset_y")
     "ui_prop:surface" => Some("surface")
     "ui_prop:corner_radius" => Some("corner_radius")
     "ui_prop:border" => Some("border")
     "ui_prop:variant" => Some("variant")
+    "ui_prop:opacity" => Some("opacity")
+    "ui_prop:translate_x" => Some("translate_x")
+    "ui_prop:translate_y" => Some("translate_y")
+    "ui_prop:scale_x" => Some("scale_x")
+    "ui_prop:scale_y" => Some("scale_y")
     "ui_prop:text_role" => Some("text_role")
     "ui_prop:font_size" => Some("font_size")
     "ui_prop:font_weight" => Some("font_weight")
@@ -394,6 +541,8 @@ fn dyn_prop_key(attr_key : String) -> String? {
     "ui_prop:indeterminate" => Some("indeterminate")
     "ui_prop:placeholder" => Some("placeholder")
     "ui_prop:symbol" => Some("symbol")
+    "ui_prop:image_source" => Some("image_source")
+    "ui_prop:image_fit" => Some("image_fit")
     "ui_prop:open" => Some("open")
     "ui_prop:anchor_width" => Some("anchor_width")
     "ui_prop:disabled" => Some("disabled")
@@ -490,6 +639,17 @@ fn decode_native_dyn_prop(attr_key : String, raw : String) -> NativeProp? {
     "ui_prop:titlebar_safe_area" => Some(TitlebarSafeArea(raw == "true"))
     "ui_prop:vertical" => Some(Vertical(raw == "true"))
     "ui_prop:horizontal" => Some(Horizontal(raw == "true"))
+    "ui_prop:sticky" => Some(Sticky(raw == "true"))
+    "ui_prop:scroll_offset_x" =>
+      match @UiNative.parse_double_wire(raw) {
+        Some(n) => Some(ScrollOffsetX(n))
+        None => None
+      }
+    "ui_prop:scroll_offset_y" =>
+      match @UiNative.parse_double_wire(raw) {
+        Some(n) => Some(ScrollOffsetY(n))
+        None => None
+      }
     "ui_prop:surface" =>
       match @UiNative.SurfaceToken::from_token(raw) {
         Some(tok) => Some(Surface(tok))
@@ -502,6 +662,31 @@ fn decode_native_dyn_prop(attr_key : String, raw : String) -> NativeProp? {
       }
     "ui_prop:border" => Some(Border(raw == "true"))
     "ui_prop:variant" => Some(Variant(raw))
+    "ui_prop:opacity" =>
+      match @UiNative.parse_double_wire(raw) {
+        Some(n) => Some(Opacity(n))
+        None => None
+      }
+    "ui_prop:translate_x" =>
+      match @UiNative.parse_double_wire(raw) {
+        Some(n) => Some(TranslateX(n))
+        None => None
+      }
+    "ui_prop:translate_y" =>
+      match @UiNative.parse_double_wire(raw) {
+        Some(n) => Some(TranslateY(n))
+        None => None
+      }
+    "ui_prop:scale_x" =>
+      match @UiNative.parse_double_wire(raw) {
+        Some(n) => Some(ScaleX(n))
+        None => None
+      }
+    "ui_prop:scale_y" =>
+      match @UiNative.parse_double_wire(raw) {
+        Some(n) => Some(ScaleY(n))
+        None => None
+      }
     "ui_prop:text_role" =>
       match @UiNative.TextRole::from_token(raw) {
         Some(r) => Some(TextRole(r))
@@ -551,6 +736,16 @@ fn decode_native_dyn_prop(attr_key : String, raw : String) -> NativeProp? {
     "ui_prop:indeterminate" => Some(Indeterminate(raw == "true"))
     "ui_prop:placeholder" => Some(Placeholder(raw))
     "ui_prop:symbol" => Some(Symbol(raw))
+    "ui_prop:image_source" =>
+      match @UiNative.ImageSource::from_wire(raw) {
+        Some(src) => Some(ImageSource(src))
+        None => None
+      }
+    "ui_prop:image_fit" =>
+      match @UiNative.ImageFit::from_token(raw) {
+        Some(f) => Some(ImageFit(f))
+        None => None
+      }
     "ui_prop:open" => Some(Open(raw == "true"))
     "ui_prop:anchor_width" =>
       match @UiNative.parse_double_wire(raw) {
@@ -569,6 +764,9 @@ fn decode_native_dyn_prop(attr_key : String, raw : String) -> NativeProp? {
 #derive(Eq, Debug)
 pub(all) enum NativeEvent {
   Press
+  PressIn
+  PressOut
+  Hover(Bool)
   Edit(String)
   ChangeBool(Bool)
   ChangeStr(String)
@@ -576,12 +774,21 @@ pub(all) enum NativeEvent {
   Dismiss
   KeyDown(String)
   Scroll(Double, Double)
+  Refresh
+  PointerDown(Double, Double, Double)
+  PointerMove(Double, Double, Double)
+  PointerUp(Double, Double, Double)
+  PointerCancel
+  Pan(@UiNative.PanPhase, @UiNative.PanGesture)
 }
 
 ///|
 pub impl Show for NativeEvent with fn output(self, logger) {
   match self {
     Press => logger.write_string("Press")
+    PressIn => logger.write_string("PressIn")
+    PressOut => logger.write_string("PressOut")
+    Hover(b) => logger.write_string("Hover(\{b})")
     Edit(s) => logger.write_string("Edit(\{s})")
     ChangeBool(b) => logger.write_string("ChangeBool(\{b})")
     ChangeStr(s) => logger.write_string("ChangeStr(\{s})")
@@ -589,6 +796,37 @@ pub impl Show for NativeEvent with fn output(self, logger) {
     Dismiss => logger.write_string("Dismiss")
     KeyDown(k) => logger.write_string("KeyDown(\{k})")
     Scroll(x, y) => logger.write_string("Scroll(\{x}, \{y})")
+    Refresh => logger.write_string("Refresh")
+    PointerDown(x, y, t) => logger.write_string("PointerDown(\{x}, \{y}, \{t})")
+    PointerMove(x, y, t) => logger.write_string("PointerMove(\{x}, \{y}, \{t})")
+    PointerUp(x, y, t) => logger.write_string("PointerUp(\{x}, \{y}, \{t})")
+    PointerCancel => logger.write_string("PointerCancel")
+    Pan(phase, g) => logger.write_string("Pan(\{phase}, \{g})")
+  }
+}
+
+///|
+/// Custom native widget registration descriptor for `HostOps::define_view` (`@effect/ui-native/Native.defineView`).
+pub struct CustomViewSpec[Node] {
+  create : () -> Node
+  set_prop : (Node, NativeProp) -> Unit
+  measure_leaf : (Node, Double?, Double?) -> (Double, Double)
+  destroy : (Node) -> Unit
+}
+
+///|
+/// Construct a `CustomViewSpec[Node]` for registering a custom native widget with `HostOps::define_view`.
+pub fn[Node] CustomViewSpec::make(
+  create~ : () -> Node,
+  set_prop? : (Node, NativeProp) -> Unit,
+  measure_leaf? : (Node, Double?, Double?) -> (Double, Double),
+  destroy? : (Node) -> Unit,
+) -> CustomViewSpec[Node] {
+  {
+    create,
+    set_prop: set_prop.unwrap_or(fn(_n, _p) { () }),
+    measure_leaf: measure_leaf.unwrap_or(fn(_n, _w, _h) { (0.0, 0.0) }),
+    destroy: destroy.unwrap_or(fn(_n) { () }),
   }
 }
 
@@ -605,6 +843,7 @@ pub struct HostOps[Node] {
   run_host_effect : (String, Node?, String) -> String
   set_window_title : (String) -> Unit
   schedule_flush : ((() -> Unit) -> Unit)?
+  schedule_frame : ((() -> Unit) -> Unit)?
   commit : () -> Unit
   engine_layout : Bool
   viewport_size : () -> (Double, Double, Double)
@@ -612,11 +851,14 @@ pub struct HostOps[Node] {
   measure_leaf : (Node, Double?, Double?) -> (Double, Double)
   set_frame : (Node, Double, Double, Double, Double) -> Unit
   set_scroll_content_size : (Node, Double, Double) -> Unit
+  set_scroll_offset : (Node, Double, Double) -> Unit
+  bring_to_front : (Node, Node) -> Unit
   set_popover_frame : (Node, Double, Double) -> Unit
+  custom_views : Map[String, CustomViewSpec[Node]]
 }
 
 ///|
-/// Construct a `HostOps[Node]` capability table with optional defaults for effects, title, scheduling, layout engine, and commit.
+/// Construct a `HostOps[Node]` capability table with optional defaults for effects, title, scheduling, layout engine, frame ticker, custom views, and commit.
 pub fn[Node] HostOps::make(
   root_node~ : () -> Node,
   create_node~ : (@UiNative.NativeKind) -> Node,
@@ -628,6 +870,7 @@ pub fn[Node] HostOps::make(
   run_host_effect? : (String, Node?, String) -> String,
   set_window_title? : (String) -> Unit,
   schedule_flush? : (() -> Unit) -> Unit,
+  schedule_frame? : (() -> Unit) -> Unit,
   commit? : () -> Unit,
   engine_layout~ : Bool = false,
   viewport_size? : () -> (Double, Double, Double),
@@ -635,7 +878,10 @@ pub fn[Node] HostOps::make(
   measure_leaf? : (Node, Double?, Double?) -> (Double, Double),
   set_frame? : (Node, Double, Double, Double, Double) -> Unit,
   set_scroll_content_size? : (Node, Double, Double) -> Unit,
+  set_scroll_offset? : (Node, Double, Double) -> Unit,
+  bring_to_front? : (Node, Node) -> Unit,
   set_popover_frame? : (Node, Double, Double) -> Unit,
+  custom_views? : Map[String, CustomViewSpec[Node]],
 ) -> HostOps[Node] {
   {
     root_node,
@@ -648,6 +894,7 @@ pub fn[Node] HostOps::make(
     run_host_effect: run_host_effect.unwrap_or(fn(_kind, _node, _arg) { "" }),
     set_window_title: set_window_title.unwrap_or(fn(_title) { () }),
     schedule_flush,
+    schedule_frame,
     commit: commit.unwrap_or(fn() { () }),
     engine_layout,
     viewport_size: viewport_size.unwrap_or(fn() { (1280.0, 820.0, 1.0) }),
@@ -663,6 +910,19 @@ pub fn[Node] HostOps::make(
     ) {
       ()
     }),
+    set_scroll_offset: set_scroll_offset.unwrap_or(fn(_node, _x, _y) { () }),
+    bring_to_front: bring_to_front.unwrap_or(fn(_parent, _child) { () }),
     set_popover_frame: set_popover_frame.unwrap_or(fn(_node, _w, _h) { () }),
+    custom_views: custom_views.unwrap_or(Map([])),
   }
+}
+
+///|
+/// Register a custom native widget implementation for `NativeKind::Custom(name)` directly on `HostOps`.
+pub fn[Node] HostOps::define_view(
+  self : HostOps[Node],
+  name : String,
+  spec : CustomViewSpec[Node],
+) -> Unit {
+  self.custom_views[name] = spec
 }

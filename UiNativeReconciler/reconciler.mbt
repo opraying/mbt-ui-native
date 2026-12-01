@@ -1,74 +1,39 @@
 ///|
 #derive(Eq)
-priv enum ControlledVal {
-  CVStr(String)
-  CVBool(Bool)
-  CVNum(Double)
-}
-
-///|
-priv struct FlatNode {
-  kind : @UiNative.NativeKind
-  key : String?
-  ref_name : String?
-  props : Array[(String, NativeProp)]
-  dyn_props : Array[(String, () -> NativeProp?)]
-  events : Array[(String, @Ui.PreventDefault, (@Ui.DomEventPayload) -> Unit)]
-  children : Array[FlatNode]
+priv enum UiNodeKind {
+  Root
+  Widget(@UiNative.NativeKind)
 }
 
 ///|
 priv struct LiveNode[Node] {
+  id : Int32
   node : Node
   kind : @UiNative.NativeKind
-  key : String?
-  mut ref_name : String?
   props : Map[String, NativeProp]
-  mut events : Array[
-    (String, @Ui.PreventDefault, (@Ui.DomEventPayload) -> Unit),
-  ]
-  mut children : Array[LiveNode[Node]]
+  children : Array[LiveNode[Node]]
+  mut has_events : Bool
+  mut has_controlled_prop : Bool
   mut listening : Bool
-  mut wanted : ControlledVal?
-  mut actual : ControlledVal?
-  mut syncing : Bool
   mut disposed : Bool
-  mut dyn_owner : @Reactive.Owner?
+  mut last_edit_val : String?
   mut layout_id : @Taffy.NodeId?
   mut sub_layout_id : @Taffy.NodeId?
   mut style_dirty : Bool
   mut content_dirty : Bool
   mut last_frame : @Taffy.Rect?
+  mut natural_frame : @Taffy.Rect?
+  mut last_reported_layout : @Taffy.Rect?
+  mut scroll_offset_x : Double
+  mut scroll_offset_y : Double
   mut last_scroll_size : (Double, Double)?
   mut last_popover_size : (Double, Double)?
+  mut pan_recognizer : @UiNative.PanRecognizer?
 }
 
 ///|
-fn controlled_value_of(
-  kind : @UiNative.NativeKind,
-  prop : NativeProp,
-) -> ControlledVal? {
-  match (kind, prop) {
-    (TextField | SearchField, Value(s)) => Some(CVStr(s))
-    (Checkbox | Switch, Checked(b)) => Some(CVBool(b))
-    (Segmented, Selected(s)) => Some(CVStr(s))
-    (Slider, NumValue(v)) => Some(CVNum(v))
-    _ => None
-  }
-}
-
-///|
-fn prop_for_controlled(
-  kind : @UiNative.NativeKind,
-  val : ControlledVal,
-) -> NativeProp? {
-  match (kind, val) {
-    (TextField | SearchField, CVStr(s)) => Some(Value(s))
-    (Checkbox | Switch, CVBool(b)) => Some(Checked(b))
-    (Segmented, CVStr(s)) => Some(Selected(s))
-    (Slider, CVNum(v)) => Some(NumValue(v))
-    _ => None
-  }
+impl[Node] Eq for LiveNode[Node] with fn equal(self, other) {
+  self.id == other.id
 }
 
 ///|
@@ -83,33 +48,70 @@ fn is_controlled_prop_key(kind : @UiNative.NativeKind, key : String) -> Bool {
 }
 
 ///|
-fn flatten_rendered(node : @Ui.RenderedNode, out : Array[FlatNode]) -> Unit {
+fn merge_dom_events(
+  events : Array[(String, @Ui.PreventDefault, (@Ui.DomEventPayload) -> Unit)],
+) -> Array[(String, (@Ui.DomEventPayload) -> Unit)] {
+  if events.is_empty() {
+    return []
+  }
+  let out : Array[(String, (@Ui.DomEventPayload) -> Unit)] = Array(
+    capacity=events.length(),
+  )
+  for ev in events {
+    let name = ev.0
+    let handler = ev.2
+    let mut merged = false
+    for i = 0; i < out.length(); i = i + 1 {
+      if out[i].0 == name {
+        let prev = out[i].1
+        out[i] = (
+          name,
+          fn(payload) {
+            prev(payload)
+            handler(payload)
+          },
+        )
+        merged = true
+        break
+      }
+    }
+    if !merged {
+      out.push((name, handler))
+    }
+  }
+  out
+}
+
+///|
+fn[Node] flatten_rendered(
+  node : @Ui.RenderedNode,
+  out : Array[
+    @Reconciler.SpecNode[
+      LiveNode[Node],
+      UiNodeKind,
+      NativeProp,
+      @Ui.DomEventPayload,
+    ],
+  ],
+) -> Unit {
   match node {
     REmpty => ()
     RText(s) => {
       if s.is_empty() {
         return
       }
-      out.push({
-        kind: @UiNative.NativeKind::Label,
-        key: None,
-        ref_name: None,
-        props: [("text", Text(s))],
-        dyn_props: [],
-        events: [],
-        children: [],
-      })
+      out.push(
+        @Reconciler.SpecNode::make(Widget(@UiNative.NativeKind::Label), props=[
+          ("text", Text(s)),
+        ]),
+      )
     }
     RDynText(compute) =>
-      out.push({
-        kind: @UiNative.NativeKind::Label,
-        key: None,
-        ref_name: None,
-        props: [],
-        dyn_props: [("text", fn() { Some(Text(compute())) })],
-        events: [],
-        children: [],
-      })
+      out.push(
+        @Reconciler.SpecNode::make(Widget(@UiNative.NativeKind::Label), dyn_props=[
+          ("text", fn() { Some(Text(compute())) }),
+        ]),
+      )
     RFragment(items) =>
       for child in items {
         flatten_rendered(child, out)
@@ -163,7 +165,14 @@ fn flatten_rendered(node : @Ui.RenderedNode, out : Array[FlatNode]) -> Unit {
                 }
                 decoded_props.push((k, np))
               }
-              None => ()
+              None =>
+                match kind {
+                  Custom(_) =>
+                    decoded_props.push(
+                      ("custom:" + pair.0, CustomProp(pair.0, pair.1)),
+                    )
+                  _ => ()
+                }
             }
         }
       }
@@ -212,52 +221,57 @@ fn flatten_rendered(node : @Ui.RenderedNode, out : Array[FlatNode]) -> Unit {
           None => ()
         }
       }
-      let flat_children : Array[FlatNode] = []
+      let flat_children : Array[
+        @Reconciler.SpecNode[
+          LiveNode[Node],
+          UiNodeKind,
+          NativeProp,
+          @Ui.DomEventPayload,
+        ],
+      ] = []
       if kind.is_container() {
         for child in children {
           flatten_rendered(child, flat_children)
         }
       }
-      out.push({
-        kind,
-        key,
-        ref_name,
-        props: decoded_props,
-        dyn_props: decoded_dyn_props,
-        events,
-        children: flat_children,
-      })
+      let clean_ref = match ref_name {
+        Some(s) if !s.is_empty() => Some(s)
+        _ => None
+      }
+      out.push(
+        @Reconciler.SpecNode::make(
+          Widget(kind),
+          key?,
+          ref_name?=clean_ref,
+          props=decoded_props,
+          dyn_props=decoded_dyn_props,
+          events=merge_dom_events(events),
+          children=flat_children,
+        ),
+      )
     }
   }
 }
 
 ///|
-fn flatten_root(node : @Ui.RenderedNode) -> Array[FlatNode] {
-  let out : Array[FlatNode] = []
-  flatten_rendered(node, out)
-  out
-}
-
-///|
-fn[Node] dispose_live_dyn_owner(live : LiveNode[Node]) -> Unit {
-  match live.dyn_owner {
-    Some(owner) => {
-      live.dyn_owner = None
-      owner.dispose()
-    }
-    None => ()
-  }
-}
-
-///|
-fn[Node] write_prop_guarded(
-  host : HostOps[Node],
-  live : LiveNode[Node],
-  prop : NativeProp,
-) -> Unit {
-  live.syncing = true
-  (host.set_prop)(live.node, prop)
-  live.syncing = false
+fn[Node] flatten_root_spec(
+  node : @Ui.RenderedNode,
+) -> @Reconciler.SpecNode[
+  LiveNode[Node],
+  UiNodeKind,
+  NativeProp,
+  @Ui.DomEventPayload,
+] {
+  let children : Array[
+    @Reconciler.SpecNode[
+      LiveNode[Node],
+      UiNodeKind,
+      NativeProp,
+      @Ui.DomEventPayload,
+    ],
+  ] = []
+  flatten_rendered(node, children)
+  @Reconciler.SpecNode::make(Root, children~)
 }
 
 ///|
@@ -282,146 +296,90 @@ fn[Node] mark_layout_prop_dirty(
 }
 
 ///|
-fn[Node] apply_single_prop(
-  host : HostOps[Node],
-  layout_engine : LayoutEngine[Node]?,
-  live : LiveNode[Node],
-  k : String,
-  np : NativeProp,
-) -> Bool {
-  match controlled_value_of(live.kind, np) {
-    Some(cv) => {
-      live.wanted = Some(cv)
-      live.props[k] = np
-      if live.actual != Some(cv) {
-        live.actual = Some(cv)
-        write_prop_guarded(host, live, np)
-        mark_layout_prop_dirty(layout_engine, live, k)
-        true
-      } else {
-        false
-      }
-    }
-    None => {
-      let changed = match live.props.get(k) {
-        Some(prev) => prev != np
-        None => true
-      }
-      if changed {
-        live.props[k] = np
-        write_prop_guarded(host, live, np)
-        mark_layout_prop_dirty(layout_engine, live, k)
-        true
-      } else {
-        false
-      }
-    }
-  }
-}
-
-///|
-fn[Node] apply_props_diff(
-  graph : @Reactive.Graph,
-  in_reconcile : Ref[Bool],
-  host : HostOps[Node],
-  layout_engine : LayoutEngine[Node]?,
-  relayout_if_needed : () -> Unit,
-  live : LiveNode[Node],
-  next_props : Array[(String, NativeProp)],
-  next_dyn_props : Array[(String, () -> NativeProp?)],
+fn[Node] sync_all_layout_children(
+  eng : LayoutEngine[Node],
+  root_live : LiveNode[Node],
 ) -> Unit {
-  dispose_live_dyn_owner(live)
-  let next_map : Map[String, NativeProp] = Map([], capacity=next_props.length())
-  for pair in next_props {
-    next_map[pair.0] = pair.1
-  }
-  let dyn_keys : Map[String, Bool] = Map([], capacity=next_dyn_props.length())
-  for pair in next_dyn_props {
-    dyn_keys[pair.0] = true
-  }
-  // Reset removed optional props cleanly.
-  let removed_keys : Array[String] = []
-  for k, _ in live.props {
-    if !next_map.contains(k) && !dyn_keys.contains(k) {
-      removed_keys.push(k)
-    }
-  }
-  for k in removed_keys {
-    live.props.remove(k)
-    if is_controlled_prop_key(live.kind, k) {
-      live.wanted = None
-    }
-    mark_layout_prop_dirty(layout_engine, live, k)
-    match default_reset_prop(k) {
-      Some(reset_prop) => {
-        match controlled_value_of(live.kind, reset_prop) {
-          Some(cv) => live.actual = Some(cv)
+  sync_layout_children(eng, eng.root_id, root_live.children)
+  fn walk(nodes : Array[LiveNode[Node]]) {
+    for live in nodes {
+      if live.kind.is_container() {
+        let parent_lid = if live.kind == Scroll || live.kind == Popover {
+          live.sub_layout_id
+        } else {
+          live.layout_id
+        }
+        match parent_lid {
+          Some(pid) => sync_layout_children(eng, pid, live.children)
           None => ()
         }
-        write_prop_guarded(host, live, reset_prop)
+        walk(live.children)
       }
-      None => ()
     }
   }
-  // Apply new or changed static props only (skipping keys driven by fine-grained dyn_props).
-  for pair in next_props {
-    if dyn_keys.contains(pair.0) {
-      continue
-    }
-    ignore(apply_single_prop(host, layout_engine, live, pair.0, pair.1))
+  walk(root_live.children)
+}
+
+///|
+fn build_pan_config(props : Map[String, NativeProp]) -> @UiNative.PanConfig {
+  let threshold = match props.get("pan_threshold") {
+    Some(PanThreshold(v)) => v
+    _ => 10.0
   }
-  // Bind fine-grained reactive properties in a dedicated per-widget @Reactive.Owner.
-  if !next_dyn_props.is_empty() {
-    let (owner, _) = graph.root(fn() {
-      for pair in next_dyn_props {
-        let k = pair.0
-        let compute_prop = pair.1
-        ignore(
-          graph.render_effect(fn() {
-            if live.disposed {
-              return
-            }
-            match compute_prop() {
-              Some(np) =>
-                if apply_single_prop(host, layout_engine, live, k, np) &&
-                  !in_reconcile.val {
-                  relayout_if_needed()
-                  (host.commit)()
-                }
-              None => ()
-            }
-          }),
-        )
-      }
-    })
-    live.dyn_owner = Some(owner)
+  let axis = match props.get("pan_axis") {
+    Some(PanAxis(a)) => a
+    _ => @UiNative.PanAxis::Any
+  }
+  let capture = match props.get("pan_capture") {
+    Some(PanCapture(b)) => b
+    _ => false
+  }
+  let cancelable = match props.get("pan_cancelable") {
+    Some(PanCancelable(b)) => b
+    _ => true
+  }
+  @UiNative.PanConfig::make(threshold~, axis~, capture~, cancelable~)
+}
+
+///|
+fn[Node] sync_pan_recognizer(live : LiveNode[Node]) -> Unit {
+  let enabled = match live.props.get("pan_enabled") {
+    Some(PanEnabled(true)) => true
+    _ => false
+  }
+  if !enabled {
+    live.pan_recognizer = None
+    return
+  }
+  let cfg = build_pan_config(live.props)
+  match live.pan_recognizer {
+    Some(r) if r.config() == cfg => ()
+    _ => live.pan_recognizer = Some(@UiNative.PanRecognizer::new(config=cfg))
   }
 }
 
 ///|
-fn dispatch_dom_events(
-  events : Array[(String, @Ui.PreventDefault, (@Ui.DomEventPayload) -> Unit)],
-  names : ArrayView[String],
-  payload : @Ui.DomEventPayload,
-) -> Bool {
-  let mut handled = false
-  for ev in events {
-    if names.contains(ev.0) {
-      handled = true
-      (ev.2)(payload)
-    }
-  }
-  handled
-}
-
-///|
-fn[Node] sync_node_listener(
+fn[Node] ensure_node_listener(
   host : HostOps[Node],
+  live_tree_ref : Ref[
+    @Reconciler.LiveTree[
+      LiveNode[Node],
+      UiNodeKind,
+      NativeProp,
+      @Ui.DomEventPayload,
+    ]?,
+  ],
+  in_send : Ref[Bool],
+  active_pan_owner : Ref[LiveNode[Node]?],
+  active_pressed : Ref[LiveNode[Node]?],
   live : LiveNode[Node],
   flush_if_dirty : () -> Unit,
 ) -> Unit {
-  let need_listener = !live.events.is_empty() ||
-    (live.kind.is_controlled() && live.wanted is Some(_))
+  let has_pan = live.pan_recognizer is Some(_)
+  let need_listener = live.has_events ||
+    has_pan ||
+    (live.kind.is_controlled() && live.has_controlled_prop) ||
+    live.kind == Scroll
   if live.listening == need_listener {
     return
   }
@@ -433,452 +391,313 @@ fn[Node] sync_node_listener(
   (host.set_listener)(
     live.node,
     Some(fn(ev : NativeEvent) {
-      if live.disposed || live.syncing {
+      if live.disposed {
         return
       }
-      match ev {
-        Press =>
-          ignore(
-            dispatch_dom_events(
-              live.events,
-              ["click", "press"],
-              @Ui.DomEventPayload::make(),
-            ),
-          )
-        Dismiss =>
-          ignore(
-            dispatch_dom_events(
-              live.events,
-              ["dismiss"],
-              @Ui.DomEventPayload::make(),
-            ),
-          )
-        KeyDown(k) => {
-          let payload = @Ui.DomEventPayload::make(key=k)
-          ignore(dispatch_dom_events(live.events, ["keydown"], payload))
-          if k == "Enter" &&
-            !payload.is_default_prevented() &&
-            (live.kind == TextField || live.kind == SearchField) {
-            let cur_val = match live.actual {
-              Some(CVStr(s)) => s
-              _ =>
-                match live.wanted {
-                  Some(CVStr(s)) => s
-                  _ => ""
+      guard live_tree_ref.val is Some(lt) else { return }
+      let prev_in_send = in_send.val
+      in_send.val = true
+      fn finish_dispatch() -> Unit {
+        in_send.val = prev_in_send
+        if !prev_in_send {
+          flush_if_dirty()
+        }
+      }
+      fn dispatch_on(
+        target : LiveNode[Node],
+        names : ArrayView[String],
+        payload : @Ui.DomEventPayload,
+      ) -> Unit {
+        for name in names {
+          ignore(lt.dispatch_event(target, name, payload))
+        }
+      }
+      fn dispatch_any(
+        names : ArrayView[String],
+        payload : @Ui.DomEventPayload,
+      ) -> Unit {
+        dispatch_on(live, names, payload)
+      }
+      fn cancel_active_pan() -> Unit {
+        match active_pan_owner.val {
+          Some(owner) if !owner.disposed =>
+            match owner.pan_recognizer {
+              Some(rec) if rec.config().cancelable => {
+                active_pan_owner.val = None
+                match rec.cancel() {
+                  Some((_, g)) =>
+                    dispatch_on(
+                      owner,
+                      ["pan_cancel"],
+                      @Ui.DomEventPayload::make(value=g.encode()),
+                    )
+                  None => ()
                 }
+              }
+              _ => ()
             }
-            ignore(
-              dispatch_dom_events(
-                live.events,
-                ["submit"],
-                @Ui.DomEventPayload::make(value=cur_val),
-              ),
+          _ => active_pan_owner.val = None
+        }
+      }
+      fn cancel_active_press() -> Unit {
+        match active_pressed.val {
+          Some(pressed_node) if !pressed_node.disposed => {
+            active_pressed.val = None
+            dispatch_on(
+              pressed_node,
+              ["press_out"],
+              @Ui.DomEventPayload::make(),
+            )
+          }
+          _ => active_pressed.val = None
+        }
+      }
+      fn emit_pan_phase(
+        phase : @UiNative.PanPhase,
+        g : @UiNative.PanGesture,
+      ) -> Unit {
+        match phase {
+          Start => {
+            cancel_active_press()
+            match active_pan_owner.val {
+              Some(prev) if prev.id != live.id => cancel_active_pan()
+              _ => ()
+            }
+            active_pan_owner.val = Some(live)
+            dispatch_any(
+              ["pan_start"],
+              @Ui.DomEventPayload::make(value=g.encode()),
+            )
+          }
+          Move =>
+            dispatch_any(
+              ["pan_move"],
+              @Ui.DomEventPayload::make(value=g.encode()),
+            )
+          End => {
+            match active_pan_owner.val {
+              Some(cur) if cur.id == live.id => active_pan_owner.val = None
+              _ => ()
+            }
+            dispatch_any(
+              ["pan_end"],
+              @Ui.DomEventPayload::make(value=g.encode()),
+            )
+          }
+          Cancel => {
+            match active_pan_owner.val {
+              Some(cur) if cur.id == live.id => active_pan_owner.val = None
+              _ => ()
+            }
+            dispatch_any(
+              ["pan_cancel"],
+              @Ui.DomEventPayload::make(value=g.encode()),
             )
           }
         }
-        Edit(s) => {
+      }
+      match ev {
+        Press => {
+          match active_pressed.val {
+            Some(cur) if cur.id == live.id => active_pressed.val = None
+            _ => ()
+          }
+          dispatch_any(["click", "press"], @Ui.DomEventPayload::make())
+          finish_dispatch()
+        }
+        PressIn => {
+          active_pressed.val = Some(live)
+          dispatch_any(["press_in"], @Ui.DomEventPayload::make())
+          finish_dispatch()
+        }
+        PressOut => {
+          match active_pressed.val {
+            Some(cur) if cur.id == live.id => active_pressed.val = None
+            _ => ()
+          }
+          dispatch_any(["press_out"], @Ui.DomEventPayload::make())
+          finish_dispatch()
+        }
+        Hover(entered) => {
+          dispatch_any(["hover"], @Ui.DomEventPayload::make(checked=entered))
+          finish_dispatch()
+        }
+        Refresh => {
+          dispatch_any(["refresh"], @Ui.DomEventPayload::make())
+          finish_dispatch()
+        }
+        PointerDown(x, y, t) => {
+          match live.pan_recognizer {
+            Some(rec) =>
+              match rec.on_down(x, y, t) {
+                Some((phase, g)) => emit_pan_phase(phase, g)
+                None => ()
+              }
+            None => ()
+          }
+          finish_dispatch()
+        }
+        PointerMove(x, y, t) => {
+          match live.pan_recognizer {
+            Some(rec) =>
+              match rec.on_move(x, y, t) {
+                Some((phase, g)) => emit_pan_phase(phase, g)
+                None => ()
+              }
+            None => ()
+          }
+          finish_dispatch()
+        }
+        PointerUp(x, y, t) => {
+          match live.pan_recognizer {
+            Some(rec) =>
+              match rec.on_up(x, y, t) {
+                Some((phase, g)) => emit_pan_phase(phase, g)
+                None => ()
+              }
+            None => ()
+          }
+          finish_dispatch()
+        }
+        PointerCancel => {
+          match live.pan_recognizer {
+            Some(rec) =>
+              match rec.cancel() {
+                Some((phase, g)) => emit_pan_phase(phase, g)
+                None => ()
+              }
+            None => ()
+          }
+          finish_dispatch()
+        }
+        Pan(phase, g) => {
+          emit_pan_phase(phase, g)
+          finish_dispatch()
+        }
+        Dismiss => {
+          dispatch_any(["dismiss"], @Ui.DomEventPayload::make())
+          finish_dispatch()
+        }
+        KeyDown(k) => {
+          let payload = @Ui.DomEventPayload::make(key=k)
+          dispatch_any(["keydown"], payload)
+          if k == "Enter" &&
+            !payload.is_default_prevented() &&
+            (live.kind == TextField || live.kind == SearchField) {
+            let cur_val = match live.last_edit_val {
+              Some(s) => s
+              None =>
+                match live.props.get("value") {
+                  Some(Value(s)) => s
+                  _ => ""
+                }
+            }
+            dispatch_any(["submit"], @Ui.DomEventPayload::make(value=cur_val))
+          }
+          finish_dispatch()
+        }
+        Edit(s) =>
           if live.kind == TextField || live.kind == SearchField {
-            live.actual = Some(CVStr(s))
+            live.last_edit_val = Some(s)
+            lt.notify_controlled_change(live, "value", Value(s), fn() {
+              dispatch_any(
+                ["input", "edit"],
+                @Ui.DomEventPayload::make(value=s),
+              )
+              finish_dispatch()
+            })
+          } else {
+            dispatch_any(["input", "edit"], @Ui.DomEventPayload::make(value=s))
+            finish_dispatch()
           }
-          ignore(
-            dispatch_dom_events(
-              live.events,
-              ["input", "edit"],
-              @Ui.DomEventPayload::make(value=s),
-            ),
-          )
-        }
-        ChangeBool(b) => {
+        ChangeBool(b) =>
           if live.kind == Checkbox || live.kind == Switch {
-            live.actual = Some(CVBool(b))
+            lt.notify_controlled_change(live, "checked", Checked(b), fn() {
+              dispatch_any(["change"], @Ui.DomEventPayload::make(checked=b))
+              finish_dispatch()
+            })
+          } else {
+            dispatch_any(["change"], @Ui.DomEventPayload::make(checked=b))
+            finish_dispatch()
           }
-          ignore(
-            dispatch_dom_events(
-              live.events,
-              ["change"],
-              @Ui.DomEventPayload::make(checked=b),
-            ),
-          )
-        }
-        ChangeStr(s) => {
+        ChangeStr(s) =>
           if live.kind == Segmented {
-            live.actual = Some(CVStr(s))
-          }
-          ignore(
-            dispatch_dom_events(
-              live.events,
+            lt.notify_controlled_change(live, "selected", Selected(s), fn() {
+              dispatch_any(
+                ["change", "select"],
+                @Ui.DomEventPayload::make(value=s),
+              )
+              finish_dispatch()
+            })
+          } else {
+            dispatch_any(
               ["change", "select"],
               @Ui.DomEventPayload::make(value=s),
-            ),
-          )
-        }
-        ChangeNum(v) => {
-          if live.kind == Slider {
-            live.actual = Some(CVNum(v))
+            )
+            finish_dispatch()
           }
-          ignore(
-            dispatch_dom_events(
-              live.events,
+        ChangeNum(v) =>
+          if live.kind == Slider {
+            lt.notify_controlled_change(live, "num_value", NumValue(v), fn() {
+              dispatch_any(
+                ["change"],
+                @Ui.DomEventPayload::make(value=v.to_string()),
+              )
+              finish_dispatch()
+            })
+          } else {
+            dispatch_any(
               ["change"],
               @Ui.DomEventPayload::make(value=v.to_string()),
-            ),
-          )
-        }
-        Scroll(x, y) =>
-          ignore(
-            dispatch_dom_events(
-              live.events,
-              ["scroll"],
-              @Ui.DomEventPayload::make(value="\{x},\{y}"),
-            ),
-          )
-      }
-      // Flush synchronously so controlled `live.wanted` reflects the post-update Model.
-      flush_if_dirty()
-      // Centralized controlled-widget guard: if Model rejected or transformed the edit,
-      // force the native host widget back to `wanted` without triggering an event loop.
-      if !live.disposed {
-        match live.wanted {
-          Some(wanted_cv) if live.actual != Some(wanted_cv) =>
-            match prop_for_controlled(live.kind, wanted_cv) {
-              Some(prop) => {
-                live.actual = Some(wanted_cv)
-                write_prop_guarded(host, live, prop)
-                (host.commit)()
+            )
+            finish_dispatch()
+          }
+        Scroll(x, y) => {
+          live.scroll_offset_x = x
+          live.scroll_offset_y = y
+          apply_scroll_sticky_headers(host, live, 1.0)
+          cancel_active_pan()
+          if y <= -40.0 {
+            for child in live.children {
+              if child.kind == RefreshControl {
+                let already = match child.props.get("checked") {
+                  Some(Checked(true)) => true
+                  _ => false
+                }
+                if !already {
+                  dispatch_on(child, ["refresh"], @Ui.DomEventPayload::make())
+                }
               }
-              None => ()
             }
-          _ => ()
+          }
+          dispatch_any(["scroll"], @Ui.DomEventPayload::make(value="\{x},\{y}"))
+          finish_dispatch()
         }
       }
+      in_send.val = prev_in_send
     }),
   )
-}
-
-///|
-fn[Node] update_ref(
-  refs : Map[String, Node],
-  live : LiveNode[Node],
-  next_ref : String?,
-) -> Unit {
-  if live.ref_name != next_ref {
-    match live.ref_name {
-      Some(old_name) => refs.remove(old_name)
-      None => ()
-    }
-    live.ref_name = next_ref
-  }
-  match next_ref {
-    Some(name) if !name.is_empty() => refs[name] = live.node
-    _ => ()
-  }
-}
-
-///|
-fn[Node] dispose_live_tree(
-  host : HostOps[Node],
-  layout_engine : LayoutEngine[Node]?,
-  refs : Map[String, Node],
-  live : LiveNode[Node],
-  detach_top : Bool,
-) -> Unit {
-  if live.disposed {
-    return
-  }
-  live.disposed = true
-  dispose_live_dyn_owner(live)
-  match live.ref_name {
-    Some(name) => refs.remove(name)
-    None => ()
-  }
-  if live.listening {
-    live.listening = false
-    (host.set_listener)(live.node, None)
-  }
-  for child in live.children {
-    dispose_live_tree(host, layout_engine, refs, child, false)
-  }
-  live.children = []
-  match layout_engine {
-    Some(eng) => detach_layout_node(eng, live)
-    None => ()
-  }
-  if detach_top {
-    (host.detach_node)(live.node)
-  }
-  (host.destroy_node)(live.node)
-}
-
-///|
-fn[Node] sync_live_container_layout_children(
-  layout_engine : LayoutEngine[Node]?,
-  live : LiveNode[Node],
-) -> Unit {
-  match layout_engine {
-    Some(eng) => {
-      let parent_lid = if live.kind == Scroll || live.kind == Popover {
-        live.sub_layout_id
-      } else {
-        live.layout_id
-      }
-      match parent_lid {
-        Some(pid) => sync_layout_children(eng, pid, live.children)
-        None => ()
-      }
-    }
-    None => ()
-  }
-}
-
-///|
-fn[Node] create_live_node(
-  graph : @Reactive.Graph,
-  in_reconcile : Ref[Bool],
-  host : HostOps[Node],
-  layout_engine : LayoutEngine[Node]?,
-  relayout_if_needed : () -> Unit,
-  refs : Map[String, Node],
-  flat : FlatNode,
-  flush_if_dirty : () -> Unit,
-) -> LiveNode[Node] {
-  let node = (host.create_node)(flat.kind)
-  let live : LiveNode[Node] = {
-    node,
-    kind: flat.kind,
-    key: flat.key,
-    ref_name: None,
-    props: Map([], capacity=flat.props.length() + flat.dyn_props.length()),
-    events: flat.events,
-    children: [],
-    listening: false,
-    wanted: None,
-    actual: None,
-    syncing: false,
-    disposed: false,
-    dyn_owner: None,
-    layout_id: None,
-    sub_layout_id: None,
-    style_dirty: true,
-    content_dirty: true,
-    last_frame: None,
-    last_scroll_size: None,
-    last_popover_size: None,
-  }
-  match layout_engine {
-    Some(eng) => attach_layout_node(eng, live)
-    None => ()
-  }
-  update_ref(refs, live, flat.ref_name)
-  apply_props_diff(
-    graph,
-    in_reconcile,
-    host,
-    layout_engine,
-    relayout_if_needed,
-    live,
-    flat.props,
-    flat.dyn_props,
-  )
-  sync_node_listener(host, live, flush_if_dirty)
-  if !flat.children.is_empty() {
-    let created_children : Array[LiveNode[Node]] = Array(
-      capacity=flat.children.length(),
-    )
-    for child_flat in flat.children {
-      let child_live = create_live_node(
-        graph, in_reconcile, host, layout_engine, relayout_if_needed, refs, child_flat,
-        flush_if_dirty,
-      )
-      (host.insert_before)(node, child_live.node, None)
-      created_children.push(child_live)
-    }
-    live.children = created_children
-  }
-  if live.kind.is_container() {
-    sync_live_container_layout_children(layout_engine, live)
-  }
-  live
-}
-
-///|
-fn[Node] patch_live_node(
-  graph : @Reactive.Graph,
-  in_reconcile : Ref[Bool],
-  host : HostOps[Node],
-  layout_engine : LayoutEngine[Node]?,
-  relayout_if_needed : () -> Unit,
-  refs : Map[String, Node],
-  live : LiveNode[Node],
-  flat : FlatNode,
-  flush_if_dirty : () -> Unit,
-) -> Unit {
-  live.events = flat.events
-  update_ref(refs, live, flat.ref_name)
-  apply_props_diff(
-    graph,
-    in_reconcile,
-    host,
-    layout_engine,
-    relayout_if_needed,
-    live,
-    flat.props,
-    flat.dyn_props,
-  )
-  sync_node_listener(host, live, flush_if_dirty)
-  if live.kind.is_container() {
-    live.children = reconcile_children(
-      graph,
-      in_reconcile,
-      host,
-      layout_engine,
-      relayout_if_needed,
-      refs,
-      live.node,
-      live.children,
-      flat.children,
-      flush_if_dirty,
-    )
-    sync_live_container_layout_children(layout_engine, live)
-  }
-}
-
-///|
-fn[Node] reconcile_children(
-  graph : @Reactive.Graph,
-  in_reconcile : Ref[Bool],
-  host : HostOps[Node],
-  layout_engine : LayoutEngine[Node]?,
-  relayout_if_needed : () -> Unit,
-  refs : Map[String, Node],
-  parent : Node,
-  old_list : Array[LiveNode[Node]],
-  next_list : Array[FlatNode],
-  flush_if_dirty : () -> Unit,
-) -> Array[LiveNode[Node]] {
-  let old_len = old_list.length()
-  let next_len = next_list.length()
-  if old_len == 0 && next_len == 0 {
-    return []
-  }
-  if next_len == 0 {
-    for old_node in old_list {
-      dispose_live_tree(host, layout_engine, refs, old_node, true)
-    }
-    return []
-  }
-  // Index keyed old nodes for O(1) lookup.
-  let keyed_old : Map[String, Int32] = Map([])
-  for i in 0..<old_len {
-    match old_list[i].key {
-      Some(k) => keyed_old[k] = i
-      None => ()
-    }
-  }
-  let used_old : Array[Bool] = Array::make(old_len, false)
-  let matched_old_idx : Array[Int32] = Array::make(next_len, -1)
-  // 1. Match keyed siblings by key + kind, and unkeyed siblings positionally by kind.
-  for i in 0..<next_len {
-    let flat = next_list[i]
-    match flat.key {
-      Some(k) =>
-        match keyed_old.get(k) {
-          Some(old_i) if !used_old[old_i] && old_list[old_i].kind == flat.kind => {
-            used_old[old_i] = true
-            matched_old_idx[i] = old_i
-          }
-          _ => ()
-        }
-      None =>
-        if i < old_len &&
-          !used_old[i] &&
-          old_list[i].key is None &&
-          old_list[i].kind == flat.kind {
-          used_old[i] = true
-          matched_old_idx[i] = i
-        }
-    }
-  }
-  // 2. Dispose removed old nodes before computing placements.
-  for i in 0..<old_len {
-    if !used_old[i] {
-      dispose_live_tree(host, layout_engine, refs, old_list[i], true)
-    }
-  }
-  // 3. Compute Longest Increasing Subsequence over surviving old indices for minimal moves.
-  let surviving_old : Array[Int32] = []
-  let surviving_new : Array[Int32] = []
-  for i in 0..<next_len {
-    if matched_old_idx[i] >= 0 {
-      surviving_old.push(matched_old_idx[i].to_int())
-      surviving_new.push(i)
-    }
-  }
-  let keep_in_place : Array[Bool] = Array::make(next_len, false)
-  if !surviving_old.is_empty() {
-    let lis_flags = @Reactive.longest_increasing_subsequence(surviving_old)
-    for k in 0..<surviving_new.length() {
-      if lis_flags[k] {
-        keep_in_place[surviving_new[k]] = true
-      }
-    }
-  }
-  // 4. Patch surviving nodes and construct newly inserted nodes.
-  let next_live : Array[LiveNode[Node]] = Array(capacity=next_len)
-  for i in 0..<next_len {
-    let old_i = matched_old_idx[i]
-    if old_i >= 0 {
-      let live = old_list[old_i]
-      patch_live_node(
-        graph,
-        in_reconcile,
-        host,
-        layout_engine,
-        relayout_if_needed,
-        refs,
-        live,
-        next_list[i],
-        flush_if_dirty,
-      )
-      next_live.push(live)
-    } else {
-      next_live.push(
-        create_live_node(
-          graph,
-          in_reconcile,
-          host,
-          layout_engine,
-          relayout_if_needed,
-          refs,
-          next_list[i],
-          flush_if_dirty,
-        ),
-      )
-    }
-  }
-  // 5. Place moved & newly created nodes right-to-left using insert_before.
-  let mut idx = next_len - 1
-  while idx >= 0 {
-    if !keep_in_place[idx] {
-      let anchor : Node? = if idx + 1 < next_len {
-        Some(next_live[idx + 1].node)
-      } else {
-        None
-      }
-      (host.insert_before)(parent, next_live[idx].node, anchor)
-    }
-    idx -= 1
-  }
-  next_live
 }
 
 ///|
 /// Handle to a mounted Effect UI Native application reconciled against `HostOps[Node]`.
 pub struct MountedNativeRoot[Node, Model, Msg] {
   priv tree : Ref[@Ui.MountedTree[Model, Msg]]
-  priv refs : Map[String, Node]
-  priv live_children : Ref[Array[LiveNode[Node]]]
+  priv live_tree : Ref[
+    @Reconciler.LiveTree[
+      LiveNode[Node],
+      UiNodeKind,
+      NativeProp,
+      @Ui.DomEventPayload,
+    ]?,
+  ]
+  priv root_live : LiveNode[Node]
+  priv send_fn : (Msg) -> Unit
   priv flush_fn : () -> Unit
   priv relayout_fn : () -> Unit
+  priv advance_frame_fn : (Double) -> Bool
+  priv configure_layout_anim_fn : (@UiNative.LayoutAnimationConfig) -> Unit
+  priv has_active_anims_fn : () -> Bool
   priv reload_fn : (Json) -> Unit
   priv dispose_fn : () -> Unit
 }
@@ -897,7 +716,7 @@ pub fn[Node, Model, Msg] MountedNativeRoot::send(
   self : MountedNativeRoot[Node, Model, Msg],
   msg : Msg,
 ) -> Unit {
-  self.tree.val.send(msg)
+  (self.send_fn)(msg)
 }
 
 ///|
@@ -915,6 +734,33 @@ pub fn[Node, Model, Msg] MountedNativeRoot::relayout(
   self : MountedNativeRoot[Node, Model, Msg],
 ) -> Unit {
   (self.relayout_fn)()
+}
+
+///|
+/// Advance active `AnimValue` and `LayoutAnimation` frame interpolations deterministically by `dt_ms` milliseconds.
+/// Returns `true` while any animation remains in flight.
+pub fn[Node, Model, Msg] MountedNativeRoot::advance_frame_ms(
+  self : MountedNativeRoot[Node, Model, Msg],
+  dt_ms : Double,
+) -> Bool {
+  (self.advance_frame_fn)(dt_ms)
+}
+
+///|
+/// Arm a `LayoutAnimation` config so the next layout pass smoothly interpolates moved/resized frames.
+pub fn[Node, Model, Msg] MountedNativeRoot::configure_next_layout_animation(
+  self : MountedNativeRoot[Node, Model, Msg],
+  config : @UiNative.LayoutAnimationConfig,
+) -> Unit {
+  (self.configure_layout_anim_fn)(config)
+}
+
+///|
+/// Return `true` if any `AnimValue` or `LayoutAnimation` frame interpolation is currently active.
+pub fn[Node, Model, Msg] MountedNativeRoot::has_active_animations(
+  self : MountedNativeRoot[Node, Model, Msg],
+) -> Bool {
+  (self.has_active_anims_fn)()
 }
 
 ///|
@@ -940,7 +786,7 @@ pub fn[Node : Eq, Model, Msg] MountedNativeRoot::frame_of(
   self : MountedNativeRoot[Node, Model, Msg],
   node : Node,
 ) -> @Taffy.Rect? {
-  find_live_frame(self.live_children.val, node)
+  find_live_frame(self.root_live.children, node)
 }
 
 ///|
@@ -978,7 +824,10 @@ pub fn[Node, Model, Msg, N] MountedNativeRoot::node_by_ref(
   self : MountedNativeRoot[Node, Model, Msg],
   elem_ref : @Ui.ElemRef[N],
 ) -> Node? {
-  self.refs.get(elem_ref.name())
+  match self.live_tree.val {
+    Some(lt) => lt.node_by_ref(elem_ref.name()).map(fn(live) { live.node })
+    None => None
+  }
 }
 
 ///|
@@ -999,7 +848,7 @@ pub fn[Node, Model, Msg] MountedNativeRoot::dispose(
 
 ///|
 /// Mount a requirement-free `@Ui.UiComp` onto a native host via `HostOps[Node]`.
-pub fn[Node, Props, Model, Msg] mount_native_root(
+pub fn[Node, Props, Model, Msg] mount_root(
   host : HostOps[Node],
   comp : @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv],
   props : Props,
@@ -1008,41 +857,111 @@ pub fn[Node, Props, Model, Msg] mount_native_root(
   graph? : @Reactive.Graph,
 ) -> MountedNativeRoot[Node, Model, Msg] {
   let dyn_graph = graph.unwrap_or(@Reactive.Graph::default_graph())
-  let root = (host.root_node)()
+  let next_live_id : Ref[Int32] = Ref(1)
+  let root_live : LiveNode[Node] = {
+    id: 0,
+    node: (host.root_node)(),
+    kind: @UiNative.NativeKind::VStack,
+    props: Map([]),
+    children: [],
+    has_events: false,
+    has_controlled_prop: false,
+    listening: false,
+    disposed: false,
+    last_edit_val: None,
+    layout_id: None,
+    sub_layout_id: None,
+    style_dirty: false,
+    content_dirty: false,
+    last_frame: None,
+    natural_frame: None,
+    last_reported_layout: None,
+    scroll_offset_x: 0.0,
+    scroll_offset_y: 0.0,
+    last_scroll_size: None,
+    last_popover_size: None,
+    pan_recognizer: None,
+  }
   let layout_engine : LayoutEngine[Node]? = if host.engine_layout {
     Some(LayoutEngine::new(host))
   } else {
     None
   }
-  let refs : Map[String, Node] = Map([])
-  let live_children : Ref[Array[LiveNode[Node]]] = Ref([])
   let dirty : Ref[Bool] = Ref(false)
+  let in_send : Ref[Bool] = Ref(false)
   let flushing : Ref[Bool] = Ref(false)
-  let in_reconcile : Ref[Bool] = Ref(false)
   let needs_reflush : Ref[Bool] = Ref(false)
   let scheduled : Ref[Bool] = Ref(false)
+  let frame_scheduled : Ref[Bool] = Ref(false)
   let disposed : Ref[Bool] = Ref(false)
+  let active_pan_owner : Ref[LiveNode[Node]?] = Ref(None)
+  let active_pressed : Ref[LiveNode[Node]?] = Ref(None)
   let tree_ref : Ref[@Ui.MountedTree[Model, Msg]?] = Ref(None)
+  let live_tree_ref : Ref[
+    @Reconciler.LiveTree[
+      LiveNode[Node],
+      UiNodeKind,
+      NativeProp,
+      @Ui.DomEventPayload,
+    ]?,
+  ] = Ref(None)
   let flush_ref : Ref[() -> Unit] = Ref(fn() { () })
-  fn relayout_if_needed() -> Unit {
-    if disposed.val {
-      return
+  let schedule_anim_tick_ref : Ref[() -> Unit] = Ref(fn() { () })
+  fn has_active_anims() -> Bool {
+    if @UiNative.has_active_animations() {
+      return true
     }
     match layout_engine {
+      Some(eng) => !eng.active_frame_anims.is_empty()
+      None => false
+    }
+  }
+  fn do_advance_frame(dt_ms : Double) -> Bool {
+    if disposed.val {
+      return false
+    }
+    let mut still_running = @UiNative.advance_animations_ms(dt_ms)
+    match layout_engine {
       Some(eng) =>
-        if eng.needs_layout {
-          run_layout_pass(host, eng, live_children.val)
+        if step_frame_animations(host, eng, dt_ms) {
+          still_running = true
         }
       None => ()
     }
+    (host.commit)()
+    still_running
   }
+  fn schedule_anim_tick() -> Unit {
+    if disposed.val || frame_scheduled.val || !has_active_anims() {
+      return
+    }
+    match host.schedule_frame {
+      Some(sched) => {
+        frame_scheduled.val = true
+        sched(fn() {
+          frame_scheduled.val = false
+          if disposed.val {
+            return
+          }
+          if do_advance_frame(16.6666667) {
+            (schedule_anim_tick_ref.val)()
+          }
+        })
+      }
+      None => ()
+    }
+  }
+  schedule_anim_tick_ref.val = schedule_anim_tick
+  let anim_wakeup_unsub = @UiNative.on_animation_wakeup(schedule_anim_tick)
   fn do_relayout() -> Unit {
     if disposed.val {
       return
     }
     match layout_engine {
       Some(eng) => {
-        run_layout_pass(host, eng, live_children.val, force=true)
+        if run_layout_pass(host, eng, root_live.children, force=true) {
+          schedule_anim_tick()
+        }
         (host.commit)()
       }
       None => ()
@@ -1053,6 +972,253 @@ pub fn[Node, Props, Model, Msg] mount_native_root(
       (flush_ref.val)()
     }
   }
+  let reconciler_host : @Reconciler.ReconcilerHost[
+    LiveNode[Node],
+    UiNodeKind,
+    NativeProp,
+    @Ui.DomEventPayload,
+  ] = @Reconciler.ReconcilerHost::make(
+    create=fn(kind) {
+      let nkind = match kind {
+        Root => @UiNative.NativeKind::VStack
+        Widget(k) => k
+      }
+      let id = next_live_id.val
+      next_live_id.val += 1
+      let host_node = match nkind {
+        Custom(name) =>
+          match host.custom_views.get(name) {
+            Some(spec) => (spec.create)()
+            None => (host.create_node)(nkind)
+          }
+        _ => (host.create_node)(nkind)
+      }
+      let live : LiveNode[Node] = {
+        id,
+        node: host_node,
+        kind: nkind,
+        props: Map([]),
+        children: [],
+        has_events: false,
+        has_controlled_prop: false,
+        listening: false,
+        disposed: false,
+        last_edit_val: None,
+        layout_id: None,
+        sub_layout_id: None,
+        style_dirty: true,
+        content_dirty: true,
+        last_frame: None,
+        natural_frame: None,
+        last_reported_layout: None,
+        scroll_offset_x: 0.0,
+        scroll_offset_y: 0.0,
+        last_scroll_size: None,
+        last_popover_size: None,
+        pan_recognizer: None,
+      }
+      match layout_engine {
+        Some(eng) => attach_layout_node(eng, live)
+        None => ()
+      }
+      if nkind == Scroll {
+        ensure_node_listener(
+          host, live_tree_ref, in_send, active_pan_owner, active_pressed, live, flush_if_dirty,
+        )
+      }
+      live
+    },
+    insert_before=fn(parent, child, anchor) {
+      for i = 0; i < parent.children.length(); i = i + 1 {
+        if parent.children[i].id == child.id {
+          ignore(parent.children.remove(i))
+          break
+        }
+      }
+      match anchor {
+        Some(a) => {
+          let mut inserted = false
+          for i = 0; i < parent.children.length(); i = i + 1 {
+            if parent.children[i].id == a.id {
+              parent.children.insert(i, child)
+              inserted = true
+              break
+            }
+          }
+          if !inserted {
+            parent.children.push(child)
+          }
+        }
+        None => parent.children.push(child)
+      }
+      (host.insert_before)(
+        parent.node,
+        child.node,
+        anchor.map(fn(a) { a.node }),
+      )
+    },
+    remove=fn(parent, child) {
+      for i = 0; i < parent.children.length(); i = i + 1 {
+        if parent.children[i].id == child.id {
+          ignore(parent.children.remove(i))
+          break
+        }
+      }
+      (host.detach_node)(child.node)
+    },
+    destroy=fn(live) {
+      live.disposed = true
+      match active_pan_owner.val {
+        Some(owner) if owner.id == live.id => active_pan_owner.val = None
+        _ => ()
+      }
+      match active_pressed.val {
+        Some(pressed_node) if pressed_node.id == live.id =>
+          active_pressed.val = None
+        _ => ()
+      }
+      // Blur focused text fields on unmount so native first-responder state never dangles.
+      if live.kind == TextField || live.kind == SearchField {
+        ignore((host.run_host_effect)("native_blur", Some(live.node), ""))
+      }
+      if live.listening {
+        live.listening = false
+        (host.set_listener)(live.node, None)
+      }
+      match layout_engine {
+        Some(eng) => detach_layout_node(eng, live)
+        None => ()
+      }
+      match live.kind {
+        Custom(name) =>
+          match host.custom_views.get(name) {
+            Some(spec) => {
+              (spec.destroy)(live.node)
+              (host.destroy_node)(live.node)
+            }
+            None => (host.destroy_node)(live.node)
+          }
+        _ => (host.destroy_node)(live.node)
+      }
+    },
+    set_prop=fn(live, key, prop) {
+      live.props[key] = prop
+      if is_controlled_prop_key(live.kind, key) {
+        live.has_controlled_prop = true
+        match prop {
+          Value(s) => live.last_edit_val = Some(s)
+          _ => ()
+        }
+        ensure_node_listener(
+          host, live_tree_ref, in_send, active_pan_owner, active_pressed, live, flush_if_dirty,
+        )
+      }
+      if key == "pan_enabled" ||
+        key == "pan_threshold" ||
+        key == "pan_axis" ||
+        key == "pan_capture" ||
+        key == "pan_cancelable" {
+        sync_pan_recognizer(live)
+        ensure_node_listener(
+          host, live_tree_ref, in_send, active_pan_owner, active_pressed, live, flush_if_dirty,
+        )
+      }
+      if key == "scroll_offset_x" || key == "scroll_offset_y" {
+        match prop {
+          ScrollOffsetX(x) => live.scroll_offset_x = x
+          ScrollOffsetY(y) => live.scroll_offset_y = y
+          _ => ()
+        }
+        if live.kind == Scroll {
+          (host.set_scroll_offset)(
+            live.node,
+            live.scroll_offset_x,
+            live.scroll_offset_y,
+          )
+          let sc = match layout_engine {
+            Some(eng) => eng.last_scale
+            None => 1.0
+          }
+          apply_scroll_sticky_headers(host, live, sc)
+        }
+      }
+      (host.set_prop)(live.node, prop)
+      match live.kind {
+        Custom(name) =>
+          match host.custom_views.get(name) {
+            Some(spec) => (spec.set_prop)(live.node, prop)
+            None => ()
+          }
+        _ => ()
+      }
+      mark_layout_prop_dirty(layout_engine, live, key)
+    },
+    remove_prop=fn(live, key) {
+      live.props.remove(key)
+      if is_controlled_prop_key(live.kind, key) {
+        live.has_controlled_prop = false
+        ensure_node_listener(
+          host, live_tree_ref, in_send, active_pan_owner, active_pressed, live, flush_if_dirty,
+        )
+      }
+      if key == "pan_enabled" ||
+        key == "pan_threshold" ||
+        key == "pan_axis" ||
+        key == "pan_capture" ||
+        key == "pan_cancelable" {
+        sync_pan_recognizer(live)
+        ensure_node_listener(
+          host, live_tree_ref, in_send, active_pan_owner, active_pressed, live, flush_if_dirty,
+        )
+      }
+      match default_reset_prop(key) {
+        Some(reset_prop) => {
+          (host.set_prop)(live.node, reset_prop)
+          match live.kind {
+            Custom(name) =>
+              match host.custom_views.get(name) {
+                Some(spec) => (spec.set_prop)(live.node, reset_prop)
+                None => ()
+              }
+            _ => ()
+          }
+          mark_layout_prop_dirty(layout_engine, live, key)
+        }
+        None => ()
+      }
+    },
+    set_events=fn(live, events) {
+      live.has_events = !events.is_empty()
+      ensure_node_listener(
+        host, live_tree_ref, in_send, active_pan_owner, active_pressed, live, flush_if_dirty,
+      )
+    },
+    blur=fn(live) {
+      ignore((host.run_host_effect)("native_blur", Some(live.node), ""))
+    },
+    end_commit=fn() {
+      if !disposed.val {
+        match layout_engine {
+          Some(eng) => {
+            sync_all_layout_children(eng, root_live)
+            if run_layout_pass(host, eng, root_live.children) {
+              schedule_anim_tick()
+            }
+          }
+          None => ()
+        }
+      }
+      (host.commit)()
+    },
+    is_controlled_prop=fn(kind, key) {
+      match kind {
+        Root => false
+        Widget(k) => is_controlled_prop_key(k, key)
+      }
+    },
+    is_virtual=fn(kind, _props, _dyn_props, _events) { kind == Root },
+    node_id=fn(live) { live.id },
+  )
   fn do_flush() -> Unit {
     if disposed.val {
       return
@@ -1069,29 +1235,40 @@ pub fn[Node, Props, Model, Msg] mount_native_root(
       match tree_ref.val {
         Some(tree) => {
           let rendered = tree.render()
-          let flat = flatten_root(rendered)
-          in_reconcile.val = true
-          live_children.val = reconcile_children(
-            dyn_graph,
-            in_reconcile,
-            host,
-            layout_engine,
-            relayout_if_needed,
-            refs,
-            root,
-            live_children.val,
-            flat,
-            flush_if_dirty,
-          )
-          in_reconcile.val = false
-          match layout_engine {
-            Some(eng) => {
-              sync_layout_children(eng, eng.root_id, live_children.val)
-              run_layout_pass(host, eng, live_children.val)
-            }
-            None => ()
+          let spec = flatten_root_spec(rendered)
+          match live_tree_ref.val {
+            Some(lt) => lt.reconcile(spec)
+            None =>
+              live_tree_ref.val = Some(
+                @Reconciler.LiveTree::mount(
+                  root_live,
+                  reconciler_host,
+                  spec,
+                  graph=dyn_graph,
+                ),
+              )
           }
-          (host.commit)()
+          match (layout_engine, live_tree_ref.val) {
+            (Some(eng), Some(lt)) if !eng.pending_layout_reports.is_empty() => {
+              let reports = eng.pending_layout_reports.copy()
+              eng.pending_layout_reports.clear()
+              for item in reports {
+                let (target_live, rect) = item
+                if !target_live.disposed {
+                  ignore(
+                    lt.dispatch_event(
+                      target_live,
+                      "layout",
+                      @Ui.DomEventPayload::make(
+                        value="\{rect.x},\{rect.y},\{rect.w},\{rect.h}",
+                      ),
+                    ),
+                  )
+                }
+              }
+            }
+            _ => ()
+          }
         }
         None => ()
       }
@@ -1102,6 +1279,12 @@ pub fn[Node, Props, Model, Msg] mount_native_root(
     flushing.val = false
   }
   flush_ref.val = do_flush
+  fn lookup_ref_node(name : String) -> Node? {
+    match live_tree_ref.val {
+      Some(lt) => lt.node_by_ref(name).map(fn(live) { live.node })
+      None => None
+    }
+  }
   fn wire_runtime(rt : @Ui.RuntimeContext) -> Unit {
     rt.set_host_effect_handler(fn(kind, target, arg) {
       match kind {
@@ -1109,13 +1292,21 @@ pub fn[Node, Props, Model, Msg] mount_native_root(
           (host.set_window_title)(arg)
           "ok"
         }
-        "native_focus" | "native_blur" =>
-          match refs.get(target) {
+        "layout_animation" =>
+          match (layout_engine, @UiNative.LayoutAnimationConfig::decode(arg)) {
+            (Some(eng), Some(cfg)) => {
+              eng.pending_layout_anim = Some(cfg)
+              "ok"
+            }
+            _ => "false"
+          }
+        "native_focus" | "native_blur" | "set_selection" | "clear_text" =>
+          match lookup_ref_node(target) {
             Some(node) => (host.run_host_effect)(kind, Some(node), arg)
             None => "false"
           }
         "copy_clipboard" => (host.run_host_effect)(kind, None, arg)
-        _ => (host.run_host_effect)(kind, refs.get(target), arg)
+        _ => (host.run_host_effect)(kind, lookup_ref_node(target), arg)
       }
     })
     rt.set_on_dirty(fn() {
@@ -1123,7 +1314,7 @@ pub fn[Node, Props, Model, Msg] mount_native_root(
         return
       }
       dirty.val = true
-      if flushing.val {
+      if flushing.val || in_send.val {
         needs_reflush.val = true
         return
       }
@@ -1145,10 +1336,37 @@ pub fn[Node, Props, Model, Msg] mount_native_root(
   do_flush()
   {
     tree: tree_box,
-    refs,
-    live_children,
+    live_tree: live_tree_ref,
+    root_live,
+    send_fn: fn(msg : Msg) {
+      if disposed.val {
+        return
+      }
+      let prev_in_send = in_send.val
+      in_send.val = true
+      tree_box.val.send(msg)
+      in_send.val = prev_in_send
+      if !prev_in_send && dirty.val && !disposed.val {
+        match host.schedule_flush {
+          Some(sched) =>
+            if !scheduled.val {
+              scheduled.val = true
+              sched(do_flush)
+            }
+          None => do_flush()
+        }
+      }
+    },
     flush_fn: do_flush,
     relayout_fn: do_relayout,
+    advance_frame_fn: do_advance_frame,
+    configure_layout_anim_fn: fn(cfg) {
+      match layout_engine {
+        Some(eng) => eng.pending_layout_anim = Some(cfg)
+        None => ()
+      }
+    },
+    has_active_anims_fn: has_active_anims,
     reload_fn: fn(state : Json) {
       if disposed.val {
         return
@@ -1170,20 +1388,24 @@ pub fn[Node, Props, Model, Msg] mount_native_root(
         return
       }
       disposed.val = true
-      for live in live_children.val {
-        dispose_live_tree(host, layout_engine, refs, live, true)
+      anim_wakeup_unsub()
+      match live_tree_ref.val {
+        Some(lt) => {
+          lt.dispose()
+          live_tree_ref.val = None
+        }
+        None => ()
       }
-      live_children.val = []
+      root_live.children.clear()
       match layout_engine {
         Some(eng) => {
+          eng.active_frame_anims.clear()
           eng.node_by_layout.clear()
           eng.tree.remove(eng.root_id)
         }
         None => ()
       }
-      refs.clear()
       tree_box.val.dispose()
-      (host.commit)()
     },
   }
 }

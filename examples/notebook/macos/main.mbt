@@ -334,11 +334,7 @@ fn main {
     min_height=540.0,
     chromeless=true,
   )
-  let (surface, root) = @UiAppKit.mount_appkit_window(
-    window,
-    @app.notebook_app(),
-    (),
-  )
+  let (surface, root) = @UiAppKit.mount_window(window, @app.notebook_app(), ())
   let menu_subs = @UiAppKit.setup_standard_menus(
     app,
     app_name="Kestrel Travel Notebook",

@@ -9,9 +9,9 @@ import {
 }
 
 // Values
-pub fn[Props, Model, Msg] mount_gtk_box(@Gtk.Box, @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, window? : @Gtk.Window, initial_url? : String, hydrated_state? : @json.Json) -> (GtkSurface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg])
+pub fn[Props, Model, Msg] mount_box(@Gtk.Box, @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, window? : @Gtk.Window, initial_url? : String, hydrated_state? : @json.Json) -> (GtkSurface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg])
 
-pub fn[Props, Model, Msg] mount_gtk_window(@Gtk.Window, @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json) -> (GtkSurface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg])
+pub fn[Props, Model, Msg] mount_window(@Gtk.Window, @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json) -> (GtkSurface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg])
 
 pub fn sf_symbol_to_icon_name(String) -> String
 
@@ -22,10 +22,12 @@ pub struct GtkSurface {
   // private fields
 }
 pub fn GtkSurface::close(Self) -> Unit
+pub fn GtkSurface::define_view(Self, String, @UiNativeReconciler.CustomViewSpec[Int32]) -> Unit
 pub fn GtkSurface::host_ops(Self) -> @UiNativeReconciler.HostOps[Int32]
 pub fn GtkSurface::new(@Gtk.Box, window? : @Gtk.Window) -> Self
 pub fn GtkSurface::node_by_testid(Self, String) -> Int32?
 pub fn GtkSurface::root_id(Self) -> Int32
+pub fn GtkSurface::set_share_handler(Self, ((String) -> Bool)?) -> Unit
 pub fn GtkSurface::widget_of(Self, Int32) -> @Gtk.Widget?
 
 // Type aliases

@@ -588,6 +588,21 @@ fn DomNativeSurface::create_node(
       set_attr_safe(el, "role", "img")
       DIcon(el)
     }
+    Image => {
+      let el = create_el_or_abort(self.doc, "img")
+      el.set_class_name("uin-image")
+      DIcon(el)
+    }
+    RefreshControl => {
+      let el = create_el_or_abort(self.doc, "div")
+      el.set_class_name("uin-refresh-control")
+      DContainer(el)
+    }
+    Custom(_) => {
+      let el = create_el_or_abort(self.doc, "div")
+      el.set_class_name("uin-custom")
+      DContainer(el)
+    }
     Button => {
       let el = create_el_or_abort(self.doc, "button")
       el.set_class_name("uin-button")
@@ -1363,6 +1378,48 @@ fn DomNativeSurface::set_prop(
       } else {
         set_attr_safe(outer, "title", tip)
       }
+    Opacity(op) => set_style(outer, "opacity", op.to_string())
+    TranslateX(tx) => set_style(outer, "transform", "translateX(\{tx}px)")
+    TranslateY(ty) => set_style(outer, "transform", "translateY(\{ty}px)")
+    ScaleX(sx) => set_style(outer, "transform", "scaleX(\{sx})")
+    ScaleY(sy) => set_style(outer, "transform", "scaleY(\{sy})")
+    ImageSource(src) =>
+      match src {
+        FilePath(p) => set_attr_safe(outer, "src", p)
+        Symbol(s) => set_attr_safe(outer, "alt", s)
+        RawBytes(_) => ()
+      }
+    ImageFit(fit) => {
+      let css = match fit {
+        Contain => "contain"
+        Cover => "cover"
+        Fill => "fill"
+        Center => "none"
+      }
+      set_style(outer, "object-fit", css)
+    }
+    Sticky(b) =>
+      if b {
+        set_style(outer, "position", "sticky")
+        set_style(outer, "top", "0px")
+        set_style(outer, "z-index", "2")
+      } else {
+        set_style(outer, "position", "")
+        set_style(outer, "top", "")
+        set_style(outer, "z-index", "")
+      }
+    ScrollOffsetX(x) => outer.as_any().set_prop("scrollLeft", @JsRuntime.any(x))
+    ScrollOffsetY(y) => outer.as_any().set_prop("scrollTop", @JsRuntime.any(y))
+    PanEnabled(_)
+    | PanThreshold(_)
+    | PanAxis(_)
+    | PanCapture(_)
+    | PanCancelable(_)
+    | HoverEnabled(_)
+    | PressedSurface(_)
+    | HoverSurface(_)
+    | PressedOpacity(_)
+    | CustomProp(_, _) => ()
   }
 }
 
@@ -1467,7 +1524,7 @@ pub fn DomNativeSurface::host_ops(
 
 ///|
 /// Mount a requirement-free `@Ui.UiComp` into a browser DOM container.
-pub fn[Props, Model, Msg] mount_in_dom(
+pub fn[Props, Model, Msg] mount(
   doc : @Dom.Document,
   container : @Dom.Element,
   comp : @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv],
@@ -1479,7 +1536,7 @@ pub fn[Props, Model, Msg] mount_in_dom(
   @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg],
 ) {
   let surface = DomNativeSurface::new(doc, container)
-  let mounted = @UiNativeReconciler.mount_native_root(
+  let mounted = @UiNativeReconciler.mount_root(
     surface.host_ops(),
     comp,
     props,

@@ -228,10 +228,10 @@ test "UiNative widgets work seamlessly with @UiTesting" {
   root.click_text("Increment")
   assert_eq(root.model().count, 1)
   assert_true(root.text().contains("Count: 1"))
-  root.fire_value(@UiTesting.locator_test_id("query-input"), "input", "hello")
+  root.fire_value(@UiTesting.Locator::test_id("query-input"), "input", "hello")
   assert_eq(root.model().query, "hello")
   root.fire_payload(
-    @UiTesting.locator_test_id("alerts-check"),
+    @UiTesting.Locator::test_id("alerts-check"),
     "change",
     @Ui.DomEventPayload::make(checked=true),
   )
@@ -242,7 +242,7 @@ test "UiNative widgets work seamlessly with @UiTesting" {
 ///|
 test "host effect commands encode expected kinds and targets" {
   let input_ref : @Ui.ElemRef[Unit] = @Ui.elem_ref("search-box")
-  let title_cmd : @Ui.IssuedCmd[String, @Ui.NoEnv] = @UiNative.set_window_title_cmd(
+  let title_cmd : @Ui.IssuedCmd[String, @Ui.NoEnv] = @UiNative.set_window_title(
     "Workspace",
     on_done=fn(s) { s },
   )
@@ -253,7 +253,7 @@ test "host effect commands encode expected kinds and targets" {
     }
     _ => abort("expected HostEffect")
   }
-  let clip_cmd : @Ui.IssuedCmd[String, @Ui.NoEnv] = @UiNative.copy_clipboard_cmd(
+  let clip_cmd : @Ui.IssuedCmd[String, @Ui.NoEnv] = @UiNative.copy_clipboard(
     "copied",
   )
   match clip_cmd.payload() {
@@ -263,7 +263,7 @@ test "host effect commands encode expected kinds and targets" {
     }
     _ => abort("expected HostEffect")
   }
-  let f_cmd : @Ui.IssuedCmd[Bool, @Ui.NoEnv] = @UiNative.focus_cmd(input_ref, on_done=fn(
+  let f_cmd : @Ui.IssuedCmd[Bool, @Ui.NoEnv] = @UiNative.focus(input_ref, on_done=fn(
     ok,
   ) {
     ok
@@ -277,7 +277,7 @@ test "host effect commands encode expected kinds and targets" {
     }
     _ => abort("expected HostEffect")
   }
-  let b_cmd : @Ui.IssuedCmd[Bool, @Ui.NoEnv] = @UiNative.blur_cmd(input_ref)
+  let b_cmd : @Ui.IssuedCmd[Bool, @Ui.NoEnv] = @UiNative.blur(input_ref)
   match b_cmd.payload() {
     HostEffect(kind~, target~, ..) => {
       assert_eq(kind, "native_blur")

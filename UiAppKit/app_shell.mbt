@@ -1,7 +1,7 @@
 ///|
 /// High-level macOS AppKit application shell helpers: vibrant chromeless
 /// window construction, standard menu bar with Appearance & `⌘R` State Snapshot
-/// Reload, and one-line `mount_appkit_window` entry point.
+/// Reload, and one-line `mount_window` entry point.
 
 ///|
 /// Create a centered macOS `NSWindow` with optional chromeless full-bleed
@@ -201,7 +201,7 @@ pub fn setup_standard_menus(
 ///|
 /// Mount a requirement-free `@Ui.UiComp` directly onto an `NSWindow`, returning
 /// the live `(AppKitSurface, MountedNativeRoot)` pair.
-pub fn[Props, Model, Msg] mount_appkit_window(
+pub fn[Props, Model, Msg] mount_window(
   window : @AppKit.NSWindow,
   comp : @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv],
   props : Props,
@@ -210,7 +210,7 @@ pub fn[Props, Model, Msg] mount_appkit_window(
   graph? : @Ui.Graph,
 ) -> (AppKitSurface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg]) {
   let surface = AppKitSurface::new(window)
-  let root = @UiNativeReconciler.mount_native_root(
+  let root = @UiNativeReconciler.mount_root(
     surface.host_ops(),
     comp,
     props,

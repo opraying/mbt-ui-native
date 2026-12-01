@@ -929,7 +929,7 @@ pub fn[Msg, R] checkbox(
 
 ///|
 /// Controlled native toggle switch (`ui:switch`).
-pub fn[Msg, R] switch_(
+pub fn[Msg, R] switch(
   checked~ : Bool,
   on_change~ : (Bool) -> Msg,
   title? : String,

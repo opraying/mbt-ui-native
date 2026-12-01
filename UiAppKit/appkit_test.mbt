@@ -90,17 +90,16 @@ fn demo_comp(
           })
         FocusInput =>
           ctx.run_one(
-            @UiNative.focus_cmd(input_ref, on_done=fn(ok) { FocusDone(ok) }),
+            @UiNative.focus(input_ref, on_done=fn(ok) { FocusDone(ok) }),
           )
         BlurInput =>
           ctx.run_one(
-            @UiNative.blur_cmd(input_ref, on_done=fn(ok) { BlurDone(ok) }),
+            @UiNative.blur(input_ref, on_done=fn(ok) { BlurDone(ok) }),
           )
         FocusDone(ok) => ctx.set({ ..model, focus_ok: ok, })
         BlurDone(ok) => ctx.set({ ..model, blur_ok: ok, })
-        CopyNote =>
-          ctx.run_one(@UiNative.copy_clipboard_cmd("copied-from-appkit"))
-        UpdateTitle(t) => ctx.run_one(@UiNative.set_window_title_cmd(t))
+        CopyNote => ctx.run_one(@UiNative.copy_clipboard("copied-from-appkit"))
+        UpdateTitle(t) => ctx.run_one(@UiNative.set_window_title(t))
       }
     },
     view=fn(_ctx, model) {
@@ -204,7 +203,7 @@ fn demo_comp(
                   on_change=fn(b) { ToggleCheck(b) },
                   testid="chk-feature",
                 ),
-                @UiNative.switch_(
+                @UiNative.switch(
                   checked=model.switched,
                   on_change=fn(b) { ToggleSwitch(b) },
                   title="Live sync",
@@ -288,11 +287,7 @@ test "AppKitSurface mounts all 21 kinds, E2E helpers, controlled guard, effects,
   )
   let menu_subs = @UiAppKit.setup_standard_menus(app, app_name="UiAppKitTest")
   let input_ref : @Ui.ElemRef[Unit] = @Ui.elem_ref("input-ref")
-  let (surface, root) = @UiAppKit.mount_appkit_window(
-    win,
-    demo_comp(input_ref),
-    (),
-  )
+  let (surface, root) = @UiAppKit.mount_window(win, demo_comp(input_ref), ())
 
   // Verify initial mount & testid lookup
   let hdr_id = surface.node_by_testid("hdr-title")
@@ -430,7 +425,7 @@ test "AppKitSurface updates dyn_label, dyn_progress, and bind_title in O(1) with
     },
   )
 
-  let (surface, root) = @UiAppKit.mount_appkit_window(win, comp, (), graph=g)
+  let (surface, root) = @UiAppKit.mount_window(win, comp, (), graph=g)
   assert_eq(view_renders.val, 1)
   assert_eq(surface.text_by_testid("ak-dyn-status"), Some("Ready"))
 
@@ -612,7 +607,7 @@ test "AppKitSurface v0.2 layout: Grid, MaxWidth, TitlebarSafeArea, Popover auto-
     height=640.0,
     chromeless=true,
   )
-  let (surface, root) = @UiAppKit.mount_appkit_window(win, layout_v2_comp(), ())
+  let (surface, root) = @UiAppKit.mount_window(win, layout_v2_comp(), ())
 
   // 1. TitlebarSafeArea shifts toolbar's first child by >= 76pt + 12pt padding = 88pt
   let tb_lbl = surface.frame_by_testid("v2-toolbar-lbl").unwrap()
@@ -705,6 +700,96 @@ test "AppKitSurface v0.2 layout: Grid, MaxWidth, TitlebarSafeArea, Popover auto-
     None => fail("Expected Dark PNG output")
   }
   @UiAppKit.set_app_appearance(app, None)
+
+  root.dispose()
+  surface.close()
+}
+
+///|
+test "AppKit v0.3.0 Image, opacity/transform, sticky section headers in NSScrollView, and haptics/share" {
+  let win = @UiAppKit.make_vibrant_window(
+    title="UiAppKit v0.3.0 Test",
+    width=480.0,
+    height=320.0,
+    chromeless=false,
+  )
+  let shared_items : Array[String] = []
+  let comp : @Ui.UiComp[Unit, Unit, Bool, @Ui.NoEnv] = @Ui.UiComp::make(
+    "AppKitV030",
+    init=fn(ctx) { ctx.set(()) },
+    update=fn(ctx, trigger) {
+      if trigger {
+        ctx
+        .set(())
+        .run([
+          @UiNative.share("Kestrel postcard", title="Alps"),
+          @UiNative.vibrate(style=Generic),
+        ])
+      } else {
+        ctx.set(())
+      }
+    },
+    view=fn(_ctx, _) {
+      @UiNative.vstack(spacing=8.0, [
+        @UiNative.with_transform(
+          @UiNative.with_opacity(
+            @UiNative.image(
+              Symbol("mountain.2.fill"),
+              fit=Contain,
+              tint=Teal,
+              corner_radius=8.0,
+              width=32.0,
+              height=32.0,
+              testid="ak-image",
+            ),
+            0.75,
+          ),
+          translate_x=12.0,
+        ),
+        @UiNative.scroll(height=180.0, testid="ak-sticky-scroll", [
+          @UiNative.with_sticky(
+            @UiNative.vstack(height=36.0, testid="ak-hdr-1", [
+              @UiNative.label("Header 1"),
+            ]),
+          ),
+          @UiNative.vstack(height=164.0, [@UiNative.label("Body 1")]),
+          @UiNative.with_sticky(
+            @UiNative.vstack(height=36.0, testid="ak-hdr-2", [
+              @UiNative.label("Header 2"),
+            ]),
+          ),
+          @UiNative.vstack(height=280.0, [@UiNative.label("Body 2")]),
+        ]),
+      ])
+    },
+  )
+
+  let (surface, root) = @UiAppKit.mount_window(win, comp, ())
+  surface.set_share_handler(
+    Some(fn(payload) {
+      shared_items.push(payload)
+      true
+    }),
+  )
+
+  // Image view exists with opacity 0.75 and translate_x=12 applied to live NSView!
+  let img_id = surface.node_by_testid("ak-image").unwrap()
+  let img_view = surface.view_of(img_id).unwrap()
+  assert_true((img_view.alpha_value() - 0.75).abs() < 1.0e-3)
+  let img_frame = img_view.frame()
+  assert_true((img_frame.origin.x - 12.0).abs() < 1.0)
+
+  // Sticky header pins to scroll offset y=90 inside live NSScrollView!
+  assert_true(surface.scroll_testid("ak-sticky-scroll", 0.0, 90.0))
+  let hdr1_frame = surface.frame_by_testid("ak-hdr-1").unwrap()
+  assert_true((hdr1_frame.y - 90.0).abs() <= 1.0)
+
+  // Share + vibrate host effects execute cleanly on live AppKitSurface!
+  root.send(true)
+  root.flush()
+  assert_eq(shared_items.length(), 1)
+  assert_true(surface.last_shared().contains("Kestrel postcard"))
+  assert_eq(surface.vibrate_count(), 1)
 
   root.dispose()
   surface.close()

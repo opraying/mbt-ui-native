@@ -8,7 +8,7 @@ fn main {
     let win = @Gtk.ApplicationWindow::new(app)
     win.set_title("Kestrel Travel Notebook")
     win.set_default_size(1280, 820)
-    let (surface, root) = @UiGtk.mount_gtk_window(
+    let (surface, root) = @UiGtk.mount_window(
       win.as_gtk_window(),
       @app.notebook_app(),
       (),

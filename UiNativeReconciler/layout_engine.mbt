@@ -1,6 +1,16 @@
 /// - **Overlay**: c-procedural — Persistent `@Taffy.LayoutTree` incremental layout engine, sub-layout passes for `Scroll`/`Popover`, cumulative device-pixel rounding, and frame diffing.
 
 ///|
+priv struct FrameAnim[Node] {
+  live : LiveNode[Node]
+  from : @Taffy.Rect
+  to : @Taffy.Rect
+  mut elapsed_ms : Double
+  duration_ms : Double
+  easing : @UiNative.Easing
+}
+
+///|
 priv struct LayoutEngine[Node] {
   tree : @Taffy.LayoutTree
   root_id : @Taffy.NodeId
@@ -10,6 +20,9 @@ priv struct LayoutEngine[Node] {
   mut last_vh : Double
   mut last_scale : Double
   mut last_safe_insets : @UiNative.Insets
+  mut pending_layout_anim : @UiNative.LayoutAnimationConfig?
+  active_frame_anims : Map[Int32, FrameAnim[Node]]
+  pending_layout_reports : Array[(LiveNode[Node], @Taffy.Rect)]
 }
 
 ///|
@@ -35,7 +48,63 @@ fn[Node] LayoutEngine::new(host : HostOps[Node]) -> LayoutEngine[Node] {
     last_vh: vh,
     last_scale: scale,
     last_safe_insets: safe,
+    pending_layout_anim: None,
+    active_frame_anims: Map([]),
+    pending_layout_reports: [],
   }
+}
+
+///|
+fn[Node] step_frame_animations(
+  host : HostOps[Node],
+  engine : LayoutEngine[Node],
+  dt_ms : Double,
+) -> Bool {
+  if engine.active_frame_anims.is_empty() {
+    return false
+  }
+  let scale = engine.last_scale
+  let done_ids : Array[Int32] = []
+  for id, anim in engine.active_frame_anims {
+    if anim.live.disposed {
+      done_ids.push(id)
+      continue
+    }
+    anim.elapsed_ms += dt_ms
+    if anim.duration_ms <= 0.0 || anim.elapsed_ms >= anim.duration_ms {
+      (host.set_frame)(
+        anim.live.node,
+        anim.to.x,
+        anim.to.y,
+        anim.to.w,
+        anim.to.h,
+      )
+      done_ids.push(id)
+    } else {
+      let t = anim.easing.eval(anim.elapsed_ms / anim.duration_ms)
+      let x = @Taffy.round_points_to_device(
+        anim.from.x + (anim.to.x - anim.from.x) * t,
+        scale,
+      )
+      let y = @Taffy.round_points_to_device(
+        anim.from.y + (anim.to.y - anim.from.y) * t,
+        scale,
+      )
+      let w = @Taffy.round_points_to_device(
+        anim.from.w + (anim.to.w - anim.from.w) * t,
+        scale,
+      )
+      let h = @Taffy.round_points_to_device(
+        anim.from.h + (anim.to.h - anim.from.h) * t,
+        scale,
+      )
+      (host.set_frame)(anim.live.node, x, y, w, h)
+    }
+  }
+  for id in done_ids {
+    engine.active_frame_anims.remove(id)
+  }
+  !engine.active_frame_anims.is_empty()
 }
 
 ///|
@@ -58,6 +127,7 @@ fn is_layout_style_prop(key : String) -> Bool {
     | "max_height"
     | "vertical"
     | "horizontal"
+    | "sticky"
     | "grid_columns"
     | "grid_rows"
     | "row_gap"
@@ -77,6 +147,9 @@ fn is_layout_content_prop(key : String) -> Bool {
     | "value"
     | "placeholder"
     | "symbol"
+    | "image_source"
+    | "image_fit"
+    | "checked"
     | "items"
     | "text_role"
     | "font_size"
@@ -138,6 +211,7 @@ fn[Node] detach_layout_node(
   engine : LayoutEngine[Node],
   live : LiveNode[Node],
 ) -> Unit {
+  engine.active_frame_anims.remove(live.id)
   match live.sub_layout_id {
     Some(sid) => {
       engine.tree.remove(sid)
@@ -764,6 +838,47 @@ fn[Node] make_measure_fn(
               height=clamp_axis(h, min_h, max_h),
             )
           }
+          RefreshControl => {
+            let is_refreshing = match live.props.get("checked") {
+              Some(Checked(true)) => true
+              _ => false
+            }
+            let w = match known_or_styled_w {
+              Some(v) => v
+              None =>
+                match parent_w {
+                  Some(v) => v
+                  None => 0.0
+                }
+            }
+            let h = match known_or_styled_h {
+              Some(v) => v
+              None => if is_refreshing { 36.0 } else { 0.0 }
+            }
+            @Taffy.LayoutOutput::new(
+              width=clamp_axis(w, min_w, max_w),
+              height=clamp_axis(h, min_h, max_h),
+            )
+          }
+          Custom(name) => {
+            let (mw, mh) = match host.custom_views.get(name) {
+              Some(spec) if live.children.is_empty() =>
+                (spec.measure_leaf)(live.node, parent_w, parent_h)
+              _ => (pad_w, pad_h)
+            }
+            let w = match known_or_styled_w {
+              Some(v) => v
+              None => mw
+            }
+            let h = match known_or_styled_h {
+              Some(v) => v
+              None => mh
+            }
+            @Taffy.LayoutOutput::new(
+              width=clamp_axis(w, min_w, max_w),
+              height=clamp_axis(h, min_h, max_h),
+            )
+          }
           VStack | HStack | ZStack | Grid | RowButton | Root => {
             let w = match known_or_styled_w {
               Some(v) => v
@@ -916,6 +1031,7 @@ fn[Node] apply_rounded_frames(
   vh : Double,
   scale : Double,
   safe_insets : @UiNative.Insets,
+  layout_anim : @UiNative.LayoutAnimationConfig?,
   measure_fn : (
     @Taffy.LayoutInput,
     @Taffy.NodeId,
@@ -934,15 +1050,35 @@ fn[Node] apply_rounded_frames(
               w=box_.width,
               h=box_.height,
             )
+            live.natural_frame = Some(next_frame)
+            if live.has_events && live.last_reported_layout != Some(next_frame) {
+              live.last_reported_layout = Some(next_frame)
+              engine.pending_layout_reports.push((live, next_frame))
+            }
             if live.last_frame != Some(next_frame) {
+              let prev_frame = live.last_frame
               live.last_frame = Some(next_frame)
-              (host.set_frame)(
-                live.node,
-                next_frame.x,
-                next_frame.y,
-                next_frame.w,
-                next_frame.h,
-              )
+              match (layout_anim, prev_frame) {
+                (Some(cfg), Some(from)) if cfg.duration_ms > 0.0 =>
+                  engine.active_frame_anims[live.id] = {
+                    live,
+                    from,
+                    to: next_frame,
+                    elapsed_ms: 0.0,
+                    duration_ms: cfg.duration_ms,
+                    easing: cfg.easing,
+                  }
+                _ => {
+                  engine.active_frame_anims.remove(live.id)
+                  (host.set_frame)(
+                    live.node,
+                    next_frame.x,
+                    next_frame.y,
+                    next_frame.w,
+                    next_frame.h,
+                  )
+                }
+              }
             }
             let abs_x = parent_abs_x + box_.x
             let abs_y = parent_abs_y + box_.y
@@ -959,6 +1095,7 @@ fn[Node] apply_rounded_frames(
                 vh,
                 scale,
                 safe_insets,
+                layout_anim,
                 measure_fn,
               )
             } else if live.kind == Popover {
@@ -971,6 +1108,7 @@ fn[Node] apply_rounded_frames(
                 vh,
                 scale,
                 safe_insets,
+                layout_anim,
                 measure_fn,
               )
             } else if live.kind.is_container() {
@@ -985,6 +1123,7 @@ fn[Node] apply_rounded_frames(
                 vh,
                 scale,
                 safe_insets,
+                layout_anim,
                 measure_fn,
               )
             }
@@ -992,6 +1131,100 @@ fn[Node] apply_rounded_frames(
           None => ()
         }
       None => ()
+    }
+  }
+}
+
+///|
+/// Pin direct `Sticky(true)` section-header children of a `Scroll` container to the
+/// viewport start edge (with smooth push-off when the next sticky header approaches)
+/// and raise pinned headers to the top of the scroll container's z-order.
+fn[Node] apply_scroll_sticky_headers(
+  host : HostOps[Node],
+  scroll_live : LiveNode[Node],
+  scale : Double,
+) -> Unit {
+  if scroll_live.kind != Scroll || scroll_live.disposed {
+    return
+  }
+  let horizontal = match scroll_live.props.get("horizontal") {
+    Some(Horizontal(true)) => true
+    _ => false
+  }
+  let sticky_items : Array[(LiveNode[Node], @Taffy.Rect)] = []
+  for child in scroll_live.children {
+    match (child.props.get("sticky"), child.natural_frame) {
+      (Some(Sticky(true)), Some(nat)) => sticky_items.push((child, nat))
+      _ => ()
+    }
+  }
+  if sticky_items.is_empty() {
+    return
+  }
+  let scroll_pos = if horizontal {
+    scroll_live.scroll_offset_x.max(0.0)
+  } else {
+    scroll_live.scroll_offset_y.max(0.0)
+  }
+  let count = sticky_items.length()
+  for i in 0..<count {
+    let (child, nat) = sticky_items[i]
+    let next_nat_pos : Double? = if i + 1 < count {
+      let next_nat = sticky_items[i + 1].1
+      Some(if horizontal { next_nat.x } else { next_nat.y })
+    } else {
+      None
+    }
+    if horizontal {
+      let desired_x = if scroll_pos > nat.x {
+        let clamped = match next_nat_pos {
+          Some(nx) => scroll_pos.min(nx - nat.w)
+          None => scroll_pos
+        }
+        @Taffy.round_points_to_device(clamped.max(nat.x), scale)
+      } else {
+        nat.x
+      }
+      let next_rect = @Taffy.Rect::new(x=desired_x, y=nat.y, w=nat.w, h=nat.h)
+      let is_pinned = desired_x > nat.x
+      if child.last_frame != Some(next_rect) {
+        child.last_frame = Some(next_rect)
+        (host.set_frame)(
+          child.node,
+          next_rect.x,
+          next_rect.y,
+          next_rect.w,
+          next_rect.h,
+        )
+      }
+      if is_pinned {
+        (host.bring_to_front)(scroll_live.node, child.node)
+      }
+    } else {
+      let desired_y = if scroll_pos > nat.y {
+        let clamped = match next_nat_pos {
+          Some(ny) => scroll_pos.min(ny - nat.h)
+          None => scroll_pos
+        }
+        @Taffy.round_points_to_device(clamped.max(nat.y), scale)
+      } else {
+        nat.y
+      }
+      let next_rect = @Taffy.Rect::new(x=nat.x, y=desired_y, w=nat.w, h=nat.h)
+      let is_pinned = desired_y > nat.y
+      if child.last_frame != Some(next_rect) {
+        child.last_frame = Some(next_rect)
+        (host.set_frame)(
+          child.node,
+          next_rect.x,
+          next_rect.y,
+          next_rect.w,
+          next_rect.h,
+        )
+      }
+      if is_pinned {
+        (host.bring_to_front)(scroll_live.node, child.node)
+      }
     }
   }
 }
@@ -1009,6 +1242,7 @@ fn[Node] layout_scroll_subpass(
   vh : Double,
   scale : Double,
   safe_insets : @UiNative.Insets,
+  layout_anim : @UiNative.LayoutAnimationConfig?,
   measure_fn : (
     @Taffy.LayoutInput,
     @Taffy.NodeId,
@@ -1087,8 +1321,10 @@ fn[Node] layout_scroll_subpass(
         vh,
         scale,
         safe_insets,
+        layout_anim,
         measure_fn,
       )
+      apply_scroll_sticky_headers(host, live, scale)
       let sub_box = match sub_rounded.get(sub_lid) {
         Some(b) => b
         None => engine.tree.unrounded_layout(sub_lid)
@@ -1117,6 +1353,7 @@ fn[Node] layout_popover_subpass(
   vh : Double,
   scale : Double,
   safe_insets : @UiNative.Insets,
+  layout_anim : @UiNative.LayoutAnimationConfig?,
   measure_fn : (
     @Taffy.LayoutInput,
     @Taffy.NodeId,
@@ -1236,6 +1473,7 @@ fn[Node] layout_popover_subpass(
         vh,
         scale,
         safe_insets,
+        layout_anim,
         measure_fn,
       )
       if live.last_popover_size != Some((placed_w, placed_h)) {
@@ -1252,7 +1490,7 @@ fn[Node] run_layout_pass(
   engine : LayoutEngine[Node],
   live_children : Array[LiveNode[Node]],
   force~ : Bool = false,
-) -> Unit {
+) -> Bool {
   let (vw, vh, scale) = (host.viewport_size)()
   let safe_insets = (host.titlebar_safe_insets)()
   let viewport_changed = vw != engine.last_vw ||
@@ -1260,13 +1498,15 @@ fn[Node] run_layout_pass(
     scale != engine.last_scale
   let safe_changed = safe_insets != engine.last_safe_insets
   if !force && !engine.needs_layout && !viewport_changed && !safe_changed {
-    return
+    return false
   }
   engine.last_vw = vw
   engine.last_vh = vh
   engine.last_scale = scale
   engine.last_safe_insets = safe_insets
   engine.needs_layout = false
+  let layout_anim = engine.pending_layout_anim
+  engine.pending_layout_anim = None
   let root_style : @Taffy.LayoutStyle = {
     ..@Taffy.LayoutStyle::default(),
     display: Flex,
@@ -1310,6 +1550,8 @@ fn[Node] run_layout_pass(
   post_adjust_tree(engine, live_children, measure_fn)
   let rounded = engine.tree.round_tree_cumulative(engine.root_id, scale)
   apply_rounded_frames(
-    host, engine, live_children, rounded, 0.0, 0.0, vw, vh, scale, safe_insets, measure_fn,
+    host, engine, live_children, rounded, 0.0, 0.0, vw, vh, scale, safe_insets, layout_anim,
+    measure_fn,
   )
+  !engine.active_frame_anims.is_empty()
 }

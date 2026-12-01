@@ -54,7 +54,7 @@ test "keyed LIS reorder preserves native node identities with 0 creates and 0 de
     },
   )
 
-  let (host, root) = @UiNativeTesting.mount_mock_root(comp, ())
+  let (host, root) = @UiNativeTesting.mount_root(comp, ())
   let list_id = host.node_by_testid("list").unwrap()
   let id1 = host.node_by_testid("row-k1").unwrap()
   let id2 = host.node_by_testid("row-k2").unwrap()
@@ -209,11 +209,7 @@ test "controlled text_field, checkbox, segmented, and slider reject invalid edit
   )
 
   // Enable `echo_controlled=true` to prove re-entrant native echoes do NOT loop!
-  let (host, root) = @UiNativeTesting.mount_mock_root(
-    comp,
-    (),
-    echo_controlled=true,
-  )
+  let (host, root) = @UiNativeTesting.mount_root(comp, (), echo_controlled=true)
   let code_id = host.node_by_testid("code").unwrap()
   let chk_id = host.node_by_testid("chk").unwrap()
   let seg_id = host.node_by_testid("seg").unwrap()
@@ -363,7 +359,7 @@ test "Fragment, UiComp, UiEmitComp, keep_alive, ElemRef focus, host effects, and
         focused_ok: false,
         last_menu: "",
       })
-      .run_one(@UiNative.set_window_title_cmd("Initial Title"))
+      .run_one(@UiNative.set_window_title("Initial Title"))
     },
     update=fn(ctx, msg) {
       let m = ctx.model()
@@ -371,22 +367,22 @@ test "Fragment, UiComp, UiEmitComp, keep_alive, ElemRef focus, host effects, and
         SwitchTab(t) =>
           ctx
           .set({ ..m, tab: t, })
-          .run_one(@UiNative.set_window_title_cmd("Tab \{t}"))
+          .run_one(@UiNative.set_window_title("Tab \{t}"))
         ChildHit(n) => ctx.set({ ..m, child_events: n, })
         TogglePopover => ctx.set({ ..m, popover_open: !m.popover_open, })
         DismissPopover => ctx.set({ ..m, popover_open: false, })
         FocusSearch =>
           ctx.run_one(
-            @UiNative.focus_cmd(search_ref, on_done=fn(ok) { FocusResult(ok) }),
+            @UiNative.focus(search_ref, on_done=fn(ok) { FocusResult(ok) }),
           )
         BlurSearch =>
           ctx.run_one(
-            @UiNative.blur_cmd(search_ref, on_done=fn(ok) { FocusResult(!ok) }),
+            @UiNative.blur(search_ref, on_done=fn(ok) { FocusResult(!ok) }),
           )
         FocusResult(ok) => ctx.set({ ..m, focused_ok: ok, })
         CopyStatus =>
           ctx.run_one(
-            @UiNative.copy_clipboard_cmd("tab=\{m.tab},hits=\{m.child_events}"),
+            @UiNative.copy_clipboard("tab=\{m.tab},hits=\{m.child_events}"),
           )
         MenuPicked(id) => ctx.set({ ..m, last_menu: id, })
       }
@@ -436,10 +432,10 @@ test "Fragment, UiComp, UiEmitComp, keep_alive, ElemRef focus, host effects, and
     model_codec=@Ui.Codec::json(),
   )
 
-  let (host, root) = @UiNativeTesting.mount_mock_root(app, ())
+  let (host, root) = @UiNativeTesting.mount_root(app, ())
   assert_eq(host.window_title(), "Initial Title")
 
-  // 1. ElemRef lookup & focus_cmd / blur_cmd
+  // 1. ElemRef lookup & focus / blur
   let search_id = host.node_by_testid("search").unwrap()
   assert_eq(root.node_by_ref(search_ref), Some(search_id))
   root.send(FocusSearch)
@@ -492,7 +488,7 @@ test "Fragment, UiComp, UiEmitComp, keep_alive, ElemRef focus, host effects, and
 
   // 7. export_state_json -> fresh mount with hydrated_state restores root + child models!
   let exported = root.export_state_json()
-  let (host2, root2) = @UiNativeTesting.mount_mock_root(
+  let (host2, root2) = @UiNativeTesting.mount_root(
     app,
     (),
     hydrated_state=exported,
@@ -573,7 +569,7 @@ test "scroll, zstack, row_button, switch_, and search_field controlled guard end
             on_edit=fn(s) { EditSearch(s) },
             testid="sf",
           ),
-          @UiNative.switch_(
+          @UiNative.switch(
             title="Dark Mode",
             checked=m.dark_mode,
             on_change=fn(b) { ToggleDark(b) },
@@ -589,11 +585,7 @@ test "scroll, zstack, row_button, switch_, and search_field controlled guard end
       ])
     },
   )
-  let (host, root) = @UiNativeTesting.mount_mock_root(
-    comp,
-    (),
-    echo_controlled=true,
-  )
+  let (host, root) = @UiNativeTesting.mount_root(comp, (), echo_controlled=true)
   let sf = host.node_by_testid("sf").unwrap()
   let sw = host.node_by_testid("sw").unwrap()
   let row1 = host.node_by_testid("row1").unwrap()
@@ -623,5 +615,74 @@ test "scroll, zstack, row_button, switch_, and search_field controlled guard end
   host.click(row1)
   assert_eq(root.model().selected_row, 1)
   assert_eq(host.prop_of(row1, "surface"), Some(Surface(SelectedRow)))
+  root.dispose()
+}
+
+///|
+test "UiNative.component, TestDevice subscriptions, stack/link, and native widgets" {
+  let dev = @UiNativeTesting.TestDevice::new()
+  let hub = dev.hub()
+  let comp : @Ui.UiComp[Unit, (String, Double, String), String, @Ui.NoEnv] = @UiNative.component(
+    "DeviceScreen",
+    init=fn(ctx) { ctx.set(("light", 0.0, "")) },
+    update=fn(ctx, msg) {
+      let (scheme, width, url) = ctx.model()
+      if msg.has_prefix("S:") {
+        ctx.set((msg, width, url))
+      } else if msg.has_prefix("W:") {
+        ctx.set((scheme, 1280.0, url))
+      } else if msg.has_prefix("U:") {
+        ctx.set((scheme, width, msg))
+      } else {
+        ctx.set((scheme, width, url))
+      }
+    },
+    subscriptions=fn(_, _) {
+      [
+        hub.appearance_sub(fn(s) {
+          match s {
+            Dark => "S:dark"
+            Light => "S:light"
+          }
+        }),
+        hub.dimensions_sub(fn(d) { "W:\{d.width}" }),
+        hub.linking_sub(fn(u) { "U:\{u}" }),
+      ]
+    },
+    view=fn(_h, m) {
+      @UiNative.safe_area(insets=@UiNative.Insets::all(12.0), testid="safe", [
+        @UiNative.stack(
+          [
+            (
+              "home",
+              @UiNative.vstack([
+                @UiNative.label("\{m.0}|\{m.2}"),
+                @UiNative.link(
+                  "Go",
+                  href="/details",
+                  on_navigate=fn(u) { "U:" + u },
+                  testid="nav-link",
+                ),
+                @UiNative.activity_indicator(animating=true, testid="spinner"),
+              ]),
+            ),
+          ],
+          testid="screen-stack",
+        ),
+      ])
+    },
+  )
+  let (host, root) = @UiNativeTesting.mount_root(comp, ())
+  assert_true(host.node_by_testid("safe") is Some(_))
+  assert_true(host.node_by_testid("screen-stack") is Some(_))
+  assert_true(host.node_by_testid("spinner") is Some(_))
+
+  dev.set_color_scheme(Dark)
+  dev.set_dimensions(1280.0, 800.0, scale=2.0)
+  dev.open_deep_link("myapp://note/42")
+  assert_eq(root.model(), ("S:dark", 1280.0, "U:myapp://note/42"))
+
+  host.click(host.node_by_testid("nav-link").unwrap())
+  assert_eq(root.model().2, "U:/details")
   root.dispose()
 }

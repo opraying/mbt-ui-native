@@ -125,7 +125,7 @@ test "reconciler skips unchanged props, resets removed props, and uses LIS for m
     },
   )
 
-  let root = @UiNativeReconciler.mount_native_root(host, comp, ())
+  let root = @UiNativeReconciler.mount_root(host, comp, ())
   let vstack_id = children_map.get(0).unwrap()[0]
   let initial_kids = children_map.get(vstack_id).unwrap().copy()
   // [title, a, b, c, d]
@@ -211,7 +211,7 @@ test "schedule_flush coalesces multiple dirty notifications" {
       [@Ui.SubItem::from_signal("sig", sig, fn(v) { v })]
     },
   )
-  let root = @UiNativeReconciler.mount_native_root(host, comp, ())
+  let root = @UiNativeReconciler.mount_root(host, comp, ())
   assert_eq(commits, 1)
   commits = 0
   ignore(sig.set(1))
@@ -297,7 +297,7 @@ test "zero-VDOM dyn_label, dyn_progress, bind_color, bind_disabled, and RDynText
     },
   )
 
-  let root = @UiNativeReconciler.mount_native_root(host, comp, (), graph=g)
+  let root = @UiNativeReconciler.mount_root(host, comp, (), graph=g)
   assert_eq(view_renders.val, 1)
   assert_eq(commits, 1)
   let fps_id = testid_map.get("hud-fps").unwrap()

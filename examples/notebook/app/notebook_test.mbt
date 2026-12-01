@@ -1,6 +1,6 @@
 ///|
 test "Kestrel Travel Notebook mounts 3 panes with 9 notes, 10 tasks, and dynamic window title" {
-  let (host, root) = @UiNativeTesting.mount_mock_root(@app.notebook_app(), ())
+  let (host, root) = @UiNativeTesting.mount_root(@app.notebook_app(), ())
   assert_eq(root.model().documents.length(), 9)
   assert_eq(root.model().tasks.length(), 10)
   assert_eq(root.model().done_task_count(), 3)
@@ -34,7 +34,7 @@ test "Kestrel Travel Notebook mounts 3 panes with 9 notes, 10 tasks, and dynamic
 
 ///|
 test "Sidebar navigation, live search, and All|Today|Upcoming segmented filter" {
-  let (host, root) = @UiNativeTesting.mount_mock_root(@app.notebook_app(), ())
+  let (host, root) = @UiNativeTesting.mount_root(@app.notebook_app(), ())
 
   // Segmented filter: Today shows only Postcards from Naples (due=Today)
   let seg_id = host.node_by_testid("task-filter").unwrap()
@@ -91,7 +91,7 @@ test "Sidebar navigation, live search, and All|Today|Upcoming segmented filter" 
 
 ///|
 test "Creating a note via popover, adding a task, toggling tasks, archiving, clipboard copy, and state reload" {
-  let (host, root) = @UiNativeTesting.mount_mock_root(
+  let (host, root) = @UiNativeTesting.mount_root(
     @app.notebook_app(),
     (),
     echo_controlled=true,
@@ -176,7 +176,7 @@ test "Creating a note via popover, adding a task, toggling tasks, archiving, cli
 
 ///|
 test "Tag filtering, Hide Completed menu, Pin/Close reader actions, and Enter submission" {
-  let (host, root) = @UiNativeTesting.mount_mock_root(
+  let (host, root) = @UiNativeTesting.mount_root(
     @app.notebook_app(),
     (),
     echo_controlled=true,
@@ -265,7 +265,7 @@ fn abs_x_of(host : @UiNativeTesting.MockNativeHost, target : Int32) -> Double? {
 ///|
 test "LayoutTree geometry: reader-column max_width=680 centered, 3-col 1fr trip-stats-grid, and titlebar_safe_area" {
   // 1. macOS-like chromeless window (1440x900, titlebar_safe_left=76.0)
-  let (host, root) = @UiNativeTesting.mount_mock_root(
+  let (host, root) = @UiNativeTesting.mount_root(
     @app.notebook_app(),
     (),
     viewport_w=1440.0,
@@ -324,9 +324,11 @@ test "LayoutTree geometry: reader-column max_width=680 centered, 3-col 1fr trip-
     .unwrap()
   assert_eq(sec_title_open.x, 18.0)
 
-  // Collapse sidebar -> queue-toolbar now carries titlebar_safe_area (10 + 76 = 86)!
+  // Collapse sidebar -> smooth LayoutAnimation + queue-toolbar now carries titlebar_safe_area (10 + 76 = 86)!
   host.click(host.node_by_testid("sidebar-toggle").unwrap())
   assert_eq(root.model().show_sidebar, false)
+  assert_true(root.has_active_animations())
+  ignore(root.advance_frame_ms(200.0))
   let q_toggle_mac = host
     .frame_of(host.node_by_testid("sidebar-toggle").unwrap())
     .unwrap()
@@ -342,7 +344,7 @@ test "LayoutTree geometry: reader-column max_width=680 centered, 3-col 1fr trip-
   root.dispose()
 
   // 2. Linux / Web host (titlebar_safe_left=0.0): zero wasted left padding in both states!
-  let (host_lin, root_lin) = @UiNativeTesting.mount_mock_root(
+  let (host_lin, root_lin) = @UiNativeTesting.mount_root(
     @app.notebook_app(),
     (),
     viewport_w=1440.0,

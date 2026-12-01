@@ -9,7 +9,7 @@ import {
 }
 
 // Values
-pub fn[Props, Model, Msg] mount_in_dom(@Dom.Document, @Dom.Element, @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json) -> (DomNativeSurface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg])
+pub fn[Props, Model, Msg] mount(@Dom.Document, @Dom.Element, @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json) -> (DomNativeSurface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg])
 
 pub fn sf_symbol_to_glyph(String) -> String
 

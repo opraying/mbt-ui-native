@@ -44,6 +44,13 @@ priv struct AppKitNode {
   mut slider_max : Double
   mut slider_step : Double
   mut last_frame : @Taffy.Rect
+  mut opacity : Double
+  mut translate_x : Double
+  mut translate_y : Double
+  mut scale_x : Double
+  mut scale_y : Double
+  mut image_intrinsic_w : Double
+  mut image_intrinsic_h : Double
   mut parent_id : Int32
   children : Array[Int32]
   mut testid : String
@@ -63,8 +70,13 @@ pub struct AppKitSurface {
   priv next_node_id : Ref[Int32]
   priv mut window_title : String
   priv mut last_clipboard : String
+  priv mut last_shared : String
+  priv mut vibrate_count : Int32
   priv mut focused_node : Int32?
   priv mut flush_timer : @Foundation.NSTimer?
+  priv mut frame_timer : @Foundation.NSTimer?
+  priv custom_views : Map[String, @UiNativeReconciler.CustomViewSpec[Int32]]
+  priv mut share_handler : ((String) -> Bool)?
   priv window_subs : Array[@Objc2Runtime.Subscription]
   priv mut closed : Bool
 }
@@ -115,6 +127,13 @@ fn make_base_node(
     slider_max: 1.0,
     slider_step: 0.0,
     last_frame: @Taffy.Rect::new(x=0.0, y=0.0, w=0.0, h=0.0),
+    opacity: 1.0,
+    translate_x: 0.0,
+    translate_y: 0.0,
+    scale_x: 1.0,
+    scale_y: 1.0,
+    image_intrinsic_w: 0.0,
+    image_intrinsic_h: 0.0,
     parent_id: -1,
     children: [],
     testid: "",
@@ -164,11 +183,47 @@ pub fn AppKitSurface::new(window : @AppKit.NSWindow) -> AppKitSurface {
     next_node_id: { val: 1, },
     window_title: window.title(),
     last_clipboard: "",
+    last_shared: "",
+    vibrate_count: 0,
     focused_node: None,
     flush_timer: None,
+    frame_timer: None,
+    custom_views: Map([]),
+    share_handler: None,
     window_subs: [],
     closed: false,
   }
+}
+
+///|
+/// Register a custom native view implementation (`define_view`) for `NativeKind::Custom(name)`.
+pub fn AppKitSurface::define_view(
+  self : AppKitSurface,
+  name : String,
+  spec : @UiNativeReconciler.CustomViewSpec[Int32],
+) -> Unit {
+  self.custom_views[name] = spec
+}
+
+///|
+/// Register an optional custom share callback (e.g. for headless tests instead of presenting `NSSharingServicePicker`).
+pub fn AppKitSurface::set_share_handler(
+  self : AppKitSurface,
+  handler : ((String) -> Bool)?,
+) -> Unit {
+  self.share_handler = handler
+}
+
+///|
+/// Return the last text/JSON payload passed to `share` on this surface.
+pub fn AppKitSurface::last_shared(self : AppKitSurface) -> String {
+  self.last_shared
+}
+
+///|
+/// Return the number of `vibrate` / haptic invocations performed on this surface.
+pub fn AppKitSurface::vibrate_count(self : AppKitSurface) -> Int32 {
+  self.vibrate_count
 }
 
 ///|
@@ -666,6 +721,27 @@ fn AppKitSurface::create_node(
       prog.set_double_value(0.0)
       let base = make_base_node(id, kind, prog.as_nsview())
       { ..base, progress: Some(prog), }
+    }
+    Image => {
+      let iv = @AppKit.NSImageView::new()
+      iv.set_image_scaling(
+        @AppKit.NSImageScaling::scale_proportionally_up_or_down(),
+      )
+      iv.as_nsview().set_wants_layer(true)
+      let base = make_base_node(id, kind, iv.as_nsview())
+      { ..base, image_view: Some(iv), }
+    }
+    RefreshControl => {
+      let prog = @AppKit.NSProgressIndicator::new()
+      prog.set_style(@AppKit.NSProgressIndicatorStyle::spinning())
+      prog.set_indeterminate(true)
+      prog.as_nsview().set_hidden(true)
+      let base = make_base_node(id, kind, prog.as_nsview())
+      { ..base, progress: Some(prog), }
+    }
+    Custom(_) => {
+      let view = make_flipped_container_view()
+      make_base_node(id, kind, view)
     }
   }
   self.nodes[id] = node
@@ -1232,6 +1308,18 @@ fn AppKitSurface::set_prop(
             }
           None => ()
         }
+      } else if node.kind == RefreshControl {
+        match node.progress {
+          Some(prog) => {
+            prog.as_nsview().set_hidden(!b)
+            if b {
+              prog.start_animation()
+            } else {
+              prog.stop_animation()
+            }
+          }
+          None => ()
+        }
       }
     }
     Selected(sel_id) => {
@@ -1374,9 +1462,105 @@ fn AppKitSurface::set_prop(
         _ => ()
       }
       if node.kind == RowButton {
-        node.view.set_alpha_value(if d { 0.5 } else { 1.0 })
+        node.view.set_alpha_value(if d { 0.5 } else { node.opacity })
       }
     }
+    Opacity(op) => {
+      let clamped = if op < 0.0 { 0.0 } else if op > 1.0 { 1.0 } else { op }
+      node.opacity = clamped
+      node.view.set_alpha_value(clamped)
+    }
+    TranslateX(tx) => {
+      node.translate_x = tx
+      apply_transformed_frame(node)
+    }
+    TranslateY(ty) => {
+      node.translate_y = ty
+      apply_transformed_frame(node)
+    }
+    ScaleX(sx) => {
+      node.scale_x = sx
+      apply_transformed_frame(node)
+    }
+    ScaleY(sy) => {
+      node.scale_y = sy
+      apply_transformed_frame(node)
+    }
+    ImageSource(src) =>
+      match node.image_view {
+        Some(iv) => {
+          let loaded : @AppKit.NSImage? = match src {
+            FilePath(path) =>
+              if path.is_empty() {
+                None
+              } else {
+                let url = @Foundation.NSURL::file_url_with_path(path)
+                @AppKit.NSImage::new_with_contents_of_url(url)
+              }
+            RawBytes(data) =>
+              if data.length() == 0 {
+                None
+              } else {
+                @AppKit.NSImage::from_bytes(data)
+              }
+            Symbol(sym) =>
+              if sym.is_empty() {
+                None
+              } else {
+                match @AppKit.NSImage::image_with_system_symbol_name(sym) {
+                  Some(img) => {
+                    img.set_template(true)
+                    Some(img)
+                  }
+                  None => None
+                }
+              }
+          }
+          match loaded {
+            Some(img) => {
+              let sz = img.size()
+              node.image_intrinsic_w = sz.width
+              node.image_intrinsic_h = sz.height
+              iv.set_image(Some(img))
+              if node.color != Primary {
+                iv.set_content_tint_color(Some(resolve_color(node.color)))
+              }
+            }
+            None => {
+              node.image_intrinsic_w = 0.0
+              node.image_intrinsic_h = 0.0
+              iv.set_image(None)
+            }
+          }
+        }
+        None => ()
+      }
+    ImageFit(fit) =>
+      match node.image_view {
+        Some(iv) => {
+          let scaling = match fit {
+            Contain => @AppKit.NSImageScaling::scale_proportionally_up_or_down()
+            Cover => @AppKit.NSImageScaling::scale_proportionally_up_or_down()
+            Fill => @AppKit.NSImageScaling::scale_axes_independently()
+            Center => @AppKit.NSImageScaling::scale_none()
+          }
+          iv.set_image_scaling(scaling)
+        }
+        None => ()
+      }
+    PanEnabled(_)
+    | PanThreshold(_)
+    | PanAxis(_)
+    | PanCapture(_)
+    | PanCancelable(_)
+    | HoverEnabled(_)
+    | PressedSurface(_)
+    | HoverSurface(_)
+    | PressedOpacity(_)
+    | Sticky(_)
+    | ScrollOffsetX(_)
+    | ScrollOffsetY(_)
+    | CustomProp(_, _) => ()
   }
 }
 
@@ -1548,8 +1732,38 @@ fn AppKitSurface::measure_leaf(
         }
         None => (120.0, 16.0)
       }
+    Image => {
+      let w = if node.image_intrinsic_w > 0.0 {
+        node.image_intrinsic_w.ceil()
+      } else {
+        64.0
+      }
+      let h = if node.image_intrinsic_h > 0.0 {
+        node.image_intrinsic_h.ceil()
+      } else {
+        64.0
+      }
+      (w, h)
+    }
+    RefreshControl =>
+      match node.props.get("checked") {
+        Some(Checked(true)) => (avail_w.unwrap_or(140.0), 36.0)
+        _ => (0.0, 0.0)
+      }
     _ => (0.0, 0.0)
   }
+}
+
+///|
+fn apply_transformed_frame(node : AppKitNode) -> Unit {
+  let f = node.last_frame
+  let sx = if node.scale_x > 0.0 { node.scale_x } else { 1.0 }
+  let sy = if node.scale_y > 0.0 { node.scale_y } else { 1.0 }
+  let w = f.w * sx
+  let h = f.h * sy
+  let x = f.x + node.translate_x + (f.w - w) * 0.5
+  let y = f.y + node.translate_y + (f.h - h) * 0.5
+  node.view.set_frame(@CoreFoundation.CGRect::new(x, y, w, h))
 }
 
 ///|
@@ -1563,7 +1777,7 @@ fn AppKitSurface::set_frame(
 ) -> Unit {
   guard self.nodes.get(node_id) is Some(node) else { return }
   node.last_frame = @Taffy.Rect::new(x~, y~, w~, h~)
-  node.view.set_frame(@CoreFoundation.CGRect::new(x, y, w, h))
+  apply_transformed_frame(node)
   if node.kind != Popover {
     match node.backdrop_view {
       Some(bv) => bv.set_frame(@CoreFoundation.CGRect::new(0.0, 0.0, w, h))
@@ -1602,6 +1816,44 @@ fn AppKitSurface::set_scroll_content_size(
   node.content_view.set_frame(
     @CoreFoundation.CGRect::new(0.0, 0.0, doc_w, doc_h),
   )
+}
+
+///|
+fn AppKitSurface::set_scroll_offset(
+  self : AppKitSurface,
+  node_id : Int32,
+  x : Double,
+  y : Double,
+) -> Unit {
+  guard self.nodes.get(node_id) is Some(node) else { return }
+  if node.kind != Scroll {
+    return
+  }
+  guard node.scroll_view is Some(sv) else { return }
+  guard node.clip_view is Some(clip) else { return }
+  let cur = clip.as_nsview().bounds().origin
+  let scale = self.window.backing_scale_factor().max(1.0)
+  let same_x = (cur.x * scale).round() == (x * scale).round()
+  let same_y = (cur.y * scale).round() == (y * scale).round()
+  if same_x && same_y {
+    return
+  }
+  node.applying.val = true
+  clip.scroll_to_point(@CoreFoundation.CGPoint::new(x, y))
+  sv.reflect_scrolled_clip_view(clip)
+  node.applying.val = false
+}
+
+///|
+fn AppKitSurface::bring_to_front(
+  self : AppKitSurface,
+  parent_id : Int32,
+  child_id : Int32,
+) -> Unit {
+  guard self.nodes.get(parent_id) is Some(parent) else { return }
+  guard self.nodes.get(child_id) is Some(child) else { return }
+  // Re-adding a subview to FlippedContainerView raises it to the front z-order for pinned sticky headers.
+  parent.content_view.add_subview(child.view)
 }
 
 ///|
@@ -1730,8 +1982,169 @@ fn AppKitSurface::run_host_effect(
           }
         None => "false"
       }
+    "set_selection" =>
+      match target {
+        Some(id) =>
+          match self.nodes.get(id) {
+            Some(node) =>
+              match node.field {
+                Some(tf) => {
+                  let parts : Array[StringView] = []
+                  for p in arg.split(",") {
+                    parts.push(p)
+                  }
+                  if parts.length() == 2 {
+                    match
+                      (
+                        @UiNative.parse_double_wire(parts[0]),
+                        @UiNative.parse_double_wire(parts[1]),
+                      ) {
+                      (Some(s), Some(e)) => {
+                        let start = s.to_int().max(0)
+                        let end = e.to_int().max(start)
+                        ignore(
+                          self.window.make_first_responder(
+                            Some(focusable_responder(node)),
+                          ),
+                        )
+                        match tf.as_nscontrol().current_editor() {
+                          Some(editor) => {
+                            editor.set_selected_range(
+                              @Foundation.NSRange::new(
+                                start.to_uint64(),
+                                (end - start).to_uint64(),
+                              ),
+                            )
+                            "true"
+                          }
+                          None => "true"
+                        }
+                      }
+                      _ => "false"
+                    }
+                  } else {
+                    "false"
+                  }
+                }
+                None => "false"
+              }
+            None => "false"
+          }
+        None => "false"
+      }
+    "clear_text" =>
+      match target {
+        Some(id) =>
+          match self.nodes.get(id) {
+            Some(node) =>
+              match node.field {
+                Some(tf) => {
+                  node.applying.val = true
+                  node.last_text_value = ""
+                  tf.set_text("")
+                  node.applying.val = false
+                  self.emit_event(id, Edit(""))
+                  "true"
+                }
+                None => "false"
+              }
+            None => "false"
+          }
+        None => "false"
+      }
+    "dismiss_keyboard" => {
+      ignore(self.window.make_first_responder(None))
+      self.focused_node = None
+      "true"
+    }
+    "open_url" =>
+      if arg.is_empty() {
+        "false"
+      } else {
+        match @Foundation.NSURL::url_with_string(arg) {
+          Some(url) =>
+            if @AppKit.NSWorkspace::shared_workspace().open_url(url) {
+              "true"
+            } else {
+              "false"
+            }
+          None => "false"
+        }
+      }
+    "native_share" => {
+      self.last_shared = arg
+      match self.share_handler {
+        Some(cb) => if cb(arg) { "true" } else { "false" }
+        None => {
+          let ns_str = @Foundation.NSString::of(arg)
+          let items = @Foundation.NSArray::array_with_object(
+            ns_str.as_nsobject(),
+          )
+          let picker = @AppKit.NSSharingServicePicker::alloc().init_with_items(
+            items,
+          )
+          match self.window.content_view() {
+            Some(cv) => {
+              let b = cv.bounds()
+              picker.show_relative_to_rect(
+                @CoreFoundation.CGRect::new(
+                  b.size.width * 0.5,
+                  b.size.height * 0.5,
+                  1.0,
+                  1.0,
+                ),
+                of_view=cv,
+                preferred_edge=@Foundation.NSRectEdge::min_y(),
+              )
+              "true"
+            }
+            None => "false"
+          }
+        }
+      }
+    }
+    "native_vibrate" => {
+      self.vibrate_count += 1
+      let ok = @AppKit.perform_haptic(arg)
+      if !ok {
+        @AppKit.perform_generic_haptic()
+      }
+      "true"
+    }
+    "status_bar_style" => "true"
+    "accessibility_announce" => "true"
+    "back_exit" => "true"
     _ => ""
   }
+}
+
+///|
+fn AppKitSurface::schedule_frame(
+  self : AppKitSurface,
+  frame_cb : () -> Unit,
+) -> Unit {
+  if self.closed {
+    return
+  }
+  match self.frame_timer {
+    Some(old) => old.invalidate()
+    None => ()
+  }
+  let timer = @Foundation.NSTimer::scheduled_timer_with_time_interval_repeats(
+    0.0166667,
+    false,
+    block=fn(_t) {
+      self.frame_timer = None
+      if !self.closed {
+        frame_cb()
+      }
+    },
+  )
+  self.frame_timer = Some(timer)
+  @Foundation.NSRunLoop::main_run_loop().add_timer(
+    timer,
+    for_mode="kCFRunLoopCommonModes",
+  )
 }
 
 ///|
@@ -1796,6 +2209,7 @@ pub fn AppKitSurface::host_ops(
     },
     set_window_title=fn(title) { self.set_window_title(title) },
     schedule_flush=fn(cb) { self.schedule_flush(cb) },
+    schedule_frame=fn(cb) { self.schedule_frame(cb) },
     commit=fn() { self.commit() },
     engine_layout=true,
     viewport_size=fn() { self.viewport_size() },
@@ -1807,9 +2221,14 @@ pub fn AppKitSurface::host_ops(
     set_scroll_content_size=fn(id, doc_w, doc_h) {
       self.set_scroll_content_size(id, doc_w, doc_h)
     },
+    set_scroll_offset=fn(id, x, y) { self.set_scroll_offset(id, x, y) },
+    bring_to_front=fn(parent_id, child_id) {
+      self.bring_to_front(parent_id, child_id)
+    },
     set_popover_frame=fn(id, pop_w, pop_h) {
       self.set_popover_frame(id, pop_w, pop_h)
     },
+    custom_views=self.custom_views,
   )
 }
 
@@ -2134,25 +2553,49 @@ fn prop_to_json(prop : @UiNativeReconciler.NativeProp) -> @json.Json {
     | Min(v)
     | Max(v)
     | Step(v)
-    | AnchorWidth(v) => @json.Json::number(v)
+    | AnchorWidth(v)
+    | Opacity(v)
+    | TranslateX(v)
+    | TranslateY(v)
+    | ScaleX(v)
+    | ScaleY(v)
+    | PanThreshold(v)
+    | PressedOpacity(v)
+    | ScrollOffsetX(v)
+    | ScrollOffsetY(v) => @json.Json::number(v)
     Grow(b)
     | FillCross(b)
     | TitlebarSafeArea(b)
     | Vertical(b)
     | Horizontal(b)
+    | Sticky(b)
     | Border(b)
     | Selectable(b)
     | Checked(b)
     | Indeterminate(b)
     | Open(b)
+    | PanEnabled(b)
+    | PanCapture(b)
+    | PanCancelable(b)
+    | HoverEnabled(b)
     | Disabled(b) => @json.Json::boolean(b)
     Align(a) => @json.Json::string(a.to_token())
     Justify(j) => @json.Json::string(j.to_token())
     Wrap(w) => @json.Json::string(w.to_token())
-    Surface(s) => @json.Json::string(s.to_token())
+    Surface(s) | PressedSurface(s) | HoverSurface(s) =>
+      @json.Json::string(s.to_token())
     TextRole(r) => @json.Json::string(r.to_token())
     FontWeight(w) => @json.Json::string(w.to_token())
     Color(c) => @json.Json::string(c.to_token())
+    ImageSource(src) => @json.Json::string(Show::to_string(src))
+    ImageFit(fit) => @json.Json::string(fit.to_token())
+    PanAxis(a) => @json.Json::string(a.to_token())
+    CustomProp(_, v) =>
+      match v {
+        Str(s) => @json.Json::string(s)
+        Bool(b) => @json.Json::boolean(b)
+        Num(n) => @json.Json::number(n)
+      }
     GridColumns(tracks) | GridRows(tracks) => {
       let arr : Array[@json.Json] = Array(capacity=tracks.length())
       for t in tracks {
@@ -2322,6 +2765,13 @@ pub fn AppKitSurface::close(self : AppKitSurface) -> Unit {
     Some(t) => {
       t.invalidate()
       self.flush_timer = None
+    }
+    None => ()
+  }
+  match self.frame_timer {
+    Some(t) => {
+      t.invalidate()
+      self.frame_timer = None
     }
     None => ()
   }

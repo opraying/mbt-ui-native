@@ -2,6 +2,7 @@ import {
   "opraying/taffy/Taffy",
   "opraying/taffy/TaffyVirtual",
   "opraying/reactive/Reactive",
+  "opraying/reconciler/Reconciler",
   "opraying/ui/Ui",
   "opraying/ui-native/UiNative",
 }

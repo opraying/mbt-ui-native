@@ -1,27 +1,30 @@
-# Effect UI Native (`opraying/ui-native` v0.2.0)
+# Effect UI Native (`opraying/ui-native` v0.3.0)
 
-Pure-MoonBit declarative native UI built on `opraying/ui@0.3.0`, `opraying/reactive@0.1.0`, and `opraying/taffy@0.3.0` — running the **exact same MoonBit application** natively on **macOS (AppKit)**, **Linux (GTK4)**, **Web (HTML5 DOM)**, and **headless tests**, with **zero JavaScript engine** (`JavaScriptCore` / Hermes / V8), **zero WebView**, and **deterministic cross-platform Flexbox + CSS Grid layout** (`LayoutTree` + `TaffyVirtual` Fenwick virtualization + `OverlayBook` popover placement).
+Pure-MoonBit declarative native UI built on `opraying/ui@0.4.0`, `opraying/reactive@0.1.0`, `opraying/reconciler@0.1.0`, and `opraying/taffy@0.3.0` — running the **exact same MoonBit application** natively on **macOS (AppKit)**, **Linux (GTK4)**, **Web (HTML5 DOM)**, and **headless tests**, with **zero JavaScript engine** (`JavaScriptCore` / Hermes / V8), **zero WebView**, and **deterministic cross-platform Flexbox + CSS Grid layout** (`LayoutTree` + shared `@Ui.Virtualizer` + `OverlayBook` popover placement).
+
+## What's New in v0.3.0
+
+- **Native `Animation` & `LayoutAnimation`** (`UiNative/animation.mbt`): `AnimValue` (`timing`, `spring`, repeated-knot step-safe `interpolate`), reactive `bind_opacity`/`bind_translate_x`/`bind_translate_y`/`bind_scale`/`bind_anim_style`, and `configure_next_layout_animation` frame interpolation driven at 60fps on `UiAppKit` (`NSTimer`), `UiGtk` (`Widget::add_tick_callback`), and deterministically in `UiNativeTesting` (`advance_frame_ms`).
+- **Gestures & Native Containers** (`UiNative/gestures.mbt`): `pan` (`PanRecognizer` with threshold, axis lock, `(dx, dy, vx, vy)`, 100ms rest velocity reset, and touch takeover inside `pressable`/`scroll`), enhanced `pressable` (pressed/hover visual tokens + `on_hover`), `drawer` (backdrop click + swipe dismissal), `refresh_control` (pull-to-refresh on `scroll`), `keyboard_avoiding_view`, `set_selection` & `clear_text` host commands, blur-on-unmount for focused text fields, and `define_view` (`NativeKind::Custom(String)` + `CustomViewSpec[Node]`).
+- **`Image` & `ImageBackground`** (`UiNative/image.mbt`): `NativeKind::Image` supporting local file paths, zero-copy raw PNG/JPEG `Bytes`, and SF Symbol / icon sources with `ImageFit` (`Contain`/`Cover`/`Fill`/`Center`), corner radius, tint, and `image_background` overlay container across `UiAppKit` (`NSImageView`), `UiGtk` (`GtkPicture`), and `UiNativeTesting`.
+- **`NativeRouter` + `Stack` + `StackTransition` + `StackSwipe` + `BackHandler`** (`UiNative/router.mbt`): connects `@Ui.TypedRoutes` with `RouteStack`, `DeviceHub` deep links (`linking_sub`), LIFO `back_handler_sub`, animated push/pop `stack_transition` horizontal slide & fade, and left-edge `stack_swipe` back gesture.
+- **Complete Native `Device` Services** (`UiNative/device.mbt` + `UiNativeTesting/test_device.mbt`): `KeyboardState` + `dismiss_keyboard`, `AccessibilityState` + `announce_accessibility`, `LayoutDirection` (`Ltr`/`Rtl`), `StatusBarStyle`, `PlatformColor` resolver, `share` (`NSSharingServicePicker` / host callback), and `vibrate` / haptics (`NSHapticFeedbackManager`).
+- **Shared `@Ui.Virtualizer` `VirtualList` & Pinned Sticky Headers** (`UiNative/virtual_list.mbt` + `UiNativeReconciler`): dynamic `@Taffy.LayoutTree` row height measurement (`measure: true`), `ScrollTo` (`Index`/`Key`/`Offset`/`End` + `Align` + pixel-rounded landing), `maintainVisibleContentPosition` via `keys`, `follow_end`, horizontal & vertical axes, and z-ordered pinned `sticky` section headers with smooth push-off on macOS AppKit, GTK4, and `MockNativeHost`.
 
 ## Package Matrix
 
-| Package | Targets | Role |
-| --- | --- | --- |
-| `UiNative` | `native+js` | Semantic native widget DSL (22 `NativeKind`s including `Grid`, layout tokens `Justify`/`WrapMode`/`GridTrack`, `titlebar_safe_area`, `on_scroll`, Fenwick-backed `virtual_scroll`, `HostEffect` commands, and zero-VDOM reactive builders `dyn_label`/`dyn_paragraph`/`dyn_progress`/`bind_*`) |
-| `UiNativeReconciler` | `native+js` | Platform-agnostic LIS keyed reconciler + persistent incremental `@Taffy.LayoutTree` engine (`measure_leaf`/`set_frame`, `Scroll`/`Popover` sub-passes, `round_tree_cumulative`, `relayout()`, `frame_of`), per-widget `@Reactive.Owner` O(1) prop patching, controlled-widget guards, JSON state reload |
-| `UiNativeTesting` | `native+js` | Deterministic headless `MockNativeHost` with `engine_layout = true`, `frame_of`, `set_viewport`, `scroll_to`, `titlebar_safe_left`, and 10k-row `virtual_scroll` verification |
-| `UiAppKit` | `native` | Pure frame-driven macOS AppKit backend (`FlippedContainerView`, zero `NSStackView`/`NSLayoutConstraint`, `measure_leaf`/`set_frame`, `NSWindowDidResizeNotification` -> `relayout()`, Light/Dark Aqua `NSAppearance`, SF Symbols, Retina PNG capture) |
-| `UiGtk` | `native` | Pure frame-driven Linux GTK4 backend (`@Gtk.Fixed` + `@Gtk.Widget::measure` + `set_size_request`, `Grid`, `ScrolledWindow` scroll events, freedesktop icons, CSS themes) |
-| `UiNativeDom` | `js` | Browser HTML5 DOM backend (`engine_layout = false` native CSS Flexbox + CSS Grid, semantic ARIA roles, `scroll` events, CSS custom properties) |
-| `examples/notebook/app` | `native+js` | Full 3-pane **Kestrel Travel Notebook ("From Naples to the Alps")** (9 notes, 10 tasks, `titlebar_safe_area`, editorial `max_width=680` centered Reader column, 3-column `Grid` Trip Stats Strip, search, filters, popovers, archive banner) |
-| `examples/notebook/macos` | `native` | Thin macOS AppKit executable (`1.3 MB` release binary, zero `JavaScriptCore`, `--smoke-test`, live resize verification, `--screenshot` Light + `--screenshot-dark` Dark Retina PNG capture) |
-| `examples/notebook/linux` | `native` | Thin Linux GTK4 executable (`Gtk.Application`) |
-| `examples/notebook/web` | `js` | Thin Web DOM executable mounting into `#app` (`examples/notebook/web/index.html`) |
-
-## Binary Footprint (v0.2.0 Release)
-
-- **`examples/notebook/macos` (`opraying/ui-native` v0.2.0)**: **1.3 MB** single self-contained native Mach-O executable (includes full `opraying/taffy@0.3.0` Flexbox + CSS Grid + Fenwick layout engine, AppKit driver, and Notebook app) — links `AppKit.framework` & `Foundation.framework`, links **zero `JavaScriptCore.framework`**, needs **zero external JS bundle**.
-- **`effect-appkit-mvp` (prior JS-bridged architecture)**: `~1.0 MB` native host binary + `956 KB` `app.bundle.js` (`~1.95 MB` total) + runtime `JavaScriptCore` VM.
-- **`examples/notebook/web`**: `1.6 MB` standalone JS bundle (`dist/notebook-web.js`).
+| Package                   | Targets     | Role                                                                                                                                                                                                 |
+| ------------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `UiNative`                | `native+js` | Semantic native widget DSL (25 `NativeKind`s incl. `Grid`, `Image`, `RefreshControl`, `Custom(String)`), `Animation`/`LayoutAnimation`, `Pan`/`Drawer`/`KeyboardAvoidingView`, `NativeRouter`/`Stack`, `DeviceHub`, `@Ui.Virtualizer`-backed `VirtualList`, `HostEffect` commands |
+| `UiNativeReconciler`      | `native+js` | Platform-agnostic LIS keyed reconciler + persistent incremental `@Taffy.LayoutTree` engine, `LayoutAnimation` frame interpolation, sticky header pinning, gesture takeover, `define_view` hooks, blur-on-unmount, O(1) `@Reactive.Owner` prop patching, JSON state reload |
+| `UiNativeTesting`         | `native+js` | Deterministic headless `MockNativeHost` + `TestDevice` with `advance_frame_ms`, gesture simulation, sticky header frame & z-order assertions, `define_view`, and `@Ui.Virtualizer` verification      |
+| `UiAppKit`                | `native`    | Pure frame-driven macOS AppKit backend (`FlippedContainerView`, zero `NSStackView`/`NSLayoutConstraint`, `NSImageView`, 60fps `NSTimer` ticks, `NSSharingServicePicker`, `NSHapticFeedbackManager`, sticky z-ordering, Light/Dark Aqua, Retina PNG capture) |
+| `UiGtk`                   | `native`    | Pure frame-driven Linux GTK4 backend (`@Gtk.Fixed`, `@Gtk.Picture`, `@Gtk.Spinner`, `add_tick_callback`, sticky z-ordering, `ScrolledWindow` offset/scroll events, CSS themes)                       |
+| `UiNativeDom`             | `js`        | Browser HTML5 DOM compatibility backend (`engine_layout = false` native CSS Flexbox + CSS Grid, semantic ARIA roles, CSS sticky/transforms)                                                          |
+| `examples/notebook/app`   | `native+js` | Full 3-pane **Kestrel Travel Notebook ("From Naples to the Alps")** showcasing sticky queue headers, native `Image` badge, `LayoutAnimation` sidebar toggle, haptics, `Grid` stats, and popovers     |
+| `examples/notebook/macos` | `native`    | Thin macOS AppKit executable (zero `JavaScriptCore`, `--smoke-test`, live resize verification, `--screenshot` Light + `--screenshot-dark` Dark Retina PNG capture)                                   |
+| `examples/notebook/linux` | `native`    | Thin Linux GTK4 executable (`Gtk.Application`)                                                                                                                                                       |
+| `examples/notebook/web`   | `js`        | Thin Web DOM executable mounting into `#app` (`examples/notebook/web/index.html`)                                                                                                                    |
 
 ## Quick Commands
 
@@ -34,23 +37,13 @@ All commands automatically source `scripts/setup-env.sh` (using an isolated `_ca
 # Run full test suite (debug + release) on both native and js targets
 ./scripts/ui-native.sh test
 
-# Build release macOS binary and run automated real-NSWindow E2E smoke test
-./scripts/ui-native.sh smoke-macos
-
-# Run smoke test and capture Light + Dark Aqua full-window Retina PNG screenshots
+# Build release macOS binary and run automated real-NSWindow E2E smoke test + Light/Dark Retina screenshots
 ./scripts/ui-native.sh smoke-macos \
   --screenshot /path/to/window-light.png \
   --screenshot-dark /path/to/window-dark.png
-
-# Launch interactive 1280×820 macOS Kestrel Travel Notebook window
-# (includes View -> Light/Dark Appearance, live resize relayout, and ⌘R State Snapshot Reload)
-./scripts/ui-native.sh demo-macos
-
-# Build release Web JS bundle into dist/notebook-web.js
-./scripts/ui-native.sh build-web
 
 # Verify otool -L has zero JavaScriptCore and upstream repos are clean
 ./scripts/ui-native.sh verify-isolation
 ```
 
-See [DESIGN.md](DESIGN.md) for the `LayoutTree` engine, Fenwick `virtual_scroll`, `UiAppKit`/`UiGtk` frame-driven backend architecture, and controlled-widget guard details.
+See [DESIGN.md](DESIGN.md) for the `LayoutTree` engine, `@Ui.Virtualizer` & sticky header architecture, `Animation`/`LayoutAnimation` driver, gesture takeover, and platform backend details.

@@ -443,6 +443,41 @@ fn render_queue_pane(
     }
   }
 
+  let queue_scroll_nodes : Array[@Ui.ViewNode[NotebookMsg, @Ui.NoEnv]] = []
+  if !docs.is_empty() {
+    queue_scroll_nodes.push(
+      @UiNative.with_sticky(
+        @UiNative.hstack(
+          spacing=6.0,
+          padding=@UiNative.Insets::xy(8.0, 4.0),
+          align=Center,
+          surface=Window,
+          key="queue-sticky-hdr",
+          testid="queue-sticky-hdr",
+          [
+            @UiNative.label(
+              "\{m.section} · \{docs.length()} notes",
+              role=SectionHeader,
+              font_size=11.0,
+              weight=Semibold,
+              color=Secondary,
+            ),
+            @UiNative.spacer(),
+            @UiNative.label(
+              m.filter,
+              font_size=10.5,
+              weight=Medium,
+              color=Tertiary,
+            ),
+          ],
+        ),
+      ),
+    )
+  }
+  for node in list_nodes {
+    queue_scroll_nodes.push(node)
+  }
+
   let pane_children : Array[@Ui.ViewNode[NotebookMsg, @Ui.NoEnv]] = [
     @UiNative.hstack(
       spacing=6.0,
@@ -468,7 +503,9 @@ fn render_queue_pane(
         right=14.0,
       ),
       grow=true,
-      list_nodes,
+      key="queue-scroll",
+      testid="queue-scroll",
+      queue_scroll_nodes,
     ),
   ]
 
@@ -731,11 +768,21 @@ fn render_reader_pane(
 
       let meta_nodes : Array[@Ui.ViewNode[NotebookMsg, @Ui.NoEnv]] = [
         @UiNative.hstack(
+          spacing=5.0,
           padding=@UiNative.Insets::xy(8.0, 2.0),
           align=Center,
           surface=SubtleCard,
           corner_radius=8.0,
           [
+            @UiNative.image(
+              Symbol("mountain.2.fill"),
+              fit=Contain,
+              tint=Teal,
+              width=14.0,
+              height=14.0,
+              key="reader-hero-badge",
+              testid="reader-hero-badge",
+            ),
             @UiNative.label(
               doc.space,
               font_size=11.5,
@@ -1021,12 +1068,21 @@ pub fn notebook_app() -> @Ui.UiComp[Unit, NotebookModel, NotebookMsg, @Ui.NoEnv]
     model_codec=@Ui.Codec::json(),
     init=fn(ctx) {
       let m = initial_notebook()
-      ctx.set(m).run_one(@UiNative.set_window_title_cmd(window_title_for(m)))
+      ctx.set(m).run_one(@UiNative.set_window_title(window_title_for(m)))
     },
     update=fn(ctx, msg) {
       let m = ctx.model()
       match msg {
-        ToggleSidebar => ctx.set({ ..m, show_sidebar: !m.show_sidebar, })
+        ToggleSidebar =>
+          ctx
+          .set({ ..m, show_sidebar: !m.show_sidebar, })
+          .run_one(
+            @UiNative.configure_next_layout_animation(
+              @UiNative.LayoutAnimationConfig::ease_in_ease_out(
+                duration_ms=180.0,
+              ),
+            ),
+          )
         SetSection(sec) => {
           let mut first_doc = ""
           for d in m.documents {
@@ -1045,7 +1101,7 @@ pub fn notebook_app() -> @Ui.UiComp[Unit, NotebookModel, NotebookMsg, @Ui.NoEnv]
           }
           ctx
           .set(next)
-          .run_one(@UiNative.set_window_title_cmd(window_title_for(next)))
+          .run_one(@UiNative.set_window_title(window_title_for(next)))
         }
         SetFilter(f) => ctx.set({ ..m, filter: f, })
         SetQuery(q) => ctx.set({ ..m, query: q, })
@@ -1053,7 +1109,7 @@ pub fn notebook_app() -> @Ui.UiComp[Unit, NotebookModel, NotebookMsg, @Ui.NoEnv]
           let next = { ..m, document_id: id, status_toast: "", }
           ctx
           .set(next)
-          .run_one(@UiNative.set_window_title_cmd(window_title_for(next)))
+          .run_one(@UiNative.set_window_title(window_title_for(next)))
         }
         SetTaskDone(tid, checked) => {
           let next_tasks : Array[TravelTask] = []
@@ -1094,7 +1150,7 @@ pub fn notebook_app() -> @Ui.UiComp[Unit, NotebookModel, NotebookMsg, @Ui.NoEnv]
             }
             ctx
             .set(next)
-            .run_one(@UiNative.set_window_title_cmd(window_title_for(next)))
+            .run_one(@UiNative.set_window_title(window_title_for(next)))
           }
         }
         ToggleAddTaskPopover =>
@@ -1159,7 +1215,7 @@ pub fn notebook_app() -> @Ui.UiComp[Unit, NotebookModel, NotebookMsg, @Ui.NoEnv]
             }
             ctx
             .set(next)
-            .run_one(@UiNative.set_window_title_cmd(window_title_for(next)))
+            .run_one(@UiNative.set_window_title(window_title_for(next)))
           }
         }
         QueueMenuAction(act) =>
@@ -1181,13 +1237,14 @@ pub fn notebook_app() -> @Ui.UiComp[Unit, NotebookModel, NotebookMsg, @Ui.NoEnv]
             Some(doc) =>
               ctx
               .set(m)
-              .run_one(
-                @UiNative.copy_clipboard_cmd(format_note_for_clipboard(doc), on_done=fn(
+              .run([
+                @UiNative.copy_clipboard(format_note_for_clipboard(doc), on_done=fn(
                   res,
                 ) {
                   ClipboardCopied(res)
                 }),
-              )
+                @UiNative.vibrate(style=Generic),
+              ])
             None => ctx.set(m)
           }
         ClipboardCopied(_) =>
@@ -1209,7 +1266,7 @@ pub fn notebook_app() -> @Ui.UiComp[Unit, NotebookModel, NotebookMsg, @Ui.NoEnv]
               let next = { ..m, document_id: "", }
               ctx
               .set(next)
-              .run_one(@UiNative.set_window_title_cmd(window_title_for(next)))
+              .run_one(@UiNative.set_window_title(window_title_for(next)))
             }
             _ => ctx.set(m)
           }

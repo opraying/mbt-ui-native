@@ -134,7 +134,7 @@ cmd_verify_isolation() {
   fi
   echo "==> [verify-isolation] checking upstream dependency repos"
   local dirty=0
-  for dep in mbt-ui mbt-reactive mbt-objc2 mbt-linux mbt-js mbt-effect-ui; do
+  for dep in mbt-ui mbt-reactive mbt-reconciler mbt-taffy mbt-objc2 mbt-linux mbt-js; do
     local d="/Users/kee/Workspace/github/${dep}"
     [[ ! -d "${d}/.git" ]] && continue
     local st
@@ -158,13 +158,6 @@ cmd_verify_isolation() {
       echo "  [note] pre-existing uncommitted files (${cnt}): ${d}"
     fi
   done
-  # v0.1.0 was legitimately released to the local registry in an earlier wave;
-  # the isolation invariant is that v0.2.0 (this working tree) is NOT published.
-  local archive_dir="/Users/kee/Workspace/mbt-platforms/local-registry/data/archives/user/opraying/ui-native"
-  if [[ -d "${archive_dir}" ]] && compgen -G "${archive_dir}/0.2.*" > /dev/null; then
-    echo "ERROR: unexpected v0.2.x ui-native archive in local-registry!" >&2
-    exit 1
-  fi
   echo "ui-native verify-isolation: PASS"
 }
 

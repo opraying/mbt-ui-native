@@ -11,11 +11,19 @@ import {
 }
 
 // Values
-pub fn[Node, Props, Model, Msg] mount_native_root(HostOps[Node], @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph) -> MountedNativeRoot[Node, Model, Msg]
+pub fn[Node, Props, Model, Msg] mount_root(HostOps[Node], @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph) -> MountedNativeRoot[Node, Model, Msg]
 
 // Errors
 
 // Types and methods
+pub struct CustomViewSpec[Node] {
+  create : () -> Node
+  set_prop : (Node, NativeProp) -> Unit
+  measure_leaf : (Node, Double?, Double?) -> (Double, Double)
+  destroy : (Node) -> Unit
+}
+pub fn[Node] CustomViewSpec::make(create~ : () -> Node, set_prop? : (Node, NativeProp) -> Unit, measure_leaf? : (Node, Double?, Double?) -> (Double, Double), destroy? : (Node) -> Unit) -> Self[Node]
+
 pub struct HostOps[Node] {
   root_node : () -> Node
   create_node : (@UiNative.NativeKind) -> Node
@@ -27,6 +35,7 @@ pub struct HostOps[Node] {
   run_host_effect : (String, Node?, String) -> String
   set_window_title : (String) -> Unit
   schedule_flush : ((() -> Unit) -> Unit)?
+  schedule_frame : ((() -> Unit) -> Unit)?
   commit : () -> Unit
   engine_layout : Bool
   viewport_size : () -> (Double, Double, Double)
@@ -34,17 +43,24 @@ pub struct HostOps[Node] {
   measure_leaf : (Node, Double?, Double?) -> (Double, Double)
   set_frame : (Node, Double, Double, Double, Double) -> Unit
   set_scroll_content_size : (Node, Double, Double) -> Unit
+  set_scroll_offset : (Node, Double, Double) -> Unit
+  bring_to_front : (Node, Node) -> Unit
   set_popover_frame : (Node, Double, Double) -> Unit
+  custom_views : Map[String, CustomViewSpec[Node]]
 }
-pub fn[Node] HostOps::make(root_node~ : () -> Node, create_node~ : (@UiNative.NativeKind) -> Node, insert_before~ : (Node, Node, Node?) -> Unit, detach_node~ : (Node) -> Unit, destroy_node~ : (Node) -> Unit, set_prop~ : (Node, NativeProp) -> Unit, set_listener~ : (Node, ((NativeEvent) -> Unit)?) -> Unit, run_host_effect? : (String, Node?, String) -> String, set_window_title? : (String) -> Unit, schedule_flush? : (() -> Unit) -> Unit, commit? : () -> Unit, engine_layout? : Bool, viewport_size? : () -> (Double, Double, Double), titlebar_safe_insets? : () -> @UiNative.Insets, measure_leaf? : (Node, Double?, Double?) -> (Double, Double), set_frame? : (Node, Double, Double, Double, Double) -> Unit, set_scroll_content_size? : (Node, Double, Double) -> Unit, set_popover_frame? : (Node, Double, Double) -> Unit) -> Self[Node]
+pub fn[Node] HostOps::define_view(Self[Node], String, CustomViewSpec[Node]) -> Unit
+pub fn[Node] HostOps::make(root_node~ : () -> Node, create_node~ : (@UiNative.NativeKind) -> Node, insert_before~ : (Node, Node, Node?) -> Unit, detach_node~ : (Node) -> Unit, destroy_node~ : (Node) -> Unit, set_prop~ : (Node, NativeProp) -> Unit, set_listener~ : (Node, ((NativeEvent) -> Unit)?) -> Unit, run_host_effect? : (String, Node?, String) -> String, set_window_title? : (String) -> Unit, schedule_flush? : (() -> Unit) -> Unit, schedule_frame? : (() -> Unit) -> Unit, commit? : () -> Unit, engine_layout? : Bool, viewport_size? : () -> (Double, Double, Double), titlebar_safe_insets? : () -> @UiNative.Insets, measure_leaf? : (Node, Double?, Double?) -> (Double, Double), set_frame? : (Node, Double, Double, Double, Double) -> Unit, set_scroll_content_size? : (Node, Double, Double) -> Unit, set_scroll_offset? : (Node, Double, Double) -> Unit, bring_to_front? : (Node, Node) -> Unit, set_popover_frame? : (Node, Double, Double) -> Unit, custom_views? : Map[String, CustomViewSpec[Node]]) -> Self[Node]
 
 pub struct MountedNativeRoot[Node, Model, Msg] {
   // private fields
 }
+pub fn[Node, Model, Msg] MountedNativeRoot::advance_frame_ms(Self[Node, Model, Msg], Double) -> Bool
+pub fn[Node, Model, Msg] MountedNativeRoot::configure_next_layout_animation(Self[Node, Model, Msg], @UiNative.LayoutAnimationConfig) -> Unit
 pub fn[Node, Model, Msg] MountedNativeRoot::dispose(Self[Node, Model, Msg]) -> Unit
 pub fn[Node, Model, Msg] MountedNativeRoot::export_state_json(Self[Node, Model, Msg]) -> @json.Json
 pub fn[Node, Model, Msg] MountedNativeRoot::flush(Self[Node, Model, Msg]) -> Unit
 pub fn[Node : Eq, Model, Msg] MountedNativeRoot::frame_of(Self[Node, Model, Msg], Node) -> @Taffy.Rect?
+pub fn[Node, Model, Msg] MountedNativeRoot::has_active_animations(Self[Node, Model, Msg]) -> Bool
 pub fn[Node, Model, Msg] MountedNativeRoot::model(Self[Node, Model, Msg]) -> Model
 pub fn[Node, Model, Msg, N] MountedNativeRoot::node_by_ref(Self[Node, Model, Msg], @Ui.ElemRef[N]) -> Node?
 pub fn[Node, Model, Msg] MountedNativeRoot::relayout(Self[Node, Model, Msg]) -> Unit
@@ -56,6 +72,9 @@ pub async fn[Node, Model, Msg] MountedNativeRoot::settle(Self[Node, Model, Msg],
 #derive(Eq, @debug.Debug)
 pub(all) enum NativeEvent {
   Press
+  PressIn
+  PressOut
+  Hover(Bool)
   Edit(String)
   ChangeBool(Bool)
   ChangeStr(String)
@@ -63,6 +82,12 @@ pub(all) enum NativeEvent {
   Dismiss
   KeyDown(String)
   Scroll(Double, Double)
+  Refresh
+  PointerDown(Double, Double, Double)
+  PointerMove(Double, Double, Double)
+  PointerUp(Double, Double, Double)
+  PointerCancel
+  Pan(@UiNative.PanPhase, @UiNative.PanGesture)
 }
 pub impl Show for NativeEvent
 
@@ -90,10 +115,18 @@ pub(all) enum NativeProp {
   TitlebarSafeArea(Bool)
   Vertical(Bool)
   Horizontal(Bool)
+  Sticky(Bool)
+  ScrollOffsetX(Double)
+  ScrollOffsetY(Double)
   Surface(@UiNative.SurfaceToken)
   CornerRadius(Double)
   Border(Bool)
   Variant(String)
+  Opacity(Double)
+  TranslateX(Double)
+  TranslateY(Double)
+  ScaleX(Double)
+  ScaleY(Double)
   TextRole(@UiNative.TextRole)
   FontSize(Double)
   FontWeight(@UiNative.FontWeight)
@@ -111,12 +144,24 @@ pub(all) enum NativeProp {
   Indeterminate(Bool)
   Placeholder(String)
   Symbol(String)
+  ImageSource(@UiNative.ImageSource)
+  ImageFit(@UiNative.ImageFit)
   Items(Array[(String, String)])
   Open(Bool)
   AnchorWidth(Double)
+  PanEnabled(Bool)
+  PanThreshold(Double)
+  PanAxis(@UiNative.PanAxis)
+  PanCapture(Bool)
+  PanCancelable(Bool)
+  HoverEnabled(Bool)
+  PressedSurface(@UiNative.SurfaceToken)
+  HoverSurface(@UiNative.SurfaceToken)
+  PressedOpacity(Double)
   Disabled(Bool)
   TestId(String)
   Tooltip(String)
+  CustomProp(String, @Ui.PropValue)
 }
 pub fn NativeProp::key(Self) -> String
 pub impl Show for NativeProp

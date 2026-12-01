@@ -25,7 +25,7 @@ test "flex_grow 1:2 proportional split and max_width=680 centered inside 1280 co
       ])
     },
   )
-  let (host, root) = @UiNativeTesting.mount_mock_root(
+  let (host, root) = @UiNativeTesting.mount_root(
     comp,
     (),
     viewport_w=1280.0,
@@ -100,7 +100,7 @@ test "grid columns [Fr(1), Fr(2), Px(100)] compute exact column widths and devic
   // Fr(1) = 100, Fr(2) = 200, Px(100) = 100
   // Offsets: col0 x=0 w=100, col1 x=110 w=200, col2 x=320 w=100
   // Rows: row0 y=0 h=60, row1 y=68 h=80
-  let (host, root) = @UiNativeTesting.mount_mock_root(
+  let (host, root) = @UiNativeTesting.mount_root(
     comp,
     (),
     viewport_w=1280.0,
@@ -140,11 +140,7 @@ test "grid columns [Fr(1), Fr(2), Px(100)] compute exact column widths and devic
       )
     },
   )
-  let (fhost, froot) = @UiNativeTesting.mount_mock_root(
-    frac_comp,
-    (),
-    scale=2.0,
-  )
+  let (fhost, froot) = @UiNativeTesting.mount_root(frac_comp, (), scale=2.0)
   let f0 = fhost.frame_of(fhost.node_by_testid("f0").unwrap()).unwrap()
   let f1 = fhost.frame_of(fhost.node_by_testid("f1").unwrap()).unwrap()
   let f2 = fhost.frame_of(fhost.node_by_testid("f2").unwrap()).unwrap()
@@ -220,7 +216,7 @@ test "Scroll unbounded document height and Popover auto-sized + viewport-clamped
       ])
     },
   )
-  let (host, root) = @UiNativeTesting.mount_mock_root(
+  let (host, root) = @UiNativeTesting.mount_root(
     comp,
     (),
     viewport_w=800.0,
@@ -282,7 +278,7 @@ test "set_viewport + mounted.relayout updates frames with 0 extra view() calls a
       ])
     },
   )
-  let (host, root) = @UiNativeTesting.mount_mock_root(
+  let (host, root) = @UiNativeTesting.mount_root(
     comp,
     (),
     viewport_w=1280.0,
@@ -348,7 +344,7 @@ test "10,000-row virtual_scroll mounts < 40 live native nodes and updates window
       )
     },
   )
-  let (host, root) = @UiNativeTesting.mount_mock_root(
+  let (host, root) = @UiNativeTesting.mount_root(
     comp,
     (),
     viewport_w=800.0,
@@ -416,7 +412,7 @@ test "ZStack alignment, Spacer push, Divider thickness, and horizontal Scroll su
       ])
     },
   )
-  let (host, root) = @UiNativeTesting.mount_mock_root(
+  let (host, root) = @UiNativeTesting.mount_root(
     comp,
     (),
     viewport_w=1000.0,

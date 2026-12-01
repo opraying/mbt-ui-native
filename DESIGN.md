@@ -1,6 +1,6 @@
-# Effect UI Native (`opraying/ui-native` v0.2.0) — Architecture & Design
+# Effect UI Native (`opraying/ui-native` v0.3.0) — Architecture & Design
 
-`opraying/ui-native` brings MoonBit's TEA + fine-grained reactive component architecture (`opraying/ui@0.3.0` + `opraying/reactive@0.1.0`) and deterministic Flexbox + CSS Grid layout engine (`opraying/taffy@0.3.0`) directly to **native OS toolkits** (macOS AppKit, Linux GTK4) and **Web HTML5 DOM** with **zero JavaScript engine**, **zero WebView**, and **zero handwritten C/ObjC bridge glue** in application code.
+`opraying/ui-native` brings MoonBit's TEA + fine-grained reactive component architecture (`opraying/ui@0.4.0` + `opraying/reactive@0.1.0` + `opraying/reconciler@0.1.0`) and deterministic Flexbox + CSS Grid layout engine (`opraying/taffy@0.3.0`) directly to **native OS toolkits** (macOS AppKit, Linux GTK4) and **Web HTML5 DOM** with **zero JavaScript engine**, **zero WebView**, and **zero handwritten C/ObjC bridge glue** in application code.
 
 ## 1. Architecture Overview
 
@@ -14,69 +14,70 @@
                                            ▼
                      ┌────────────────────────────────────────────┐
                      │         `UiNative` (Semantic DSL)          │
-                     │   22 `NativeKind`s (incl. `Grid`), tokens, │
-                     │   Fenwick `virtual_scroll`, `HostEffect`s  │
+                     │   • 25 `NativeKind`s (`Image`, `Custom`)   │
+                     │   • `Animation` & `LayoutAnimation`        │
+                     │   • `Pan`/`Pressable`/`Drawer`/`Refresh`   │
+                     │   • `NativeRouter` + `StackTransition`     │
+                     │   • `DeviceHub` + `@Ui.Virtualizer` list   │
                      └─────────────────────┬──────────────────────┘
                                            │ renders @Ui.RenderedNode
                                            ▼
                      ┌────────────────────────────────────────────┐
                      │      `UiNativeReconciler` (Core Engine)    │
-                     │   • Persistent `@Taffy.LayoutTree` pass   │
-                     │   • `Scroll` & `Popover` sub-layout passes │
-                     │   • `round_tree_cumulative` pixel snapping │
-                     │   • Keyed LIS minimal child moves          │
-                     │   • O(1) `@Reactive.Owner` prop patching   │
-                     │   • Centralized controlled-widget guards   │
-                     │   • JSON state export & in-place reload    │
+                     │   • Persistent `@Taffy.LayoutTree` pass    │
+                     │   • `Scroll` sticky pinning & `Popover`    │
+                     │   • `LayoutAnimation` frame interpolation  │
+                     │   • `Pan`/`Pressable`/`Scroll` takeover    │
+                     │   • `define_view` custom widget hooks      │
+                     │   • Keyed LIS moves + O(1) `@Reactive`     │
+                     │   • Controlled guards + blur-on-unmount    │
                      └───────┬──────────┬──────────┬──────────┬───┘
                              │          │          │          │
        HostOps[Int32]        │          │          │          │
        (measure_leaf/        │          │          │          │
-        set_frame)           ▼          ▼          ▼          ▼
-                     ┌──────────┐┌──────────┐┌──────────┐┌────────────────┐
-                     │ UiAppKit ││  UiGtk   ││UiNative  ││UiNativeTesting │
-                     │  macOS   ││  Linux   ││   Dom    ││  Headless Mock │
-                     │ Flipped  ││ GtkFixed ││ Web CSS  ││  LayoutTree    │
-                     │  NSView  ││  GTK4    ││ Flex/Grid││  native + js   │
-                     └──────────┘└──────────┘└──────────┘└────────────────┘
+        set_frame/           ▼          ▼          ▼          ▼
+        schedule_frame) ┌──────────┐┌──────────┐┌──────────┐┌────────────────┐
+                        │ UiAppKit ││  UiGtk   ││UiNative  ││UiNativeTesting │
+                        │  macOS   ││  Linux   ││   Dom    ││  Headless Mock │
+                        │ Flipped  ││ GtkFixed ││ Web CSS  ││  + TestDevice  │
+                        │  NSView  ││  GTK4    ││ Compat   ││  native + js   │
+                        └──────────┘└──────────┘└──────────┘└────────────────┘
 ```
 
 ## 2. Core Design Decisions
 
 ### A. Semantic Native DSL (`UiNative`)
-- Encodes 22 portable `NativeKind` primitives (`Root`, `VStack`, `HStack`, `ZStack`, `Grid`, `Scroll`, `Spacer`, `Divider`, `Popover`, `Label`, `Paragraph`, `Icon`, `Button`, `RowButton`, `Checkbox`, `Switch`, `Segmented`, `MenuButton`, `SearchField`, `TextField`, `Slider`, `Progress`) onto `@Ui.ViewNode[Msg, R]` using structured `"ui:<kind>"` tags and typed `@Ui.PropValue`s (including 4 zero-allocation numeric padding props `pad_top`/`pad_right`/`pad_bottom`/`pad_left`).
-- Exposes portable layout tokens (`Align`, `Justify`, `WrapMode`, `GridTrack` (`Px`/`Fr`/`Percent`/`Auto`/`MinMaxPxFr`), `Insets`, `TextRole`, `FontWeight`, `ColorToken`, `SurfaceToken`) plus `max_width`, `max_height`, `flex_grow`, `flex_shrink`, `titlebar_safe_area`, and `on_scroll`.
-- **Fenwick-Backed `virtual_scroll` (`UiNative/virtual_list.mbt`)**: Uses `@TaffyVirtual.Fenwick::from_sizes` (`compute_virtual_window`) to compute the visible `[start_index, end_index)` slice and top/bottom spacer heights in $O(\log N)$ time, keeping 10,000-row lists under ~40 live OS widgets.
-- Exposes host effects as pure `@Ui.IssuedCmd` values (`set_window_title_cmd`, `copy_clipboard_cmd`, `focus_cmd`, `blur_cmd`) without breaking TEA purity.
+
+- **25 Portable `NativeKind` Primitives**: `Root`, `VStack`, `HStack`, `ZStack`, `Grid`, `Scroll`, `Spacer`, `Divider`, `Popover`, `Label`, `Paragraph`, `Icon`, `Image`, `Button`, `RowButton`, `Checkbox`, `Switch`, `Segmented`, `MenuButton`, `SearchField`, `TextField`, `Slider`, `Progress`, `RefreshControl`, and extensible `Custom(String)` (`"ui:custom:<name>"`).
+- **Native `Animation` & `LayoutAnimation` (`UiNative/animation.mbt`)**:
+  - `AnimValue` wraps a `@Reactive.Signal[Double]` with `timing` (`Linear`/`EaseIn`/`EaseOut`/`EaseInOut`/`CubicBezier`), sub-stepped harmonic `spring`, and repeated-knot step-safe `interpolate`.
+  - Reactive bindings (`bind_opacity`, `bind_translate_x`, `bind_translate_y`, `bind_scale`, `bind_anim_style`) patch native views in O(1) with zero VDOM re-renders.
+  - `configure_next_layout_animation(config)` arms smooth `@Taffy.LayoutTree` frame interpolation across moved/resized nodes on the next commit.
+- **Gestures & Native Containers (`UiNative/gestures.mbt`)**:
+  - `PanRecognizer` + `pan` implement configurable movement thresholds, axis lock (`Horizontal`/`Vertical`/`Any`), `(x0, y0, move_x, move_y, dx, dy, vx, vy)` payloads, 100ms rest velocity reset, and touch takeover against `pressable` and `scroll`.
+  - Enhanced `pressable` (`on_press_in`/`on_press_out`/`on_hover`, pressed/hover visual tokens), `drawer` (backdrop click + horizontal swipe dismissal), `refresh_control` (pull-to-refresh on `scroll`), `keyboard_avoiding_view` (`Padding`/`Height`/`Position`), and `custom_view` for `HostOps::define_view`.
+- **`Image` & `ImageBackground` (`UiNative/image.mbt`)**:
+  - Supports `FilePath(String)`, zero-copy process-local `RawBytes(Bytes)`, and `Symbol(String)` with `ImageFit` (`Contain`/`Cover`/`Fill`/`Center`), `corner_radius`, `tint`, and `image_background` overlay composition.
+- **`NativeRouter` + `Stack` + `StackTransition` + `StackSwipe` + `BackHandler` (`UiNative/router.mbt`)**:
+  - Connects `@Ui.TypedRoutes[Route]` and `RouteStack[Route]` to `DeviceHub` deep links (`path_of` prefix boundary validation + `deep_link_sub`) and bottom-priority LIFO `back_sub` (screen-level `back_handler_sub` intercepts before router pop before app exit).
+  - `stack` supports `StackTransition::Slide` (horizontal slide + parallax) and `Fade`, plus left-edge `stack_swipe` drag-to-pop with velocity commit evaluation.
+- **Complete Native `DeviceHub` Services (`UiNative/device.mbt`, `UiNative/effects.mbt`)**:
+  - Reactive subscriptions for `Appearance`, `Dimensions`, `AppState`, `Linking`, `KeyboardState`, `AccessibilityState`, `LayoutDirection` (`Ltr`/`Rtl`), and LIFO `BackHandler`.
+  - `PlatformColor` resolver (`Semantic`/`Adaptive`/`Token`) and host commands (`set_window_title`, `copy_clipboard`, `focus`, `blur`, `set_selection`, `clear_text`, `dismiss_keyboard`, `open_url`, `alert`, `set_status_bar_style`, `share`, `vibrate`, `announce_accessibility`, `back_exit`).
+- **Shared `@Ui.Virtualizer` `VirtualList` (`UiNative/virtual_list.mbt`)**:
+  - `VirtualListState`, `virtual_list_view`, and `virtual_list_component` delegate windowing, sticky selection, and scroll target reconciliation to `opraying/ui@0.4.0`'s `@Ui.Virtualizer`.
+  - Feeds `@Taffy.LayoutTree` measured item sizes (`on_layout`) back into `Virtualizer::update(..., MeasuredItemSize)`, supports `ScrollTo` (`Index`/`Key`/`Offset`/`End` + `Align`) with native pixel-rounded landing (`native_scroll_landed`), `maintainVisibleContentPosition` via `keys`, `follow_end`, horizontal & vertical axes, and automatic `with_sticky` marking on sticky indices.
+  - Preserves legacy Fenwick `compute_virtual_window` / `virtual_scroll` for static callers.
 
 ### B. Platform-Independent Reconciler & `LayoutTree` Engine (`UiNativeReconciler`)
-- **Extended `HostOps[Node]`**: Combines widget lifecycle (`root_node`, `create_node`, `insert_before`, `detach_node`, `destroy_node`, `set_prop`, `set_listener`, `run_host_effect`, `set_window_title`, `schedule_flush`, `commit`) with pure frame-driven layout hooks (`engine_layout`, `viewport_size`, `titlebar_safe_insets`, `measure_leaf`, `set_frame`, `set_scroll_content_size`, `set_popover_frame`).
-- **Persistent Incremental `@Taffy.LayoutTree` (`layout_engine.mbt`)**:
-  - Computes full CSS Flexbox and CSS Grid geometry in pure MoonBit, querying native text/control intrinsic sizes via `measure_leaf(node, avail_w, avail_h)`.
-  - Runs dedicated sub-layout passes for `Scroll` (unbounded scroll axis -> `set_scroll_content_size`) and `Popover` (`@TaffyVirtual.overlay_place_fitted` viewport clamping -> `set_popover_frame`).
-  - Applies `round_tree_cumulative` at the display's backing scale factor (`1.0` / `2.0` Retina) so adjacent flex/grid siblings have zero subpixel seams.
-  - Emits `set_frame` only when a node's rounded `@Taffy.Rect` actually changes, and exposes `MountedNativeRoot::relayout()` to recompute all frames on window resize with **zero** `view()` re-renders and `MountedNativeRoot::frame_of(Node)` for geometry inspection.
-- **Titlebar Safe Area**: Containers marked `titlebar_safe_area=true` automatically merge the host's `titlebar_safe_insets()` (`left=76.0` on chromeless macOS windows, `Insets::zero()` on Linux and Web), eliminating hardcoded platform offsets.
-- **Keyed LIS Reconciliation & O(1) Reactive Bindings**: Uses `@Reactive.longest_increasing_subsequence` for minimal sibling moves, and binds `dyn_label`/`dyn_paragraph`/`dyn_progress`/`bind_*` thunks under per-widget `@Reactive.Owner`s so high-frequency updates patch native widgets in O(1) without VDOM re-renders.
-- **Centralized Controlled-Widget Guards**: Tracks `wanted` vs. `actual` values and a `syncing` re-entrancy guard inside the reconciler for `TextField`, `SearchField`, `Checkbox`, `Switch`, `Segmented`, and `Slider`.
-- **Pure-MoonBit State Snapshot Reload**: `@Ui.Codec::json()` powers `export_state_json()` + `reload_state_json(json)` for in-place state-preserving reloads without any JS runtime.
+
+- **Extended `HostOps[Node]`**: Adds `schedule_frame`, `set_scroll_offset`, `bring_to_front`, and `custom_views` (`HostOps::define_view`) alongside widget lifecycle and `LayoutTree` geometry hooks.
+- **Pinned Sticky Section Headers**: `layout_scroll_subpass` and live `NativeEvent::Scroll` updates pin direct `Sticky(true)` children flush at the scroll viewport start, smoothly pushing them off when the next sticky header approaches, and raise pinned headers to the front z-order via `HostOps::bring_to_front` with zero VDOM re-renders.
+- **Event/Send Effect Batching & Blur-on-Unmount**: Batches synchronous `HostEffect`s (like `layout_animation`) before flushing layout so animations arm deterministically across both sync and async hosts, and explicitly blurs focused `TextField`/`SearchField` widgets on unmount.
 
 ### C. Platform Backends
-- **`UiAppKit` (`supported_targets = "native"`)**: Direct Objective-C FFI via `opraying/objc2@0.1.4` (`AppKit`, `Foundation`, `CoreFoundation`).
-  - Runs with `engine_layout = true` using lightweight `FlippedContainerView` (`isFlipped -> true`, `translatesAutoresizingMaskIntoConstraints = true`) positioned purely via `set_frame` — **zero `NSStackView`** and **zero `NSLayoutConstraint`** conflicts (cutting non-test driver code from `3,081` LOC in v0.1.0 to `2,866` LOC in v0.2.0, with `controls.mbt` reduced from `491` to `280` LOC).
-  - Wires `NSWindowDidResizeNotification` directly to `mounted.relayout()`, hooks `NSViewBoundsDidChangeNotification` for `NativeEvent::Scroll`, propagates Light/Dark `NSAppearance` immediately across open windows, renders crisp template SF Symbols (`NSBezelStyle::toolbar()` for menus/toolbar buttons, transparent `Spacer`), and provides `frame_by_testid`, `scroll_testid`, and TCC-free Retina PNG capture (`capture_window_png`). Links **zero `JavaScriptCore`**.
-- **`UiGtk` (`supported_targets = "native"`)**: Direct GTK4 FFI via `opraying/linux@0.1.5` (`Gtk`, `Gdk`, `GLib`, `Pango`). Runs with `engine_layout = true` over `@Gtk.Fixed` containers (`put`/`move_`/`remove`), `@Gtk.Widget::set_size_request`, and `@Gtk.Widget::measure` for `measure_leaf`, supporting `Grid`, `MaxWidth`, `Popover` auto-sizing, and `ScrolledWindow` scroll events.
-- **`UiNativeDom` (`supported_targets = "js"`)**: Direct Browser DOM FFI via `opraying/js@0.2.0` (`Dom`, `JsRuntime`). Runs with `engine_layout = false` so browser native CSS Flexbox and CSS Grid (`display: grid`, `grid-template-columns`/`rows`, `max-width`, `justify-content`, `flex-wrap`, `scroll` events) handle responsive layout natively.
-- **`UiNativeTesting` (`supported_targets = "native+js"`)**: Deterministic in-memory `MockNativeHost` running the exact same `engine_layout = true` `LayoutTree` pass, exposing `frame_of`, `scroll_content_size_of`, `popover_size_of`, `set_viewport`, `scroll_to`, `titlebar_safe_left`, and `live_node_count`.
 
-## 3. Comparison: Pure-Native `ui-native` v0.2.0 vs. JS-Bridged `effect-appkit-mvp`
-
-| Dimension | `effect-appkit-mvp` (JS-Bridged) | `opraying/ui-native` v0.2.0 (Pure Native) |
-| --- | --- | --- |
-| App execution runtime | `JavaScriptCore` VM (`JSContext`) | Compiled MoonBit native binary (AOT) |
-| Layout engine | Ad-hoc AutoLayout / `NSStackView` | Deterministic `opraying/taffy@0.3.0` Flexbox + CSS Grid (`LayoutTree`) |
-| Virtualization & Overlays | Manual | `@TaffyVirtual.Fenwick` ($O(\log N)$) + `overlay_place_fitted` |
-| Shipped macOS artifacts | `~1.0 MB` host exe + `956 KB` `app.bundle.js` (`~1.95 MB` total) | **Single `1.3 MB` executable** (zero JS bundle) |
-| Linked JS engine | `JavaScriptCore.framework` | **None** (`otool -L` verified) |
-| Multi-target reuse | macOS + JSC only | **macOS (AppKit) + Linux (GTK4) + Web (DOM) + Headless tests** |
-| State preservation | Global JS callbacks + `JSContext` swap | Pure-MoonBit `@Ui.Codec::json()` (`export_state_json` / `reload_state_json`) |
+- **`UiAppKit` (`supported_targets = "native"`)**: Direct Objective-C FFI via `opraying/objc2@0.1.4` (`AppKit`, `Foundation`, `CoreFoundation`). Supports `NSImageView` (`FilePath`/`RawBytes`/`Symbol` + `ImageFit` + tint), 60fps `NSTimer` animation frame ticks, `Opacity` & `Translate`/`Scale` frames, `FlippedContainerView` z-ordered pinned sticky headers, `NSSharingServicePicker` (+ test share hook), `NSHapticFeedbackManager`, `set_selection`/`clear_text`, and TCC-free Retina PNG capture. Links **zero `JavaScriptCore`**.
+- **`UiGtk` (`supported_targets = "native"`)**: Direct GTK4 FFI via `opraying/linux@0.1.5` (`Gtk`, `Gdk`, `GLib`, `Pango`). Supports `@Gtk.Picture` (`FilePath` + `@Gdk.Texture::new_from_bytes` + `ContentFit`), `@Gtk.Spinner` for `RefreshControl`, `Widget::add_tick_callback` frame ticks, `Widget::set_opacity`, `@Gtk.Fixed` sticky z-order raising (`insert_after`), and `Editable::select_region`.
+- **`UiNativeDom` (`supported_targets = "js"`)**: Minimal-compat Browser HTML5 DOM backend (`engine_layout = false`, CSS `position: sticky`, `opacity`, `transform`, `<img>`) keeping `moon check --target js` and web tests 0-warning green.
+- **`UiNativeTesting` (`supported_targets = "native+js"`)**: Deterministic `MockNativeHost` + `TestDevice` running the exact same `engine_layout = true` `LayoutTree` pass with `advance_frame_ms`, gesture simulation (`pointer_*`, `hover`, `press_in`/`press_out`, `trigger_refresh`), sticky header frame & `front_child_of` assertions, `define_view`, and device service simulation.
