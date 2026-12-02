@@ -276,44 +276,10 @@ fn resolve_text_alignment(align : @UiNative.Align) -> @UIKit.NSTextAlignment {
 
 ///|
 fn system_symbol_image(name : String, point_size~ : Double = 0.0) -> @UIKit.UIImage? {
-  guard is_uikit_available() else { return None }
   if name.is_empty() {
     return None
   }
-  let raw = @Objc2Runtime.msg_send_id_id_class(
-    @Objc2Runtime.class_get(b"UIImage"),
-    @Objc2Runtime.sel_register(b"systemImageNamed:"),
-    @Foundation.NSString::of(name).as_object(),
-    @Objc2Runtime.Other,
-  )
-  match raw {
-    None => None
-    Some(o) => {
-      let base = @UIKit.UIImage::from_object(o)
-      let sized = if point_size > 0.0 {
-        let cfg = @UIKit.UIImageSymbolConfiguration::configuration_with_point_size(
-          point_size,
-        )
-        base.image_by_applying_symbol_configuration(cfg).unwrap_or(base)
-      } else {
-        base
-      }
-      Some(
-        sized.image_with_rendering_mode(
-          @UIKit.UIImageRenderingMode::always_template(),
-        ),
-      )
-    }
-  }
-}
-
-///|
-fn set_uiaction_title(action : @UIKit.UIAction, title : String) -> Unit {
-  @Objc2Runtime.msg_send_void_id(
-    action.as_object(),
-    @Objc2Runtime.sel_register(b"setTitle:"),
-    @Foundation.NSString::of(title).as_object(),
-  )
+  @UIKit.UIImage::system_symbol(name, point_size~, always_template=true)
 }
 
 ///|
@@ -329,12 +295,6 @@ fn has_active_ime_marked_text(tf : @UIKit.UITextField) -> Bool {
   guard is_uikit_available() else { return false }
   tf.as_uitextinput().marked_text_range() is Some(_)
 }
-
-///|
-let scroll_delegate_counter : Ref[Int32] = { val: 0 }
-
-///|
-let pan_target_counter : Ref[Int32] = { val: 0 }
 
 ///|
 priv struct UIKitNode {
@@ -356,6 +316,7 @@ priv struct UIKitNode {
   mut popover_overlay : @UIKit.UIView?
   mut popover_backdrop : @UIKit.UIButton?
   mut pan_recognizer_gr : @UIKit.UIPanGestureRecognizer?
+  mut pan_recognizer_sub : @Objc2Runtime.Subscription?
   mut pan_enabled : Bool
   mut pan_axis : @UiNative.PanAxis
   mut surface_token : @UiNative.SurfaceToken
@@ -454,6 +415,7 @@ fn make_base_node(
     popover_overlay: None,
     popover_backdrop: None,
     pan_recognizer_gr: None,
+    pan_recognizer_sub: None,
     pan_enabled: false,
     pan_axis: Any,
     surface_token: None,
@@ -1126,7 +1088,7 @@ fn rebuild_menu_button_menu(
     let action = @UIKit.UIAction::action_with_handler(fn(_act) {
       surface.emit_event(node_id, ChangeStr(item_id))
     })
-    set_uiaction_title(action, item_label)
+    action.set_title(item_label)
     elems.push(action.as_uimenuelement())
   }
   let arr = @Foundation.NSArrayOf::from_array(elems)
@@ -1144,6 +1106,13 @@ fn UIKitSurface::ensure_pan_gesture(
     return
   }
   if !node.pan_enabled {
+    match node.pan_recognizer_sub {
+      Some(sub) => {
+        sub.cancel()
+        node.pan_recognizer_sub = None
+      }
+      None => ()
+    }
     match node.pan_recognizer_gr {
       Some(gr) => {
         node.view.remove_gesture_recognizer(gr.as_uigesturerecognizer())
@@ -1156,67 +1125,45 @@ fn UIKitSurface::ensure_pan_gesture(
   if node.pan_recognizer_gr is Some(_) {
     return
   }
-  pan_target_counter.val += 1
   let node_id = node.id
-  let target_opt = @Objc2Runtime.ClassDecl::new(
-      "MbtUiUIKitPanTarget_\{@Objc2Runtime.image_id()}_\{pan_target_counter.val}",
-    )
-    .action("onPan:", fn(_me, sender) {
-      match sender {
-        Some(obj) => {
-          let pan = @UIKit.UIPanGestureRecognizer::from_object(obj)
-          let gr = pan.as_uigesturerecognizer()
-          let st = @Objc2Runtime.msg_send_i64(
-            gr.as_object(),
-            @Objc2Runtime.sel_register(b"state"),
-          )
-          let loc = gr.location_in_view(Some(self.root_view))
-          let tr = pan.translation_in_view(Some(self.root_view))
-          let vel = pan.velocity_in_view(Some(self.root_view))
-          let touches = gr.number_of_touches().to_int()
-          let (dx, dy) = match node.pan_axis {
-            Horizontal => (tr.x, 0.0)
-            Vertical => (0.0, tr.y)
-            Any => (tr.x, tr.y)
-          }
-          let g : @UiNative.PanGesture = {
-            x0: loc.x - dx,
-            y0: loc.y - dy,
-            move_x: loc.x,
-            move_y: loc.y,
-            dx,
-            dy,
-            vx: vel.x,
-            vy: vel.y,
-            active_touches: touches,
-          }
-          if st == @UIKit.UIGestureRecognizerState::began().to_raw() {
-            self.emit_event(node_id, Pan(Start, g))
-          } else if st == @UIKit.UIGestureRecognizerState::changed().to_raw() {
-            self.emit_event(node_id, Pan(Move, g))
-          } else if st == @UIKit.UIGestureRecognizerState::ended().to_raw() {
-            self.emit_event(node_id, Pan(End, g))
-          } else if st == @UIKit.UIGestureRecognizerState::cancelled().to_raw() ||
-            st == @UIKit.UIGestureRecognizerState::failed().to_raw() {
-            self.emit_event(node_id, Pan(Cancel, g))
-          }
-        }
-        None => ()
-      }
-    })
-    .instance()
-  match target_opt {
-    Some(target) => {
-      let pan = @UIKit.UIPanGestureRecognizer::new_with_target(
-        target=@Foundation.NSObject::from_object(target),
-        action=@Objc2Runtime.sel_register(b"onPan:"),
-      )
-      node.view.add_gesture_recognizer(pan.as_uigesturerecognizer())
-      node.pan_recognizer_gr = Some(pan)
-      node.subs.push(@Objc2Runtime.Subscription::new(fn() { ignore(target) }))
+  let pan = @UIKit.UIPanGestureRecognizer::new()
+  let sub = pan.on_pan(fn(p) {
+    let gr = p.as_uigesturerecognizer()
+    let st = gr.state()
+    let loc = gr.location_in_view(Some(self.root_view))
+    let tr = p.translation_in_view(Some(self.root_view))
+    let vel = p.velocity_in_view(Some(self.root_view))
+    let touches = gr.number_of_touches().to_int()
+    let (dx, dy) = match node.pan_axis {
+      Horizontal => (tr.x, 0.0)
+      Vertical => (0.0, tr.y)
+      Any => (tr.x, tr.y)
     }
-    None => ()
-  }
+    let g : @UiNative.PanGesture = {
+      x0: loc.x - dx,
+      y0: loc.y - dy,
+      move_x: loc.x,
+      move_y: loc.y,
+      dx,
+      dy,
+      vx: vel.x,
+      vy: vel.y,
+      active_touches: touches,
+    }
+    if st == @UIKit.UIGestureRecognizerState::began() {
+      self.emit_event(node_id, Pan(Start, g))
+    } else if st == @UIKit.UIGestureRecognizerState::changed() {
+      self.emit_event(node_id, Pan(Move, g))
+    } else if st == @UIKit.UIGestureRecognizerState::ended() {
+      self.emit_event(node_id, Pan(End, g))
+    } else if st == @UIKit.UIGestureRecognizerState::cancelled() ||
+      st == @UIKit.UIGestureRecognizerState::failed() {
+      self.emit_event(node_id, Pan(Cancel, g))
+    }
+  })
+  node.view.add_gesture_recognizer(pan.as_uigesturerecognizer())
+  node.pan_recognizer_gr = Some(pan)
+  node.pan_recognizer_sub = Some(sub)
 }
 
 ///|
@@ -1386,28 +1333,14 @@ fn UIKitSurface::create_node(
       )
       let n : UIKitNode = { ..base, scroll_view: Some(sv) }
       if is_uikit_available() {
-        scroll_delegate_counter.val += 1
-        let del_decl = @Objc2Runtime.ClassDecl::new(
-            "MbtUiUIKitScrollDelegate_\{@Objc2Runtime.image_id()}_\{scroll_delegate_counter.val}",
-          )
-          |> @UIKit.UIScrollViewDelegate::on_scroll_view_did_scroll(fn(
-            _me,
-            scroll_v,
-          ) {
+        n.subs.push(
+          sv.on_did_scroll(fn(scroll_v) {
             if !n.applying.val {
               let off = scroll_v.content_offset()
               self.emit_event(id, Scroll(off.x, off.y))
             }
-          })
-        match del_decl.instance() {
-          Some(del_obj) => {
-            sv.set_delegate(
-              Some(@UIKit.UIScrollViewDelegate::from_object(del_obj)),
-            )
-            n.subs.push(@Objc2Runtime.Subscription::new(fn() { ignore(del_obj) }))
-          }
-          None => ()
-        }
+          }),
+        )
       }
       n
     }
@@ -1853,6 +1786,13 @@ fn UIKitSurface::destroy_node(self : UIKitSurface, node_id : Int32) -> Unit {
   }
   match node.scroll_view {
     Some(sv) => sv.set_delegate(None)
+    None => ()
+  }
+  match node.pan_recognizer_sub {
+    Some(sub) => {
+      sub.cancel()
+      node.pan_recognizer_sub = None
+    }
     None => ()
   }
   match node.pan_recognizer_gr {

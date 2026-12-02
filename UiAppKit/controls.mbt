@@ -4,57 +4,20 @@
 /// color/font/alignment resolvers, and Light/Dark-aware button & symbol styling.
 
 ///|
-let flipped_container_decl : Ref[@Objc2Runtime.ClassDecl?] = { val: None, }
-
-///|
-let flipped_clip_decl : Ref[@Objc2Runtime.ClassDecl?] = { val: None, }
-
-///|
 let passthrough_box_decl : Ref[@Objc2Runtime.ClassDecl?] = { val: None, }
 
 ///|
 fn make_flipped_container_view() -> @AppKit.NSView {
-  let decl = match flipped_container_decl.val {
-    Some(d) => d
-    None => {
-      let d = @Objc2Runtime.ClassDecl::deriving(
-          "MbtUiAppKitFlippedContainerView_\{@Objc2Runtime.image_id()}",
-          @AppKit.NSView::static_class(),
-        )
-        |> @AppKit.NSView::on_is_flipped(fn(_) { true })
-      flipped_container_decl.val = Some(d)
-      d
-    }
-  }
-  let v = match decl.instance() {
-    Some(obj) => @AppKit.NSView::from_object(obj)
-    None =>
-      @AppKit.NSView::with_frame(
-        @CoreFoundation.CGRect::new(0.0, 0.0, 0.0, 0.0),
-      )
-  }
+  let v = @AppKit.NSView::flipped_with_frame(
+    @CoreFoundation.CGRect::new(0.0, 0.0, 0.0, 0.0),
+  )
   v.set_translates_autoresizing_mask_into_constraints(true)
   v
 }
 
 ///|
 fn make_flipped_clip_view() -> @AppKit.NSClipView {
-  let decl = match flipped_clip_decl.val {
-    Some(d) => d
-    None => {
-      let d = @Objc2Runtime.ClassDecl::deriving(
-          "MbtUiAppKitFlippedClipView_\{@Objc2Runtime.image_id()}",
-          @AppKit.NSClipView::static_class(),
-        )
-        |> @AppKit.NSView::on_is_flipped(fn(_) { true })
-      flipped_clip_decl.val = Some(d)
-      d
-    }
-  }
-  match decl.instance() {
-    Some(obj) => @AppKit.NSClipView::from_object(obj)
-    None => @AppKit.NSClipView::alloc().init()
-  }
+  @AppKit.NSClipView::flipped()
 }
 
 ///|
