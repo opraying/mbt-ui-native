@@ -69,7 +69,9 @@ test "Light and Dark ARGB token palettes are distinct and opaque" {
   let light_card = @UiAndroid.surface_argb(Card, dark=false)
   let dark_card = @UiAndroid.surface_argb(Card, dark=true)
   assert_true(light_card != dark_card)
-  assert_true(@UiAndroid.border_argb(dark=false) != @UiAndroid.border_argb(dark=true))
+  assert_true(
+    @UiAndroid.border_argb(dark=false) != @UiAndroid.border_argb(dark=true),
+  )
 
   let light_primary = @UiAndroid.color_argb(Primary, dark=false)
   let dark_primary = @UiAndroid.color_argb(Primary, dark=true)

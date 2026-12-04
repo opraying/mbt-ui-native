@@ -112,10 +112,7 @@ fn run_smoke_assertions(
   )
 
   // 6. Toggle task, select text size, copy note, and verify JSON state reload
-  assert_cond(
-    surface.click_testid("sec-Tasks"),
-    "failed to click sec-Tasks",
-  )
+  assert_cond(surface.click_testid("sec-Tasks"), "failed to click sec-Tasks")
   assert_cond(
     surface.toggle_testid("task-check-hut", true),
     "failed to toggle task-check-hut",

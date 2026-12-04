@@ -1349,8 +1349,30 @@ fn GtkSurface::set_prop(
     | Sticky(_)
     | ScrollOffsetX(_)
     | ScrollOffsetY(_)
+    | ClassName(_)
+    | Chrome(_)
     | CustomProp(_, _) => ()
   }
+}
+
+///|
+fn GtkSurface::apply_visuals(
+  self : GtkSurface,
+  id : Int32,
+  visuals : @FabricStyle.NodeVisuals,
+  _patch : @FabricStyle.VisualPatch,
+) -> Unit {
+  guard self.nodes.get(id) is Some(node) else { return }
+  let w = node.outer_widget()
+  w.set_visible(!visuals.view.hidden)
+  let op = if visuals.view.opacity < 0.0 {
+    0.0
+  } else if visuals.view.opacity > 1.0 {
+    1.0
+  } else {
+    visuals.view.opacity
+  }
+  w.set_opacity(op)
 }
 
 ///|
@@ -1822,6 +1844,7 @@ pub fn GtkSurface::host_ops(
       self.measure_leaf(id, avail_w, avail_h)
     },
     set_frame=fn(id, x, y, w, h) { self.set_frame(id, x, y, w, h) },
+    apply_visuals=fn(id, vis, patch) { self.apply_visuals(id, vis, patch) },
     set_scroll_content_size=fn(id, w, h) {
       self.set_scroll_content_size(id, w, h)
     },

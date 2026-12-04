@@ -29,6 +29,14 @@ priv struct LiveNode[Node] {
   mut last_scroll_size : (Double, Double)?
   mut last_popover_size : (Double, Double)?
   mut pan_recognizer : @UiNative.PanRecognizer?
+  mut class_name : String
+  mut chrome_override : @FabricStyle.ChromeMode?
+  mut hovered : Bool
+  mut pressed : Bool
+  focused : Bool
+  mut tracked_states : UInt32
+  mut resolved_layout : @Taffy.LayoutStyle?
+  mut committed_visuals : @FabricStyle.NodeVisuals?
 }
 
 ///|
@@ -133,6 +141,7 @@ fn[Node] flatten_rendered(
         capacity=props.length() + 1,
       )
       let mut has_testid = false
+      let mut keep_alive = false
       let mut has_pad_nums = false
       let mut pad_top = 0.0
       let mut pad_right = 0.0
@@ -140,6 +149,7 @@ fn[Node] flatten_rendered(
       let mut pad_left = 0.0
       for pair in props {
         match pair {
+          ("keep_alive", Bool(ka)) => keep_alive = ka
           ("pad_top", Num(v)) => {
             has_pad_nums = true
             pad_top = v
@@ -247,6 +257,7 @@ fn[Node] flatten_rendered(
           dyn_props=decoded_dyn_props,
           events=merge_dom_events(events),
           children=flat_children,
+          keep_alive~,
         ),
       )
     }
@@ -374,10 +385,12 @@ fn[Node] ensure_node_listener(
   active_pressed : Ref[LiveNode[Node]?],
   live : LiveNode[Node],
   flush_if_dirty : () -> Unit,
+  on_state_change : (LiveNode[Node]) -> Unit,
 ) -> Unit {
   let has_pan = live.pan_recognizer is Some(_)
   let need_listener = live.has_events ||
     has_pan ||
+    live.tracked_states != 0U ||
     (live.kind.is_controlled() && live.has_controlled_prop) ||
     live.kind == Scroll
   if live.listening == need_listener {
@@ -498,27 +511,48 @@ fn[Node] ensure_node_listener(
       }
       match ev {
         Press => {
+          let was_pressed = live.pressed
+          live.pressed = false
           match active_pressed.val {
             Some(cur) if cur.id == live.id => active_pressed.val = None
             _ => ()
+          }
+          if was_pressed &&
+            (live.tracked_states & @Tailwind.TW_STATE_PRESSED) != 0U {
+            on_state_change(live)
           }
           dispatch_any(["click", "press"], @Ui.DomEventPayload::make())
           finish_dispatch()
         }
         PressIn => {
+          let changed = !live.pressed
+          live.pressed = true
           active_pressed.val = Some(live)
+          if changed && (live.tracked_states & @Tailwind.TW_STATE_PRESSED) != 0U {
+            on_state_change(live)
+          }
           dispatch_any(["press_in"], @Ui.DomEventPayload::make())
           finish_dispatch()
         }
         PressOut => {
+          let changed = live.pressed
+          live.pressed = false
           match active_pressed.val {
             Some(cur) if cur.id == live.id => active_pressed.val = None
             _ => ()
+          }
+          if changed && (live.tracked_states & @Tailwind.TW_STATE_PRESSED) != 0U {
+            on_state_change(live)
           }
           dispatch_any(["press_out"], @Ui.DomEventPayload::make())
           finish_dispatch()
         }
         Hover(entered) => {
+          let changed = live.hovered != entered
+          live.hovered = entered
+          if changed && (live.tracked_states & @Tailwind.TW_STATE_HOVERED) != 0U {
+            on_state_change(live)
+          }
           dispatch_any(["hover"], @Ui.DomEventPayload::make(checked=entered))
           finish_dispatch()
         }
@@ -698,6 +732,11 @@ pub struct MountedNativeRoot[Node, Model, Msg] {
   priv advance_frame_fn : (Double) -> Bool
   priv configure_layout_anim_fn : (@UiNative.LayoutAnimationConfig) -> Unit
   priv has_active_anims_fn : () -> Bool
+  priv set_design_system_fn : (@TailwindTokens.DesignSystemSpec) -> Unit
+  priv set_dark_mode_fn : (Bool) -> Unit
+  priv set_window_active_fn : (Bool) -> Unit
+  priv set_reduce_motion_fn : (Bool) -> Unit
+  priv set_rtl_fn : (Bool) -> Unit
   priv reload_fn : (Json) -> Unit
   priv dispose_fn : () -> Unit
 }
@@ -756,11 +795,56 @@ pub fn[Node, Model, Msg] MountedNativeRoot::configure_next_layout_animation(
 }
 
 ///|
-/// Return `true` if any `AnimValue` or `LayoutAnimation` frame interpolation is currently active.
+/// Return `true` if any `AnimValue`, `LayoutAnimation`, or Tailwind CSS transition is currently active.
 pub fn[Node, Model, Msg] MountedNativeRoot::has_active_animations(
   self : MountedNativeRoot[Node, Model, Msg],
 ) -> Bool {
   (self.has_active_anims_fn)()
+}
+
+///|
+/// Switch the active Fabric `DesignSystemSpec` (`default`, `shadcn`, `8bit`, or custom) and restyle immediately.
+pub fn[Node, Model, Msg] MountedNativeRoot::set_design_system(
+  self : MountedNativeRoot[Node, Model, Msg],
+  design : @TailwindTokens.DesignSystemSpec,
+) -> Unit {
+  (self.set_design_system_fn)(design)
+}
+
+///|
+/// Toggle dark mode for Fabric Tailwind `dark:*` utilities and restyle immediately.
+pub fn[Node, Model, Msg] MountedNativeRoot::set_dark_mode(
+  self : MountedNativeRoot[Node, Model, Msg],
+  dark : Bool,
+) -> Unit {
+  (self.set_dark_mode_fn)(dark)
+}
+
+///|
+/// Update host window key/active status for `window-inactive:*` utilities and inactive dimming.
+pub fn[Node, Model, Msg] MountedNativeRoot::set_window_active(
+  self : MountedNativeRoot[Node, Model, Msg],
+  active : Bool,
+) -> Unit {
+  (self.set_window_active_fn)(active)
+}
+
+///|
+/// Toggle reduced motion preference (suppresses Fabric transition interpolation when `true`).
+pub fn[Node, Model, Msg] MountedNativeRoot::set_reduce_motion(
+  self : MountedNativeRoot[Node, Model, Msg],
+  reduce : Bool,
+) -> Unit {
+  (self.set_reduce_motion_fn)(reduce)
+}
+
+///|
+/// Toggle RTL layout direction for logical Fabric Tailwind utilities (`ps-*`, `pe-*`, `ms-*`, `me-*`).
+pub fn[Node, Model, Msg] MountedNativeRoot::set_rtl(
+  self : MountedNativeRoot[Node, Model, Msg],
+  rtl : Bool,
+) -> Unit {
+  (self.set_rtl_fn)(rtl)
 }
 
 ///|
@@ -855,8 +939,41 @@ pub fn[Node, Props, Model, Msg] mount_root(
   initial_url~ : String = "/",
   hydrated_state? : Json,
   graph? : @Reactive.Graph,
+  auto_flush? : Bool,
+  device? : @UiNative.DeviceHub,
+  design? : @TailwindTokens.DesignSystemSpec,
 ) -> MountedNativeRoot[Node, Model, Msg] {
   let dyn_graph = graph.unwrap_or(@Reactive.Graph::default_graph())
+  let effective_auto_flush = auto_flush.unwrap_or(true)
+  let initial_design = match (design, device) {
+    (Some(d), _) => Some(d)
+    (None, Some(hub)) => Some(hub.design_system())
+    (None, None) => None
+  }
+  let initial_dark = match device {
+    Some(hub) => hub.state().color_scheme == Dark
+    None => false
+  }
+  let initial_window_active = match device {
+    Some(hub) => hub.window_active()
+    None => true
+  }
+  let initial_reduce_motion = match device {
+    Some(hub) => hub.state().accessibility.reduce_motion
+    None => false
+  }
+  let initial_rtl = match device {
+    Some(hub) => hub.is_rtl()
+    None => false
+  }
+  let style_state = StyleState::new(
+    design?=initial_design,
+    dark=initial_dark,
+    window_active=initial_window_active,
+    reduce_motion=initial_reduce_motion,
+    rtl=initial_rtl,
+  )
+  let nodes_by_id : Map[Int32, LiveNode[Node]] = Map([])
   let next_live_id : Ref[Int32] = Ref(1)
   let root_live : LiveNode[Node] = {
     id: 0,
@@ -881,6 +998,14 @@ pub fn[Node, Props, Model, Msg] mount_root(
     last_scroll_size: None,
     last_popover_size: None,
     pan_recognizer: None,
+    class_name: "",
+    chrome_override: None,
+    hovered: false,
+    pressed: false,
+    focused: false,
+    tracked_states: 0U,
+    resolved_layout: None,
+    committed_visuals: None,
   }
   let layout_engine : LayoutEngine[Node]? = if host.engine_layout {
     Some(LayoutEngine::new(host))
@@ -908,7 +1033,7 @@ pub fn[Node, Props, Model, Msg] mount_root(
   let flush_ref : Ref[() -> Unit] = Ref(fn() { () })
   let schedule_anim_tick_ref : Ref[() -> Unit] = Ref(fn() { () })
   fn has_active_anims() -> Bool {
-    if @UiNative.has_active_animations() {
+    if @UiNative.has_active_animations() || style_state.transitions.has_active() {
       return true
     }
     match layout_engine {
@@ -921,6 +1046,9 @@ pub fn[Node, Props, Model, Msg] mount_root(
       return false
     }
     let mut still_running = @UiNative.advance_animations_ms(dt_ms)
+    if step_style_transitions(host, style_state, nodes_by_id, dt_ms) {
+      still_running = true
+    }
     match layout_engine {
       Some(eng) =>
         if step_frame_animations(host, eng, dt_ms) {
@@ -972,6 +1100,48 @@ pub fn[Node, Props, Model, Msg] mount_root(
       (flush_ref.val)()
     }
   }
+  let ensure_listener_ref : Ref[(LiveNode[Node]) -> Unit] = Ref(fn(_n) { () })
+  fn restyle_and_commit() -> Unit {
+    if disposed.val {
+      return
+    }
+    style_state.dirty = true
+    let layout_changed = run_style_pass(
+      host,
+      style_state,
+      layout_engine,
+      fn(n) { (ensure_listener_ref.val)(n) },
+      root_live.children,
+    )
+    if layout_changed {
+      match layout_engine {
+        Some(eng) => {
+          sync_all_layout_children(eng, root_live)
+          if run_layout_pass(host, eng, root_live.children) {
+            schedule_anim_tick()
+          }
+        }
+        None => ()
+      }
+    }
+    if style_state.transitions.has_active() {
+      schedule_anim_tick()
+    }
+    (host.commit)()
+  }
+  fn ensure_live_listener(live : LiveNode[Node]) -> Unit {
+    ensure_node_listener(
+      host,
+      live_tree_ref,
+      in_send,
+      active_pan_owner,
+      active_pressed,
+      live,
+      flush_if_dirty,
+      fn(_changed) { restyle_and_commit() },
+    )
+  }
+  ensure_listener_ref.val = ensure_live_listener
   let reconciler_host : @Reconciler.ReconcilerHost[
     LiveNode[Node],
     UiNodeKind,
@@ -1016,15 +1186,22 @@ pub fn[Node, Props, Model, Msg] mount_root(
         last_scroll_size: None,
         last_popover_size: None,
         pan_recognizer: None,
+        class_name: "",
+        chrome_override: None,
+        hovered: false,
+        pressed: false,
+        focused: false,
+        tracked_states: 0U,
+        resolved_layout: None,
+        committed_visuals: None,
       }
+      nodes_by_id[id] = live
       match layout_engine {
         Some(eng) => attach_layout_node(eng, live)
         None => ()
       }
       if nkind == Scroll {
-        ensure_node_listener(
-          host, live_tree_ref, in_send, active_pan_owner, active_pressed, live, flush_if_dirty,
-        )
+        ensure_live_listener(live)
       }
       live
     },
@@ -1068,6 +1245,8 @@ pub fn[Node, Props, Model, Msg] mount_root(
     },
     destroy=fn(live) {
       live.disposed = true
+      nodes_by_id.remove(live.id)
+      style_state.transitions.remove_node(live.id)
       match active_pan_owner.val {
         Some(owner) if owner.id == live.id => active_pan_owner.val = None
         _ => ()
@@ -1103,15 +1282,24 @@ pub fn[Node, Props, Model, Msg] mount_root(
     },
     set_prop=fn(live, key, prop) {
       live.props[key] = prop
+      match prop {
+        ClassName(s) => {
+          live.class_name = s
+          style_state.dirty = true
+        }
+        Chrome(m) => {
+          live.chrome_override = Some(m)
+          style_state.dirty = true
+        }
+        _ => if is_style_trigger_prop(key) { style_state.dirty = true }
+      }
       if is_controlled_prop_key(live.kind, key) {
         live.has_controlled_prop = true
         match prop {
           Value(s) => live.last_edit_val = Some(s)
           _ => ()
         }
-        ensure_node_listener(
-          host, live_tree_ref, in_send, active_pan_owner, active_pressed, live, flush_if_dirty,
-        )
+        ensure_live_listener(live)
       }
       if key == "pan_enabled" ||
         key == "pan_threshold" ||
@@ -1119,9 +1307,7 @@ pub fn[Node, Props, Model, Msg] mount_root(
         key == "pan_capture" ||
         key == "pan_cancelable" {
         sync_pan_recognizer(live)
-        ensure_node_listener(
-          host, live_tree_ref, in_send, active_pan_owner, active_pressed, live, flush_if_dirty,
-        )
+        ensure_live_listener(live)
       }
       if key == "scroll_offset_x" || key == "scroll_offset_y" {
         match prop {
@@ -1155,11 +1341,18 @@ pub fn[Node, Props, Model, Msg] mount_root(
     },
     remove_prop=fn(live, key) {
       live.props.remove(key)
+      if key == "class" {
+        live.class_name = ""
+        style_state.dirty = true
+      } else if key == "chrome" {
+        live.chrome_override = None
+        style_state.dirty = true
+      } else if is_style_trigger_prop(key) {
+        style_state.dirty = true
+      }
       if is_controlled_prop_key(live.kind, key) {
         live.has_controlled_prop = false
-        ensure_node_listener(
-          host, live_tree_ref, in_send, active_pan_owner, active_pressed, live, flush_if_dirty,
-        )
+        ensure_live_listener(live)
       }
       if key == "pan_enabled" ||
         key == "pan_threshold" ||
@@ -1167,9 +1360,7 @@ pub fn[Node, Props, Model, Msg] mount_root(
         key == "pan_capture" ||
         key == "pan_cancelable" {
         sync_pan_recognizer(live)
-        ensure_node_listener(
-          host, live_tree_ref, in_send, active_pan_owner, active_pressed, live, flush_if_dirty,
-        )
+        ensure_live_listener(live)
       }
       match default_reset_prop(key) {
         Some(reset_prop) => {
@@ -1184,20 +1375,30 @@ pub fn[Node, Props, Model, Msg] mount_root(
           }
           mark_layout_prop_dirty(layout_engine, live, key)
         }
-        None => ()
+        None => mark_layout_prop_dirty(layout_engine, live, key)
       }
     },
     set_events=fn(live, events) {
       live.has_events = !events.is_empty()
-      ensure_node_listener(
-        host, live_tree_ref, in_send, active_pan_owner, active_pressed, live, flush_if_dirty,
-      )
+      ensure_live_listener(live)
     },
     blur=fn(live) {
       ignore((host.run_host_effect)("native_blur", Some(live.node), ""))
     },
     end_commit=fn() {
       if !disposed.val {
+        ignore(
+          run_style_pass(
+            host,
+            style_state,
+            layout_engine,
+            ensure_live_listener,
+            root_live.children,
+          ),
+        )
+        if style_state.transitions.has_active() {
+          schedule_anim_tick()
+        }
         match layout_engine {
           Some(eng) => {
             sync_all_layout_children(eng, root_live)
@@ -1237,7 +1438,12 @@ pub fn[Node, Props, Model, Msg] mount_root(
           let rendered = tree.render()
           let spec = flatten_root_spec(rendered)
           match live_tree_ref.val {
-            Some(lt) => lt.reconcile(spec)
+            Some(lt) => {
+              lt.reconcile(spec)
+              if !effective_auto_flush {
+                ignore(lt.flush_patches())
+              }
+            }
             None =>
               live_tree_ref.val = Some(
                 @Reconciler.LiveTree::mount(
@@ -1245,6 +1451,7 @@ pub fn[Node, Props, Model, Msg] mount_root(
                   reconciler_host,
                   spec,
                   graph=dyn_graph,
+                  auto_flush=effective_auto_flush,
                 ),
               )
           }
@@ -1330,6 +1537,74 @@ pub fn[Node, Props, Model, Msg] mount_root(
   }
   let initial_rt = @Ui.RuntimeContext::new(initial_url~, hydrated_state?)
   wire_runtime(initial_rt)
+  if !effective_auto_flush {
+    dyn_graph.set_schedule_hook(
+      Some(fn() {
+        if disposed.val {
+          return
+        }
+        dirty.val = true
+        if flushing.val || in_send.val {
+          needs_reflush.val = true
+          return
+        }
+        match host.schedule_flush {
+          Some(sched) =>
+            if !scheduled.val {
+              scheduled.val = true
+              sched(do_flush)
+            }
+          None => ()
+        }
+      }),
+    )
+  }
+  let device_unsubs : Array[() -> Unit] = []
+  match device {
+    Some(hub) => {
+      device_unsubs.push(
+        hub.on_color_scheme(fn(scheme) {
+          let next_dark = scheme == Dark
+          if style_state.dark != next_dark {
+            style_state.dark = next_dark
+            restyle_and_commit()
+          }
+        }),
+      )
+      device_unsubs.push(
+        hub.on_window_active(fn(active) {
+          if style_state.window_active != active {
+            style_state.window_active = active
+            restyle_and_commit()
+          }
+        }),
+      )
+      device_unsubs.push(
+        hub.on_design_system(fn(d) {
+          style_state.engine.set_design(d)
+          restyle_and_commit()
+        }),
+      )
+      device_unsubs.push(
+        hub.on_accessibility(fn(acc) {
+          if style_state.reduce_motion != acc.reduce_motion {
+            style_state.reduce_motion = acc.reduce_motion
+            restyle_and_commit()
+          }
+        }),
+      )
+      device_unsubs.push(
+        hub.on_direction(fn(dir) {
+          let next_rtl = dir == Rtl
+          if style_state.rtl != next_rtl {
+            style_state.rtl = next_rtl
+            restyle_and_commit()
+          }
+        }),
+      )
+    }
+    None => ()
+  }
   let initial_tree = @Ui.MountedTree::mount(comp, props, initial_rt)
   let tree_box : Ref[@Ui.MountedTree[Model, Msg]] = Ref(initial_tree)
   tree_ref.val = Some(initial_tree)
@@ -1367,6 +1642,34 @@ pub fn[Node, Props, Model, Msg] mount_root(
       }
     },
     has_active_anims_fn: has_active_anims,
+    set_design_system_fn: fn(d) {
+      style_state.engine.set_design(d)
+      restyle_and_commit()
+    },
+    set_dark_mode_fn: fn(dark) {
+      if style_state.dark != dark {
+        style_state.dark = dark
+        restyle_and_commit()
+      }
+    },
+    set_window_active_fn: fn(active) {
+      if style_state.window_active != active {
+        style_state.window_active = active
+        restyle_and_commit()
+      }
+    },
+    set_reduce_motion_fn: fn(reduce) {
+      if style_state.reduce_motion != reduce {
+        style_state.reduce_motion = reduce
+        restyle_and_commit()
+      }
+    },
+    set_rtl_fn: fn(rtl) {
+      if style_state.rtl != rtl {
+        style_state.rtl = rtl
+        restyle_and_commit()
+      }
+    },
     reload_fn: fn(state : Json) {
       if disposed.val {
         return
@@ -1389,6 +1692,15 @@ pub fn[Node, Props, Model, Msg] mount_root(
       }
       disposed.val = true
       anim_wakeup_unsub()
+      for unsub in device_unsubs {
+        unsub()
+      }
+      device_unsubs.clear()
+      if !effective_auto_flush {
+        dyn_graph.set_schedule_hook(None)
+      }
+      style_state.transitions.clear()
+      nodes_by_id.clear()
       match live_tree_ref.val {
         Some(lt) => {
           lt.dispose()

@@ -1,6 +1,7 @@
 import {
   "opraying/reactive/Reactive",
   "opraying/taffy/Taffy",
+  "opraying/fabric/FabricStyle",
   "opraying/ui/Ui",
   "opraying/ui-native/UiNative",
   "opraying/ui-native/UiNativeReconciler",

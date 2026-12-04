@@ -417,3 +417,12 @@ pub fn[Msg, R] bind_symbol(
 ) -> @Ui.ViewNode[Msg, R] {
   with_dyn_prop(node, "symbol", compute)
 }
+
+///|
+/// Bind a reactive Tailwind utility `class` string onto any native widget for O(1) zero-VDOM updates.
+pub fn[Msg, R] bind_class(
+  node : @Ui.ViewNode[Msg, R],
+  compute : () -> String,
+) -> @Ui.ViewNode[Msg, R] {
+  with_dyn_prop(node, "class", compute)
+}

@@ -29,6 +29,8 @@ pub(all) enum NativeProp {
   ScrollOffsetX(Double)
   ScrollOffsetY(Double)
   // Surface, chrome & animation transforms
+  ClassName(String)
+  Chrome(@FabricStyle.ChromeMode)
   Surface(@UiNative.SurfaceToken)
   CornerRadius(Double)
   Border(Bool)
@@ -124,6 +126,9 @@ pub impl Show for NativeProp with fn output(self, logger) {
     Sticky(v) => logger.write_string("Sticky(\{v})")
     ScrollOffsetX(v) => logger.write_string("ScrollOffsetX(\{v})")
     ScrollOffsetY(v) => logger.write_string("ScrollOffsetY(\{v})")
+    ClassName(v) => logger.write_string("ClassName(\{v})")
+    Chrome(v) =>
+      logger.write_string("Chrome(\{@UiNative.encode_chrome_mode(v)})")
     Surface(v) => {
       logger.write_string("Surface(")
       Show::output(v, logger)
@@ -236,6 +241,8 @@ pub fn NativeProp::key(self : NativeProp) -> String {
     Sticky(_) => "sticky"
     ScrollOffsetX(_) => "scroll_offset_x"
     ScrollOffsetY(_) => "scroll_offset_y"
+    ClassName(_) => "class"
+    Chrome(_) => "chrome"
     Surface(_) => "surface"
     CornerRadius(_) => "corner_radius"
     Border(_) => "border"
@@ -311,6 +318,7 @@ fn default_reset_prop(key : String) -> NativeProp? {
     "sticky" => Some(Sticky(false))
     "scroll_offset_x" => Some(ScrollOffsetX(0.0))
     "scroll_offset_y" => Some(ScrollOffsetY(0.0))
+    "class" => Some(ClassName(""))
     "surface" => Some(Surface(@UiNative.SurfaceToken::None))
     "corner_radius" => Some(CornerRadius(0.0))
     "border" => Some(Border(false))
@@ -403,6 +411,12 @@ fn decode_native_prop(name : String, val : @Ui.PropValue) -> NativeProp? {
     ("sticky", Bool(b)) => Some(Sticky(b))
     ("scroll_offset_x", Num(n)) => Some(ScrollOffsetX(n))
     ("scroll_offset_y", Num(n)) => Some(ScrollOffsetY(n))
+    ("class", Str(s)) => Some(ClassName(s))
+    ("chrome", Str(s)) =>
+      match @UiNative.decode_chrome_mode(s) {
+        Some(m) => Some(Chrome(m))
+        None => None
+      }
     ("surface", Str(s)) =>
       match @UiNative.SurfaceToken::from_token(s) {
         Some(tok) => Some(Surface(tok))
@@ -515,6 +529,8 @@ fn dyn_prop_key(attr_key : String) -> String? {
     "ui_prop:sticky" => Some("sticky")
     "ui_prop:scroll_offset_x" => Some("scroll_offset_x")
     "ui_prop:scroll_offset_y" => Some("scroll_offset_y")
+    "ui_prop:class" => Some("class")
+    "ui_prop:chrome" => Some("chrome")
     "ui_prop:surface" => Some("surface")
     "ui_prop:corner_radius" => Some("corner_radius")
     "ui_prop:border" => Some("border")
@@ -648,6 +664,12 @@ fn decode_native_dyn_prop(attr_key : String, raw : String) -> NativeProp? {
     "ui_prop:scroll_offset_y" =>
       match @UiNative.parse_double_wire(raw) {
         Some(n) => Some(ScrollOffsetY(n))
+        None => None
+      }
+    "ui_prop:class" => Some(ClassName(raw))
+    "ui_prop:chrome" =>
+      match @UiNative.decode_chrome_mode(raw) {
+        Some(m) => Some(Chrome(m))
         None => None
       }
     "ui_prop:surface" =>
@@ -854,6 +876,8 @@ pub struct HostOps[Node] {
   set_scroll_offset : (Node, Double, Double) -> Unit
   bring_to_front : (Node, Node) -> Unit
   set_popover_frame : (Node, Double, Double) -> Unit
+  apply_visuals : (Node, @FabricStyle.NodeVisuals, @FabricStyle.VisualPatch) -> Unit
+  set_tracked_states : (Node, UInt32) -> Unit
   custom_views : Map[String, CustomViewSpec[Node]]
 }
 
@@ -881,6 +905,8 @@ pub fn[Node] HostOps::make(
   set_scroll_offset? : (Node, Double, Double) -> Unit,
   bring_to_front? : (Node, Node) -> Unit,
   set_popover_frame? : (Node, Double, Double) -> Unit,
+  apply_visuals? : (Node, @FabricStyle.NodeVisuals, @FabricStyle.VisualPatch) -> Unit,
+  set_tracked_states? : (Node, UInt32) -> Unit,
   custom_views? : Map[String, CustomViewSpec[Node]],
 ) -> HostOps[Node] {
   {
@@ -913,6 +939,8 @@ pub fn[Node] HostOps::make(
     set_scroll_offset: set_scroll_offset.unwrap_or(fn(_node, _x, _y) { () }),
     bring_to_front: bring_to_front.unwrap_or(fn(_parent, _child) { () }),
     set_popover_frame: set_popover_frame.unwrap_or(fn(_node, _w, _h) { () }),
+    apply_visuals: apply_visuals.unwrap_or(fn(_node, _vis, _patch) { () }),
+    set_tracked_states: set_tracked_states.unwrap_or(fn(_node, _mask) { () }),
     custom_views: custom_views.unwrap_or(Map([])),
   }
 }

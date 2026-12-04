@@ -27,21 +27,28 @@ priv enum AndroidWidgetKind {
     @AndroidWidget.ScrollView,
     @AndroidWidget.HorizontalScrollView,
     @AndroidWidget.FrameLayout,
-    @ref.Ref[Bool]
+    @ref.Ref[Bool],
   )
   APopover(
     @AndroidWidget.Button,
     @AndroidWidget.PopupWindow,
     @AndroidWidget.FrameLayout,
-    @ref.Ref[@AndroidApp.Dialog?]
+    @ref.Ref[@AndroidApp.Dialog?],
   )
   AText(@AndroidWidget.TextView, Bool)
-  AImage(@AndroidWidget.FrameLayout, @AndroidWidget.ImageView, @AndroidWidget.TextView)
+  AImage(
+    @AndroidWidget.FrameLayout,
+    @AndroidWidget.ImageView,
+    @AndroidWidget.TextView,
+  )
   AButton(@AndroidWidget.Button)
   ARowButton(@AndroidWidget.FrameLayout)
   ACheckbox(@AndroidWidget.CheckBox)
   ASwitch(@AndroidWidget.Switch)
-  ASegmented(@AndroidWidget.LinearLayout, Array[(String, @AndroidWidget.Button)])
+  ASegmented(
+    @AndroidWidget.LinearLayout,
+    Array[(String, @AndroidWidget.Button)],
+  )
   AMenuButton(@AndroidWidget.Button, Array[(String, String)])
   AEditText(@AndroidWidget.EditText, @ref.Ref[String])
   ASlider(@AndroidWidget.SeekBar)
@@ -330,7 +337,7 @@ pub fn AndroidSurface::new(
       Some(hub) => {
         hub.set_color_scheme(if dark_mode { Dark } else { Light })
         hub.set_layout_direction(direction)
-        hub.set_dimensions({ width: vw, height: vh, scale: density })
+        hub.set_dimensions({ width: vw, height: vh, scale: density, })
         hub.set_accessibility(read_accessibility_state(activity))
         hub.set_app_state(Active)
       }
@@ -345,8 +352,10 @@ pub fn AndroidSurface::new(
 fn AndroidSurface::attach_system_listeners(self : AndroidSurface) -> Unit {
   // 1. WindowInsets listener (systemBars + IME keyboard height -> DeviceHub + relayout)
   try {
-    let insets_listener = @AndroidView.View_OnApplyWindowInsetsListener::implement(
-      fn(_view, insets) {
+    let insets_listener = @AndroidView.View_OnApplyWindowInsetsListener::implement(fn(
+        _view,
+        insets,
+      ) {
         if self.closed {
           return insets
         }
@@ -440,7 +449,7 @@ fn AndroidSurface::attach_system_listeners(self : AndroidSurface) -> Unit {
         let vh = px_to_dp(h_px, self.density)
         match self.device_hub {
           Some(hub) =>
-            hub.set_dimensions({ width: vw, height: vh, scale: self.density })
+            hub.set_dimensions({ width: vw, height: vh, scale: self.density, })
           None => ()
         }
         match self.relayout_cb {
@@ -581,7 +590,7 @@ pub fn AndroidSurface::on_resume(self : AndroidSurface) -> Unit {
       Some(hub) => {
         hub.set_color_scheme(if dark { Dark } else { Light })
         hub.set_layout_direction(dir)
-        hub.set_dimensions({ width: vw, height: vh, scale: density })
+        hub.set_dimensions({ width: vw, height: vh, scale: density, })
         hub.set_accessibility(read_accessibility_state(self.activity))
         hub.set_app_state(Active)
       }
@@ -826,8 +835,14 @@ fn AndroidSurface::ensure_touch_listener(
             return false
           }
           let action = ev.action_masked()
-          let x_dp = px_to_dp(ev.raw_x().to_double().round().to_int(), self.density)
-          let y_dp = px_to_dp(ev.raw_y().to_double().round().to_int(), self.density)
+          let x_dp = px_to_dp(
+            ev.raw_x().to_double().round().to_int(),
+            self.density,
+          )
+          let y_dp = px_to_dp(
+            ev.raw_y().to_double().round().to_int(),
+            self.density,
+          )
           let t_ms = ev.event_time().to_double()
           let is_pressable = match n.widget {
             AButton(_) | ARowButton(_) => true
@@ -1052,16 +1067,20 @@ fn AndroidSurface::create_node(
             )
           })
           sv.as_view().set_on_scroll_change_listener(sv_scroll)
-          let hsv_scroll = @AndroidView.View_OnScrollChangeListener::implement(
-            fn(_v, sx, sy, _osx, _osy) {
-              emit_node_event(
-                disp,
-                sync,
-                lis,
-                Scroll(px_to_dp(sx, self.density), px_to_dp(sy, self.density)),
-              )
-            },
-          )
+          let hsv_scroll = @AndroidView.View_OnScrollChangeListener::implement(fn(
+            _v,
+            sx,
+            sy,
+            _osx,
+            _osy,
+          ) {
+            emit_node_event(
+              disp,
+              sync,
+              lis,
+              Scroll(px_to_dp(sx, self.density), px_to_dp(sy, self.density)),
+            )
+          })
           hsv.as_view().set_on_scroll_change_listener(hsv_scroll)
         } catch {
           _ => ()
@@ -1085,8 +1104,9 @@ fn AndroidSurface::create_node(
             emit_node_event(disp, sync, lis, Press)
           })
           btn.as_view().set_on_click_listener(Some(click))
-          let on_dismiss = @AndroidWidget.PopupWindow_OnDismissListener::implement(
-            fn() { emit_node_event(disp, sync, lis, Dismiss) },
+          let on_dismiss = @AndroidWidget.PopupWindow_OnDismissListener::implement(fn() {
+              emit_node_event(disp, sync, lis, Dismiss)
+            },
           )
           pop.set_on_dismiss_listener(on_dismiss)
         } catch {
@@ -1164,8 +1184,10 @@ fn AndroidSurface::create_node(
         let sync = n.syncing
         let lis = n.listener
         try {
-          let l = @AndroidWidget.CompoundButton_OnCheckedChangeListener::implement(
-            fn(_b, checked) {
+          let l = @AndroidWidget.CompoundButton_OnCheckedChangeListener::implement(fn(
+              _b,
+              checked,
+            ) {
               emit_node_event(disp, sync, lis, ChangeBool(checked))
             },
           )
@@ -1183,8 +1205,10 @@ fn AndroidSurface::create_node(
         let sync = n.syncing
         let lis = n.listener
         try {
-          let l = @AndroidWidget.CompoundButton_OnCheckedChangeListener::implement(
-            fn(_b, checked) {
+          let l = @AndroidWidget.CompoundButton_OnCheckedChangeListener::implement(fn(
+              _b,
+              checked,
+            ) {
               emit_node_event(disp, sync, lis, ChangeBool(checked))
             },
           )
@@ -1222,8 +1246,9 @@ fn AndroidSurface::create_node(
               None => ()
             }
             try {
-              let item_click = @AndroidWidget.PopupMenu_OnMenuItemClickListener::implement(
-                fn(mi_opt) {
+              let item_click = @AndroidWidget.PopupMenu_OnMenuItemClickListener::implement(fn(
+                  mi_opt,
+                ) {
                   match mi_opt {
                     Some(mi) => {
                       let idx = mi.item_id()
@@ -1421,12 +1446,7 @@ fn AndroidSurface::insert_before(
             let h_px = self.px(child.frame_h).max(0)
             let lp = @AndroidWidget.FrameLayout_LayoutParams::new(w_px, h_px)
             lp.set_gravity(@AndroidView.Gravity_TOP | @AndroidView.Gravity_LEFT)
-            lp.set_margins(
-              self.px(child.frame_x),
-              self.px(child.frame_y),
-              0,
-              0,
-            )
+            lp.set_margins(self.px(child.frame_x), self.px(child.frame_y), 0, 0)
             fl.add_view_int_layout_params(child.outer_view(), idx, lp)
             // Ensure Scroll parent listens to touch gestures if a RefreshControl is added
             match (parent.widget, child.widget) {
@@ -1574,7 +1594,14 @@ fn AndroidSurface::sync_segmented_selection(
     let gd = @AndroidGraphicsDrawable.GradientDrawable::new()
     gd.set_shape(@AndroidGraphicsDrawable.GradientDrawable_RECTANGLE)
     gd.set_color(
-      surface_argb(if is_sel { SelectedRow } else { SubtleCard }, dark=self.dark_mode),
+      surface_argb(
+        if is_sel {
+          SelectedRow
+        } else {
+          SubtleCard
+        },
+        dark=self.dark_mode,
+      ),
     )
     gd.set_corner_radius(Float::from_double(self.px(6.0).to_double()))
     btn.as_view().set_background(gd.as_drawable())
@@ -1610,8 +1637,11 @@ fn AndroidSurface::sync_popover_visibility(
           let sync = node.syncing
           let lis = node.listener
           try {
-            let dl = @AndroidContent.DialogInterface_OnDismissListener::implement(
-              fn(_di) { emit_node_event(disp, sync, lis, Dismiss) },
+            let dl = @AndroidContent.DialogInterface_OnDismissListener::implement(fn(
+                _di,
+              ) {
+                emit_node_event(disp, sync, lis, Dismiss)
+              },
             )
             d.set_on_dismiss_listener(Some(dl))
           } catch {
@@ -1689,7 +1719,9 @@ fn AndroidSurface::set_prop(
           AText(tv, _) => {
             node.leaf_pad_w = ins.left + ins.right
             node.leaf_pad_h = ins.top + ins.bottom
-            tv.as_view().set_padding(
+            tv
+            .as_view()
+            .set_padding(
               self.px(ins.left),
               self.px(ins.top),
               self.px(ins.right),
@@ -1820,9 +1852,12 @@ fn AndroidSurface::set_prop(
         match node.widget {
           AText(tv, _) => {
             let g = match align {
-              Start => @AndroidView.Gravity_START | @AndroidView.Gravity_CENTER_VERTICAL
+              Start =>
+                @AndroidView.Gravity_START |
+                @AndroidView.Gravity_CENTER_VERTICAL
               Center => @AndroidView.Gravity_CENTER
-              End => @AndroidView.Gravity_END | @AndroidView.Gravity_CENTER_VERTICAL
+              End =>
+                @AndroidView.Gravity_END | @AndroidView.Gravity_CENTER_VERTICAL
               Stretch => @AndroidView.Gravity_FILL_HORIZONTAL
             }
             tv.set_gravity(g)
@@ -1891,7 +1926,9 @@ fn AndroidSurface::set_prop(
             node.syncing.val = prev
           }
           ARefresh(pb) =>
-            pb.as_view().set_visibility(
+            pb
+            .as_view()
+            .set_visibility(
               if b {
                 @AndroidView.View_VISIBLE
               } else {
@@ -1949,7 +1986,9 @@ fn AndroidSurface::set_prop(
         match node.widget {
           AProgress(pb) => AndroidSurface::sync_progress_value(node, pb)
           ARefresh(pb) =>
-            pb.as_view().set_visibility(
+            pb
+            .as_view()
+            .set_visibility(
               if ind {
                 @AndroidView.View_VISIBLE
               } else {
@@ -1995,7 +2034,9 @@ fn AndroidSurface::set_prop(
                 }
               Symbol(sym) => {
                 tv.set_text(sf_symbol_to_glyph(sym))
-                tv.set_text_color(color_argb(node.color_token, dark=self.dark_mode))
+                tv.set_text_color(
+                  color_argb(node.color_token, dark=self.dark_mode),
+                )
                 tv.as_view().set_visibility(@AndroidView.View_VISIBLE)
                 iv.as_view().set_visibility(@AndroidView.View_GONE)
               }
@@ -2040,10 +2081,7 @@ fn AndroidSurface::set_prop(
           outer.set_content_description(tid)
         }
       }
-      Tooltip(tip) =>
-        if !tip.is_empty() {
-          outer.set_tooltip_text(tip)
-        }
+      Tooltip(tip) => if !tip.is_empty() { outer.set_tooltip_text(tip) }
       PanEnabled(en) => {
         node.pan_enabled = en
         if en {
@@ -2072,7 +2110,7 @@ fn AndroidSurface::set_prop(
               gd.set_color(color_argb(Accent, dark=self.dark_mode))
               gd.set_corner_radius(Float::from_double(self.px(8.0).to_double()))
               btn.as_view().set_background(gd.as_drawable())
-              btn.set_text_color((0xFFFFFFFF : UInt).reinterpret_as_int())
+              btn.set_text_color((0xFFFFFFFF : UInt32).reinterpret_as_int())
             }
             _ => ()
           }
@@ -2084,7 +2122,7 @@ fn AndroidSurface::set_prop(
               gd.set_color(color_argb(Danger, dark=self.dark_mode))
               gd.set_corner_radius(Float::from_double(self.px(8.0).to_double()))
               btn.as_view().set_background(gd.as_drawable())
-              btn.set_text_color((0xFFFFFFFF : UInt).reinterpret_as_int())
+              btn.set_text_color((0xFFFFFFFF : UInt32).reinterpret_as_int())
             }
             _ => ()
           }
@@ -2113,7 +2151,45 @@ fn AndroidSurface::set_prop(
       | ScrollOffsetY(_)
       | AnchorWidth(_)
       | HoverEnabled(_)
+      | ClassName(_)
+      | Chrome(_)
       | CustomProp(_, _) => ()
+    }
+  })
+}
+
+///|
+fn AndroidSurface::apply_visuals(
+  self : AndroidSurface,
+  id : Int32,
+  visuals : @FabricStyle.NodeVisuals,
+  _patch : @FabricStyle.VisualPatch,
+) -> Unit {
+  guard self.nodes.get(id) is Some(node) else { return }
+  with_jni_frame(fn() {
+    let v = node.outer_view()
+    let op = if visuals.view.opacity < 0.0 {
+      0.0
+    } else if visuals.view.opacity > 1.0 {
+      1.0
+    } else {
+      visuals.view.opacity
+    }
+    v.set_alpha(Float::from_double(op))
+    match visuals.chrome_mode {
+      Styled => {
+        let bg = visuals.view.background
+        let argb = (bg.a() << 24) | (bg.r() << 16) | (bg.g() << 8) | bg.b()
+        let gd = @AndroidGraphicsDrawable.GradientDrawable::new()
+        gd.set_color(argb)
+        match visuals.view.corner_radii {
+          Some(cr) if cr.tl > 0.0 =>
+            gd.set_corner_radius(Float::from_double(cr.tl * self.density))
+          _ => ()
+        }
+        v.set_background(gd.as_drawable())
+      }
+      System(_) => ()
     }
   })
 }
@@ -2237,7 +2313,7 @@ fn AndroidSurface::run_host_effect(
             }
           None => "false"
         }
-      "dismiss_keyboard" => {
+      "dismiss_keyboard" =>
         match self.activity.current_focus() {
           Some(focused) => {
             match
@@ -2267,7 +2343,8 @@ fn AndroidSurface::run_host_effect(
                     @AndroidContent.Context_INPUT_METHOD_SERVICE,
                   ) {
                   Some(obj) =>
-                    match @AndroidViewInputmethod.InputMethodManager::cast(obj) {
+                    match
+                      @AndroidViewInputmethod.InputMethodManager::cast(obj) {
                       Some(imm) =>
                         ignore(imm.hide_soft_input_from_window(tok, 0))
                       None => ()
@@ -2279,7 +2356,6 @@ fn AndroidSurface::run_host_effect(
               None => "false"
             }
         }
-      }
       "open_url" =>
         if arg.is_empty() {
           "false"
@@ -2317,7 +2393,8 @@ fn AndroidSurface::run_host_effect(
             } else {
               subject
             }
-            match @AndroidContent.Intent::create_chooser(intent, chooser_title) {
+            match
+              @AndroidContent.Intent::create_chooser(intent, chooser_title) {
               Some(chooser) => {
                 self.activity.start_activity(chooser)
                 "true"
@@ -2367,8 +2444,8 @@ fn AndroidSurface::run_host_effect(
           @UiNative.StatusBarStyle::Default,
         )
         let color = match style {
-          LightContent => (0xFF14161A : UInt).reinterpret_as_int()
-          DarkContent => (0xFFF6F7F9 : UInt).reinterpret_as_int()
+          LightContent => (0xFF14161A : UInt32).reinterpret_as_int()
+          DarkContent => (0xFFF6F7F9 : UInt32).reinterpret_as_int()
           Hidden | Default => surface_argb(Window, dark=self.dark_mode)
         }
         self.activity.window().set_status_bar_color(color)
@@ -2395,7 +2472,11 @@ fn AndroidSurface::viewport_size(
     let rw = self.root_frame.as_view().width()
     let rh = self.root_frame.as_view().height()
     if rw > 0 && rh > 0 {
-      return (px_to_dp(rw, self.density), px_to_dp(rh, self.density), self.density)
+      return (
+        px_to_dp(rw, self.density),
+        px_to_dp(rh, self.density),
+        self.density,
+      )
     }
     let (d, _dark, _dir, vw, vh) = read_activity_density_and_dark(self.activity)
     self.density = d
@@ -2418,23 +2499,18 @@ fn AndroidSurface::measure_leaf(
     let outer = node.outer_view()
     let w_spec = match avail_w {
       Some(aw) if aw > 0.0 =>
-        measure_spec_make(
-          self.px(aw),
-          @AndroidView.View_MeasureSpec_AT_MOST,
-        )
+        measure_spec_make(self.px(aw), @AndroidView.View_MeasureSpec_AT_MOST)
       _ => measure_spec_make(0, @AndroidView.View_MeasureSpec_UNSPECIFIED)
     }
     let h_spec = match avail_h {
       Some(ah) if ah > 0.0 =>
-        measure_spec_make(
-          self.px(ah),
-          @AndroidView.View_MeasureSpec_AT_MOST,
-        )
+        measure_spec_make(self.px(ah), @AndroidView.View_MeasureSpec_AT_MOST)
       _ => measure_spec_make(0, @AndroidView.View_MeasureSpec_UNSPECIFIED)
     }
     outer.measure(w_spec, h_spec)
     let raw_w = px_to_dp(outer.measured_width(), self.density) + node.leaf_pad_w
-    let raw_h = px_to_dp(outer.measured_height(), self.density) + node.leaf_pad_h
+    let raw_h = px_to_dp(outer.measured_height(), self.density) +
+      node.leaf_pad_h
     let w = match avail_w {
       Some(aw) if aw > 0.0 && raw_w > aw => aw
       _ => raw_w
@@ -2602,6 +2678,7 @@ pub fn AndroidSurface::host_ops(
       self.run_host_effect(kind, target, arg)
     },
     set_window_title=fn(title) { self.set_window_title(title) },
+    apply_visuals=fn(id, vis, patch) { self.apply_visuals(id, vis, patch) },
     schedule_flush=fn(flush_cb) {
       if self.closed {
         return

@@ -36,6 +36,9 @@ pub struct MockNativeHost {
   priv mut inserts : Int32
   priv mut prop_writes : Int32
   priv mut commits : Int32
+  priv mut visual_patches : Int32
+  priv visuals : Map[Int32, @FabricStyle.NodeVisuals]
+  priv tracked_states : Map[Int32, UInt32]
   priv echo_controlled : Bool
   priv mut viewport_w : Double
   priv mut viewport_h : Double
@@ -88,6 +91,9 @@ pub fn MockNativeHost::new(
     inserts: 0,
     prop_writes: 0,
     commits: 0,
+    visual_patches: 0,
+    visuals: Map([]),
+    tracked_states: Map([]),
     echo_controlled,
     viewport_w,
     viewport_h,
@@ -155,6 +161,32 @@ fn MockNativeHost::measure_mock_leaf(
       }
       let char_w = font_size * 0.6
       let line_h = (font_size * 1.4).ceil()
+      match n.props.get("chrome") {
+        Some(Chrome(System(spec))) if spec.kind != GlassSurface => {
+          let text = match n.props.get("title") {
+            Some(Title(s)) => s
+            _ =>
+              match n.props.get("text") {
+                Some(Text(s)) => s
+                _ => ""
+              }
+          }
+          let options : Array[String] = match n.props.get("items") {
+            Some(Items(pairs)) => pairs.map(fn(p) { p.1 })
+            _ => []
+          }
+          let sz = @FabricStyle.measure_system_control(
+            MacOS,
+            spec.kind,
+            control_size=spec.control_size.unwrap_or(Regular),
+            text~,
+            options=options[:],
+            max_width=avail_w.unwrap_or(0.0),
+          )
+          return (sz.width, sz.height)
+        }
+        _ => ()
+      }
       match n.kind {
         Label => {
           let text = match n.props.get("text") {
@@ -253,6 +285,16 @@ fn MockNativeHost::measure_mock_leaf(
 pub fn MockNativeHost::host_ops(
   self : MockNativeHost,
 ) -> @UiNativeReconciler.HostOps[Int32] {
+  self.host_ops_with()
+}
+
+///|
+/// Build a `HostOps[Int32]` capability table with optional custom `schedule_flush` / `schedule_frame` hooks.
+pub fn MockNativeHost::host_ops_with(
+  self : MockNativeHost,
+  schedule_flush? : (() -> Unit) -> Unit,
+  schedule_frame? : (() -> Unit) -> Unit,
+) -> @UiNativeReconciler.HostOps[Int32] {
   @UiNativeReconciler.HostOps::make(
     root_node=fn() { self.root_node_id },
     create_node=fn(kind) {
@@ -312,6 +354,8 @@ pub fn MockNativeHost::host_ops(
             self.focused = None
           }
           self.nodes.remove(node_id)
+          self.visuals.remove(node_id)
+          self.tracked_states.remove(node_id)
           self.destroyed += 1
         }
         _ => ()
@@ -476,8 +520,39 @@ pub fn MockNativeHost::host_ops(
         None => ()
       }
     },
+    schedule_flush?,
+    schedule_frame?,
+    apply_visuals=fn(node_id, visuals, _patch) {
+      self.visuals[node_id] = visuals
+      self.visual_patches += 1
+    },
+    set_tracked_states=fn(node_id, mask) { self.tracked_states[node_id] = mask },
     custom_views=self.custom_views,
   )
+}
+
+///|
+/// Return the latest resolved `@FabricStyle.NodeVisuals` applied to `node_id`, if any.
+pub fn MockNativeHost::visuals_of(
+  self : MockNativeHost,
+  node_id : Int32,
+) -> @FabricStyle.NodeVisuals? {
+  self.visuals.get(node_id)
+}
+
+///|
+/// Return the latest pseudo-state tracking bitmask applied to `node_id` (`0U` if none).
+pub fn MockNativeHost::tracked_states_of(
+  self : MockNativeHost,
+  node_id : Int32,
+) -> UInt32 {
+  self.tracked_states.get(node_id).unwrap_or(0U)
+}
+
+///|
+/// Return the total number of `apply_visuals` patches delivered to this host.
+pub fn MockNativeHost::visual_patch_count(self : MockNativeHost) -> Int32 {
+  self.visual_patches
 }
 
 ///|
@@ -860,7 +935,9 @@ fn prop_to_json(prop : @UiNativeReconciler.NativeProp) -> Json {
         Bool(b) => Json::boolean(b)
         Num(n) => Json::number(n)
       }
-    Variant(s)
+    Chrome(m) => Json::string(@UiNative.encode_chrome_mode(m))
+    ClassName(s)
+    | Variant(s)
     | Text(s)
     | Title(s)
     | Value(s)

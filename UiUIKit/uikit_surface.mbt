@@ -47,36 +47,16 @@ pub fn resolve_color_rgba(
       } else {
         (0.20, 0.78, 0.35, 1.0)
       }
-    Orange =>
-      if dark {
-        (1.0, 0.62, 0.04, 1.0)
-      } else {
-        (1.0, 0.58, 0.0, 1.0)
-      }
-    Teal =>
-      if dark {
-        (0.25, 0.78, 0.88, 1.0)
-      } else {
-        (0.19, 0.69, 0.78, 1.0)
-      }
+    Orange => if dark { (1.0, 0.62, 0.04, 1.0) } else { (1.0, 0.58, 0.0, 1.0) }
+    Teal => if dark { (0.25, 0.78, 0.88, 1.0) } else { (0.19, 0.69, 0.78, 1.0) }
     Purple =>
       if dark {
         (0.75, 0.35, 0.95, 1.0)
       } else {
         (0.69, 0.32, 0.87, 1.0)
       }
-    Pink =>
-      if dark {
-        (1.0, 0.22, 0.37, 1.0)
-      } else {
-        (1.0, 0.18, 0.33, 1.0)
-      }
-    Danger =>
-      if dark {
-        (1.0, 0.27, 0.23, 1.0)
-      } else {
-        (1.0, 0.23, 0.19, 1.0)
-      }
+    Pink => if dark { (1.0, 0.22, 0.37, 1.0) } else { (1.0, 0.18, 0.33, 1.0) }
+    Danger => if dark { (1.0, 0.27, 0.23, 1.0) } else { (1.0, 0.23, 0.19, 1.0) }
   }
 }
 
@@ -90,53 +70,17 @@ pub fn resolve_surface_rgba(
   match surface {
     None => None
     Window =>
-      Some(
-        if dark {
-          (0.09, 0.09, 0.10, 1.0)
-        } else {
-          (0.98, 0.98, 0.99, 1.0)
-        },
-      )
+      Some(if dark { (0.09, 0.09, 0.10, 1.0) } else { (0.98, 0.98, 0.99, 1.0) })
     Sidebar =>
-      Some(
-        if dark {
-          (0.13, 0.13, 0.14, 1.0)
-        } else {
-          (0.95, 0.95, 0.97, 1.0)
-        },
-      )
+      Some(if dark { (0.13, 0.13, 0.14, 1.0) } else { (0.95, 0.95, 0.97, 1.0) })
     Toolbar =>
-      Some(
-        if dark {
-          (0.14, 0.14, 0.15, 1.0)
-        } else {
-          (0.96, 0.96, 0.98, 1.0)
-        },
-      )
+      Some(if dark { (0.14, 0.14, 0.15, 1.0) } else { (0.96, 0.96, 0.98, 1.0) })
     Card =>
-      Some(
-        if dark {
-          (0.16, 0.16, 0.18, 1.0)
-        } else {
-          (1.0, 1.0, 1.0, 1.0)
-        },
-      )
+      Some(if dark { (0.16, 0.16, 0.18, 1.0) } else { (1.0, 1.0, 1.0, 1.0) })
     SubtleCard =>
-      Some(
-        if dark {
-          (0.20, 0.20, 0.22, 1.0)
-        } else {
-          (0.93, 0.93, 0.95, 1.0)
-        },
-      )
+      Some(if dark { (0.20, 0.20, 0.22, 1.0) } else { (0.93, 0.93, 0.95, 1.0) })
     SelectedRow =>
-      Some(
-        if dark {
-          (0.04, 0.52, 1.0, 0.24)
-        } else {
-          (0.0, 0.48, 1.0, 0.14)
-        },
-      )
+      Some(if dark { (0.04, 0.52, 1.0, 0.24) } else { (0.0, 0.48, 1.0, 0.14) })
     Banner =>
       Some(
         if dark {
@@ -146,13 +90,7 @@ pub fn resolve_surface_rgba(
         },
       )
     Popover =>
-      Some(
-        if dark {
-          (0.17, 0.17, 0.19, 1.0)
-        } else {
-          (1.0, 1.0, 1.0, 1.0)
-        },
-      )
+      Some(if dark { (0.17, 0.17, 0.19, 1.0) } else { (1.0, 1.0, 1.0, 1.0) })
   }
 }
 
@@ -188,7 +126,9 @@ pub fn snap_slider_value(
 
 ///|
 /// Convert a `UIEdgeInsets` into a `@UiNative.Insets` struct.
-pub fn insets_from_ui_edge_insets(edge : @UIKit.UIEdgeInsets) -> @UiNative.Insets {
+pub fn insets_from_ui_edge_insets(
+  edge : @UIKit.UIEdgeInsets,
+) -> @UiNative.Insets {
   @UiNative.Insets::make(
     top=edge.top,
     right=edge.right,
@@ -225,9 +165,7 @@ fn resolve_uicolor(color : @UiNative.ColorToken) -> @UIKit.UIColor {
 }
 
 ///|
-fn resolve_surface_uicolor(
-  surface : @UiNative.SurfaceToken,
-) -> @UIKit.UIColor? {
+fn resolve_surface_uicolor(surface : @UiNative.SurfaceToken) -> @UIKit.UIColor? {
   match surface {
     None => None
     Window => Some(@UIKit.UIColor::system_background_color())
@@ -275,7 +213,10 @@ fn resolve_text_alignment(align : @UiNative.Align) -> @UIKit.NSTextAlignment {
 }
 
 ///|
-fn system_symbol_image(name : String, point_size~ : Double = 0.0) -> @UIKit.UIImage? {
+fn system_symbol_image(
+  name : String,
+  point_size~ : Double = 0.0,
+) -> @UIKit.UIImage? {
   if name.is_empty() {
     return None
   }
@@ -459,7 +400,7 @@ fn make_base_node(
     testid: "",
     props: Map([]),
     listener: None,
-    applying: { val: false },
+    applying: { val: false, },
     subs: [],
   }
 }
@@ -478,9 +419,9 @@ pub fn make_uikit_window(
   root_v.set_background_color(Some(@UIKit.UIColor::system_background_color()))
   vc.set_view(Some(root_v))
   win.set_root_view_controller(Some(vc))
-  win.as_uiview().set_background_color(
-    Some(@UIKit.UIColor::system_background_color()),
-  )
+  win
+  .as_uiview()
+  .set_background_color(Some(@UIKit.UIColor::system_background_color()))
   win
 }
 
@@ -522,7 +463,7 @@ pub fn UIKitSurface::new(window : @UIKit.UIWindow) -> UIKitSurface {
     root_view,
     nodes,
     by_testid: Map([]),
-    next_node_id: { val: 1 },
+    next_node_id: { val: 1, },
     window_title: "",
     last_clipboard: "",
     last_shared: "",
@@ -703,7 +644,10 @@ fn UIKitSurface::is_dark_mode(self : UIKitSurface) -> Bool {
     Some(d) => d
     None =>
       if is_uikit_available() {
-        self.root_view.as_uitraitenvironment().trait_collection().user_interface_style() ==
+        self.root_view
+        .as_uitraitenvironment()
+        .trait_collection()
+        .user_interface_style() ==
         @UIKit.UIUserInterfaceStyle::dark()
       } else {
         false
@@ -715,7 +659,7 @@ fn UIKitSurface::is_dark_mode(self : UIKitSurface) -> Bool {
 fn UIKitSurface::sync_device_hub(self : UIKitSurface) -> Unit {
   guard self.device_hub is Some(hub) else { return }
   let (w, h, scale) = self.viewport_size()
-  hub.set_dimensions({ width: w, height: h, scale })
+  hub.set_dimensions({ width: w, height: h, scale, })
   hub.set_color_scheme(if self.is_dark_mode() { Dark } else { Light })
   hub.set_status_bar_style(self.status_bar_style)
   hub.set_accessibility({
@@ -832,9 +776,9 @@ fn UIKitSurface::apply_node_chrome(
     12.0
   } else if node.kind == Button &&
     node.corner_radius <= 0.0 &&
-    (node.button_variant != "plain" &&
+    node.button_variant != "plain" &&
     node.button_variant != "ghost" &&
-    node.button_variant != "borderless") {
+    node.button_variant != "borderless" {
     7.0
   } else {
     node.corner_radius
@@ -928,13 +872,13 @@ fn configure_uibutton_style(
   btn.set_title_color(color=fg, for_state=normal)
   btn.set_tint_color(fg)
   if variant == "accent" || variant == "primary" {
-    btn.as_uiview().set_background_color(
-      Some(@UIKit.UIColor::system_blue_color()),
-    )
+    btn
+    .as_uiview()
+    .set_background_color(Some(@UIKit.UIColor::system_blue_color()))
   } else if variant == "danger" || variant == "destructive" {
-    btn.as_uiview().set_background_color(
-      Some(@UIKit.UIColor::system_red_color()),
-    )
+    btn
+    .as_uiview()
+    .set_background_color(Some(@UIKit.UIColor::system_red_color()))
   } else {
     surface.apply_node_chrome(node)
   }
@@ -1219,9 +1163,9 @@ fn UIKitSurface::open_popover_overlay(
     None => {
       let b = @UIKit.UIButton::button_with_type(@UIKit.UIButtonType::custom())
       b.as_uiview().set_frame(root_b)
-      b.as_uiview().set_background_color(
-        @UIKit.UIColor::black_color().with_alpha(0.08),
-      )
+      b
+      .as_uiview()
+      .set_background_color(@UIKit.UIColor::black_color().with_alpha(0.08))
       let node_id = node.id
       let sub = b.on_click(fn(_) {
         if !node.applying.val {
@@ -1238,9 +1182,16 @@ fn UIKitSurface::open_popover_overlay(
     Some(o) => o
     None => {
       let o = @UIKit.UIView::new_with_frame(
-        @CoreFoundation.CGRect::new(0.0, 0.0, node.popover_width, node.popover_height),
+        @CoreFoundation.CGRect::new(
+          0.0,
+          0.0,
+          node.popover_width,
+          node.popover_height,
+        ),
       )
-      o.layer().set_shadow(
+      o
+      .layer()
+      .set_shadow(
         r=0.0,
         g=0.0,
         b=0.0,
@@ -1325,13 +1276,8 @@ fn UIKitSurface::create_node(
       sv.set_always_bounce_horizontal(false)
       let doc = @UIKit.UIView::new_with_frame(zero_rect)
       sv.as_uiview().add_subview(doc)
-      let base = make_base_node(
-        id,
-        kind,
-        sv.as_uiview(),
-        content_view=doc,
-      )
-      let n : UIKitNode = { ..base, scroll_view: Some(sv) }
+      let base = make_base_node(id, kind, sv.as_uiview(), content_view=doc)
+      let n : UIKitNode = { ..base, scroll_view: Some(sv), }
       if is_uikit_available() {
         n.subs.push(
           sv.on_did_scroll(fn(scroll_v) {
@@ -1361,7 +1307,7 @@ fn UIKitSurface::create_node(
         anchor.as_uiview(),
         content_view=content,
       )
-      let n : UIKitNode = { ..base, button: Some(anchor) }
+      let n : UIKitNode = { ..base, button: Some(anchor), }
       let sub = anchor.on_click(fn(_) {
         if !n.applying.val {
           self.emit_event(id, Press)
@@ -1385,33 +1331,33 @@ fn UIKitSurface::create_node(
       }
       container.add_subview(lbl.as_uiview())
       let base = make_base_node(id, kind, container)
-      { ..base, label: Some(lbl) }
+      { ..base, label: Some(lbl), }
     }
     Icon => {
       let iv = @UIKit.UIImageView::new_with_frame(zero_rect)
-      iv.as_uiview().set_content_mode(@UIKit.UIViewContentMode::scale_aspect_fit())
+      iv
+      .as_uiview()
+      .set_content_mode(@UIKit.UIViewContentMode::scale_aspect_fit())
       iv.as_uiview().set_tint_color(@UIKit.UIColor::label_color())
       let base = make_base_node(id, kind, iv.as_uiview())
-      { ..base, image_view: Some(iv), font_size: 16.0 }
+      { ..base, image_view: Some(iv), font_size: 16.0, }
     }
     Image => {
       let iv = @UIKit.UIImageView::new_with_frame(zero_rect)
-      iv.as_uiview().set_content_mode(@UIKit.UIViewContentMode::scale_aspect_fit())
+      iv
+      .as_uiview()
+      .set_content_mode(@UIKit.UIViewContentMode::scale_aspect_fit())
       iv.as_uiview().set_clips_to_bounds(true)
       let base = make_base_node(id, kind, iv.as_uiview())
-      { ..base, image_view: Some(iv) }
+      { ..base, image_view: Some(iv), }
     }
     Button => {
       let btn = @UIKit.UIButton::button_with_type(@UIKit.UIButtonType::system())
       btn.as_uiview().set_frame(zero_rect)
       let base = make_base_node(id, kind, btn.as_uiview())
-      let n : UIKitNode = { ..base, button: Some(btn) }
+      let n : UIKitNode = { ..base, button: Some(btn), }
       n.subs.push(
-        btn.on_click(fn(_) {
-          if !n.applying.val {
-            self.emit_event(id, Press)
-          }
-        }),
+        btn.on_click(fn(_) { if !n.applying.val { self.emit_event(id, Press) } }),
       )
       if is_uikit_available() {
         n.subs.push(
@@ -1430,11 +1376,7 @@ fn UIKitSurface::create_node(
             @UIKit.UIControlEvents::touch_up_inside() |
             @UIKit.UIControlEvents::touch_up_outside() |
             @UIKit.UIControlEvents::touch_cancel(),
-            fn(_) {
-              if !n.applying.val {
-                self.emit_event(id, PressOut)
-              }
-            },
+            fn(_) { if !n.applying.val { self.emit_event(id, PressOut) } },
           ),
         )
       }
@@ -1448,7 +1390,7 @@ fn UIKitSurface::create_node(
       hit.as_uiview().set_background_color(Some(@UIKit.UIColor::clear_color()))
       container.add_subview(hit.as_uiview())
       let base = make_base_node(id, kind, container)
-      let n : UIKitNode = { ..base, button: Some(hit) }
+      let n : UIKitNode = { ..base, button: Some(hit), }
       n.subs.push(
         hit.on_click(fn(_) {
           if !n.applying.val && !n.disabled {
@@ -1495,7 +1437,7 @@ fn UIKitSurface::create_node(
       let btn = @UIKit.UIButton::button_with_type(@UIKit.UIButtonType::custom())
       btn.as_uiview().set_frame(zero_rect)
       let base = make_base_node(id, kind, btn.as_uiview())
-      let n : UIKitNode = { ..base, button: Some(btn) }
+      let n : UIKitNode = { ..base, button: Some(btn), }
       n.subs.push(
         btn.on_click(fn(_) {
           if !n.applying.val && !n.disabled {
@@ -1519,7 +1461,7 @@ fn UIKitSurface::create_node(
       container.add_subview(sw.as_uiview())
       container.add_subview(lbl.as_uiview())
       let base = make_base_node(id, kind, container)
-      let n : UIKitNode = { ..base, switch_: Some(sw), label: Some(lbl) }
+      let n : UIKitNode = { ..base, switch_: Some(sw), label: Some(lbl), }
       if is_uikit_available() {
         n.subs.push(
           sw
@@ -1538,7 +1480,7 @@ fn UIKitSurface::create_node(
     Segmented => {
       let seg = @UIKit.UISegmentedControl::new_with_frame(zero_rect)
       let base = make_base_node(id, kind, seg.as_uiview())
-      let n : UIKitNode = { ..base, segmented: Some(seg) }
+      let n : UIKitNode = { ..base, segmented: Some(seg), }
       if is_uikit_available() {
         n.subs.push(
           seg
@@ -1561,7 +1503,7 @@ fn UIKitSurface::create_node(
       let btn = @UIKit.UIButton::button_with_type(@UIKit.UIButtonType::system())
       btn.as_uiview().set_frame(zero_rect)
       let base = make_base_node(id, kind, btn.as_uiview())
-      let n : UIKitNode = { ..base, button: Some(btn) }
+      let n : UIKitNode = { ..base, button: Some(btn), }
       configure_uibutton_style(self, n, btn)
       n
     }
@@ -1581,12 +1523,12 @@ fn UIKitSurface::create_node(
               @CoreFoundation.CGRect::new(6.0, 2.0, 16.0, 16.0),
             )
             iv.set_image(Some(img))
-            iv.as_uiview().set_tint_color(
-              @UIKit.UIColor::secondary_label_color(),
-            )
-            iv.as_uiview().set_content_mode(
-              @UIKit.UIViewContentMode::scale_aspect_fit(),
-            )
+            iv
+            .as_uiview()
+            .set_tint_color(@UIKit.UIColor::secondary_label_color())
+            iv
+            .as_uiview()
+            .set_content_mode(@UIKit.UIViewContentMode::scale_aspect_fit())
             icon_wrap.add_subview(iv.as_uiview())
             tf.set_left_view(Some(icon_wrap))
             tf.set_left_view_mode(@UIKit.UITextFieldViewMode::always())
@@ -1595,7 +1537,7 @@ fn UIKitSurface::create_node(
         }
       }
       let base = make_base_node(id, kind, tf.as_uiview())
-      let n : UIKitNode = { ..base, field: Some(tf) }
+      let n : UIKitNode = { ..base, field: Some(tf), }
       n.subs.push(
         tf.on_text_changed(fn(_f, text) {
           if !n.applying.val && text != n.last_text_value {
@@ -1619,7 +1561,7 @@ fn UIKitSurface::create_node(
       sl.set_maximum_value(1.0)
       sl.set_value(0.0)
       let base = make_base_node(id, kind, sl.as_uiview())
-      let n : UIKitNode = { ..base, slider: Some(sl) }
+      let n : UIKitNode = { ..base, slider: Some(sl), }
       if is_uikit_available() {
         n.subs.push(
           sl
@@ -1657,12 +1599,12 @@ fn UIKitSurface::create_node(
       container.add_subview(prog.as_uiview())
       container.add_subview(sp.as_uiview())
       let base = make_base_node(id, kind, container)
-      { ..base, progress: Some(prog), spinner: Some(sp) }
+      { ..base, progress: Some(prog), spinner: Some(sp), }
     }
     RefreshControl => {
       let rc = @UIKit.UIRefreshControl::new_with_frame(zero_rect)
       let base = make_base_node(id, kind, rc.as_uiview())
-      let n : UIKitNode = { ..base, refresh: Some(rc) }
+      let n : UIKitNode = { ..base, refresh: Some(rc), }
       if is_uikit_available() {
         n.subs.push(
           rc
@@ -1809,7 +1751,8 @@ fn UIKitSurface::destroy_node(self : UIKitSurface, node_id : Int32) -> Unit {
   node.listener = None
   if !node.testid.is_empty() {
     match self.by_testid.get(node.testid) {
-      Some(existing) if existing == node_id => self.by_testid.remove(node.testid)
+      Some(existing) if existing == node_id =>
+        self.by_testid.remove(node.testid)
       _ => ()
     }
   }
@@ -1930,8 +1873,7 @@ fn UIKitSurface::set_prop(
       match node.button {
         Some(btn) if node.kind == Button ||
           node.kind == MenuButton ||
-          node.kind == Popover =>
-          configure_uibutton_style(self, node, btn)
+          node.kind == Popover => configure_uibutton_style(self, node, btn)
         _ => ()
       }
     }
@@ -2197,8 +2139,7 @@ fn UIKitSurface::set_prop(
       match node.button {
         Some(btn) if node.kind == Button ||
           node.kind == MenuButton ||
-          node.kind == Popover =>
-          configure_uibutton_style(self, node, btn)
+          node.kind == Popover => configure_uibutton_style(self, node, btn)
         _ => ()
       }
     }
@@ -2371,7 +2312,73 @@ fn UIKitSurface::set_prop(
     | AnchorWidth(_)
     | HoverEnabled(_)
     | HoverSurface(_)
+    | ClassName(_)
+    | Chrome(_)
     | CustomProp(_, _) => ()
+  }
+}
+
+///|
+fn UIKitSurface::apply_visuals(
+  self : UIKitSurface,
+  node_id : Int32,
+  visuals : @FabricStyle.NodeVisuals,
+  _patch : @FabricStyle.VisualPatch,
+) -> Unit {
+  guard self.nodes.get(node_id) is Some(node) else { return }
+  node.view.set_hidden(visuals.view.hidden)
+  let op = if visuals.view.opacity < 0.0 {
+    0.0
+  } else if visuals.view.opacity > 1.0 {
+    1.0
+  } else {
+    visuals.view.opacity
+  }
+  node.opacity = op
+  node.view.set_alpha(op)
+  match visuals.chrome_mode {
+    Styled => {
+      let bg = visuals.view.background
+      let bg_col = @UIKit.UIColor::color_with_red(
+        bg.r().to_double() / 255.0,
+        green=bg.g().to_double() / 255.0,
+        blue=bg.b().to_double() / 255.0,
+        alpha=bg.a().to_double() / 255.0,
+      )
+      node.view.set_background_color(Some(bg_col))
+      if visuals.text.color_explicit || visuals.text.color.a() > 0 {
+        let tc = visuals.text.color
+        let text_col = @UIKit.UIColor::color_with_red(
+          tc.r().to_double() / 255.0,
+          green=tc.g().to_double() / 255.0,
+          blue=tc.b().to_double() / 255.0,
+          alpha=tc.a().to_double() / 255.0,
+        )
+        match node.label {
+          Some(lbl) => lbl.set_text_color(text_col)
+          None => ()
+        }
+      }
+    }
+    System(_) => {
+      node.view.set_background_color(Some(@UIKit.UIColor::clear_color()))
+      match visuals.system {
+        Some(sys) =>
+          match sys.tint_color {
+            Some(tc) =>
+              node.view.set_tint_color(
+                @UIKit.UIColor::color_with_red(
+                  tc.r().to_double() / 255.0,
+                  green=tc.g().to_double() / 255.0,
+                  blue=tc.b().to_double() / 255.0,
+                  alpha=tc.a().to_double() / 255.0,
+                ),
+              )
+            None => ()
+          }
+        None => ()
+      }
+    }
   }
 }
 
@@ -2843,11 +2850,9 @@ fn UIKitSurface::run_host_effect(
             @Foundation.NSURL::url_with_string(arg),
           ) {
           (Some(app), Some(url)) => {
-            app.open_url_options(
-              url,
-              @Foundation.NSDictionary::new(),
-              fn(_) { () },
-            )
+            app.open_url_options(url, @Foundation.NSDictionary::new(), fn(_) {
+              ()
+            })
             "true"
           }
           _ => "false"
@@ -2879,14 +2884,13 @@ fn UIKitSurface::run_host_effect(
       "true"
     }
     "accessibility_announce" => {
-      if is_uikit_available() && @UIKit.ui_accessibility_post_notification_available() {
+      if is_uikit_available() &&
+        @UIKit.ui_accessibility_post_notification_available() {
         // UIAccessibilityAnnouncementNotification = 1008
-        try {
-          @UIKit.ui_accessibility_post_notification(
-            1008U,
-            Some(@Foundation.NSString::of(arg).as_object()),
-          )
-        } catch {
+        @UIKit.ui_accessibility_post_notification(
+          1008U,
+          Some(@Foundation.NSString::of(arg).as_object()),
+        ) catch {
           _ => ()
         }
       }
@@ -3006,6 +3010,7 @@ pub fn UIKitSurface::host_ops(
     set_popover_frame=fn(id, pop_w, pop_h) {
       self.set_popover_frame(id, pop_w, pop_h)
     },
+    apply_visuals=fn(id, vis, patch) { self.apply_visuals(id, vis, patch) },
     custom_views=self.custom_views,
   )
 }
@@ -3112,10 +3117,7 @@ pub fn UIKitSurface::tap_testid(self : UIKitSurface, testid : String) -> Bool {
 
 ///|
 /// Alias for `tap_testid` for cross-backend E2E parity with `AppKitSurface`.
-pub fn UIKitSurface::click_testid(
-  self : UIKitSurface,
-  testid : String,
-) -> Bool {
+pub fn UIKitSurface::click_testid(self : UIKitSurface, testid : String) -> Bool {
   self.tap_testid(testid)
 }
 
@@ -3418,8 +3420,7 @@ pub fn UIKitSurface::capture_window_png(
   fmt.set_scale(scale)
   fmt.set_opaque(true)
   let renderer = @UIKit.UIGraphicsImageRenderer::new_with_bounds_format(
-    bounds,
-    fmt,
+    bounds, fmt,
   )
   let png_data = renderer.png_data_with_actions(fn(ctx) {
     let ok = self.root_view.draw_view_hierarchy_in_rect(

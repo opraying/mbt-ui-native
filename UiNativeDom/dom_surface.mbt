@@ -1419,7 +1419,105 @@ fn DomNativeSurface::set_prop(
     | PressedSurface(_)
     | HoverSurface(_)
     | PressedOpacity(_)
+    | ClassName(_)
+    | Chrome(_)
     | CustomProp(_, _) => ()
+  }
+}
+
+///|
+fn dom_rgba_css(c : @TailwindTokens.RgbaColor) -> String {
+  if c.a() == 0 {
+    return "transparent"
+  }
+  let alpha = c.a().to_double() / 255.0
+  "rgba(\{c.r()}, \{c.g()}, \{c.b()}, \{alpha})"
+}
+
+///|
+fn DomNativeSurface::apply_visuals(
+  self : DomNativeSurface,
+  id : Int32,
+  visuals : @FabricStyle.NodeVisuals,
+  _patch : @FabricStyle.VisualPatch,
+) -> Unit {
+  guard self.nodes.get(id) is Some(node) else { return }
+  let outer = node.outer_el()
+  set_style(outer, "opacity", visuals.view.opacity.to_string())
+  if visuals.view.hidden {
+    set_style(outer, "display", "none")
+  } else {
+    set_style(outer, "display", "")
+  }
+  let tr = visuals.view.transform
+  if tr.is_identity() {
+    set_style(outer, "transform", "")
+  } else {
+    set_style(
+      outer,
+      "transform",
+      "translate(\{tr.tx}px, \{tr.ty}px) scale(\{tr.sx}, \{tr.sy}) rotate(\{tr.rotate_deg}deg)",
+    )
+  }
+  match visuals.chrome_mode {
+    Styled => {
+      set_style(outer, "appearance", "none")
+      set_style(
+        outer,
+        "background-color",
+        dom_rgba_css(visuals.view.background),
+      )
+      match visuals.view.corner_radii {
+        Some(cr) =>
+          set_style(
+            outer,
+            "border-radius",
+            "\{cr.tl}px \{cr.tr}px \{cr.br}px \{cr.bl}px",
+          )
+        None => set_style(outer, "border-radius", "")
+      }
+      match visuals.view.border_sides {
+        Some(bs) => {
+          let w = bs.top_width
+            .max(bs.right_width)
+            .max(bs.bottom_width)
+            .max(bs.left_width)
+          if w > 0.0 {
+            let bc = @TailwindTokens.RgbaColor::from_u32(bs.top_color)
+            set_style(outer, "border", "\{w}px solid \{dom_rgba_css(bc)}")
+          } else {
+            set_style(outer, "border", "none")
+          }
+        }
+        None => set_style(outer, "border", "")
+      }
+      if visuals.text.color_explicit || visuals.text.color.a() > 0 {
+        set_style(outer, "color", dom_rgba_css(visuals.text.color))
+      }
+      if visuals.text.font_size > 0.0 {
+        set_style(outer, "font-size", "\{visuals.text.font_size}px")
+      }
+      if visuals.text.font_weight > 0 {
+        set_style(outer, "font-weight", visuals.text.font_weight.to_string())
+      }
+    }
+    System(_) => {
+      set_style(outer, "appearance", "auto")
+      set_style(outer, "background-color", "")
+      set_style(outer, "border", "")
+      match visuals.system {
+        Some(sys) => {
+          match sys.tint_color {
+            Some(tc) => set_style(outer, "accent-color", dom_rgba_css(tc))
+            None => set_style(outer, "accent-color", "")
+          }
+          if sys.font_size > 0.0 {
+            set_style(outer, "font-size", "\{sys.font_size}px")
+          }
+        }
+        None => ()
+      }
+    }
   }
 }
 
@@ -1518,6 +1616,7 @@ pub fn DomNativeSurface::host_ops(
         @JsRuntime.from_fn0(fn() { if !self.closed { flush_cb() } }),
       )
     },
+    apply_visuals=fn(id, vis, patch) { self.apply_visuals(id, vis, patch) },
     engine_layout=false,
   )
 }

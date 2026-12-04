@@ -149,7 +149,8 @@ fn run_smoke_test(
     "failed to tap archive-doc-btn",
   )
   assert_cond(
-    root.model().archived_doc_count() == 2 && root.model().done_task_count() == 4,
+    root.model().archived_doc_count() == 2 &&
+    root.model().done_task_count() == 4,
     "archiving Naples failed: " + root.model().summary_json(),
   )
 
@@ -190,7 +191,8 @@ fn run_smoke_test(
     m_reloaded.documents.length() == 10 &&
     m_reloaded.done_task_count() == 5 &&
     m_reloaded.archived_doc_count() == 2,
-    "reload_state_json did not preserve live state: " + m_reloaded.summary_json(),
+    "reload_state_json did not preserve live state: " +
+    m_reloaded.summary_json(),
   )
   assert_cond(
     surface.text_by_testid("reader-title") == Some("From Naples to the Alps"),
@@ -214,9 +216,7 @@ fn run_smoke_test(
     ) {
     (Some(c0), Some(c1), Some(c2)) =>
       assert_cond(
-        c0.w > 90.0 &&
-        (c0.w - c1.w).abs() <= 1.0 &&
-        (c1.w - c2.w).abs() <= 1.0,
+        c0.w > 90.0 && (c0.w - c1.w).abs() <= 1.0 && (c1.w - c2.w).abs() <= 1.0,
         "trip-stats-grid 1fr cells are not equal width",
       )
     _ => assert_cond(false, "missing stat card frames in trip-stats-grid")
@@ -302,7 +302,9 @@ fn main {
   }
 
   if !@UiUIKit.is_uikit_available() {
-    println("ui-native ios smoke test: SKIP (UIKit runtime unavailable on host)")
+    println(
+      "ui-native ios smoke test: SKIP (UIKit runtime unavailable on host)",
+    )
     return
   }
 
@@ -321,9 +323,7 @@ fn main {
     root.dispose()
     surface.close()
   } else {
-    try {
-      ignore(@UIKit.run_app())
-    } catch {
+    ignore(@UIKit.run_app()) catch {
       _ => ()
     }
     root.dispose()

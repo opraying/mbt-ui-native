@@ -134,7 +134,9 @@ fn is_layout_style_prop(key : String) -> Bool {
     | "column_gap"
     | "titlebar_safe_area"
     | "anchor_width"
-    | "open" => true
+    | "open"
+    | "class"
+    | "chrome" => true
     _ => false
   }
 }
@@ -153,7 +155,8 @@ fn is_layout_content_prop(key : String) -> Bool {
     | "items"
     | "text_role"
     | "font_size"
-    | "font_weight" => true
+    | "font_weight"
+    | "chrome" => true
     _ => false
   }
 }
@@ -345,6 +348,56 @@ fn[Node] build_layout_style(
   parent_main_definite : Bool,
   safe_insets : @UiNative.Insets,
 ) -> @Taffy.LayoutStyle {
+  match live.resolved_layout {
+    Some(fabric_style) => {
+      let mut out = fabric_style
+      let use_safe = match live.props.get("titlebar_safe_area") {
+        Some(TitlebarSafeArea(true)) => true
+        _ => false
+      }
+      if live.kind == Scroll || live.kind == Popover {
+        out = { ..out, padding: @Taffy.Edges::zero(), }
+      } else if use_safe {
+        out = {
+          ..out,
+          padding: {
+            top: out.padding.top + safe_insets.top,
+            right: out.padding.right + safe_insets.right,
+            bottom: out.padding.bottom + safe_insets.bottom,
+            left: out.padding.left + safe_insets.left,
+          },
+        }
+      }
+      if parent_kind == ZStack && out.position != Absolute {
+        let inset : @Taffy.InsetEdges = match parent_align {
+          Stretch =>
+            {
+              top: Length(parent_pad.top),
+              right: Length(parent_pad.right),
+              bottom: Length(parent_pad.bottom),
+              left: Length(parent_pad.left),
+            }
+          Start | Center =>
+            {
+              top: Length(parent_pad.top),
+              right: Auto,
+              bottom: Auto,
+              left: Length(parent_pad.left),
+            }
+          End =>
+            {
+              top: Auto,
+              right: Length(parent_pad.right),
+              bottom: Length(parent_pad.bottom),
+              left: Auto,
+            }
+        }
+        out = { ..out, position: Absolute, inset, }
+      }
+      return out
+    }
+    None => ()
+  }
   let props = live.props
   let pad = resolve_padding(props, safe_insets)
   let spacing = match props.get("spacing") {

@@ -4,6 +4,7 @@ import {
   "opraying/linux/Gtk",
   "opraying/linux/LinuxRuntime",
   "opraying/linux/Pango",
+  "opraying/fabric/FabricStyle",
   "opraying/ui/Ui",
   "opraying/ui-native/UiNative",
   "opraying/ui-native/UiNativeReconciler",

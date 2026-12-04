@@ -82,8 +82,7 @@ pub fn sf_symbol_to_segoe_pair(symbol : String) -> (String, String) {
     "globe" => ("\u{E774}", "\u{25CE}")
     "wifi" => ("\u{E701}", "\u{25D4}")
     "house" | "house.fill" => ("\u{E80F}", "\u{2302}")
-    "terminal" | "chevron.left.forwardslash.chevron.right" =>
-      ("\u{E756}", ">_")
+    "terminal" | "chevron.left.forwardslash.chevron.right" => ("\u{E756}", ">_")
     "cpu" | "memorychip" => ("\u{E950}", "\u{25A3}")
     "chart.bar" | "chart.bar.fill" => ("\u{E9D2}", "\u{25AE}")
     "list.bullet" | "checklist" => ("\u{E8FD}", "\u{2611}")
@@ -392,9 +391,9 @@ pub fn normalize_win32_vk(vk : UInt32) -> String {
     0x20U => " "
     _ =>
       if vk >= 0x30U && vk <= 0x39U {
-        Int::unsafe_to_char(vk.reinterpret_as_int()).to_string()
+        Int32::unsafe_to_char(vk.reinterpret_as_int()).to_string()
       } else if vk >= 0x41U && vk <= 0x5AU {
-        Int::unsafe_to_char(vk.reinterpret_as_int() + 32).to_string()
+        Int32::unsafe_to_char(vk.reinterpret_as_int() + 32).to_string()
       } else {
         ""
       }

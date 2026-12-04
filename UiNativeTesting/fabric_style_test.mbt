@@ -1,0 +1,288 @@
+///|
+test "FabricStyle Tailwind layout and visual cascade in UiNativeReconciler" {
+  let comp : @Ui.UiComp[Unit, Unit, Unit, @Ui.NoEnv] = @Ui.UiComp::make(
+    "FabricCascade",
+    init=fn(ctx) { ctx.set(()) },
+    update=fn(ctx, _msg) { ctx.set(()) },
+    view=fn(_ctx, _m) {
+      @UiNative.box(
+        class="p-4 gap-3 bg-blue-500 rounded-lg text-white",
+        testid="card",
+        [
+          @UiNative.label("Hello Fabric", testid="title"),
+          @UiNative.box(
+            class="h-10 w-24 bg-slate-900 rounded-md",
+            testid="badge",
+            [],
+          ),
+        ],
+      )
+    },
+  )
+  let (host, root) = @UiNativeTesting.mount_root(comp, ())
+  guard host.node_by_testid("card") is Some(card_id) else {
+    abort("expected card node")
+  }
+  guard host.visuals_of(card_id) is Some(card_vis) else {
+    abort("expected card visuals")
+  }
+  assert_eq(card_vis.chrome_mode, @FabricStyle.ChromeMode::Styled)
+  assert_true(card_vis.view.background.b() > card_vis.view.background.r())
+  assert_true(card_vis.view.background.a() == 255)
+  match card_vis.view.corner_radii {
+    Some(cr) => assert_true(cr.tl > 0.0)
+    None => abort("expected rounded-lg corner radii")
+  }
+  guard host.node_by_testid("title") is Some(title_id) else {
+    abort("expected title node")
+  }
+  guard host.visuals_of(title_id) is Some(title_vis) else {
+    abort("expected inherited visuals on child label")
+  }
+  // Inherited text-white from parent container
+  assert_eq(title_vis.text.color.r(), 255)
+  assert_eq(title_vis.text.color.g(), 255)
+  assert_eq(title_vis.text.color.b(), 255)
+  guard host.node_by_testid("badge") is Some(badge_id) else {
+    abort("expected badge node")
+  }
+  match root.frame_of(badge_id) {
+    Some(f) => {
+      assert_eq(f.w, 96.0)
+      assert_eq(f.h, 40.0)
+    }
+    None => abort("expected badge frame")
+  }
+  root.dispose()
+}
+
+///|
+test "FabricStyle DesignSystemSpec switching via DeviceHub and MountedNativeRoot" {
+  let hub = @UiNative.DeviceHub::new()
+  let comp : @Ui.UiComp[Unit, Unit, Unit, @Ui.NoEnv] = @Ui.UiComp::make(
+    "FabricDesign",
+    init=fn(ctx) { ctx.set(()) },
+    update=fn(ctx, _msg) { ctx.set(()) },
+    view=fn(_ctx, _m) {
+      @UiNative.box(class="bg-primary rounded-md p-2", testid="panel", [])
+    },
+  )
+  let host = @UiNativeTesting.MockNativeHost::new()
+  let root = @UiNativeReconciler.mount_root(
+    host.host_ops(),
+    comp,
+    (),
+    device=hub,
+  )
+  guard host.node_by_testid("panel") is Some(panel_id) else {
+    abort("expected panel node")
+  }
+  let vis_default = host.visuals_of(panel_id).unwrap()
+  // Switch to shadcn via DeviceHub
+  hub.set_design_system(@UiNative.shadcn_design_system())
+  let vis_shadcn = host.visuals_of(panel_id).unwrap()
+  assert_true(vis_shadcn.view.background != vis_default.view.background)
+  // Switch to 8bit via MountedNativeRoot -> radius becomes 0.0
+  root.set_design_system(@UiNative.eightbit_design_system())
+  let vis_8bit = host.visuals_of(panel_id).unwrap()
+  match vis_8bit.view.corner_radii {
+    Some(cr) => assert_eq(cr.tl, 0.0)
+    None => ()
+  }
+  root.dispose()
+}
+
+///|
+test "FabricStyle hover restyle, exact reset, and window-inactive dimming" {
+  let comp : @Ui.UiComp[Unit, Unit, Unit, @Ui.NoEnv] = @Ui.UiComp::make(
+    "FabricStates",
+    init=fn(ctx) { ctx.set(()) },
+    update=fn(ctx, _msg) { ctx.set(()) },
+    view=fn(_ctx, _m) {
+      @UiNative.box(
+        class="bg-blue-500 text-white hover:bg-red-500 hover:text-yellow-300 window-inactive:opacity-50",
+        testid="interactive",
+        [],
+      )
+    },
+  )
+  let (host, root) = @UiNativeTesting.mount_root(comp, ())
+  guard host.node_by_testid("interactive") is Some(id) else {
+    abort("expected interactive node")
+  }
+  assert_true((host.tracked_states_of(id) & @Tailwind.TW_STATE_HOVERED) != 0U)
+  let base_vis = host.visuals_of(id).unwrap()
+  assert_true(base_vis.view.background.b() > base_vis.view.background.r())
+  assert_eq(base_vis.text.color.r(), 255)
+  assert_eq(base_vis.text.color.b(), 255)
+  // Hover enters
+  host.hover(id, true)
+  let hover_vis = host.visuals_of(id).unwrap()
+  assert_true(hover_vis.view.background.r() > hover_vis.view.background.b())
+  assert_true(hover_vis.text.color.r() > 200 && hover_vis.text.color.b() < 150)
+  // Hover leaves -> exact reset to base background and text color
+  host.hover(id, false)
+  let reset_vis = host.visuals_of(id).unwrap()
+  assert_eq(reset_vis.view.background, base_vis.view.background)
+  assert_eq(reset_vis.text.color, base_vis.text.color)
+  // Window becomes inactive -> opacity 0.5
+  root.set_window_active(false)
+  let inactive_vis = host.visuals_of(id).unwrap()
+  assert_true((inactive_vis.view.opacity - 0.5).abs() < 1.0e-6)
+  // Window becomes active again -> opacity 1.0
+  root.set_window_active(true)
+  let active_vis = host.visuals_of(id).unwrap()
+  assert_true((active_vis.view.opacity - 1.0).abs() < 1.0e-6)
+  root.dispose()
+}
+
+///|
+test "FabricStyle dual-mode UiNativeSystem button vs UiNative styled button" {
+  let comp : @Ui.UiComp[Unit, Unit, Unit, @Ui.NoEnv] = @Ui.UiComp::make(
+    "FabricDualChrome",
+    init=fn(ctx) { ctx.set(()) },
+    update=fn(ctx, _msg) { ctx.set(()) },
+    view=fn(_ctx, _m) {
+      @UiNative.vstack([
+        @UiNativeSystem.macos_glass_button(
+          "System Save",
+          on_press=(),
+          tint=Accent,
+          testid="sys_btn",
+        ),
+        @UiNative.button(
+          "Styled Save",
+          on_press=(),
+          class="bg-blue-600 rounded-md px-3 py-1 text-white",
+          testid="styled_btn",
+        ),
+      ])
+    },
+  )
+  let (host, root) = @UiNativeTesting.mount_root(comp, ())
+  guard host.node_by_testid("sys_btn") is Some(sys_id) else {
+    abort("expected sys_btn")
+  }
+  guard host.node_by_testid("styled_btn") is Some(styled_id) else {
+    abort("expected styled_btn")
+  }
+  let sys_vis = host.visuals_of(sys_id).unwrap()
+  match sys_vis.chrome_mode {
+    System(spec) =>
+      assert_eq(spec.kind, @FabricStyle.SystemWidgetKind::Button(Glass))
+    Styled => abort("UiNativeSystem button should always use System chrome")
+  }
+  // No double bezel: outer view background alpha is cleared for System controls
+  assert_eq(sys_vis.view.background.a(), 0)
+  assert_true(sys_vis.uses_intrinsic_measure)
+  match sys_vis.system {
+    Some(_) => ()
+    None => abort("expected SystemWidgetVisuals on system button")
+  }
+  let styled_vis = host.visuals_of(styled_id).unwrap()
+  assert_eq(styled_vis.chrome_mode, @FabricStyle.ChromeMode::Styled)
+  assert_true(styled_vis.view.background.a() == 255)
+  assert_true(!styled_vis.uses_intrinsic_measure)
+  assert_true(styled_vis.system is None)
+  root.dispose()
+}
+
+///|
+test "FabricStyle transition-opacity interpolates smoothly across advance_frame_ms" {
+  let comp : @Ui.UiComp[Unit, Bool, Bool, @Ui.NoEnv] = @Ui.UiComp::make(
+    "FabricTransition",
+    init=fn(ctx) { ctx.set(false) },
+    update=fn(ctx, next) { ctx.set(next) },
+    view=fn(_ctx, dimmed) {
+      let cls = if dimmed {
+        "bg-blue-500 opacity-20 transition-opacity duration-200"
+      } else {
+        "bg-blue-500 opacity-100 transition-opacity duration-200"
+      }
+      @UiNative.box(class=cls, testid="fade", [])
+    },
+  )
+  let (host, root) = @UiNativeTesting.mount_root(comp, ())
+  guard host.node_by_testid("fade") is Some(id) else {
+    abort("expected fade node")
+  }
+  assert_true((host.visuals_of(id).unwrap().view.opacity - 1.0).abs() < 1.0e-6)
+  // Trigger transition from 1.0 -> 0.2 over 200ms
+  root.send(true)
+  assert_true(root.has_active_animations())
+  // Halfway step (100ms): opacity should be strictly between 0.2 and 1.0
+  let running_mid = root.advance_frame_ms(100.0)
+  assert_true(running_mid)
+  let mid_op = host.visuals_of(id).unwrap().view.opacity
+  assert_true(mid_op > 0.2 && mid_op < 1.0)
+  // Complete transition (+150ms)
+  let running_end = root.advance_frame_ms(150.0)
+  assert_true(!running_end)
+  let end_op = host.visuals_of(id).unwrap().view.opacity
+  assert_true((end_op - 0.2).abs() < 1.0e-6)
+  root.dispose()
+}
+
+///|
+test "auto_flush=false coalesces signal writes and keep_alive preserves physical node" {
+  let graph = @Reactive.Graph::new()
+  let sig_cls = graph.signal("bg-blue-500")
+  let pending : Array[() -> Unit] = []
+  let host = @UiNativeTesting.MockNativeHost::new()
+  let comp : @Ui.UiComp[Unit, Bool, Bool, @Ui.NoEnv] = @Ui.UiComp::make(
+    "FabricCoalesceKeepAlive",
+    init=fn(ctx) { ctx.set(true) },
+    update=fn(ctx, show) { ctx.set(show) },
+    view=fn(_ctx, show) {
+      let children : Array[@Ui.ViewNode[Bool, @Ui.NoEnv]] = []
+      if show {
+        children.push(
+          @UiNative.with_keep_alive(
+            @UiNative.bind_class(@UiNative.box(key="kept", testid="kept", []), fn() {
+              sig_cls.get()
+            }),
+          ),
+        )
+      }
+      @UiNative.vstack(children)
+    },
+  )
+  let root = @UiNativeReconciler.mount_root(
+    host.host_ops_with(schedule_flush=fn(cb) { pending.push(cb) }),
+    comp,
+    (),
+    graph~,
+    auto_flush=false,
+  )
+  guard host.node_by_testid("kept") is Some(first_id) else {
+    abort("expected kept node")
+  }
+  let patches_before = host.visual_patch_count()
+  // Multiple signal writes coalesce into a single scheduled flush
+  ignore(sig_cls.set("bg-red-500"))
+  ignore(sig_cls.set("bg-green-500"))
+  assert_eq(pending.length(), 1)
+  assert_eq(host.visual_patch_count(), patches_before)
+  // Drain scheduled flush -> single visual update to bg-green-500
+  let cb = pending.pop().unwrap()
+  cb()
+  assert_eq(host.visual_patch_count(), patches_before + 1)
+  let green_vis = host.visuals_of(first_id).unwrap()
+  assert_true(green_vis.view.background.g() > green_vis.view.background.r())
+  // Hide and re-show keep_alive node -> physical node ID is preserved!
+  root.send(false)
+  for f in pending {
+    f()
+  }
+  pending.clear()
+  root.send(true)
+  for f in pending {
+    f()
+  }
+  pending.clear()
+  guard host.node_by_testid("kept") is Some(second_id) else {
+    abort("expected kept node after remount")
+  }
+  assert_eq(first_id, second_id)
+  root.dispose()
+}

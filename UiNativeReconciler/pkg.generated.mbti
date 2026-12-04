@@ -4,14 +4,16 @@ package "opraying/ui-native/UiNativeReconciler"
 import {
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
+  "opraying/fabric/FabricStyle",
   "opraying/reactive/Reactive",
   "opraying/taffy/Taffy",
+  "opraying/tailwind/TailwindTokens",
   "opraying/ui-native/UiNative",
   "opraying/ui/Ui",
 }
 
 // Values
-pub fn[Node, Props, Model, Msg] mount_root(HostOps[Node], @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph) -> MountedNativeRoot[Node, Model, Msg]
+pub fn[Node, Props, Model, Msg] mount_root(HostOps[Node], @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, auto_flush? : Bool, device? : @UiNative.DeviceHub, design? : @TailwindTokens.DesignSystemSpec) -> MountedNativeRoot[Node, Model, Msg]
 
 // Errors
 
@@ -46,10 +48,12 @@ pub struct HostOps[Node] {
   set_scroll_offset : (Node, Double, Double) -> Unit
   bring_to_front : (Node, Node) -> Unit
   set_popover_frame : (Node, Double, Double) -> Unit
+  apply_visuals : (Node, @FabricStyle.NodeVisuals, @FabricStyle.VisualPatch) -> Unit
+  set_tracked_states : (Node, UInt32) -> Unit
   custom_views : Map[String, CustomViewSpec[Node]]
 }
 pub fn[Node] HostOps::define_view(Self[Node], String, CustomViewSpec[Node]) -> Unit
-pub fn[Node] HostOps::make(root_node~ : () -> Node, create_node~ : (@UiNative.NativeKind) -> Node, insert_before~ : (Node, Node, Node?) -> Unit, detach_node~ : (Node) -> Unit, destroy_node~ : (Node) -> Unit, set_prop~ : (Node, NativeProp) -> Unit, set_listener~ : (Node, ((NativeEvent) -> Unit)?) -> Unit, run_host_effect? : (String, Node?, String) -> String, set_window_title? : (String) -> Unit, schedule_flush? : (() -> Unit) -> Unit, schedule_frame? : (() -> Unit) -> Unit, commit? : () -> Unit, engine_layout? : Bool, viewport_size? : () -> (Double, Double, Double), titlebar_safe_insets? : () -> @UiNative.Insets, measure_leaf? : (Node, Double?, Double?) -> (Double, Double), set_frame? : (Node, Double, Double, Double, Double) -> Unit, set_scroll_content_size? : (Node, Double, Double) -> Unit, set_scroll_offset? : (Node, Double, Double) -> Unit, bring_to_front? : (Node, Node) -> Unit, set_popover_frame? : (Node, Double, Double) -> Unit, custom_views? : Map[String, CustomViewSpec[Node]]) -> Self[Node]
+pub fn[Node] HostOps::make(root_node~ : () -> Node, create_node~ : (@UiNative.NativeKind) -> Node, insert_before~ : (Node, Node, Node?) -> Unit, detach_node~ : (Node) -> Unit, destroy_node~ : (Node) -> Unit, set_prop~ : (Node, NativeProp) -> Unit, set_listener~ : (Node, ((NativeEvent) -> Unit)?) -> Unit, run_host_effect? : (String, Node?, String) -> String, set_window_title? : (String) -> Unit, schedule_flush? : (() -> Unit) -> Unit, schedule_frame? : (() -> Unit) -> Unit, commit? : () -> Unit, engine_layout? : Bool, viewport_size? : () -> (Double, Double, Double), titlebar_safe_insets? : () -> @UiNative.Insets, measure_leaf? : (Node, Double?, Double?) -> (Double, Double), set_frame? : (Node, Double, Double, Double, Double) -> Unit, set_scroll_content_size? : (Node, Double, Double) -> Unit, set_scroll_offset? : (Node, Double, Double) -> Unit, bring_to_front? : (Node, Node) -> Unit, set_popover_frame? : (Node, Double, Double) -> Unit, apply_visuals? : (Node, @FabricStyle.NodeVisuals, @FabricStyle.VisualPatch) -> Unit, set_tracked_states? : (Node, UInt32) -> Unit, custom_views? : Map[String, CustomViewSpec[Node]]) -> Self[Node]
 
 pub struct MountedNativeRoot[Node, Model, Msg] {
   // private fields
@@ -67,6 +71,11 @@ pub fn[Node, Model, Msg] MountedNativeRoot::relayout(Self[Node, Model, Msg]) -> 
 pub fn[Node, Model, Msg] MountedNativeRoot::reload_state_json(Self[Node, Model, Msg], @json.Json) -> Unit
 pub fn[Node, Model, Msg] MountedNativeRoot::runtime(Self[Node, Model, Msg]) -> @Ui.RuntimeContext
 pub fn[Node, Model, Msg] MountedNativeRoot::send(Self[Node, Model, Msg], Msg) -> Unit
+pub fn[Node, Model, Msg] MountedNativeRoot::set_dark_mode(Self[Node, Model, Msg], Bool) -> Unit
+pub fn[Node, Model, Msg] MountedNativeRoot::set_design_system(Self[Node, Model, Msg], @TailwindTokens.DesignSystemSpec) -> Unit
+pub fn[Node, Model, Msg] MountedNativeRoot::set_reduce_motion(Self[Node, Model, Msg], Bool) -> Unit
+pub fn[Node, Model, Msg] MountedNativeRoot::set_rtl(Self[Node, Model, Msg], Bool) -> Unit
+pub fn[Node, Model, Msg] MountedNativeRoot::set_window_active(Self[Node, Model, Msg], Bool) -> Unit
 pub async fn[Node, Model, Msg] MountedNativeRoot::settle(Self[Node, Model, Msg], budget? : Int32) -> Unit
 
 #derive(Eq, @debug.Debug)
@@ -118,6 +127,8 @@ pub(all) enum NativeProp {
   Sticky(Bool)
   ScrollOffsetX(Double)
   ScrollOffsetY(Double)
+  ClassName(String)
+  Chrome(@FabricStyle.ChromeMode)
   Surface(@UiNative.SurfaceToken)
   CornerRadius(Double)
   Border(Bool)

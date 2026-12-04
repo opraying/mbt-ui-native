@@ -3,6 +3,8 @@ import {
   "opraying/reactive/Reactive",
   "opraying/ui/Ui",
   "opraying/taffy/TaffyVirtual",
+  "opraying/tailwind/TailwindTokens",
+  "opraying/fabric/FabricStyle",
 }
 
 import {

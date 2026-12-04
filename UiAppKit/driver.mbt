@@ -1560,7 +1560,269 @@ fn AppKitSurface::set_prop(
     | Sticky(_)
     | ScrollOffsetX(_)
     | ScrollOffsetY(_)
+    | ClassName(_)
+    | Chrome(_)
     | CustomProp(_, _) => ()
+  }
+}
+
+///|
+fn rgba_to_nscolor(c : @TailwindTokens.RgbaColor) -> @AppKit.NSColor {
+  @AppKit.NSColor::color_with_srgb_red(
+    c.r().to_double() / 255.0,
+    green=c.g().to_double() / 255.0,
+    blue=c.b().to_double() / 255.0,
+    alpha=c.a().to_double() / 255.0,
+  )
+}
+
+///|
+fn map_ns_control_size(sz : @FabricStyle.ControlSize) -> @AppKit.NSControlSize {
+  match sz {
+    Mini => @AppKit.NSControlSize::mini()
+    Small => @AppKit.NSControlSize::small()
+    Regular => @AppKit.NSControlSize::regular()
+    Large => @AppKit.NSControlSize::large()
+  }
+}
+
+///|
+fn appkit_weight_from_css(w : Int32) -> Double {
+  if w >= 700 {
+    0.40
+  } else if w >= 600 {
+    0.30
+  } else if w >= 500 {
+    0.23
+  } else {
+    0.0
+  }
+}
+
+///|
+fn AppKitSurface::apply_visuals(
+  self : AppKitSurface,
+  node_id : Int32,
+  visuals : @FabricStyle.NodeVisuals,
+  _patch : @FabricStyle.VisualPatch,
+) -> Unit {
+  guard self.nodes.get(node_id) is Some(node) else { return }
+  let target = surface_target_view(node)
+  node.view.set_hidden(visuals.view.hidden)
+  let op = if visuals.view.opacity < 0.0 {
+    0.0
+  } else if visuals.view.opacity > 1.0 {
+    1.0
+  } else {
+    visuals.view.opacity
+  }
+  node.opacity = op
+  node.view.set_alpha_value(op)
+  let tr = visuals.view.transform
+  if node.translate_x != tr.tx ||
+    node.translate_y != tr.ty ||
+    node.scale_x != tr.sx ||
+    node.scale_y != tr.sy {
+    node.translate_x = tr.tx
+    node.translate_y = tr.ty
+    node.scale_x = tr.sx
+    node.scale_y = tr.sy
+    apply_transformed_frame(node)
+  }
+  match visuals.chrome_mode {
+    Styled => {
+      match node.button {
+        Some(btn) if node.kind != RowButton && node.kind != Checkbox => {
+          btn.set_bordered(false)
+          btn.set_bezel_color(None)
+        }
+        _ => ()
+      }
+      match node.backdrop_view {
+        Some(old_bv) => {
+          old_bv.remove_from_superview()
+          node.backdrop_view = None
+        }
+        None => ()
+      }
+      let bg = visuals.view.background
+      target.set_background_rgba(
+        bg.r().to_double() / 255.0,
+        bg.g().to_double() / 255.0,
+        bg.b().to_double() / 255.0,
+        bg.a().to_double() / 255.0,
+      )
+      let rad = match visuals.view.corner_radii {
+        Some(cr) => cr.tl.max(0.0)
+        None => 0.0
+      }
+      node.corner_radius = rad
+      target.set_corner_radius(rad)
+      let border_info : (Double, @TailwindTokens.RgbaColor)? = match
+        visuals.view.border_sides {
+        Some(bs) => {
+          let w = bs.top_width
+            .max(bs.right_width)
+            .max(bs.bottom_width)
+            .max(bs.left_width)
+          if w > 0.0 {
+            Some((w, @TailwindTokens.RgbaColor::from_u32(bs.top_color)))
+          } else {
+            None
+          }
+        }
+        None => None
+      }
+      match border_info {
+        Some((bw, bc)) => {
+          let bx = match node.border_box {
+            Some(existing) => existing
+            None => {
+              let created = make_passthrough_border_box(rad)
+              target.add_subview(created.as_nsview())
+              node.border_box = Some(created)
+              created
+            }
+          }
+          bx.set_border_width(bw)
+          bx.set_border_color(rgba_to_nscolor(bc))
+          bx.set_corner_radius(rad)
+          bx.as_nsview().set_frame(target.bounds())
+        }
+        None =>
+          match node.border_box {
+            Some(bx) => {
+              bx.as_nsview().remove_from_superview()
+              node.border_box = None
+            }
+            None => ()
+          }
+      }
+      let font_sz = if visuals.text.font_size > 0.0 {
+        visuals.text.font_size
+      } else {
+        13.0
+      }
+      let fw = appkit_weight_from_css(visuals.text.font_weight)
+      let ns_font = if fw == 0.0 {
+        @AppKit.NSFont::system_font_of_size(font_sz)
+      } else {
+        @AppKit.NSFont::system_font_of_size_weight(font_sz, fw)
+      }
+      match node.field {
+        Some(tf) => {
+          tf.as_nscontrol().set_font(Some(ns_font))
+          if visuals.text.color_explicit || visuals.text.color.a() > 0 {
+            tf.set_text_color(Some(rgba_to_nscolor(visuals.text.color)))
+          }
+        }
+        None => ()
+      }
+      match node.button {
+        Some(btn) if node.kind != RowButton => {
+          btn.as_nscontrol().set_font(Some(ns_font))
+          if visuals.text.color_explicit || visuals.text.color.a() > 0 {
+            btn.set_content_tint_color(
+              Some(rgba_to_nscolor(visuals.text.color)),
+            )
+          }
+        }
+        _ => ()
+      }
+    }
+    System(_) => {
+      // Suppress conflicting outer box fills & borders so OS controls never get double bezels.
+      target.set_background_rgba(0.0, 0.0, 0.0, 0.0)
+      match node.border_box {
+        Some(bx) => {
+          bx.as_nsview().remove_from_superview()
+          node.border_box = None
+        }
+        None => ()
+      }
+      match visuals.system {
+        Some(sys) => {
+          let cs = map_ns_control_size(sys.control_size)
+          match node.button {
+            Some(btn) => {
+              btn.as_nscontrol().set_control_size(cs)
+              match sys.kind {
+                Button(bezel) if node.kind != Checkbox && node.kind != RowButton => {
+                  btn.set_bezel_color(None)
+                  match bezel {
+                    Borderless => btn.set_bordered(false)
+                    Glass => {
+                      btn.set_bordered(true)
+                      btn.set_bezel_style(@AppKit.NSBezelStyle::glass())
+                    }
+                    Capsule => {
+                      btn.set_bordered(true)
+                      btn.set_bezel_style(
+                        @AppKit.NSBezelStyle::accessory_bar_action(),
+                      )
+                    }
+                    Toolbar => {
+                      btn.set_bordered(true)
+                      btn.set_bezel_style(@AppKit.NSBezelStyle::toolbar())
+                    }
+                    AccentPush => {
+                      btn.set_bordered(true)
+                      btn.set_bezel_style(@AppKit.NSBezelStyle::push())
+                      btn.set_bezel_color(
+                        Some(@AppKit.NSColor::control_accent_color()),
+                      )
+                    }
+                    DestructivePush => {
+                      btn.set_bordered(true)
+                      btn.set_bezel_style(@AppKit.NSBezelStyle::push())
+                      btn.set_bezel_color(
+                        Some(@AppKit.NSColor::system_red_color()),
+                      )
+                    }
+                    Push => {
+                      btn.set_bordered(true)
+                      btn.set_bezel_style(@AppKit.NSBezelStyle::push())
+                    }
+                  }
+                  match sys.tint_color {
+                    Some(tc) => btn.set_bezel_color(Some(rgba_to_nscolor(tc)))
+                    None => ()
+                  }
+                }
+                _ => ()
+              }
+              let fsz = if sys.font_size > 0.0 { sys.font_size } else { 13.0 }
+              let fw = appkit_weight_from_css(sys.font_weight)
+              let font = if fw == 0.0 {
+                @AppKit.NSFont::system_font_of_size(fsz)
+              } else {
+                @AppKit.NSFont::system_font_of_size_weight(fsz, fw)
+              }
+              btn.as_nscontrol().set_font(Some(font))
+            }
+            None => ()
+          }
+          match node.switch_ {
+            Some(sw) => sw.as_nscontrol().set_control_size(cs)
+            None => ()
+          }
+          match node.segmented {
+            Some(seg) => seg.as_nscontrol().set_control_size(cs)
+            None => ()
+          }
+          match node.slider {
+            Some(sl) => sl.as_nscontrol().set_control_size(cs)
+            None => ()
+          }
+          match node.field {
+            Some(tf) if node.kind == SearchField || node.kind == TextField =>
+              tf.as_nscontrol().set_control_size(cs)
+            _ => ()
+          }
+        }
+        None => ()
+      }
+    }
   }
 }
 
@@ -2228,6 +2490,7 @@ pub fn AppKitSurface::host_ops(
     set_popover_frame=fn(id, pop_w, pop_h) {
       self.set_popover_frame(id, pop_w, pop_h)
     },
+    apply_visuals=fn(id, vis, patch) { self.apply_visuals(id, vis, patch) },
     custom_views=self.custom_views,
   )
 }
@@ -2603,7 +2866,9 @@ fn prop_to_json(prop : @UiNativeReconciler.NativeProp) -> @json.Json {
       }
       @json.Json::array(arr)
     }
-    Variant(s)
+    Chrome(m) => @json.Json::string(@UiNative.encode_chrome_mode(m))
+    ClassName(s)
+    | Variant(s)
     | Text(s)
     | Title(s)
     | Value(s)

@@ -82,26 +82,26 @@ pub fn surface_argb(
   if dark {
     match token {
       None => 0x00000000
-      Window => (0xFF14161A : UInt).reinterpret_as_int()
-      Sidebar => (0xFF1B1E24 : UInt).reinterpret_as_int()
-      Toolbar => (0xFF1F232A : UInt).reinterpret_as_int()
-      Card => (0xFF232730 : UInt).reinterpret_as_int()
-      SubtleCard => (0xFF2A2F3A : UInt).reinterpret_as_int()
-      SelectedRow => (0xFF23395B : UInt).reinterpret_as_int()
-      Banner => (0xFF1F334D : UInt).reinterpret_as_int()
-      Popover => (0xFF262B35 : UInt).reinterpret_as_int()
+      Window => (0xFF14161A : UInt32).reinterpret_as_int()
+      Sidebar => (0xFF1B1E24 : UInt32).reinterpret_as_int()
+      Toolbar => (0xFF1F232A : UInt32).reinterpret_as_int()
+      Card => (0xFF232730 : UInt32).reinterpret_as_int()
+      SubtleCard => (0xFF2A2F3A : UInt32).reinterpret_as_int()
+      SelectedRow => (0xFF23395B : UInt32).reinterpret_as_int()
+      Banner => (0xFF1F334D : UInt32).reinterpret_as_int()
+      Popover => (0xFF262B35 : UInt32).reinterpret_as_int()
     }
   } else {
     match token {
       None => 0x00000000
-      Window => (0xFFF6F7F9 : UInt).reinterpret_as_int()
-      Sidebar => (0xFFECEFF4 : UInt).reinterpret_as_int()
-      Toolbar => (0xFFF1F3F6 : UInt).reinterpret_as_int()
-      Card => (0xFFFFFFFF : UInt).reinterpret_as_int()
-      SubtleCard => (0xFFF0F2F6 : UInt).reinterpret_as_int()
-      SelectedRow => (0xFFDCE8FC : UInt).reinterpret_as_int()
-      Banner => (0xFFE3EEFF : UInt).reinterpret_as_int()
-      Popover => (0xFFFFFFFF : UInt).reinterpret_as_int()
+      Window => (0xFFF6F7F9 : UInt32).reinterpret_as_int()
+      Sidebar => (0xFFECEFF4 : UInt32).reinterpret_as_int()
+      Toolbar => (0xFFF1F3F6 : UInt32).reinterpret_as_int()
+      Card => (0xFFFFFFFF : UInt32).reinterpret_as_int()
+      SubtleCard => (0xFFF0F2F6 : UInt32).reinterpret_as_int()
+      SelectedRow => (0xFFDCE8FC : UInt32).reinterpret_as_int()
+      Banner => (0xFFE3EEFF : UInt32).reinterpret_as_int()
+      Popover => (0xFFFFFFFF : UInt32).reinterpret_as_int()
     }
   }
 }
@@ -109,37 +109,34 @@ pub fn surface_argb(
 ///|
 /// Resolve a `@UiNative.ColorToken` to an Android 32-bit ARGB color integer
 /// for Light or Dark mode.
-pub fn color_argb(
-  token : @UiNative.ColorToken,
-  dark~ : Bool = false,
-) -> Int32 {
+pub fn color_argb(token : @UiNative.ColorToken, dark~ : Bool = false) -> Int32 {
   if dark {
     match token {
-      Primary => (0xFFF3F5F8 : UInt).reinterpret_as_int()
-      Secondary => (0xFFB0B8C5 : UInt).reinterpret_as_int()
-      Tertiary => (0xFF7E8796 : UInt).reinterpret_as_int()
-      Accent => (0xFF5C9DFF : UInt).reinterpret_as_int()
-      Blue => (0xFF60A5FA : UInt).reinterpret_as_int()
-      Green => (0xFF4ADE80 : UInt).reinterpret_as_int()
-      Orange => (0xFFFB923C : UInt).reinterpret_as_int()
-      Teal => (0xFF2DD4BF : UInt).reinterpret_as_int()
-      Purple => (0xFFC084FC : UInt).reinterpret_as_int()
-      Pink => (0xFFF472B6 : UInt).reinterpret_as_int()
-      Danger => (0xFFF87171 : UInt).reinterpret_as_int()
+      Primary => (0xFFF3F5F8 : UInt32).reinterpret_as_int()
+      Secondary => (0xFFB0B8C5 : UInt32).reinterpret_as_int()
+      Tertiary => (0xFF7E8796 : UInt32).reinterpret_as_int()
+      Accent => (0xFF5C9DFF : UInt32).reinterpret_as_int()
+      Blue => (0xFF60A5FA : UInt32).reinterpret_as_int()
+      Green => (0xFF4ADE80 : UInt32).reinterpret_as_int()
+      Orange => (0xFFFB923C : UInt32).reinterpret_as_int()
+      Teal => (0xFF2DD4BF : UInt32).reinterpret_as_int()
+      Purple => (0xFFC084FC : UInt32).reinterpret_as_int()
+      Pink => (0xFFF472B6 : UInt32).reinterpret_as_int()
+      Danger => (0xFFF87171 : UInt32).reinterpret_as_int()
     }
   } else {
     match token {
-      Primary => (0xFF171A21 : UInt).reinterpret_as_int()
-      Secondary => (0xFF5B6472 : UInt).reinterpret_as_int()
-      Tertiary => (0xFF8A94A6 : UInt).reinterpret_as_int()
-      Accent => (0xFF1A73E8 : UInt).reinterpret_as_int()
-      Blue => (0xFF2563EB : UInt).reinterpret_as_int()
-      Green => (0xFF16A34A : UInt).reinterpret_as_int()
-      Orange => (0xFFEA580C : UInt).reinterpret_as_int()
-      Teal => (0xFF0D9488 : UInt).reinterpret_as_int()
-      Purple => (0xFF9333EA : UInt).reinterpret_as_int()
-      Pink => (0xFFDB2777 : UInt).reinterpret_as_int()
-      Danger => (0xFFDC2626 : UInt).reinterpret_as_int()
+      Primary => (0xFF171A21 : UInt32).reinterpret_as_int()
+      Secondary => (0xFF5B6472 : UInt32).reinterpret_as_int()
+      Tertiary => (0xFF8A94A6 : UInt32).reinterpret_as_int()
+      Accent => (0xFF1A73E8 : UInt32).reinterpret_as_int()
+      Blue => (0xFF2563EB : UInt32).reinterpret_as_int()
+      Green => (0xFF16A34A : UInt32).reinterpret_as_int()
+      Orange => (0xFFEA580C : UInt32).reinterpret_as_int()
+      Teal => (0xFF0D9488 : UInt32).reinterpret_as_int()
+      Purple => (0xFF9333EA : UInt32).reinterpret_as_int()
+      Pink => (0xFFDB2777 : UInt32).reinterpret_as_int()
+      Danger => (0xFFDC2626 : UInt32).reinterpret_as_int()
     }
   }
 }
@@ -148,9 +145,9 @@ pub fn color_argb(
 /// Default 1dp hairline border / divider ARGB color for Light or Dark mode.
 pub fn border_argb(dark~ : Bool = false) -> Int32 {
   if dark {
-    (0xFF343B48 : UInt).reinterpret_as_int()
+    (0xFF343B48 : UInt32).reinterpret_as_int()
   } else {
-    (0xFFD5DBE4 : UInt).reinterpret_as_int()
+    (0xFFD5DBE4 : UInt32).reinterpret_as_int()
   }
 }
 

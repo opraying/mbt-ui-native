@@ -109,29 +109,30 @@ fn demo_comp(
     update=fn(ctx, msg) {
       let model = ctx.model()
       match msg {
-        ClickBtn => ctx.set({ ..model, clicks: model.clicks + 1 })
-        ClickRow => ctx.set({ ..model, clicks: model.clicks + 10 })
+        ClickBtn => ctx.set({ ..model, clicks: model.clicks + 1, })
+        ClickRow => ctx.set({ ..model, clicks: model.clicks + 10, })
         EditQuery(s) =>
           if s.contains("BLOCK") {
             ctx.set(model)
           } else {
-            ctx.set({ ..model, query: s })
+            ctx.set({ ..model, query: s, })
           }
-        SubmitQuery(s) => ctx.set({ ..model, submitted: s })
-        ToggleCheck(b) => ctx.set({ ..model, checked: b })
-        ToggleSwitch(b) => ctx.set({ ..model, switched: b })
-        SelectTab(id) => ctx.set({ ..model, tab: id })
-        PickMenu(id) => ctx.set({ ..model, menu_choice: id })
-        ChangeSlider(v) => ctx.set({ ..model, slider_val: v })
-        TogglePopover => ctx.set({ ..model, popover_open: !model.popover_open })
+        SubmitQuery(s) => ctx.set({ ..model, submitted: s, })
+        ToggleCheck(b) => ctx.set({ ..model, checked: b, })
+        ToggleSwitch(b) => ctx.set({ ..model, switched: b, })
+        SelectTab(id) => ctx.set({ ..model, tab: id, })
+        PickMenu(id) => ctx.set({ ..model, menu_choice: id, })
+        ChangeSlider(v) => ctx.set({ ..model, slider_val: v, })
+        TogglePopover =>
+          ctx.set({ ..model, popover_open: !model.popover_open, })
         DismissPopover =>
           ctx.set({
             ..model,
             popover_open: false,
             dismiss_count: model.dismiss_count + 1,
           })
-        Scrolled(_x, y) => ctx.set({ ..model, scroll_y: y })
-        DoRefresh => ctx.set({ ..model, refreshed: model.refreshed + 1 })
+        Scrolled(_x, y) => ctx.set({ ..model, scroll_y: y, })
+        DoRefresh => ctx.set({ ..model, refreshed: model.refreshed + 1, })
         FocusInput =>
           ctx.run_one(
             @UiNative.focus(input_ref, on_done=fn(ok) { FocusDone(ok) }),
@@ -140,8 +141,8 @@ fn demo_comp(
           ctx.run_one(
             @UiNative.blur(input_ref, on_done=fn(ok) { BlurDone(ok) }),
           )
-        FocusDone(ok) => ctx.set({ ..model, focus_ok: ok })
-        BlurDone(ok) => ctx.set({ ..model, blur_ok: ok })
+        FocusDone(ok) => ctx.set({ ..model, focus_ok: ok, })
+        BlurDone(ok) => ctx.set({ ..model, blur_ok: ok, })
         ClearInput => ctx.run_one(@UiNative.clear_text(input_ref))
         SelectInput =>
           ctx.run_one(@UiNative.set_selection(input_ref, start=0, end=4))
@@ -166,7 +167,12 @@ fn demo_comp(
             border=true,
             testid="toolbar",
             [
-              @UiNative.icon("sparkles", size=16.0, color=Accent, testid="hdr-icon"),
+              @UiNative.icon(
+                "sparkles",
+                size=16.0,
+                color=Accent,
+                testid="hdr-icon",
+              ),
               @UiNative.label(
                 "Clicks: \{model.clicks}",
                 role=HeroTitle,
@@ -308,7 +314,7 @@ test "live UIKitSurface E2E across all NativeKinds, effects, DeviceHub, and Reti
   let hub = @UiNative.DeviceHub::new()
   let surface = @UiUIKit.UIKitSurface::new(win)
   surface.attach_device_hub(hub)
-  let custom_created : Ref[Int32] = { val: 0 }
+  let custom_created : Ref[Int32] = { val: 0, }
   surface.define_view(
     "BadgeBox",
     @UiNativeReconciler.CustomViewSpec::make(

@@ -3,6 +3,7 @@ package "opraying/ui-native/UiNativeTesting"
 
 import {
   "moonbitlang/core/json",
+  "opraying/fabric/FabricStyle",
   "opraying/taffy/Taffy",
   "opraying/ui-native/UiNative",
   "opraying/ui-native/UiNativeReconciler",
@@ -34,6 +35,7 @@ pub fn MockNativeHost::focused_node(Self) -> Int32?
 pub fn MockNativeHost::frame_of(Self, Int32) -> @Taffy.Rect?
 pub fn MockNativeHost::front_child_of(Self, Int32) -> Int32?
 pub fn MockNativeHost::host_ops(Self) -> @UiNativeReconciler.HostOps[Int32]
+pub fn MockNativeHost::host_ops_with(Self, schedule_flush? : (() -> Unit) -> Unit, schedule_frame? : (() -> Unit) -> Unit) -> @UiNativeReconciler.HostOps[Int32]
 pub fn MockNativeHost::hover(Self, Int32, Bool) -> Unit
 pub fn MockNativeHost::insert_count(Self) -> Int32
 pub fn MockNativeHost::kind_of(Self, Int32) -> @UiNative.NativeKind?
@@ -66,9 +68,12 @@ pub fn MockNativeHost::set_viewport(Self, Double, Double, scale? : Double) -> Un
 pub fn MockNativeHost::snapshot_json(Self) -> @json.Json
 pub fn MockNativeHost::text_of(Self, Int32) -> String
 pub fn MockNativeHost::toggle_bool(Self, Int32, Bool) -> Unit
+pub fn MockNativeHost::tracked_states_of(Self, Int32) -> UInt32
 pub fn MockNativeHost::transform_of(Self, Int32) -> (Double, Double, Double, Double)
 pub fn MockNativeHost::trigger_refresh(Self, Int32) -> Unit
 pub fn MockNativeHost::vibrate_count(Self) -> Int32
+pub fn MockNativeHost::visual_patch_count(Self) -> Int32
+pub fn MockNativeHost::visuals_of(Self, Int32) -> @FabricStyle.NodeVisuals?
 pub fn MockNativeHost::window_title(Self) -> String
 
 pub struct TestDevice {

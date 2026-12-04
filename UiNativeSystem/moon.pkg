@@ -1,0 +1,7 @@
+import {
+  "opraying/fabric/FabricStyle",
+  "opraying/ui/Ui",
+  "opraying/ui-native/UiNative",
+}
+
+supported_targets = "native+js"

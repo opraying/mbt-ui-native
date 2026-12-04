@@ -792,7 +792,11 @@ pub fn Win32Surface::new(
     flush_scheduled: false,
     frame_queue: [],
     frame_timer_active: false,
-    dpi_scale: if scale > 0.0 { scale } else { 1.0 },
+    dpi_scale: if scale > 0.0 {
+      scale
+    } else {
+      1.0
+    },
     dark_mode: dark,
     focused_node: None,
     active_pan_node: None,
@@ -839,8 +843,7 @@ pub fn Win32Surface::set_dark_mode(self : Win32Surface, dark : Bool) -> Bool {
   let ok = self.window.set_immersive_dark_mode(dark)
   self.clear_brushes()
   match self.device_hub {
-    Some(hub) =>
-      hub.set_color_scheme(if dark { Dark } else { Light })
+    Some(hub) => hub.set_color_scheme(if dark { Dark } else { Light })
     None => ()
   }
   self.window.invalidate(erase=true) catch {
@@ -981,7 +984,7 @@ fn Win32Surface::sync_device_hub(
 ) -> Unit {
   let (vw, vh, scale) = self.viewport_size()
   hub.set_color_scheme(if self.dark_mode { Dark } else { Light })
-  hub.set_dimensions({ width: vw, height: vh, scale })
+  hub.set_dimensions({ width: vw, height: vh, scale, })
   hub.set_accessibility({
     ..@UiNative.AccessibilityState::default(),
     reduce_motion: @Winuser.is_reduce_motion_enabled(),
@@ -1179,7 +1182,9 @@ fn Win32Surface::install_window_hooks(self : Win32Surface) -> Unit {
           Some(node) if !node.disposed => {
             let fg = win32_color_token_colorref(node.color, dark=self.dark_mode)
             ignore(@Wingdi.text_color(hdc, fg))
-            ignore(@Wingdi.bk_mode(hdc, @Wingdi.TRANSPARENT.reinterpret_as_int()))
+            ignore(
+              @Wingdi.bk_mode(hdc, @Wingdi.TRANSPARENT.reinterpret_as_int()),
+            )
             let surf = self.effective_surface(node)
             let bg_opt = win32_surface_colorref(surf, dark=self.dark_mode)
             let bg = match bg_opt {
@@ -1251,8 +1256,7 @@ fn Win32Surface::install_window_hooks(self : Win32Surface) -> Unit {
     self.window.on_message(@Winuser.WM_ACTIVATE, fn(wp, _lp) {
       let active = (wp & 0xFFFFUL) != 0UL
       match self.device_hub {
-        Some(hub) =>
-          hub.set_app_state(if active { Active } else { Inactive })
+        Some(hub) => hub.set_app_state(if active { Active } else { Inactive })
         None => ()
       }
       None
@@ -1370,8 +1374,7 @@ fn Win32Surface::schedule_flush(
   if !self.flush_scheduled {
     self.flush_scheduled = true
     self.window.post_message(W32_WM_FLUSH) catch {
-      _ =>
-        @Win32Runtime.dispatch_main(fn() { self.drain_flush_queue() })
+      _ => @Win32Runtime.dispatch_main(fn() { self.drain_flush_queue() })
     }
   }
 }
@@ -1754,31 +1757,13 @@ fn Win32Surface::create_node(
   let widget : Win32WidgetKind = match kind {
     Root | VStack | HStack | ZStack | Grid | Spacer => {
       let h = win32_create_child_hwnd(
-        0U,
-        "STATIC",
-        "",
-        panel_style,
-        0,
-        0,
-        0,
-        0,
-        root_hwnd,
-        0,
+        0U, "STATIC", "", panel_style, 0, 0, 0, 0, root_hwnd, 0,
       )
       WPanel(h)
     }
     Scroll => {
       let h = win32_create_child_hwnd(
-        0U,
-        "STATIC",
-        "",
-        panel_style,
-        0,
-        0,
-        0,
-        0,
-        root_hwnd,
-        0,
+        0U, "STATIC", "", panel_style, 0, 0, 0, 0, root_hwnd, 0,
       )
       WScroll(h)
     }
@@ -1945,24 +1930,13 @@ fn Win32Surface::create_node(
     }
     Segmented => {
       let h = win32_create_child_hwnd(
-        0U,
-        "STATIC",
-        "",
-        panel_style,
-        0,
-        0,
-        120,
-        28,
-        root_hwnd,
-        0,
+        0U, "STATIC", "", panel_style, 0, 0, 120, 28, root_hwnd, 0,
       )
       WSegmented(h, [])
     }
     MenuButton => {
       let btn_opt : @Winuser.Control? = Some(
-        self.window.add_button("", on_click=fn() {
-          self.open_menu_button(id)
-        }),
+        self.window.add_button("", on_click=fn() { self.open_menu_button(id) }),
       ) catch {
         _ => None
       }
@@ -2266,7 +2240,12 @@ fn Win32Surface::destroy_node(self : Win32Surface, id : Int32) -> Unit {
   }
   match node.widget {
     WRoot(_) => ()
-    WPanel(h) | WScroll(h) | WDivider(h) | WImage(h) | WSlider(h) | WProgress(h)
+    WPanel(h)
+    | WScroll(h)
+    | WDivider(h)
+    | WImage(h)
+    | WSlider(h)
+    | WProgress(h)
     | WRefresh(h) => win32_destroy_hwnd(h)
     WRowButton(h, cmd_id) | WCheckbox(h, cmd_id) | WSwitch(h, cmd_id) => {
       self.cmd_to_node.remove(cmd_id)
@@ -2277,8 +2256,13 @@ fn Win32Surface::destroy_node(self : Win32Surface, id : Int32) -> Unit {
       btn.close()
       win32_destroy_hwnd(pop_hwnd)
     }
-    WLabel(c) | WParagraph(c) | WIcon(c) | WButton(c) | WMenuButton(c)
-    | WTextField(c) | WSearchField(c) => c.close()
+    WLabel(c)
+    | WParagraph(c)
+    | WIcon(c)
+    | WButton(c)
+    | WMenuButton(c)
+    | WTextField(c)
+    | WSearchField(c) => c.close()
     WSegmented(h, btns) => {
       for pair in btns {
         pair.1.close()
@@ -2606,10 +2590,7 @@ fn Win32Surface::set_prop(
     Text(s) => {
       node.text = s
       match node.widget {
-        WLabel(c) | WParagraph(c) =>
-          c.set_text(s) catch {
-            _ => ()
-          }
+        WLabel(c) | WParagraph(c) => c.set_text(s) catch { _ => () }
         WCheckbox(h, _) | WSwitch(h, _) =>
           @Winuser.set_window_text(h, s) catch {
             _ => ()
@@ -2679,7 +2660,11 @@ fn Win32Surface::set_prop(
             win32_send_msg(
               h,
               W32_BM_SETCHECK,
-              if b { W32_BST_CHECKED } else { W32_BST_UNCHECKED },
+              if b {
+                W32_BST_CHECKED
+              } else {
+                W32_BST_UNCHECKED
+              },
               0L,
             ),
           )
@@ -2821,7 +2806,10 @@ fn Win32Surface::set_prop(
     Disabled(dis) => {
       node.disabled = dis
       match node.widget {
-        WButton(c) | WMenuButton(c) | WPopover(c, _) | WTextField(c)
+        WButton(c)
+        | WMenuButton(c)
+        | WPopover(c, _)
+        | WTextField(c)
         | WSearchField(c) => c.set_enabled(!dis)
         WSegmented(_, btns) =>
           for pair in btns {
@@ -2843,8 +2831,26 @@ fn Win32Surface::set_prop(
       }
     }
     Tooltip(tip) => node.tooltip = tip
-    CustomProp(_, _) => ()
+    ClassName(_) | Chrome(_) | CustomProp(_, _) => ()
   }
+}
+
+///|
+fn Win32Surface::apply_visuals(
+  self : Win32Surface,
+  id : Int32,
+  visuals : @FabricStyle.NodeVisuals,
+  _patch : @FabricStyle.VisualPatch,
+) -> Unit {
+  guard self.nodes.get(id) is Some(node) else { return }
+  let op = if visuals.view.opacity < 0.0 {
+    0.0
+  } else if visuals.view.opacity > 1.0 {
+    1.0
+  } else {
+    visuals.view.opacity
+  }
+  node.opacity = op
 }
 
 ///|
@@ -2901,7 +2907,11 @@ fn Win32Surface::run_host_effect(
         ) catch {
           _ => ok = false
         }
-        if ok { "true" } else { "false" }
+        if ok {
+          "true"
+        } else {
+          "false"
+        }
       }
     "native_alert" => {
       let mut title = arg
@@ -3068,11 +3078,7 @@ fn Win32Surface::measure_text_gdi_or_fallback(
   multiline : Bool,
 ) -> (Double, Double) {
   let (fw, fh) = measure_text_fallback(
-    text,
-    font_size,
-    weight,
-    max_width,
-    multiline,
+    text, font_size, weight, max_width, multiline,
   )
   // On Windows, refine single-line/wrapped text extent using a GDI MemoryDC
   let dc_opt : @Wingdi.MemoryDC? = Some(@Wingdi.MemoryDC::new(1, 1)) catch {
@@ -3093,17 +3099,10 @@ fn Win32Surface::measure_text_gdi_or_fallback(
         _ => None
       }
       let prev_obj = match font_opt {
-        Some(f) =>
-          dc.select(f) catch {
-            _ => 0UL
-          }
+        Some(f) => dc.select(f) catch { _ => 0UL }
         None => 0UL
       }
-      defer (if prev_obj != 0UL {
-        dc.restore(prev_obj) catch {
-          _ => ()
-        }
-      })
+      defer (if prev_obj != 0UL { dc.restore(prev_obj) catch { _ => () } })
       defer (match font_opt {
         Some(f) => f.close() catch { _ => () }
         None => ()
@@ -3300,8 +3299,13 @@ fn Win32Surface::apply_node_frame(
   )
   match node.widget {
     WRoot(_) | WCustom(_, _) => ()
-    WLabel(c) | WParagraph(c) | WIcon(c) | WButton(c) | WMenuButton(c)
-    | WTextField(c) | WSearchField(c) => c.set_bounds(px_x, px_y, px_w, px_h)
+    WLabel(c)
+    | WParagraph(c)
+    | WIcon(c)
+    | WButton(c)
+    | WMenuButton(c)
+    | WTextField(c)
+    | WSearchField(c) => c.set_bounds(px_x, px_y, px_w, px_h)
     WPopover(btn, _) => {
       btn.set_bounds(px_x, px_y, px_w, px_h)
       if node.popover_open {
@@ -3530,10 +3534,7 @@ pub fn Win32Surface::snapshot_json(self : Win32Surface) -> Json {
 
 ///|
 /// Programmatically click the button/row/popover matching `testid` and flush.
-pub fn Win32Surface::click_testid(
-  self : Win32Surface,
-  testid : String,
-) -> Bool {
+pub fn Win32Surface::click_testid(self : Win32Surface, testid : String) -> Bool {
   match self.testids.get(testid) {
     Some(id) =>
       match self.nodes.get(id) {
@@ -3612,7 +3613,11 @@ pub fn Win32Surface::toggle_testid(
                 win32_send_msg(
                   h,
                   W32_BM_SETCHECK,
-                  if checked { W32_BST_CHECKED } else { W32_BST_UNCHECKED },
+                  if checked {
+                    W32_BST_CHECKED
+                  } else {
+                    W32_BST_UNCHECKED
+                  },
                   0L,
                 ),
               )
@@ -3768,6 +3773,7 @@ pub fn Win32Surface::host_ops(
       self.bring_to_front(parent_id, child_id)
     },
     set_popover_frame=fn(id, w, h) { self.set_popover_frame(id, w, h) },
+    apply_visuals=fn(id, vis, patch) { self.apply_visuals(id, vis, patch) },
     custom_views=self.custom_views,
   )
 }

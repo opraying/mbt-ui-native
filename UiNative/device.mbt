@@ -267,6 +267,8 @@ pub fn DeviceState::default() -> DeviceState {
 /// (driven by OS hosts in production or `TestDevice` in tests).
 pub struct DeviceHub {
   priv mut state : DeviceState
+  priv mut window_active_flag : Bool
+  priv mut active_design : DesignSystemSpec
   priv appearance_subs : Map[Int32, (ColorScheme) -> Unit]
   priv dimensions_subs : Map[Int32, (WindowDimensions) -> Unit]
   priv app_state_subs : Map[Int32, (AppLifecycleState) -> Unit]
@@ -274,6 +276,8 @@ pub struct DeviceHub {
   priv keyboard_subs : Map[Int32, (KeyboardState) -> Unit]
   priv accessibility_subs : Map[Int32, (AccessibilityState) -> Unit]
   priv direction_subs : Map[Int32, (LayoutDirection) -> Unit]
+  priv window_active_subs : Map[Int32, (Bool) -> Unit]
+  priv design_system_subs : Map[Int32, (DesignSystemSpec) -> Unit]
   priv back_handlers : Array[(Int32, Bool, () -> Bool)]
 }
 
@@ -281,9 +285,13 @@ pub struct DeviceHub {
 /// Create a `DeviceHub` initialized with `initial` (defaults to `DeviceState::default()`).
 pub fn DeviceHub::new(
   initial~ : DeviceState = DeviceState::default(),
+  design? : DesignSystemSpec,
+  window_active~ : Bool = true,
 ) -> DeviceHub {
   {
     state: initial,
+    window_active_flag: window_active,
+    active_design: design.unwrap_or(default_design_system()),
     appearance_subs: Map([]),
     dimensions_subs: Map([]),
     app_state_subs: Map([]),
@@ -291,6 +299,8 @@ pub fn DeviceHub::new(
     keyboard_subs: Map([]),
     accessibility_subs: Map([]),
     direction_subs: Map([]),
+    window_active_subs: Map([]),
+    design_system_subs: Map([]),
     back_handlers: [],
   }
 }
@@ -579,6 +589,129 @@ pub fn[Msg, R] DeviceHub::accessibility_sub(
     let id = @Ui.alloc_id()
     self.accessibility_subs[id] = fn(acc) { emit(to_msg(acc)) }
     () => self.accessibility_subs.remove(id)
+  })
+}
+
+///|
+/// Read whether the host window is currently active/key (`true` by default).
+pub fn DeviceHub::window_active(self : DeviceHub) -> Bool {
+  self.window_active_flag
+}
+
+///|
+/// Update whether the host window is currently active/key and notify all listeners.
+pub fn DeviceHub::set_window_active(self : DeviceHub, active : Bool) -> Unit {
+  if self.window_active_flag == active {
+    return
+  }
+  self.window_active_flag = active
+  let snap : Array[(Bool) -> Unit] = []
+  for _, cb in self.window_active_subs {
+    snap.push(cb)
+  }
+  for cb in snap {
+    cb(active)
+  }
+}
+
+///|
+/// Read the active `DesignSystemSpec` (e.g. `default`, `shadcn`, `8bit`).
+pub fn DeviceHub::design_system(self : DeviceHub) -> DesignSystemSpec {
+  self.active_design
+}
+
+///|
+/// Switch the active `DesignSystemSpec` and notify all listeners.
+pub fn DeviceHub::set_design_system(
+  self : DeviceHub,
+  design : DesignSystemSpec,
+) -> Unit {
+  self.active_design = design
+  let snap : Array[(DesignSystemSpec) -> Unit] = []
+  for _, cb in self.design_system_subs {
+    snap.push(cb)
+  }
+  for cb in snap {
+    cb(design)
+  }
+}
+
+///|
+/// Register a low-level listener for `ColorScheme` changes. Returns an unsubscribe closure.
+pub fn DeviceHub::on_color_scheme(
+  self : DeviceHub,
+  cb : (ColorScheme) -> Unit,
+) -> () -> Unit {
+  let id = @Ui.alloc_id()
+  self.appearance_subs[id] = cb
+  () => self.appearance_subs.remove(id)
+}
+
+///|
+/// Register a low-level listener for window active/key changes. Returns an unsubscribe closure.
+pub fn DeviceHub::on_window_active(
+  self : DeviceHub,
+  cb : (Bool) -> Unit,
+) -> () -> Unit {
+  let id = @Ui.alloc_id()
+  self.window_active_subs[id] = cb
+  () => self.window_active_subs.remove(id)
+}
+
+///|
+/// Register a low-level listener for `DesignSystemSpec` changes. Returns an unsubscribe closure.
+pub fn DeviceHub::on_design_system(
+  self : DeviceHub,
+  cb : (DesignSystemSpec) -> Unit,
+) -> () -> Unit {
+  let id = @Ui.alloc_id()
+  self.design_system_subs[id] = cb
+  () => self.design_system_subs.remove(id)
+}
+
+///|
+/// Register a low-level listener for `AccessibilityState` changes. Returns an unsubscribe closure.
+pub fn DeviceHub::on_accessibility(
+  self : DeviceHub,
+  cb : (AccessibilityState) -> Unit,
+) -> () -> Unit {
+  let id = @Ui.alloc_id()
+  self.accessibility_subs[id] = cb
+  () => self.accessibility_subs.remove(id)
+}
+
+///|
+/// Register a low-level listener for `LayoutDirection` changes. Returns an unsubscribe closure.
+pub fn DeviceHub::on_direction(
+  self : DeviceHub,
+  cb : (LayoutDirection) -> Unit,
+) -> () -> Unit {
+  let id = @Ui.alloc_id()
+  self.direction_subs[id] = cb
+  () => self.direction_subs.remove(id)
+}
+
+///|
+/// Subscribe to host window active/key changes on `hub`.
+pub fn[Msg, R] DeviceHub::window_active_sub(
+  self : DeviceHub,
+  to_msg : (Bool) -> Msg,
+  key~ : String = "device:window_active",
+) -> @Ui.SubItem[Msg, R] {
+  @Ui.SubItem::make_sync(key, fn(emit) {
+    self.on_window_active(fn(a) { emit(to_msg(a)) })
+  })
+}
+
+///|
+/// Subscribe to `DesignSystemSpec` changes on `hub`.
+pub fn[Msg, R] DeviceHub::design_system_sub(
+  self : DeviceHub,
+  to_msg : (DesignSystemSpec) -> Msg,
+  key~ : String = "device:design_system",
+) -> @Ui.SubItem[Msg, R] {
+  @Ui.SubItem::make_sync(key, fn(emit) {
+    self.on_design_system(fn(d) { emit(to_msg(d)) })
   })
 }
 

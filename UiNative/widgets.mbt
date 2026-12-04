@@ -1,4 +1,18 @@
 ///|
+fn[Msg, R] apply_style_props(
+  builder : @Ui.ViewBuilder[Msg, R],
+  class? : String,
+) -> @Ui.ViewBuilder[Msg, R] {
+  let mut b = builder
+  match class {
+    Some(c) if !c.is_empty() =>
+      b = b.prop_str("class", c).prop_str("chrome", encode_chrome_mode(Styled))
+    _ => ()
+  }
+  b
+}
+
+///|
 fn[Msg, R] apply_identity(
   builder : @Ui.ViewBuilder[Msg, R],
   key : String?,
@@ -177,40 +191,44 @@ pub fn[Msg, R] vstack(
   corner_radius? : Double,
   border? : Bool,
   titlebar_safe_area? : Bool,
+  class? : String,
   key? : String,
   testid? : String,
   ref_? : @Ui.ElemRef[Unit],
   tooltip? : String,
   children : ArrayView[@Ui.ViewNode[Msg, R]],
 ) -> @Ui.ViewNode[Msg, R] {
-  let b = apply_identity(
-    apply_layout(
-      @Ui.ViewBuilder::make(VStack.tag()),
-      padding?,
-      spacing?,
-      grow?,
-      flex_grow?,
-      flex_shrink?,
-      fill_cross?,
-      align?,
-      justify?,
-      wrap?,
-      width?,
-      height?,
-      min_width?,
-      max_width?,
-      min_height?,
-      max_height?,
-      surface?,
-      corner_radius?,
-      border?,
-      titlebar_safe_area?,
+  let b = apply_style_props(
+    apply_identity(
+      apply_layout(
+        @Ui.ViewBuilder::make(VStack.tag()),
+        padding?,
+        spacing?,
+        grow?,
+        flex_grow?,
+        flex_shrink?,
+        fill_cross?,
+        align?,
+        justify?,
+        wrap?,
+        width?,
+        height?,
+        min_width?,
+        max_width?,
+        min_height?,
+        max_height?,
+        surface?,
+        corner_radius?,
+        border?,
+        titlebar_safe_area?,
+      ),
+      key,
+      testid,
+      ref_,
+      tooltip,
+      Option::None,
     ),
-    key,
-    testid,
-    ref_,
-    tooltip,
-    Option::None,
+    class?,
   )
   b.children(children)
 }
@@ -237,40 +255,44 @@ pub fn[Msg, R] hstack(
   corner_radius? : Double,
   border? : Bool,
   titlebar_safe_area? : Bool,
+  class? : String,
   key? : String,
   testid? : String,
   ref_? : @Ui.ElemRef[Unit],
   tooltip? : String,
   children : ArrayView[@Ui.ViewNode[Msg, R]],
 ) -> @Ui.ViewNode[Msg, R] {
-  let b = apply_identity(
-    apply_layout(
-      @Ui.ViewBuilder::make(HStack.tag()),
-      padding?,
-      spacing?,
-      grow?,
-      flex_grow?,
-      flex_shrink?,
-      fill_cross?,
-      align?,
-      justify?,
-      wrap?,
-      width?,
-      height?,
-      min_width?,
-      max_width?,
-      min_height?,
-      max_height?,
-      surface?,
-      corner_radius?,
-      border?,
-      titlebar_safe_area?,
+  let b = apply_style_props(
+    apply_identity(
+      apply_layout(
+        @Ui.ViewBuilder::make(HStack.tag()),
+        padding?,
+        spacing?,
+        grow?,
+        flex_grow?,
+        flex_shrink?,
+        fill_cross?,
+        align?,
+        justify?,
+        wrap?,
+        width?,
+        height?,
+        min_width?,
+        max_width?,
+        min_height?,
+        max_height?,
+        surface?,
+        corner_radius?,
+        border?,
+        titlebar_safe_area?,
+      ),
+      key,
+      testid,
+      ref_,
+      tooltip,
+      Option::None,
     ),
-    key,
-    testid,
-    ref_,
-    tooltip,
-    Option::None,
+    class?,
   )
   b.children(children)
 }
@@ -295,38 +317,42 @@ pub fn[Msg, R] zstack(
   corner_radius? : Double,
   border? : Bool,
   titlebar_safe_area? : Bool,
+  class? : String,
   key? : String,
   testid? : String,
   ref_? : @Ui.ElemRef[Unit],
   tooltip? : String,
   children : ArrayView[@Ui.ViewNode[Msg, R]],
 ) -> @Ui.ViewNode[Msg, R] {
-  let b = apply_identity(
-    apply_layout(
-      @Ui.ViewBuilder::make(ZStack.tag()),
-      padding?,
-      grow?,
-      flex_grow?,
-      flex_shrink?,
-      align?,
-      justify?,
-      wrap?,
-      width?,
-      height?,
-      min_width?,
-      max_width?,
-      min_height?,
-      max_height?,
-      surface?,
-      corner_radius?,
-      border?,
-      titlebar_safe_area?,
+  let b = apply_style_props(
+    apply_identity(
+      apply_layout(
+        @Ui.ViewBuilder::make(ZStack.tag()),
+        padding?,
+        grow?,
+        flex_grow?,
+        flex_shrink?,
+        align?,
+        justify?,
+        wrap?,
+        width?,
+        height?,
+        min_width?,
+        max_width?,
+        min_height?,
+        max_height?,
+        surface?,
+        corner_radius?,
+        border?,
+        titlebar_safe_area?,
+      ),
+      key,
+      testid,
+      ref_,
+      tooltip,
+      Option::None,
     ),
-    key,
-    testid,
-    ref_,
-    tooltip,
-    Option::None,
+    class?,
   )
   b.children(children)
 }
@@ -354,6 +380,7 @@ pub fn[Msg, R] grid(
   corner_radius? : Double,
   border? : Bool,
   titlebar_safe_area? : Bool,
+  class? : String,
   key? : String,
   testid? : String,
   ref_? : @Ui.ElemRef[Unit],
@@ -376,31 +403,34 @@ pub fn[Msg, R] grid(
     Some(cg) => b = b.prop_num("column_gap", cg)
     Option::None => ()
   }
-  b = apply_identity(
-    apply_layout(
-      b,
-      padding?,
-      grow?,
-      flex_grow?,
-      flex_shrink?,
-      align?,
-      justify?,
-      width?,
-      height?,
-      min_width?,
-      max_width?,
-      min_height?,
-      max_height?,
-      surface?,
-      corner_radius?,
-      border?,
-      titlebar_safe_area?,
+  b = apply_style_props(
+    apply_identity(
+      apply_layout(
+        b,
+        padding?,
+        grow?,
+        flex_grow?,
+        flex_shrink?,
+        align?,
+        justify?,
+        width?,
+        height?,
+        min_width?,
+        max_width?,
+        min_height?,
+        max_height?,
+        surface?,
+        corner_radius?,
+        border?,
+        titlebar_safe_area?,
+      ),
+      key,
+      testid,
+      ref_,
+      tooltip,
+      Option::None,
     ),
-    key,
-    testid,
-    ref_,
-    tooltip,
-    Option::None,
+    class?,
   )
   b.children(children)
 }
@@ -428,39 +458,43 @@ pub fn[Msg, R] scroll(
   corner_radius? : Double,
   border? : Bool,
   titlebar_safe_area? : Bool,
+  class? : String,
   key? : String,
   testid? : String,
   ref_? : @Ui.ElemRef[Unit],
   tooltip? : String,
   children : ArrayView[@Ui.ViewNode[Msg, R]],
 ) -> @Ui.ViewNode[Msg, R] {
-  let mut b = apply_identity(
-    apply_layout(
-      @Ui.ViewBuilder::make(Scroll.tag()),
-      padding?,
-      spacing?,
-      grow?,
-      flex_grow?,
-      flex_shrink?,
-      align?,
-      justify?,
-      wrap?,
-      width?,
-      height?,
-      min_width?,
-      max_width?,
-      min_height?,
-      max_height?,
-      surface?,
-      corner_radius?,
-      border?,
-      titlebar_safe_area?,
+  let mut b = apply_style_props(
+    apply_identity(
+      apply_layout(
+        @Ui.ViewBuilder::make(Scroll.tag()),
+        padding?,
+        spacing?,
+        grow?,
+        flex_grow?,
+        flex_shrink?,
+        align?,
+        justify?,
+        wrap?,
+        width?,
+        height?,
+        min_width?,
+        max_width?,
+        min_height?,
+        max_height?,
+        surface?,
+        corner_radius?,
+        border?,
+        titlebar_safe_area?,
+      ),
+      key,
+      testid,
+      ref_,
+      tooltip,
+      Option::None,
     ),
-    key,
-    testid,
-    ref_,
-    tooltip,
-    Option::None,
+    class?,
   )
   match horizontal {
     Some(h) => b = b.prop_bool("horizontal", h)
@@ -603,6 +637,7 @@ pub fn[Msg, R] label(
   max_width? : Double,
   max_height? : Double,
   titlebar_safe_area? : Bool,
+  class? : String,
   key? : String,
   testid? : String,
   ref_? : @Ui.ElemRef[Unit],
@@ -625,29 +660,32 @@ pub fn[Msg, R] label(
     Some(c) => b = b.prop_str("color", c.to_token())
     Option::None => ()
   }
-  b = apply_identity(
-    apply_layout(
-      b,
-      padding?,
-      grow?,
-      flex_grow?,
-      flex_shrink?,
-      align?,
-      justify?,
-      wrap?,
-      width?,
-      min_width?,
-      max_width?,
-      max_height?,
-      surface?,
-      corner_radius?,
-      titlebar_safe_area?,
+  b = apply_style_props(
+    apply_identity(
+      apply_layout(
+        b,
+        padding?,
+        grow?,
+        flex_grow?,
+        flex_shrink?,
+        align?,
+        justify?,
+        wrap?,
+        width?,
+        min_width?,
+        max_width?,
+        max_height?,
+        surface?,
+        corner_radius?,
+        titlebar_safe_area?,
+      ),
+      key,
+      testid,
+      ref_,
+      tooltip,
+      Option::None,
     ),
-    key,
-    testid,
-    ref_,
-    tooltip,
-    Option::None,
+    class?,
   )
   b.text_child(text)
 }
@@ -672,6 +710,7 @@ pub fn[Msg, R] paragraph(
   max_width? : Double,
   max_height? : Double,
   titlebar_safe_area? : Bool,
+  class? : String,
   key? : String,
   testid? : String,
   ref_? : @Ui.ElemRef[Unit],
@@ -698,26 +737,29 @@ pub fn[Msg, R] paragraph(
     Some(sel) => b = b.prop_bool("selectable", sel)
     Option::None => ()
   }
-  b = apply_identity(
-    apply_layout(
-      b,
-      grow?,
-      flex_grow?,
-      flex_shrink?,
-      align?,
-      justify?,
-      wrap?,
-      width?,
-      min_width?,
-      max_width?,
-      max_height?,
-      titlebar_safe_area?,
+  b = apply_style_props(
+    apply_identity(
+      apply_layout(
+        b,
+        grow?,
+        flex_grow?,
+        flex_shrink?,
+        align?,
+        justify?,
+        wrap?,
+        width?,
+        min_width?,
+        max_width?,
+        max_height?,
+        titlebar_safe_area?,
+      ),
+      key,
+      testid,
+      ref_,
+      tooltip,
+      Option::None,
     ),
-    key,
-    testid,
-    ref_,
-    tooltip,
-    Option::None,
+    class?,
   )
   b.text_child(text)
 }
@@ -774,6 +816,7 @@ pub fn[Msg, R] button(
   min_height? : Double,
   grow? : Bool,
   disabled? : Bool,
+  class? : String,
   key? : String,
   testid? : String,
   ref_? : @Ui.ElemRef[Unit],
@@ -796,22 +839,25 @@ pub fn[Msg, R] button(
     Some(c) => b = b.prop_str("color", c.to_token())
     Option::None => ()
   }
-  b = apply_identity(
-    apply_layout(
-      b,
-      grow?,
-      width?,
-      height?,
-      min_width?,
-      min_height?,
-      surface?,
-      corner_radius?,
+  b = apply_style_props(
+    apply_identity(
+      apply_layout(
+        b,
+        grow?,
+        width?,
+        height?,
+        min_width?,
+        min_height?,
+        surface?,
+        corner_radius?,
+      ),
+      key,
+      testid,
+      ref_,
+      tooltip,
+      disabled,
     ),
-    key,
-    testid,
-    ref_,
-    tooltip,
-    disabled,
+    class?,
   )
   b.text_child(title)
 }
@@ -841,6 +887,7 @@ pub fn[Msg, R] row_button(
   flex_shrink? : Double,
   titlebar_safe_area? : Bool,
   disabled? : Bool,
+  class? : String,
   key? : String,
   testid? : String,
   ref_? : @Ui.ElemRef[Unit],
@@ -862,34 +909,37 @@ pub fn[Msg, R] row_button(
     (Option::None, Some(true)) => Some(SelectedRow)
     _ => Option::None
   }
-  b = apply_identity(
-    apply_layout(
-      b,
-      padding?,
-      spacing?,
-      grow?,
-      flex_grow?,
-      flex_shrink?,
-      fill_cross?,
-      align?,
-      justify?,
-      wrap?,
-      width?,
-      height?,
-      min_width?,
-      max_width?,
-      min_height?,
-      max_height?,
-      surface?=resolved_surface,
-      corner_radius?,
-      border?,
-      titlebar_safe_area?,
+  b = apply_style_props(
+    apply_identity(
+      apply_layout(
+        b,
+        padding?,
+        spacing?,
+        grow?,
+        flex_grow?,
+        flex_shrink?,
+        fill_cross?,
+        align?,
+        justify?,
+        wrap?,
+        width?,
+        height?,
+        min_width?,
+        max_width?,
+        min_height?,
+        max_height?,
+        surface?=resolved_surface,
+        corner_radius?,
+        border?,
+        titlebar_safe_area?,
+      ),
+      key,
+      testid,
+      ref_,
+      tooltip,
+      disabled,
     ),
-    key,
-    testid,
-    ref_,
-    tooltip,
-    disabled,
+    class?,
   )
   b.children(children)
 }
@@ -903,6 +953,7 @@ pub fn[Msg, R] checkbox(
   font_size? : Double,
   color? : ColorToken,
   disabled? : Bool,
+  class? : String,
   key? : String,
   testid? : String,
   ref_? : @Ui.ElemRef[Unit],
@@ -923,7 +974,10 @@ pub fn[Msg, R] checkbox(
     Some(c) => b = b.prop_str("color", c.to_token())
     Option::None => ()
   }
-  b = apply_identity(b, key, testid, ref_, tooltip, disabled)
+  b = apply_style_props(
+    apply_identity(b, key, testid, ref_, tooltip, disabled),
+    class?,
+  )
   b.text_child(title)
 }
 
@@ -934,6 +988,7 @@ pub fn[Msg, R] switch(
   on_change~ : (Bool) -> Msg,
   title? : String,
   disabled? : Bool,
+  class? : String,
   key? : String,
   testid? : String,
   ref_? : @Ui.ElemRef[Unit],
@@ -948,7 +1003,10 @@ pub fn[Msg, R] switch(
     Some(t) => b = b.attr("aria-label", t).prop_str("title", t)
     Option::None => ()
   }
-  b = apply_identity(b, key, testid, ref_, tooltip, disabled)
+  b = apply_style_props(
+    apply_identity(b, key, testid, ref_, tooltip, disabled),
+    class?,
+  )
   match title {
     Some(t) => b.text_child(t)
     Option::None => b.to_node()
@@ -965,27 +1023,31 @@ pub fn[Msg, R] segmented(
   width? : Double,
   height? : Double,
   grow? : Bool,
+  class? : String,
   key? : String,
   testid? : String,
   ref_? : @Ui.ElemRef[Unit],
   tooltip? : String,
 ) -> @Ui.ViewNode[Msg, R] {
-  let b = apply_identity(
-    apply_layout(
-      @Ui.ViewBuilder::make(Segmented.tag())
-      .attr("role", "radiogroup")
-      .prop_str("items", encode_items(items))
-      .prop_str("selected", selected)
-      .on_with("change", fn(p) { Some(on_change(p.value())) }),
-      grow?,
-      width?,
-      height?,
+  let b = apply_style_props(
+    apply_identity(
+      apply_layout(
+        @Ui.ViewBuilder::make(Segmented.tag())
+        .attr("role", "radiogroup")
+        .prop_str("items", encode_items(items))
+        .prop_str("selected", selected)
+        .on_with("change", fn(p) { Some(on_change(p.value())) }),
+        grow?,
+        width?,
+        height?,
+      ),
+      key,
+      testid,
+      ref_,
+      tooltip,
+      disabled,
     ),
-    key,
-    testid,
-    ref_,
-    tooltip,
-    disabled,
+    class?,
   )
   b.to_node()
 }
@@ -1001,6 +1063,7 @@ pub fn[Msg, R] menu_button(
   disabled? : Bool,
   width? : Double,
   height? : Double,
+  class? : String,
   key? : String,
   testid? : String,
   ref_? : @Ui.ElemRef[Unit],
@@ -1020,13 +1083,16 @@ pub fn[Msg, R] menu_button(
     Some(v) => b = b.prop_str("variant", v)
     Option::None => ()
   }
-  b = apply_identity(
-    apply_layout(b, width?, height?),
-    key,
-    testid,
-    ref_,
-    tooltip,
-    disabled,
+  b = apply_style_props(
+    apply_identity(
+      apply_layout(b, width?, height?),
+      key,
+      testid,
+      ref_,
+      tooltip,
+      disabled,
+    ),
+    class?,
   )
   b.text_child(title)
 }
@@ -1044,6 +1110,7 @@ pub fn[Msg, R] search_field(
   height? : Double,
   min_width? : Double,
   grow? : Bool,
+  class? : String,
   key? : String,
   testid? : String,
   ref_? : @Ui.ElemRef[Unit],
@@ -1065,13 +1132,16 @@ pub fn[Msg, R] search_field(
     Some(f) => b = b.on_key_down(f)
     Option::None => ()
   }
-  b = apply_identity(
-    apply_layout(b, grow?, width?, height?, min_width?),
-    key,
-    testid,
-    ref_,
-    tooltip,
-    disabled,
+  b = apply_style_props(
+    apply_identity(
+      apply_layout(b, grow?, width?, height?, min_width?),
+      key,
+      testid,
+      ref_,
+      tooltip,
+      disabled,
+    ),
+    class?,
   )
   b.to_node()
 }
@@ -1089,6 +1159,7 @@ pub fn[Msg, R] text_field(
   height? : Double,
   min_width? : Double,
   grow? : Bool,
+  class? : String,
   key? : String,
   testid? : String,
   ref_? : @Ui.ElemRef[Unit],
@@ -1110,13 +1181,16 @@ pub fn[Msg, R] text_field(
     Some(f) => b = b.on_key_down(f)
     Option::None => ()
   }
-  b = apply_identity(
-    apply_layout(b, grow?, width?, height?, min_width?),
-    key,
-    testid,
-    ref_,
-    tooltip,
-    disabled,
+  b = apply_style_props(
+    apply_identity(
+      apply_layout(b, grow?, width?, height?, min_width?),
+      key,
+      testid,
+      ref_,
+      tooltip,
+      disabled,
+    ),
+    class?,
   )
   b.to_node()
 }
@@ -1132,6 +1206,7 @@ pub fn[Msg, R] slider(
   disabled? : Bool,
   width? : Double,
   grow? : Bool,
+  class? : String,
   key? : String,
   testid? : String,
   ref_? : @Ui.ElemRef[Unit],
@@ -1152,13 +1227,16 @@ pub fn[Msg, R] slider(
     Some(s) => b = b.prop_num("step", s)
     Option::None => ()
   }
-  b = apply_identity(
-    apply_layout(b, grow?, width?),
-    key,
-    testid,
-    ref_,
-    tooltip,
-    disabled,
+  b = apply_style_props(
+    apply_identity(
+      apply_layout(b, grow?, width?),
+      key,
+      testid,
+      ref_,
+      tooltip,
+      disabled,
+    ),
+    class?,
   )
   b.to_node()
 }
@@ -1173,6 +1251,7 @@ pub fn[Msg, R] progress(
   width? : Double,
   height? : Double,
   grow? : Bool,
+  class? : String,
   key? : String,
   testid? : String,
   ref_? : @Ui.ElemRef[Unit],
@@ -1187,13 +1266,16 @@ pub fn[Msg, R] progress(
     Some(v) => b = b.prop_num("num_value", v)
     Option::None => ()
   }
-  b = apply_identity(
-    apply_layout(b, grow?, width?, height?),
-    key,
-    testid,
-    ref_,
-    tooltip,
-    Option::None,
+  b = apply_style_props(
+    apply_identity(
+      apply_layout(b, grow?, width?, height?),
+      key,
+      testid,
+      ref_,
+      tooltip,
+      Option::None,
+    ),
+    class?,
   )
   b.to_node()
 }

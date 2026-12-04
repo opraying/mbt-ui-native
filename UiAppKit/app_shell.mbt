@@ -233,5 +233,19 @@ pub fn[Props, Model, Msg] mount_window(
       },
     ),
   )
+  surface.add_window_sub(
+    @Foundation.NSNotificationCenter::default_center().on_notification(
+      "NSWindowDidBecomeKeyNotification",
+      object=window.as_nsobject(),
+      fn(_) { if !surface.closed { root.set_window_active(true) } },
+    ),
+  )
+  surface.add_window_sub(
+    @Foundation.NSNotificationCenter::default_center().on_notification(
+      "NSWindowDidResignKeyNotification",
+      object=window.as_nsobject(),
+      fn(_) { if !surface.closed { root.set_window_active(false) } },
+    ),
+  )
   (surface, root)
 }
