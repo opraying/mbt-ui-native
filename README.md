@@ -23,12 +23,15 @@ fn main {
     return
   }
   let doc : @Dom.Document = @JsRuntime.from_any(doc_any)
-  // Mount @app.notebook_app() into the document with @UiNativeDom.mount.
-  ignore(doc)
+  let container = match doc.get_element_by_id("app") catch { _ => None } {
+    Some(el) => el
+    None => return
+  }
+  let _ = @UiNativeDom.mount(doc, container, @app.notebook_app(), ())
 }
 ```
 
-The macOS, iOS, Android, and Windows directories build that same app into a native shell.
+This needs a browser document with an `#app` element. The macOS, iOS, Android, and Windows directories build that same app into a native shell.
 
 ## Backends
 
