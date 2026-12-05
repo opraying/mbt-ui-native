@@ -17,6 +17,7 @@ import {
   "opraying/jni/JavaLang",
   "opraying/jni/JniRuntime",
   "opraying/reactive/Reactive",
+  "opraying/tailwind/TailwindTokens",
   "opraying/fabric/FabricStyle",
   "opraying/ui/Ui",
   "opraying/ui-native/UiNative",

@@ -347,8 +347,9 @@ fn run_interactive_app() -> Unit {
     |> @Objc2Runtime.ClassDecl::register_default()
   ignore(scene_del_cls)
 
-  let app_del_cls = @Objc2Runtime.ClassDecl::new("NotebookIOSAppDelegate")
-    .conform("UIApplicationDelegate")
+  let app_del_cls = @Objc2Runtime.ClassDecl::new("NotebookIOSAppDelegate").conform(
+      "UIApplicationDelegate",
+    )
     |> @UIKit.UIApplicationDelegate::on_did_finish_launching_with_options(fn(
       _me,
       _app,

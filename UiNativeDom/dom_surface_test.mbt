@@ -423,3 +423,84 @@ test "DomNativeSurface supports Grid tracks, MaxWidth/Justify/Wrap, and Scroll e
   mounted.dispose()
   surface.close()
 }
+
+///|
+test "DomNativeSurface apply_visuals renders per-side borders, shadow, typography, system chrome, and resets on blur" {
+  let env = make_fake_dom_js()
+  let doc : @Dom.Document = @JsRuntime.from_any(env.get_prop("doc"))
+  let container : @Dom.Element = @JsRuntime.from_any(env.get_prop("root"))
+  let comp : @Ui.UiComp[Unit, Unit, Unit, @Ui.NoEnv] = @Ui.UiComp::make(
+    "DomVisualsReset",
+    init=fn(ctx) { ctx.set(()) },
+    update=fn(ctx, _msg) { ctx.set(()) },
+    view=fn(_ctx, _) {
+      @UiNative.vstack(
+        class="p-2 gap-2",
+        testid="vroot",
+        [
+          @UiNative.box(
+            class="border-b-2 border-red-500 shadow-md overflow-hidden italic underline bg-white",
+            testid="vcard",
+            [@UiNative.label("styled")],
+          ),
+          @UiNative.text_field(
+            value="",
+            on_edit=fn(_) { () },
+            class="bg-white border border-slate-300 focus:text-blue-600 focus:border-green-500",
+            testid="vinput",
+          ),
+          @UiNativeSystem.button(
+            "Native",
+            on_press=(),
+            tint=@UiNative.ColorToken::Blue,
+            testid="vsys",
+          ),
+        ],
+      )
+    },
+  )
+  let (surface, mounted) = @UiNativeDom.mount(doc, container, comp, ())
+
+  // Verify single-side border-b uses real non-transparent red color, shadow, clips, italic, underline.
+  let card_el = surface
+    .element_of(surface.node_by_testid("vcard").unwrap())
+    .unwrap()
+  let card_style = card_el.as_any().get_prop("style")
+  let bb = card_style.get_prop("borderBottom").to_string()
+  assert_true(bb.contains("2px solid rgba(") && !bb.contains("transparent"))
+  assert_eq(card_style.get_prop("borderTop").to_string(), "none")
+  assert_true(!card_style.get_prop("boxShadow").to_string().is_empty())
+  assert_eq(card_style.get_prop("overflow").to_string(), "hidden")
+  assert_eq(card_style.get_prop("fontStyle").to_string(), "italic")
+  assert_eq(card_style.get_prop("textDecoration").to_string(), "underline")
+
+  // Focus input -> dynamic focus: color & border activate; blur -> cleanly reset.
+  let inp_el = surface
+    .element_of(surface.node_by_testid("vinput").unwrap())
+    .unwrap()
+  let inp_style = inp_el.as_any().get_prop("style")
+  let base_color = inp_style.get_prop("color").to_string()
+  let base_bt = inp_style.get_prop("borderTop").to_string()
+  let ev_focus = @JsRuntime.from_entries([("type", @JsRuntime.any("focus"))])
+  ignore(inp_el.as_any().call("dispatchEvent", [ev_focus]))
+  assert_true(inp_style.get_prop("color").to_string() != base_color)
+  assert_true(inp_style.get_prop("borderTop").to_string() != base_bt)
+  let ev_blur = @JsRuntime.from_entries([("type", @JsRuntime.any("blur"))])
+  ignore(inp_el.as_any().call("dispatchEvent", [ev_blur]))
+  assert_eq(inp_style.get_prop("color").to_string(), base_color)
+  assert_eq(inp_style.get_prop("borderTop").to_string(), base_bt)
+
+  // System control suppresses styled background/border/radius/boxShadow and keeps OS chrome.
+  let sys_el = surface
+    .element_of(surface.node_by_testid("vsys").unwrap())
+    .unwrap()
+  let sys_style = sys_el.as_any().get_prop("style")
+  assert_eq(sys_style.get_prop("appearance").to_string(), "auto")
+  assert_eq(sys_style.get_prop("backgroundColor").to_string(), "")
+  assert_eq(sys_style.get_prop("borderBottom").to_string(), "")
+  assert_eq(sys_style.get_prop("borderRadius").to_string(), "")
+  assert_eq(sys_style.get_prop("boxShadow").to_string(), "")
+
+  mounted.dispose()
+  surface.close()
+}

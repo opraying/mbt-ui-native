@@ -2159,6 +2159,163 @@ fn AndroidSurface::set_prop(
 }
 
 ///|
+fn android_rgba_to_argb(c : @TailwindTokens.RgbaColor) -> Int32 {
+  (c.a() << 24) | (c.r() << 16) | (c.g() << 8) | c.b()
+}
+
+///|
+fn android_border_from_visuals(
+  border_sides : @TailwindTokens.BorderSides?,
+) -> (Double, @TailwindTokens.RgbaColor)? {
+  match border_sides {
+    Some(bs) => {
+      let w = bs.top_width
+        .max(bs.right_width)
+        .max(bs.bottom_width)
+        .max(bs.left_width)
+      if w > 0.0 {
+        let color_u32 = if bs.top_width > 0.0 {
+          bs.top_color
+        } else if bs.right_width > 0.0 {
+          bs.right_color
+        } else if bs.bottom_width > 0.0 {
+          bs.bottom_color
+        } else {
+          bs.left_color
+        }
+        Some((w, @TailwindTokens.RgbaColor::from_u32(color_u32)))
+      } else {
+        None
+      }
+    }
+    None => None
+  }
+}
+
+///|
+fn android_typeface_style(weight : Int32, italic : Bool) -> Int32 {
+  let bold = weight >= 600
+  if bold && italic {
+    @AndroidGraphics.Typeface_BOLD_ITALIC
+  } else if bold {
+    @AndroidGraphics.Typeface_BOLD
+  } else if italic {
+    @AndroidGraphics.Typeface_ITALIC
+  } else {
+    @AndroidGraphics.Typeface_NORMAL
+  }
+}
+
+///|
+fn android_apply_text_visuals(
+  node : AndroidNode,
+  font_size : Double,
+  font_weight : Int32,
+  italic : Bool,
+  text_color : @TailwindTokens.RgbaColor?,
+) -> Unit {
+  let base_tf = match node.text_role {
+    Mono => @AndroidGraphics.Typeface::get_monospace()
+    _ => @AndroidGraphics.Typeface::get_sans_serif()
+  }
+  let style_bits = android_typeface_style(font_weight, italic)
+  match node.widget {
+    AText(tv, _) => {
+      if font_size > 0.0 {
+        tv.set_text_size_int_float(
+          @AndroidUtil.TypedValue_COMPLEX_UNIT_SP,
+          Float::from_double(font_size),
+        )
+      }
+      if font_weight > 0 || italic {
+        tv.set_typeface_int(base_tf, style_bits)
+      }
+      match text_color {
+        Some(tc) => tv.set_text_color(android_rgba_to_argb(tc))
+        None => ()
+      }
+    }
+    AButton(btn) | AMenuButton(btn, _) | APopover(btn, _, _, _) => {
+      if font_size > 0.0 {
+        btn.set_text_size_int_float(
+          @AndroidUtil.TypedValue_COMPLEX_UNIT_SP,
+          Float::from_double(font_size),
+        )
+      }
+      if font_weight > 0 || italic {
+        btn.set_typeface_int(base_tf, style_bits)
+      }
+      match text_color {
+        Some(tc) => btn.set_text_color(android_rgba_to_argb(tc))
+        None => ()
+      }
+    }
+    ACheckbox(cb) => {
+      if font_size > 0.0 {
+        cb.set_text_size_int_float(
+          @AndroidUtil.TypedValue_COMPLEX_UNIT_SP,
+          Float::from_double(font_size),
+        )
+      }
+      if font_weight > 0 || italic {
+        cb.set_typeface_int(base_tf, style_bits)
+      }
+      match text_color {
+        Some(tc) => cb.set_text_color(android_rgba_to_argb(tc))
+        None => ()
+      }
+    }
+    ASwitch(sw) => {
+      if font_size > 0.0 {
+        sw.set_text_size_int_float(
+          @AndroidUtil.TypedValue_COMPLEX_UNIT_SP,
+          Float::from_double(font_size),
+        )
+      }
+      if font_weight > 0 || italic {
+        sw.set_typeface_int(base_tf, style_bits)
+      }
+      match text_color {
+        Some(tc) => sw.set_text_color(android_rgba_to_argb(tc))
+        None => ()
+      }
+    }
+    AEditText(et, _) => {
+      if font_size > 0.0 {
+        et.set_text_size_int_float(
+          @AndroidUtil.TypedValue_COMPLEX_UNIT_SP,
+          Float::from_double(font_size),
+        )
+      }
+      if font_weight > 0 || italic {
+        et.set_typeface_int(base_tf, style_bits)
+      }
+      match text_color {
+        Some(tc) => et.set_text_color(android_rgba_to_argb(tc))
+        None => ()
+      }
+    }
+    AImage(_, iv, tv) => {
+      if font_size > 0.0 {
+        tv.set_text_size_int_float(
+          @AndroidUtil.TypedValue_COMPLEX_UNIT_SP,
+          Float::from_double(font_size),
+        )
+      }
+      match text_color {
+        Some(tc) => {
+          let argb = android_rgba_to_argb(tc)
+          tv.set_text_color(argb)
+          iv.set_color_filter_int(argb)
+        }
+        None => ()
+      }
+    }
+    _ => ()
+  }
+}
+
+///|
 fn AndroidSurface::apply_visuals(
   self : AndroidSurface,
   id : Int32,
@@ -2168,28 +2325,86 @@ fn AndroidSurface::apply_visuals(
   guard self.nodes.get(id) is Some(node) else { return }
   with_jni_frame(fn() {
     let v = node.outer_view()
-    let op = if visuals.view.opacity < 0.0 {
-      0.0
-    } else if visuals.view.opacity > 1.0 {
-      1.0
-    } else {
-      visuals.view.opacity
-    }
+    v.set_visibility(
+      if visuals.view.hidden {
+        @AndroidView.View_GONE
+      } else {
+        @AndroidView.View_VISIBLE
+      },
+    )
+    let op = clamp_double(visuals.view.opacity, 0.0, 1.0)
+    node.opacity = op
     v.set_alpha(Float::from_double(op))
+    let tr = visuals.view.transform
+    v.set_translation_x(Float::from_double(self.px(tr.tx).to_double()))
+    v.set_translation_y(Float::from_double(self.px(tr.ty).to_double()))
+    v.set_scale_x(Float::from_double(tr.sx))
+    v.set_scale_y(Float::from_double(tr.sy))
     match visuals.chrome_mode {
       Styled => {
         let bg = visuals.view.background
-        let argb = (bg.a() << 24) | (bg.r() << 16) | (bg.g() << 8) | bg.b()
+        let argb = android_rgba_to_argb(bg)
+        let rad = match visuals.view.corner_radii {
+          Some(cr) => cr.tl.max(0.0)
+          None => 0.0
+        }
+        node.corner_radius = rad
+        let border_info = android_border_from_visuals(visuals.view.border_sides)
+        node.has_border = border_info is Some(_)
         let gd = @AndroidGraphicsDrawable.GradientDrawable::new()
+        gd.set_shape(@AndroidGraphicsDrawable.GradientDrawable_RECTANGLE)
         gd.set_color(argb)
-        match visuals.view.corner_radii {
-          Some(cr) if cr.tl > 0.0 =>
-            gd.set_corner_radius(Float::from_double(cr.tl * self.density))
-          _ => ()
+        if rad > 0.0 {
+          gd.set_corner_radius(Float::from_double(rad * self.density))
+        }
+        match border_info {
+          Some((bw, bc)) => {
+            let stroke_px = self.px(bw).max(1)
+            gd.set_stroke(stroke_px, android_rgba_to_argb(bc))
+          }
+          None => ()
         }
         v.set_background(gd.as_drawable())
+        let text_col : @TailwindTokens.RgbaColor? = if visuals.text.color_explicit ||
+          visuals.text.color.a() > 0 {
+          Some(visuals.text.color)
+        } else {
+          None
+        }
+        android_apply_text_visuals(
+          node,
+          visuals.text.font_size,
+          visuals.text.font_weight,
+          visuals.text.italic,
+          text_col,
+        )
       }
-      System(_) => ()
+      System(_) => {
+        // Suppress conflicting styled container box fills/borders so native Material controls retain OS chrome.
+        node.corner_radius = 0.0
+        node.has_border = false
+        match node.widget {
+          AFrame(_) | ARowButton(_) | AScroll(_, _, _, _, _) =>
+            v.set_background_color(0x00000000)
+          _ => ()
+        }
+        match visuals.system {
+          Some(sys) => {
+            let eff_color = match sys.text_color {
+              Some(tc) => Some(tc)
+              None => sys.tint_color
+            }
+            android_apply_text_visuals(
+              node,
+              sys.font_size,
+              sys.font_weight,
+              false,
+              eff_color,
+            )
+          }
+          None => ()
+        }
+      }
     }
   })
 }

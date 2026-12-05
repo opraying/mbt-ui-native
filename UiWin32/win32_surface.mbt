@@ -83,6 +83,41 @@ extern "C" fn w32_invalidate_rect(
 
 ///|
 #cfg(platform="windows")
+extern "C" fn w32_create_round_rect_rgn(
+  x1 : Int32,
+  y1 : Int32,
+  x2 : Int32,
+  y2 : Int32,
+  cx : Int32,
+  cy : Int32,
+) -> UInt64 = "CreateRoundRectRgn"
+
+///|
+#cfg(platform="windows")
+extern "C" fn w32_set_window_rgn(
+  hwnd : UInt64,
+  hrgn : UInt64,
+  redraw : Int32,
+) -> Int32 = "SetWindowRgn"
+
+///|
+#cfg(platform="windows")
+extern "C" fn w32_delete_object(ho : UInt64) -> Int32 = "DeleteObject"
+
+///|
+#cfg(platform="windows")
+extern "C" fn w32_get_window_long_ptr_w(hwnd : UInt64, index : Int32) -> Int64 = "GetWindowLongPtrW"
+
+///|
+#cfg(platform="windows")
+extern "C" fn w32_set_window_long_ptr_w(
+  hwnd : UInt64,
+  index : Int32,
+  new_val : Int64,
+) -> Int64 = "SetWindowLongPtrW"
+
+///|
+#cfg(platform="windows")
 #borrow(pt_buf)
 extern "C" fn w32_screen_to_client(
   hwnd : UInt64,
@@ -321,6 +356,68 @@ fn win32_invalidate_hwnd(hwnd : UInt64) -> Unit {
 
 ///|
 #cfg(platform="windows")
+fn win32_apply_round_rgn(
+  hwnd : UInt64,
+  w_px : Int32,
+  h_px : Int32,
+  radius_px : Int32,
+) -> Unit {
+  if hwnd == 0UL {
+    return
+  }
+  if radius_px > 0 && w_px > 0 && h_px > 0 {
+    let diam = radius_px * 2
+    let hrgn = w32_create_round_rect_rgn(0, 0, w_px + 1, h_px + 1, diam, diam)
+    if hrgn != 0UL {
+      if w32_set_window_rgn(hwnd, hrgn, 1) == 0 {
+        ignore(w32_delete_object(hrgn))
+      }
+    }
+  } else {
+    ignore(w32_set_window_rgn(hwnd, 0UL, 1))
+  }
+}
+
+///|
+#cfg(not(platform="windows"))
+fn win32_apply_round_rgn(
+  hwnd : UInt64,
+  w_px : Int32,
+  h_px : Int32,
+  radius_px : Int32,
+) -> Unit {
+  ignore(hwnd)
+  ignore(w_px)
+  ignore(h_px)
+  ignore(radius_px)
+}
+
+///|
+#cfg(platform="windows")
+fn win32_set_border_style(hwnd : UInt64, has_border : Bool) -> Unit {
+  if hwnd == 0UL {
+    return
+  }
+  // GWL_STYLE = -16, WS_BORDER = 0x00800000
+  let cur = w32_get_window_long_ptr_w(hwnd, -16)
+  let ws_border : Int64 = 0x0080_0000L
+  let next = if has_border { cur | ws_border } else { cur & ws_border.lnot() }
+  if next != cur {
+    ignore(w32_set_window_long_ptr_w(hwnd, -16, next))
+    // SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED
+    ignore(w32_set_window_pos(hwnd, 0UL, 0, 0, 0, 0, 0x0037U))
+  }
+}
+
+///|
+#cfg(not(platform="windows"))
+fn win32_set_border_style(hwnd : UInt64, has_border : Bool) -> Unit {
+  ignore(hwnd)
+  ignore(has_border)
+}
+
+///|
+#cfg(platform="windows")
 fn win32_screen_to_client_pt(
   hwnd : UInt64,
   sx : Int32,
@@ -518,6 +615,11 @@ priv struct Win32Node {
   mut pressed_opacity : Double
   mut border : Bool
   mut corner_radius : Double
+  mut chrome_mode : @FabricStyle.ChromeMode
+  mut hidden : Bool
+  mut visual_bg : @TailwindTokens.RgbaColor?
+  mut visual_text_color : @TailwindTokens.RgbaColor?
+  mut visual_tint_color : @TailwindTokens.RgbaColor?
   mut wrap : @UiNative.WrapMode
   mut selectable : Bool
   mut vertical : Bool
@@ -651,6 +753,11 @@ fn new_win32_node(
     pressed_opacity: 1.0,
     border: false,
     corner_radius: 0.0,
+    chrome_mode: Styled,
+    hidden: false,
+    visual_bg: None,
+    visual_text_color: None,
+    visual_tint_color: None,
     wrap: NoWrap,
     selectable: false,
     vertical: false,
@@ -1180,19 +1287,32 @@ fn Win32Surface::install_window_hooks(self : Win32Surface) -> Unit {
       Some(node_id) =>
         match self.nodes.get(node_id) {
           Some(node) if !node.disposed => {
-            let fg = win32_color_token_colorref(node.color, dark=self.dark_mode)
+            let fg = match node.visual_text_color {
+              Some(tc) if tc.a() > 0 => @Wingdi.rgb(tc.r(), tc.g(), tc.b())
+              _ =>
+                match node.visual_tint_color {
+                  Some(tc) if tc.a() > 0 => @Wingdi.rgb(tc.r(), tc.g(), tc.b())
+                  _ =>
+                    win32_color_token_colorref(node.color, dark=self.dark_mode)
+                }
+            }
             ignore(@Wingdi.text_color(hdc, fg))
             ignore(
               @Wingdi.bk_mode(hdc, @Wingdi.TRANSPARENT.reinterpret_as_int()),
             )
-            let surf = self.effective_surface(node)
-            let bg_opt = win32_surface_colorref(surf, dark=self.dark_mode)
-            let bg = match bg_opt {
-              Some(c) => c
-              None =>
-                win32_surface_colorref(Window, dark=self.dark_mode).unwrap_or(
-                  @Wingdi.rgb(243, 243, 243),
-                )
+            let bg = match (node.chrome_mode, node.visual_bg) {
+              (Styled, Some(vbg)) if vbg.a() > 0 =>
+                @Wingdi.rgb(vbg.r(), vbg.g(), vbg.b())
+              _ => {
+                let surf = self.effective_surface(node)
+                match win32_surface_colorref(surf, dark=self.dark_mode) {
+                  Some(c) => c
+                  None =>
+                    win32_surface_colorref(Window, dark=self.dark_mode).unwrap_or(
+                      @Wingdi.rgb(243, 243, 243),
+                    )
+                }
+              }
             }
             let hbrush = self.get_or_create_brush(bg)
             if hbrush != 0UL {
@@ -1970,6 +2090,10 @@ fn Win32Surface::create_node(
             } else if self.focused_node == Some(id) {
               self.focused_node = None
             }
+            match self.nodes.get(id) {
+              Some(n) => n.emit(Focus(focused))
+              None => ()
+            }
           },
         ),
       ) catch {
@@ -2004,6 +2128,10 @@ fn Win32Surface::create_node(
               self.focused_node = Some(id)
             } else if self.focused_node == Some(id) {
               self.focused_node = None
+            }
+            match self.nodes.get(id) {
+              Some(n) => n.emit(Focus(focused))
+              None => ()
             }
           },
         ),
@@ -2836,6 +2964,67 @@ fn Win32Surface::set_prop(
 }
 
 ///|
+fn win32_css_weight_to_font_weight(weight : Int32) -> @UiNative.FontWeight {
+  if weight >= 700 {
+    Bold
+  } else if weight >= 600 {
+    Semibold
+  } else if weight >= 500 {
+    Medium
+  } else {
+    Regular
+  }
+}
+
+///|
+fn win32_border_from_visuals(
+  border_sides : @TailwindTokens.BorderSides?,
+) -> (Double, @TailwindTokens.RgbaColor)? {
+  match border_sides {
+    Some(bs) => {
+      let w = bs.top_width
+        .max(bs.right_width)
+        .max(bs.bottom_width)
+        .max(bs.left_width)
+      if w > 0.0 {
+        let color_u32 = if bs.top_width > 0.0 {
+          bs.top_color
+        } else if bs.right_width > 0.0 {
+          bs.right_color
+        } else if bs.bottom_width > 0.0 {
+          bs.bottom_color
+        } else {
+          bs.left_color
+        }
+        Some((w, @TailwindTokens.RgbaColor::from_u32(color_u32)))
+      } else {
+        None
+      }
+    }
+    None => None
+  }
+}
+
+///|
+fn Win32Surface::sync_node_round_rgn(
+  self : Win32Surface,
+  node : Win32Node,
+) -> Unit {
+  let hwnd = node.outer_hwnd()
+  if hwnd == 0UL {
+    return
+  }
+  let radius_px = if node.chrome_mode == Styled && node.corner_radius > 0.0 {
+    dpi_scale_px(node.corner_radius, self.dpi_scale)
+  } else {
+    0
+  }
+  let w_px = dpi_scale_px(node.frame_w * node.scale_x, self.dpi_scale)
+  let h_px = dpi_scale_px(node.frame_h * node.scale_y, self.dpi_scale)
+  win32_apply_round_rgn(hwnd, w_px, h_px, radius_px)
+}
+
+///|
 fn Win32Surface::apply_visuals(
   self : Win32Surface,
   id : Int32,
@@ -2843,14 +3032,115 @@ fn Win32Surface::apply_visuals(
   _patch : @FabricStyle.VisualPatch,
 ) -> Unit {
   guard self.nodes.get(id) is Some(node) else { return }
-  let op = if visuals.view.opacity < 0.0 {
-    0.0
-  } else if visuals.view.opacity > 1.0 {
-    1.0
-  } else {
-    visuals.view.opacity
-  }
+  node.chrome_mode = visuals.chrome_mode
+  node.hidden = visuals.view.hidden
+  let op = clamp_double(visuals.view.opacity, 0.0, 1.0)
   node.opacity = op
+  let hwnd = node.outer_hwnd()
+  if hwnd != 0UL {
+    ignore(
+      @Winuser.show(
+        hwnd,
+        if node.hidden || node.opacity <= 0.001 {
+          @Winuser.SW_HIDE
+        } else {
+          @Winuser.SW_SHOW
+        },
+      ),
+    )
+  }
+  let tr = visuals.view.transform
+  if node.translate_x != tr.tx ||
+    node.translate_y != tr.ty ||
+    node.scale_x != tr.sx ||
+    node.scale_y != tr.sy {
+    node.translate_x = tr.tx
+    node.translate_y = tr.ty
+    node.scale_x = tr.sx
+    node.scale_y = tr.sy
+    self.apply_node_frame(node)
+  }
+  match visuals.chrome_mode {
+    Styled => {
+      node.visual_bg = if visuals.view.background.a() > 0 {
+        Some(visuals.view.background)
+      } else {
+        None
+      }
+      node.visual_tint_color = None
+      let rad = match visuals.view.corner_radii {
+        Some(cr) => cr.tl.max(0.0)
+        None => 0.0
+      }
+      node.corner_radius = rad
+      match win32_border_from_visuals(visuals.view.border_sides) {
+        Some((bw, _bc)) if bw > 0.0 => {
+          node.border = true
+          win32_set_border_style(hwnd, true)
+        }
+        _ => {
+          node.border = false
+          win32_set_border_style(hwnd, false)
+        }
+      }
+      let mut font_changed = false
+      if visuals.text.font_size > 0.0 &&
+        node.font_size != visuals.text.font_size {
+        node.font_size = visuals.text.font_size
+        font_changed = true
+      }
+      if visuals.text.font_weight > 0 {
+        let next_fw = win32_css_weight_to_font_weight(visuals.text.font_weight)
+        if node.font_weight != next_fw {
+          node.font_weight = next_fw
+          font_changed = true
+        }
+      }
+      node.visual_text_color = if visuals.text.color_explicit ||
+        visuals.text.color.a() > 0 {
+        Some(visuals.text.color)
+      } else {
+        None
+      }
+      if font_changed {
+        self.apply_node_font(node)
+      }
+    }
+    System(_) => {
+      // Suppress styled container box fill/border so Win32 controls retain system chrome.
+      node.visual_bg = None
+      node.border = false
+      node.corner_radius = 0.0
+      win32_set_border_style(hwnd, false)
+      match visuals.system {
+        Some(sys) => {
+          node.visual_tint_color = sys.tint_color
+          node.visual_text_color = sys.text_color
+          let mut font_changed = false
+          if sys.font_size > 0.0 && node.font_size != sys.font_size {
+            node.font_size = sys.font_size
+            font_changed = true
+          }
+          if sys.font_weight > 0 {
+            let next_fw = win32_css_weight_to_font_weight(sys.font_weight)
+            if node.font_weight != next_fw {
+              node.font_weight = next_fw
+              font_changed = true
+            }
+          }
+          if font_changed {
+            self.apply_node_font(node)
+          }
+        }
+        None => {
+          node.visual_tint_color = None
+          node.visual_text_color = None
+        }
+      }
+    }
+  }
+  self.sync_node_round_rgn(node)
+  win32_invalidate_hwnd(hwnd)
 }
 
 ///|
@@ -3317,6 +3607,9 @@ fn Win32Surface::apply_node_frame(
       self.layout_segmented_buttons(node)
     }
     _ => win32_move_hwnd(node.outer_hwnd(), px_x, px_y, px_w, px_h)
+  }
+  if node.chrome_mode == Styled && node.corner_radius > 0.0 {
+    self.sync_node_round_rgn(node)
   }
 }
 

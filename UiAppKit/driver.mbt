@@ -1600,6 +1600,76 @@ fn appkit_weight_from_css(w : Int32) -> Double {
 }
 
 ///|
+fn appkit_border_from_visuals(
+  border_sides : @TailwindTokens.BorderSides?,
+) -> (Double, @TailwindTokens.RgbaColor)? {
+  match border_sides {
+    Some(bs) => {
+      let w = bs.top_width
+        .max(bs.right_width)
+        .max(bs.bottom_width)
+        .max(bs.left_width)
+      if w > 0.0 {
+        let color_u32 = if bs.top_width > 0.0 {
+          bs.top_color
+        } else if bs.right_width > 0.0 {
+          bs.right_color
+        } else if bs.bottom_width > 0.0 {
+          bs.bottom_color
+        } else {
+          bs.left_color
+        }
+        Some((w, @TailwindTokens.RgbaColor::from_u32(color_u32)))
+      } else {
+        None
+      }
+    }
+    None => None
+  }
+}
+
+///|
+fn appkit_resolve_visual_font(
+  size : Double,
+  weight : Int32,
+  family : String?,
+  italic : Bool,
+) -> @AppKit.NSFont {
+  let font_sz = if size > 0.0 { size } else { 13.0 }
+  let fw = appkit_weight_from_css(weight)
+  let base = match family {
+    Some("mono") | Some("monospace") =>
+      @AppKit.NSFont::monospaced_system_font_of_size(font_sz, weight=fw)
+    Some(fam) if fam != "" && fam != "sans" && fam != "system" =>
+      @AppKit.NSFont::font_with_name_size(fam, font_sz).unwrap_or(
+        if fw == 0.0 {
+          @AppKit.NSFont::system_font_of_size(font_sz)
+        } else {
+          @AppKit.NSFont::system_font_of_size_weight(font_sz, fw)
+        },
+      )
+    _ =>
+      if fw == 0.0 {
+        @AppKit.NSFont::system_font_of_size(font_sz)
+      } else {
+        @AppKit.NSFont::system_font_of_size_weight(font_sz, fw)
+      }
+  }
+  if !italic {
+    return base
+  }
+  let name = base.font_name()
+  if !name.is_empty() {
+    match @AppKit.NSFont::font_with_name_size("\{name}-Italic", font_sz) {
+      Some(f) => f
+      None => base
+    }
+  } else {
+    base
+  }
+}
+
+///|
 fn AppKitSurface::apply_visuals(
   self : AppKitSurface,
   node_id : Int32,
@@ -1658,23 +1728,12 @@ fn AppKitSurface::apply_visuals(
       }
       node.corner_radius = rad
       target.set_corner_radius(rad)
-      let border_info : (Double, @TailwindTokens.RgbaColor)? = match
-        visuals.view.border_sides {
-        Some(bs) => {
-          let w = bs.top_width
-            .max(bs.right_width)
-            .max(bs.bottom_width)
-            .max(bs.left_width)
-          if w > 0.0 {
-            Some((w, @TailwindTokens.RgbaColor::from_u32(bs.top_color)))
-          } else {
-            None
-          }
-        }
-        None => None
-      }
-      match border_info {
+      target.set_clips_to_bounds(
+        rad > 0.0 || visuals.view.clips || node.kind == Image,
+      )
+      match appkit_border_from_visuals(visuals.view.border_sides) {
         Some((bw, bc)) => {
+          node.has_border = true
           let bx = match node.border_box {
             Some(existing) => existing
             None => {
@@ -1689,7 +1748,8 @@ fn AppKitSurface::apply_visuals(
           bx.set_corner_radius(rad)
           bx.as_nsview().set_frame(target.bounds())
         }
-        None =>
+        None => {
+          node.has_border = false
           match node.border_box {
             Some(bx) => {
               bx.as_nsview().remove_from_superview()
@@ -1697,34 +1757,43 @@ fn AppKitSurface::apply_visuals(
             }
             None => ()
           }
+        }
       }
-      let font_sz = if visuals.text.font_size > 0.0 {
-        visuals.text.font_size
-      } else {
-        13.0
-      }
-      let fw = appkit_weight_from_css(visuals.text.font_weight)
-      let ns_font = if fw == 0.0 {
-        @AppKit.NSFont::system_font_of_size(font_sz)
-      } else {
-        @AppKit.NSFont::system_font_of_size_weight(font_sz, fw)
-      }
+      let ns_font = appkit_resolve_visual_font(
+        visuals.text.font_size,
+        visuals.text.font_weight,
+        visuals.text.font_family,
+        visuals.text.italic,
+      )
+      let has_text_col = visuals.text.color_explicit ||
+        visuals.text.color.a() > 0
       match node.field {
         Some(tf) => {
           tf.as_nscontrol().set_font(Some(ns_font))
-          if visuals.text.color_explicit || visuals.text.color.a() > 0 {
+          if has_text_col {
             tf.set_text_color(Some(rgba_to_nscolor(visuals.text.color)))
+          } else {
+            tf.set_text_color(Some(resolve_color(node.color)))
           }
+          let align = match visuals.text.text_align {
+            1 => @AppKit.NSTextAlignment(2L)
+            2 => @AppKit.NSTextAlignment(1L)
+            3 => @AppKit.NSTextAlignment::justified()
+            _ => @AppKit.NSTextAlignment::left()
+          }
+          tf.as_nscontrol().set_alignment(align)
         }
         None => ()
       }
       match node.button {
         Some(btn) if node.kind != RowButton => {
           btn.as_nscontrol().set_font(Some(ns_font))
-          if visuals.text.color_explicit || visuals.text.color.a() > 0 {
+          if has_text_col {
             btn.set_content_tint_color(
               Some(rgba_to_nscolor(visuals.text.color)),
             )
+          } else {
+            btn.set_content_tint_color(None)
           }
         }
         _ => ()
@@ -1733,6 +1802,10 @@ fn AppKitSurface::apply_visuals(
     System(_) => {
       // Suppress conflicting outer box fills & borders so OS controls never get double bezels.
       target.set_background_rgba(0.0, 0.0, 0.0, 0.0)
+      node.corner_radius = 0.0
+      node.has_border = false
+      target.set_corner_radius(0.0)
+      target.set_clips_to_bounds(false)
       match node.border_box {
         Some(bx) => {
           bx.as_nsview().remove_from_superview()
@@ -1743,6 +1816,12 @@ fn AppKitSurface::apply_visuals(
       match visuals.system {
         Some(sys) => {
           let cs = map_ns_control_size(sys.control_size)
+          let sys_font = appkit_resolve_visual_font(
+            sys.font_size,
+            sys.font_weight,
+            sys.font_family,
+            false,
+          )
           match node.button {
             Some(btn) => {
               btn.as_nscontrol().set_control_size(cs)
@@ -1791,14 +1870,11 @@ fn AppKitSurface::apply_visuals(
                 }
                 _ => ()
               }
-              let fsz = if sys.font_size > 0.0 { sys.font_size } else { 13.0 }
-              let fw = appkit_weight_from_css(sys.font_weight)
-              let font = if fw == 0.0 {
-                @AppKit.NSFont::system_font_of_size(fsz)
-              } else {
-                @AppKit.NSFont::system_font_of_size_weight(fsz, fw)
+              btn.as_nscontrol().set_font(Some(sys_font))
+              match sys.text_color {
+                Some(tc) => btn.set_content_tint_color(Some(rgba_to_nscolor(tc)))
+                None => btn.set_content_tint_color(None)
               }
-              btn.as_nscontrol().set_font(Some(font))
             }
             None => ()
           }
@@ -1815,9 +1891,19 @@ fn AppKitSurface::apply_visuals(
             None => ()
           }
           match node.field {
-            Some(tf) if node.kind == SearchField || node.kind == TextField =>
-              tf.as_nscontrol().set_control_size(cs)
-            _ => ()
+            Some(tf) => {
+              if node.kind == SearchField || node.kind == TextField {
+                tf.as_nscontrol().set_control_size(cs)
+              }
+              if sys.font_size > 0.0 {
+                tf.as_nscontrol().set_font(Some(sys_font))
+              }
+              match sys.text_color {
+                Some(tc) => tf.set_text_color(Some(rgba_to_nscolor(tc)))
+                None => tf.set_text_color(Some(@AppKit.NSColor::label_color()))
+              }
+            }
+            None => ()
           }
         }
         None => ()
@@ -2211,7 +2297,12 @@ fn AppKitSurface::run_host_effect(
                 Some(focusable_responder(node)),
               )
               if ok {
+                match self.focused_node {
+                  Some(prev) if prev != id => self.emit_event(prev, Focus(false))
+                  _ => ()
+                }
                 self.focused_node = Some(id)
+                self.emit_event(id, Focus(true))
                 "true"
               } else {
                 "false"
@@ -2227,6 +2318,7 @@ fn AppKitSurface::run_host_effect(
           if self.focused_node == Some(id) {
             ignore(self.window.make_first_responder(None))
             self.focused_node = None
+            self.emit_event(id, Focus(false))
             "true"
           } else {
             match self.nodes.get(id) {
@@ -2235,6 +2327,7 @@ fn AppKitSurface::run_host_effect(
                   Some(fr) if fr == focusable_responder(node) => {
                     ignore(self.window.make_first_responder(None))
                     self.focused_node = None
+                    self.emit_event(id, Focus(false))
                     "true"
                   }
                   _ => "false"

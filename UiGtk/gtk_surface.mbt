@@ -56,6 +56,7 @@ priv struct GtkNode {
   mut role_class : String?
   mut weight_class : String?
   mut color_class : String?
+  mut visual_css_class : String?
   variant_classes : Array[String]
   mut testid : String
 }
@@ -76,6 +77,8 @@ pub struct GtkSurface {
   priv nodes : Map[Int32, GtkNode]
   priv testids : Map[String, Int32]
   priv custom_views : Map[String, @UiNativeReconciler.CustomViewSpec[Int32]]
+  priv visual_css_provider : @Gtk.CssProvider
+  priv visual_css_rules : Map[Int32, String]
   priv mut share_handler : ((String) -> Bool)?
   priv resize_subs : Array[@LinuxRuntime.Subscription]
   priv mut closed : Bool
@@ -178,6 +181,7 @@ fn new_gtk_node(widget : GtkWidgetKind) -> GtkNode {
     role_class: None,
     weight_class: None,
     color_class: None,
+    visual_css_class: None,
     variant_classes: [],
     testid: "",
   }
@@ -485,6 +489,12 @@ pub fn GtkSurface::new(
     provider,
     @Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION.reinterpret_as_uint(),
   )
+  let visual_css_provider = @Gtk.CssProvider::new()
+  @Gtk.StyleContext::add_provider_for_display(
+    root_box.display(),
+    visual_css_provider,
+    @Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION.reinterpret_as_uint() + 1U,
+  )
   let root_fixed = @Gtk.Fixed::new()
   root_fixed.set_hexpand(true)
   root_fixed.set_vexpand(true)
@@ -500,6 +510,8 @@ pub fn GtkSurface::new(
     nodes,
     testids: Map([]),
     custom_views: Map([]),
+    visual_css_provider,
+    visual_css_rules: Map([]),
     share_handler: None,
     resize_subs: [],
     closed: false,
@@ -555,6 +567,8 @@ pub fn GtkSurface::close(self : GtkSurface) -> Unit {
   }
   self.nodes.clear()
   self.testids.clear()
+  self.visual_css_rules.clear()
+  self.visual_css_provider.load_from_string("")
 }
 
 ///|
@@ -883,6 +897,10 @@ fn GtkSurface::destroy_node(self : GtkSurface, id : Int32) -> Unit {
     _ => ()
   }
   self.nodes.remove(id)
+  if self.visual_css_rules.contains(id) {
+    self.visual_css_rules.remove(id)
+    self.reload_visual_css()
+  }
 }
 
 ///|
@@ -1356,6 +1374,53 @@ fn GtkSurface::set_prop(
 }
 
 ///|
+fn gtk_rgba_css(c : @TailwindTokens.RgbaColor) -> String {
+  let a = c.a().to_double() / 255.0
+  "rgba(\{c.r()}, \{c.g()}, \{c.b()}, \{a})"
+}
+
+///|
+fn gtk_border_from_visuals(
+  border_sides : @TailwindTokens.BorderSides?,
+) -> (Double, @TailwindTokens.RgbaColor)? {
+  match border_sides {
+    Some(bs) => {
+      let w = bs.top_width
+        .max(bs.right_width)
+        .max(bs.bottom_width)
+        .max(bs.left_width)
+      if w > 0.0 {
+        let color_u32 = if bs.top_width > 0.0 {
+          bs.top_color
+        } else if bs.right_width > 0.0 {
+          bs.right_color
+        } else if bs.bottom_width > 0.0 {
+          bs.bottom_color
+        } else {
+          bs.left_color
+        }
+        Some((w, @TailwindTokens.RgbaColor::from_u32(color_u32)))
+      } else {
+        None
+      }
+    }
+    None => None
+  }
+}
+
+///|
+fn GtkSurface::reload_visual_css(self : GtkSurface) -> Unit {
+  let buf = StringBuilder()
+  for _, rule in self.visual_css_rules {
+    if !rule.is_empty() {
+      buf.write_string(rule)
+      buf.write_char('\n')
+    }
+  }
+  self.visual_css_provider.load_from_string(buf.to_string())
+}
+
+///|
 fn GtkSurface::apply_visuals(
   self : GtkSurface,
   id : Int32,
@@ -1373,6 +1438,105 @@ fn GtkSurface::apply_visuals(
     visuals.view.opacity
   }
   w.set_opacity(op)
+  let tr = visuals.view.transform
+  if node.translate_x != tr.tx ||
+    node.translate_y != tr.ty ||
+    node.scale_x != tr.sx ||
+    node.scale_y != tr.sy {
+    node.translate_x = tr.tx
+    node.translate_y = tr.ty
+    node.scale_x = tr.sx
+    node.scale_y = tr.sy
+    self.apply_node_frame(node)
+  }
+  let target = match node.widget {
+    WPopover(_, pop, _) => pop.as_gtk_widget()
+    _ => w
+  }
+  let cls = "uin-v-\{id}"
+  if node.visual_css_class != Some(cls) {
+    target.add_css_class(cls)
+    node.visual_css_class = Some(cls)
+  }
+  let decls = StringBuilder()
+  match visuals.chrome_mode {
+    Styled => {
+      decls.write_string("background-image: none; background-color: ")
+      decls.write_string(gtk_rgba_css(visuals.view.background))
+      decls.write_string("; ")
+      let rad = match visuals.view.corner_radii {
+        Some(cr) => {
+          decls.write_string(
+            "border-radius: \{cr.tl}px \{cr.tr}px \{cr.br}px \{cr.bl}px; ",
+          )
+          cr.tl.max(cr.tr).max(cr.br).max(cr.bl)
+        }
+        None => {
+          decls.write_string("border-radius: 0px; ")
+          0.0
+        }
+      }
+      match node.widget {
+        WFixed(_) | WRowButton(_, _) =>
+          target.set_overflow(
+            if rad > 0.0 || visuals.view.clips {
+              @Gtk.Overflow::Hidden
+            } else {
+              @Gtk.Overflow::Visible
+            },
+          )
+        _ => ()
+      }
+      match gtk_border_from_visuals(visuals.view.border_sides) {
+        Some((bw, bc)) =>
+          decls.write_string("border: \{bw}px solid \{gtk_rgba_css(bc)}; ")
+        None => decls.write_string("border: none; ")
+      }
+      if visuals.text.color_explicit || visuals.text.color.a() > 0 {
+        decls.write_string("color: \{gtk_rgba_css(visuals.text.color)}; ")
+      }
+      if visuals.text.font_size > 0.0 {
+        decls.write_string("font-size: \{visuals.text.font_size}px; ")
+      }
+      if visuals.text.font_weight > 0 {
+        decls.write_string("font-weight: \{visuals.text.font_weight}; ")
+      }
+      if visuals.text.italic {
+        decls.write_string("font-style: italic; ")
+      }
+    }
+    System(_) =>
+      // Preserve native GTK4/libadwaita system chrome without double-boxing.
+      match visuals.system {
+        Some(sys) => {
+          match sys.text_color {
+            Some(tc) => decls.write_string("color: \{gtk_rgba_css(tc)}; ")
+            None => ()
+          }
+          match sys.tint_color {
+            Some(tc) => decls.write_string("caret-color: \{gtk_rgba_css(tc)}; ")
+            None => ()
+          }
+          if sys.font_size > 0.0 {
+            decls.write_string("font-size: \{sys.font_size}px; ")
+          }
+          if sys.font_weight > 0 {
+            decls.write_string("font-weight: \{sys.font_weight}; ")
+          }
+        }
+        None => ()
+      }
+  }
+  let body = decls.to_string()
+  let rule = if body.is_empty() { "" } else { ".\{cls} { \{body} }" }
+  if self.visual_css_rules.get(id) != Some(rule) {
+    if rule.is_empty() {
+      self.visual_css_rules.remove(id)
+    } else {
+      self.visual_css_rules[id] = rule
+    }
+    self.reload_visual_css()
+  }
 }
 
 ///|

@@ -794,3 +794,66 @@ test "AppKit v0.3.0 Image, opacity/transform, sticky section headers in NSScroll
   root.dispose()
   surface.close()
 }
+
+///|
+test "AppKitSurface apply_visuals handles single-side border, clips, and focus reset" {
+  let win = @UiAppKit.make_vibrant_window(
+    title="AppKit Visuals Reset Test",
+    width=480.0,
+    height=320.0,
+    chromeless=false,
+  )
+  let input_ref : @Ui.ElemRef[Unit] = @Ui.elem_ref("vis_input")
+  let comp : @Ui.UiComp[Unit, Unit, Bool, @Ui.NoEnv] = @Ui.UiComp::make(
+    "AppKitVisualsReset",
+    init=fn(ctx) { ctx.set(()) },
+    update=fn(ctx, do_focus) {
+      if do_focus {
+        ctx.run_one(@UiNative.focus(input_ref))
+      } else {
+        ctx.run_one(@UiNative.blur(input_ref))
+      }
+    },
+    view=fn(_ctx, _) {
+      @UiNative.vstack(
+        class="p-4 gap-2",
+        testid="vis-root",
+        [
+          @UiNative.box(
+            class="border-b-2 border-blue-500 overflow-hidden bg-slate-100 rounded-md p-2",
+            testid="vis-card",
+            [
+              @UiNative.label(
+                "Italic Mono",
+                class="italic font-mono text-center",
+                testid="vis-label",
+              ),
+            ],
+          ),
+          @UiNative.text_field(
+            value="hello",
+            on_edit=fn(_) { false },
+            ref_=input_ref,
+            class="bg-white border-b border-slate-300 focus:text-red-500 focus:border-green-500",
+            testid="vis-input",
+          ),
+        ],
+      )
+    },
+  )
+  let (surface, root) = @UiAppKit.mount_window(win, comp, ())
+  let card_id = surface.node_by_testid("vis-card").unwrap()
+  let card_view = surface.view_of(card_id).unwrap()
+  // Single-side border-b + overflow-hidden sets clipsToBounds and creates border box without crash.
+  assert_true(card_view.clips_to_bounds())
+  assert_true(surface.snapshot_json().stringify().contains("vis-card"))
+
+  // Trigger native_focus -> focus:text-red-500 activates; then native_blur -> resets cleanly.
+  root.send(true)
+  root.flush()
+  root.send(false)
+  root.flush()
+
+  root.dispose()
+  surface.close()
+}

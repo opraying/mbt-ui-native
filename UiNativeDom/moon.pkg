@@ -8,4 +8,8 @@ import {
   "opraying/ui-native/UiNativeReconciler",
 }
 
+import {
+  "opraying/ui-native/UiNativeSystem",
+} for "test"
+
 supported_targets = "js"
