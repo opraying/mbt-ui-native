@@ -295,7 +295,7 @@ priv enum WorkspaceMsg {
 }
 
 ///|
-test "Fragment, UiComp, UiEmitComp, keep_alive, ElemRef focus, host effects, and state-preserving reload" {
+test "Fragment, UiComp, UiEmitComp, bound child, ElemRef focus, host effects, and state-preserving reload" {
   let search_ref : @Ui.ElemRef[Unit] = @Ui.elem_ref("workspace-search")
 
   let plain_child : @Ui.UiComp[
@@ -320,6 +320,13 @@ test "Fragment, UiComp, UiEmitComp, keep_alive, ElemRef focus, host effects, and
     },
     model_codec=@Ui.Codec::json(),
   )
+
+  let plain_slot : @Ui.BoundChildSlot[
+    Unit,
+    WorkspaceModel,
+    WorkspaceMsg,
+    @Ui.NoEnv,
+  ] = plain_child.bind_child("kept-plain", props=fn(_m, _p) { "Plain" })
 
   let emit_child : @Ui.UiEmitComp[
     String,
@@ -387,7 +394,13 @@ test "Fragment, UiComp, UiEmitComp, keep_alive, ElemRef focus, host effects, and
         MenuPicked(id) => ctx.set({ ..m, last_menu: id, })
       }
     },
+    children=[plain_slot.decl()],
     view=fn(ctx, m) {
+      let tab_body = if m.tab == "a" {
+        plain_slot.place(ctx)
+      } else {
+        @UiNative.label("Other tab", key="other-tab", testid="other-tab")
+      }
       @UiNative.vstack(key="root-stack", testid="root-stack", [
         @Ui.ViewNode::fragment([
           @UiNative.search_field(
@@ -414,13 +427,7 @@ test "Fragment, UiComp, UiEmitComp, keep_alive, ElemRef focus, host effects, and
             testid="menu",
           ),
         ]),
-        ctx.keep_alive(fn(kctx) {
-          if m.tab == "a" {
-            kctx.child(plain_child, "Plain", key="kept-plain")
-          } else {
-            @UiNative.label("Other tab", key="other-tab", testid="other-tab")
-          }
-        }),
+        tab_body,
         ctx.child_on(
           emit_child,
           "Emit",
@@ -467,7 +474,7 @@ test "Fragment, UiComp, UiEmitComp, keep_alive, ElemRef focus, host effects, and
   root.send(CopyStatus)
   assert_eq(host.clipboard_text(), "tab=a,hits=2")
 
-  // 5. keep_alive preserves PlainChild state across tab switch!
+  // 5. Bound child preserves PlainChild state across tab switch!
   let plain_btn = host.node_by_testid("plain-child-btn").unwrap()
   host.click(plain_btn)
   host.click(plain_btn)
