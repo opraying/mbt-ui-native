@@ -232,7 +232,27 @@ fn base_patch_from_legacy_props(
 }
 
 ///|
-fn[Node] node_state_mask(live : LiveNode[Node], window_active : Bool) -> UInt32 {
+fn[Node] subtree_has_focus(live : LiveNode[Node]) -> Bool {
+  if live.disposed {
+    return false
+  }
+  if live.focused {
+    return true
+  }
+  for child in live.children {
+    if subtree_has_focus(child) {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn[Node] node_state_mask(
+  live : LiveNode[Node],
+  window_active : Bool,
+  focus_within : Bool,
+) -> UInt32 {
   let mut mask : UInt32 = 0U
   if live.hovered {
     mask = mask | @Tailwind.TW_STATE_HOVERED
@@ -242,6 +262,12 @@ fn[Node] node_state_mask(live : LiveNode[Node], window_active : Bool) -> UInt32 
   }
   if live.focused {
     mask = mask | @Tailwind.TW_STATE_FOCUSED
+  }
+  if live.focus_visible {
+    mask = mask | @Tailwind.TW_STATE_FOCUS_VISIBLE
+  }
+  if live.focused || focus_within {
+    mask = mask | @Tailwind.TW_STATE_FOCUS_WITHIN
   }
   match live.props.get("disabled") {
     Some(Disabled(true)) => mask = mask | @Tailwind.TW_STATE_DISABLED
@@ -358,7 +384,11 @@ fn[Node] resolve_style_subtree(
       class_str=live.class_name,
       base_patch=base_patch_from_legacy_props(live.props),
       inherited~,
-      states=node_state_mask(live, style_state.window_active),
+      states=node_state_mask(
+        live,
+        style_state.window_active,
+        subtree_has_focus(live),
+      ),
       position=pos_mask,
       default_chrome=default_chrome_for_kind(live.kind, live.props),
       chrome_override?=live.chrome_override,

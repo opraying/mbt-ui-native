@@ -84,6 +84,7 @@ pub(all) enum NativeEvent {
   PressIn
   PressOut
   Hover(Bool)
+  Focus(Bool)
   Edit(String)
   ChangeBool(Bool)
   ChangeStr(String)

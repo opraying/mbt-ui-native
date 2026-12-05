@@ -789,6 +789,7 @@ pub(all) enum NativeEvent {
   PressIn
   PressOut
   Hover(Bool)
+  Focus(Bool)
   Edit(String)
   ChangeBool(Bool)
   ChangeStr(String)
@@ -811,6 +812,7 @@ pub impl Show for NativeEvent with fn output(self, logger) {
     PressIn => logger.write_string("PressIn")
     PressOut => logger.write_string("PressOut")
     Hover(b) => logger.write_string("Hover(\{b})")
+    Focus(b) => logger.write_string("Focus(\{b})")
     Edit(s) => logger.write_string("Edit(\{s})")
     ChangeBool(b) => logger.write_string("ChangeBool(\{b})")
     ChangeStr(s) => logger.write_string("ChangeStr(\{s})")

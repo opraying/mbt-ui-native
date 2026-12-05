@@ -286,3 +286,128 @@ test "auto_flush=false coalesces signal writes and keep_alive preserves physical
   assert_eq(first_id, second_id)
   root.dispose()
 }
+
+///|
+test "FabricStyle focus, focus-visible, and focus-within restyle dynamically and reset cleanly" {
+  let comp : @Ui.UiComp[Unit, Unit, Unit, @Ui.NoEnv] = @Ui.UiComp::make(
+    "FabricFocusStates",
+    init=fn(ctx) { ctx.set(()) },
+    update=fn(ctx, _msg) { ctx.set(()) },
+    view=fn(_ctx, _m) {
+      @UiNative.box(
+        class="bg-slate-100 focus-within:bg-amber-100 p-2",
+        testid="group",
+        [
+          @UiNative.text_field(
+            value="",
+            on_edit=fn(_) { () },
+            class="bg-white border border-slate-300 focus:border-blue-500 focus-visible:bg-blue-50",
+            testid="input_a",
+          ),
+          @UiNative.text_field(
+            value="",
+            on_edit=fn(_) { () },
+            class="bg-white focus:bg-green-500",
+            testid="input_b",
+          ),
+        ],
+      )
+    },
+  )
+  let (host, root) = @UiNativeTesting.mount_root(comp, ())
+  guard host.node_by_testid("group") is Some(group_id) else {
+    abort("expected group node")
+  }
+  guard host.node_by_testid("input_a") is Some(a_id) else {
+    abort("expected input_a node")
+  }
+  guard host.node_by_testid("input_b") is Some(b_id) else {
+    abort("expected input_b node")
+  }
+  // Tracked states include focus / focus-visible / focus-within
+  assert_true(
+    (host.tracked_states_of(a_id) & @Tailwind.TW_STATE_FOCUSED) != 0U &&
+    (host.tracked_states_of(a_id) & @Tailwind.TW_STATE_FOCUS_VISIBLE) != 0U,
+  )
+  assert_true(
+    (host.tracked_states_of(group_id) & @Tailwind.TW_STATE_FOCUS_WITHIN) != 0U,
+  )
+  let base_group = host.visuals_of(group_id).unwrap()
+  let base_a = host.visuals_of(a_id).unwrap()
+  let base_b = host.visuals_of(b_id).unwrap()
+
+  // Focus input_a -> focus:, focus-visible:, and ancestor focus-within: activate
+  host.focus(a_id, true)
+  let focused_a = host.visuals_of(a_id).unwrap()
+  let focused_group = host.visuals_of(group_id).unwrap()
+  assert_true(focused_a.view.background != base_a.view.background)
+  assert_true(focused_a.view.border_sides != base_a.view.border_sides)
+  assert_true(focused_group.view.background != base_group.view.background)
+
+  // Move focus to input_b -> input_a resets cleanly, input_b activates focus:bg-green-500
+  host.focus(b_id, true)
+  let reset_a = host.visuals_of(a_id).unwrap()
+  let focused_b = host.visuals_of(b_id).unwrap()
+  assert_eq(reset_a.view.background, base_a.view.background)
+  assert_eq(reset_a.view.border_sides, base_a.view.border_sides)
+  assert_true(focused_b.view.background.g() > focused_b.view.background.r())
+  // Group still has focus-within because input_b is inside it
+  assert_true(
+    host.visuals_of(group_id).unwrap().view.background !=
+    base_group.view.background,
+  )
+
+  // Blur input_b -> both input_b and group reset cleanly
+  host.focus(b_id, false)
+  assert_eq(
+    host.visuals_of(b_id).unwrap().view.background,
+    base_b.view.background,
+  )
+  assert_eq(
+    host.visuals_of(group_id).unwrap().view.background,
+    base_group.view.background,
+  )
+  root.dispose()
+}
+
+///|
+test "FabricStyle programmatic native_focus and native_blur host effects update focus visuals" {
+  let field_ref : @Ui.ElemRef[Unit] = @Ui.elem_ref("prog_input")
+  let comp : @Ui.UiComp[Unit, Unit, Bool, @Ui.NoEnv] = @Ui.UiComp::make(
+    "FabricProgrammaticFocus",
+    init=fn(ctx) { ctx.set(()) },
+    update=fn(ctx, want_focus) {
+      if want_focus {
+        ctx.run_one(@UiNative.focus(field_ref))
+      } else {
+        ctx.run_one(@UiNative.blur(field_ref))
+      }
+    },
+    view=fn(_ctx, _m) {
+      @UiNative.text_field(
+        value="",
+        on_edit=fn(_) { false },
+        ref_=field_ref,
+        class="bg-white focus:bg-blue-500 focus-visible:opacity-75",
+        testid="prog",
+      )
+    },
+  )
+  let (host, root) = @UiNativeTesting.mount_root(comp, ())
+  guard host.node_by_testid("prog") is Some(id) else {
+    abort("expected prog node")
+  }
+  let base_vis = host.visuals_of(id).unwrap()
+  assert_true((base_vis.view.opacity - 1.0).abs() < 1.0e-6)
+  // Programmatic focus via @UiNative.focus(ref)
+  root.send(true)
+  let foc_vis = host.visuals_of(id).unwrap()
+  assert_true(foc_vis.view.background.b() > foc_vis.view.background.r())
+  assert_true((foc_vis.view.opacity - 0.75).abs() < 1.0e-6)
+  // Programmatic blur via @UiNative.blur(ref)
+  root.send(false)
+  let blur_vis = host.visuals_of(id).unwrap()
+  assert_eq(blur_vis.view.background, base_vis.view.background)
+  assert_true((blur_vis.view.opacity - 1.0).abs() < 1.0e-6)
+  root.dispose()
+}

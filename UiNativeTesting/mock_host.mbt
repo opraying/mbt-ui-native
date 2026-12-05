@@ -1120,6 +1120,21 @@ pub fn MockNativeHost::hover(
 }
 
 ///|
+/// Simulate native focus (`true`) or blur (`false`) on `node_id`.
+pub fn MockNativeHost::focus(
+  self : MockNativeHost,
+  node_id : Int32,
+  focused : Bool,
+) -> Unit {
+  if focused {
+    self.focused = Some(node_id)
+  } else if self.focused == Some(node_id) {
+    self.focused = None
+  }
+  self.emit(node_id, Focus(focused))
+}
+
+///|
 /// Simulate press-in on `node_id` (for `pressable`).
 pub fn MockNativeHost::press_in(self : MockNativeHost, node_id : Int32) -> Unit {
   self.emit(node_id, PressIn)

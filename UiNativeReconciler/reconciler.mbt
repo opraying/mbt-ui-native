@@ -33,7 +33,8 @@ priv struct LiveNode[Node] {
   mut chrome_override : @FabricStyle.ChromeMode?
   mut hovered : Bool
   mut pressed : Bool
-  focused : Bool
+  mut focused : Bool
+  mut focus_visible : Bool
   mut tracked_states : UInt32
   mut resolved_layout : @Taffy.LayoutStyle?
   mut committed_visuals : @FabricStyle.NodeVisuals?
@@ -383,6 +384,8 @@ fn[Node] ensure_node_listener(
   in_send : Ref[Bool],
   active_pan_owner : Ref[LiveNode[Node]?],
   active_pressed : Ref[LiveNode[Node]?],
+  active_focused : Ref[LiveNode[Node]?],
+  has_focus_within_tracked : () -> Bool,
   live : LiveNode[Node],
   flush_if_dirty : () -> Unit,
   on_state_change : (LiveNode[Node]) -> Unit,
@@ -554,6 +557,60 @@ fn[Node] ensure_node_listener(
             on_state_change(live)
           }
           dispatch_any(["hover"], @Ui.DomEventPayload::make(checked=entered))
+          finish_dispatch()
+        }
+        Focus(is_focused) => {
+          let focus_mask = @Tailwind.TW_STATE_FOCUSED |
+            @Tailwind.TW_STATE_FOCUS_VISIBLE |
+            @Tailwind.TW_STATE_FOCUS_WITHIN
+          let mut changed = false
+          let mut needs_restyle = false
+          if is_focused {
+            match active_focused.val {
+              Some(prev) if prev.id != live.id =>
+                if prev.focused || prev.focus_visible {
+                  prev.focused = false
+                  prev.focus_visible = false
+                  changed = true
+                  if (prev.tracked_states & focus_mask) != 0U {
+                    needs_restyle = true
+                  }
+                }
+              _ => ()
+            }
+            if !live.focused || !live.focus_visible {
+              live.focused = true
+              live.focus_visible = true
+              changed = true
+            }
+            active_focused.val = Some(live)
+          } else {
+            if live.focused || live.focus_visible {
+              live.focused = false
+              live.focus_visible = false
+              changed = true
+            }
+            match active_focused.val {
+              Some(cur) if cur.id == live.id => active_focused.val = None
+              _ => ()
+            }
+          }
+          if changed &&
+            (
+              needs_restyle ||
+              (live.tracked_states & focus_mask) != 0U ||
+              has_focus_within_tracked()
+            ) {
+            on_state_change(live)
+          }
+          dispatch_any(
+            if is_focused {
+              ["focus"]
+            } else {
+              ["blur"]
+            },
+            @Ui.DomEventPayload::make(checked=is_focused),
+          )
           finish_dispatch()
         }
         Refresh => {
@@ -1003,6 +1060,7 @@ pub fn[Node, Props, Model, Msg] mount_root(
     hovered: false,
     pressed: false,
     focused: false,
+    focus_visible: false,
     tracked_states: 0U,
     resolved_layout: None,
     committed_visuals: None,
@@ -1021,6 +1079,7 @@ pub fn[Node, Props, Model, Msg] mount_root(
   let disposed : Ref[Bool] = Ref(false)
   let active_pan_owner : Ref[LiveNode[Node]?] = Ref(None)
   let active_pressed : Ref[LiveNode[Node]?] = Ref(None)
+  let active_focused : Ref[LiveNode[Node]?] = Ref(None)
   let tree_ref : Ref[@Ui.MountedTree[Model, Msg]?] = Ref(None)
   let live_tree_ref : Ref[
     @Reconciler.LiveTree[
@@ -1129,6 +1188,15 @@ pub fn[Node, Props, Model, Msg] mount_root(
     }
     (host.commit)()
   }
+  fn has_focus_within_tracked() -> Bool {
+    for _id, n in nodes_by_id {
+      if !n.disposed &&
+        (n.tracked_states & @Tailwind.TW_STATE_FOCUS_WITHIN) != 0U {
+        return true
+      }
+    }
+    false
+  }
   fn ensure_live_listener(live : LiveNode[Node]) -> Unit {
     ensure_node_listener(
       host,
@@ -1136,6 +1204,8 @@ pub fn[Node, Props, Model, Msg] mount_root(
       in_send,
       active_pan_owner,
       active_pressed,
+      active_focused,
+      has_focus_within_tracked,
       live,
       flush_if_dirty,
       fn(_changed) { restyle_and_commit() },
@@ -1191,6 +1261,7 @@ pub fn[Node, Props, Model, Msg] mount_root(
         hovered: false,
         pressed: false,
         focused: false,
+        focus_visible: false,
         tracked_states: 0U,
         resolved_layout: None,
         committed_visuals: None,
@@ -1254,6 +1325,15 @@ pub fn[Node, Props, Model, Msg] mount_root(
       match active_pressed.val {
         Some(pressed_node) if pressed_node.id == live.id =>
           active_pressed.val = None
+        _ => ()
+      }
+      if live.focused || live.focus_visible {
+        live.focused = false
+        live.focus_visible = false
+      }
+      match active_focused.val {
+        Some(focused_node) if focused_node.id == live.id =>
+          active_focused.val = None
         _ => ()
       }
       // Blur focused text fields on unmount so native first-responder state never dangles.
@@ -1383,7 +1463,18 @@ pub fn[Node, Props, Model, Msg] mount_root(
       ensure_live_listener(live)
     },
     blur=fn(live) {
+      let was_focused = live.focused || live.focus_visible
+      live.focused = false
+      live.focus_visible = false
+      match active_focused.val {
+        Some(focused_node) if focused_node.id == live.id =>
+          active_focused.val = None
+        _ => ()
+      }
       ignore((host.run_host_effect)("native_blur", Some(live.node), ""))
+      if was_focused && !live.disposed {
+        style_state.dirty = true
+      }
     },
     end_commit=fn() {
       if !disposed.val {
@@ -1486,11 +1577,14 @@ pub fn[Node, Props, Model, Msg] mount_root(
     flushing.val = false
   }
   flush_ref.val = do_flush
-  fn lookup_ref_node(name : String) -> Node? {
+  fn lookup_ref_live(name : String) -> LiveNode[Node]? {
     match live_tree_ref.val {
-      Some(lt) => lt.node_by_ref(name).map(fn(live) { live.node })
+      Some(lt) => lt.node_by_ref(name)
       None => None
     }
+  }
+  fn lookup_ref_node(name : String) -> Node? {
+    lookup_ref_live(name).map(fn(live) { live.node })
   }
   fn wire_runtime(rt : @Ui.RuntimeContext) -> Unit {
     rt.set_host_effect_handler(fn(kind, target, arg) {
@@ -1507,7 +1601,75 @@ pub fn[Node, Props, Model, Msg] mount_root(
             }
             _ => "false"
           }
-        "native_focus" | "native_blur" | "set_selection" | "clear_text" =>
+        "native_focus" =>
+          match lookup_ref_live(target) {
+            Some(live) => {
+              let res = (host.run_host_effect)(kind, Some(live.node), arg)
+              if res != "false" {
+                let focus_mask = @Tailwind.TW_STATE_FOCUSED |
+                  @Tailwind.TW_STATE_FOCUS_VISIBLE |
+                  @Tailwind.TW_STATE_FOCUS_WITHIN
+                let mut changed = false
+                let mut needs_restyle = false
+                match active_focused.val {
+                  Some(prev) if prev.id != live.id =>
+                    if prev.focused || prev.focus_visible {
+                      prev.focused = false
+                      prev.focus_visible = false
+                      changed = true
+                      if (prev.tracked_states & focus_mask) != 0U {
+                        needs_restyle = true
+                      }
+                    }
+                  _ => ()
+                }
+                if !live.focused || !live.focus_visible {
+                  live.focused = true
+                  live.focus_visible = true
+                  changed = true
+                }
+                active_focused.val = Some(live)
+                if changed &&
+                  (
+                    needs_restyle ||
+                    (live.tracked_states & focus_mask) != 0U ||
+                    has_focus_within_tracked()
+                  ) {
+                  restyle_and_commit()
+                }
+              }
+              res
+            }
+            None => "false"
+          }
+        "native_blur" =>
+          match lookup_ref_live(target) {
+            Some(live) => {
+              let res = (host.run_host_effect)(kind, Some(live.node), arg)
+              let focus_mask = @Tailwind.TW_STATE_FOCUSED |
+                @Tailwind.TW_STATE_FOCUS_VISIBLE |
+                @Tailwind.TW_STATE_FOCUS_WITHIN
+              let was_focused = live.focused || live.focus_visible
+              if was_focused {
+                live.focused = false
+                live.focus_visible = false
+              }
+              match active_focused.val {
+                Some(cur) if cur.id == live.id => active_focused.val = None
+                _ => ()
+              }
+              if was_focused &&
+                (
+                  (live.tracked_states & focus_mask) != 0U ||
+                  has_focus_within_tracked()
+                ) {
+                restyle_and_commit()
+              }
+              res
+            }
+            None => "false"
+          }
+        "set_selection" | "clear_text" =>
           match lookup_ref_node(target) {
             Some(node) => (host.run_host_effect)(kind, Some(node), arg)
             None => "false"
