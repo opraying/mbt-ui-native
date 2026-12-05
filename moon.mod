@@ -32,15 +32,15 @@ supported_targets = "native+js"
 description = "Native UI hosts for opraying/ui: semantic native UI DSL, LIS keyed reconciler with controlled-widget guards, zero-VDOM reactive bindings, animations, gestures, native router, Virtualizer lists, headless testing host, and 6 native/web backends (AppKit, UIKit/iOS, GTK4, Android/JNI, Win32, DOM)"
 
 import {
-  "opraying/ui@0.4.0",
-  "opraying/reactive@0.1.0",
-  "opraying/reconciler@0.1.0",
-  "opraying/taffy@0.3.0",
-  "opraying/tailwind@0.3.0",
-  "opraying/fabric@0.2.0",
-  "opraying/objc2@0.2.0",
-  "opraying/linux@0.1.5",
-  "opraying/jni@0.1.5",
-  "opraying/win32@0.1.5",
-  "opraying/js@0.2.0",
+  "opraying/ui@0.5.0",
+  "opraying/reactive@0.1.2",
+  "opraying/reconciler@0.1.1",
+  "opraying/taffy@0.3.2",
+  "opraying/tailwind@0.3.2",
+  "opraying/fabric@0.4.0",
+  "opraying/objc2@0.2.2",
+  "opraying/linux@0.1.9",
+  "opraying/jni@0.1.11",
+  "opraying/win32@0.1.9",
+  "opraying/js@0.2.2",
 }
