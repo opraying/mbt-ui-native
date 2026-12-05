@@ -260,6 +260,11 @@ priv struct UIKitNode {
   mut pan_recognizer_sub : @Objc2Runtime.Subscription?
   mut pan_enabled : Bool
   mut pan_axis : @UiNative.PanAxis
+  mut hover_enabled : Bool
+  mut is_hovered : Bool
+  mut tracked_states : UInt32
+  mut hover_recognizer_gr : @UIKit.UIHoverGestureRecognizer?
+  mut hover_recognizer_sub : @Objc2Runtime.Subscription?
   mut surface_token : @UiNative.SurfaceToken
   mut pressed_surface : @UiNative.SurfaceToken
   mut pressed_opacity : Double
@@ -359,6 +364,11 @@ fn make_base_node(
     pan_recognizer_sub: None,
     pan_enabled: false,
     pan_axis: Any,
+    hover_enabled: false,
+    is_hovered: false,
+    tracked_states: 0U,
+    hover_recognizer_gr: None,
+    hover_recognizer_sub: None,
     surface_token: None,
     pressed_surface: None,
     pressed_opacity: 1.0,
@@ -1553,6 +1563,32 @@ fn UIKitSurface::create_node(
           }
         }),
       )
+      if is_uikit_available() {
+        n.subs.push(
+          tf
+          .as_uicontrol()
+          .on_event(@UIKit.UIControlEvents::editing_did_begin(), fn(_) {
+            if self.focused_node != Some(id) {
+              match self.focused_node {
+                Some(prev) => self.emit_event(prev, Focus(false))
+                None => ()
+              }
+              self.focused_node = Some(id)
+              self.emit_event(id, Focus(true))
+            }
+          }),
+        )
+        n.subs.push(
+          tf
+          .as_uicontrol()
+          .on_event(@UIKit.UIControlEvents::editing_did_end(), fn(_) {
+            if self.focused_node == Some(id) {
+              self.focused_node = None
+              self.emit_event(id, Focus(false))
+            }
+          }),
+        )
+      }
       n
     }
     Slider => {
@@ -1741,6 +1777,20 @@ fn UIKitSurface::destroy_node(self : UIKitSurface, node_id : Int32) -> Unit {
     Some(gr) => {
       node.view.remove_gesture_recognizer(gr.as_uigesturerecognizer())
       node.pan_recognizer_gr = None
+    }
+    None => ()
+  }
+  match node.hover_recognizer_sub {
+    Some(sub) => {
+      sub.cancel()
+      node.hover_recognizer_sub = None
+    }
+    None => ()
+  }
+  match node.hover_recognizer_gr {
+    Some(gr) => {
+      node.view.remove_gesture_recognizer(gr.as_uigesturerecognizer())
+      node.hover_recognizer_gr = None
     }
     None => ()
   }
@@ -2286,6 +2336,10 @@ fn UIKitSurface::set_prop(
     PanAxis(ax) => node.pan_axis = ax
     PressedSurface(tok) => node.pressed_surface = tok
     PressedOpacity(op) => node.pressed_opacity = op
+    HoverEnabled(en) => {
+      node.hover_enabled = en
+      self.ensure_hover_gesture(node)
+    }
     PanThreshold(_)
     | PanCapture(_)
     | PanCancelable(_)
@@ -2310,7 +2364,6 @@ fn UIKitSurface::set_prop(
     | ScrollOffsetY(_)
     | Selectable(_)
     | AnchorWidth(_)
-    | HoverEnabled(_)
     | HoverSurface(_)
     | ClassName(_)
     | Chrome(_)
@@ -3133,6 +3186,78 @@ fn UIKitSurface::commit(self : UIKitSurface) -> Unit {
   }
 }
 
+fn UIKitSurface::ensure_hover_gesture(
+  self : UIKitSurface,
+  node : UIKitNode,
+) -> Unit {
+  if !is_uikit_available() {
+    return
+  }
+  let want = node.hover_enabled ||
+    (node.tracked_states & @UiNativeReconciler.TRACKED_STATE_HOVERED) != 0U
+  if !want {
+    match node.hover_recognizer_sub {
+      Some(sub) => {
+        sub.cancel()
+        node.hover_recognizer_sub = None
+      }
+      None => ()
+    }
+    match node.hover_recognizer_gr {
+      Some(gr) => {
+        node.view.remove_gesture_recognizer(gr.as_uigesturerecognizer())
+        node.hover_recognizer_gr = None
+      }
+      None => ()
+    }
+    node.is_hovered = false
+    return
+  }
+  if node.hover_recognizer_gr is Some(_) {
+    return
+  }
+  let node_id = node.id
+  let hover = @UIKit.UIHoverGestureRecognizer::new()
+  let sub = hover
+    .as_uigesturerecognizer()
+    .on_action(fn(gr) {
+      let st = gr.state()
+      if st == @UIKit.UIGestureRecognizerState::began() ||
+        st == @UIKit.UIGestureRecognizerState::changed() {
+        if !node.is_hovered {
+          node.is_hovered = true
+          self.emit_event(node_id, Hover(true))
+        }
+      } else if st == @UIKit.UIGestureRecognizerState::ended() ||
+        st == @UIKit.UIGestureRecognizerState::cancelled() ||
+        st == @UIKit.UIGestureRecognizerState::failed() {
+        if node.is_hovered {
+          node.is_hovered = false
+          self.emit_event(node_id, Hover(false))
+        }
+      }
+    })
+  node.view.add_gesture_recognizer(hover.as_uigesturerecognizer())
+  node.hover_recognizer_gr = Some(hover)
+  node.hover_recognizer_sub = Some(sub)
+}
+
+///|
+fn UIKitSurface::set_tracked_states(
+  self : UIKitSurface,
+  node_id : Int32,
+  mask : UInt32,
+) -> Unit {
+  match self.nodes.get(node_id) {
+    Some(node) =>
+      if node.tracked_states != mask {
+        node.tracked_states = mask
+        self.ensure_hover_gesture(node)
+      }
+    None => ()
+  }
+}
+
 ///|
 /// Build the `HostOps[Int32]` capability table connecting `UiNativeReconciler` to `self`.
 pub fn UIKitSurface::host_ops(
@@ -3173,6 +3298,7 @@ pub fn UIKitSurface::host_ops(
       self.set_popover_frame(id, pop_w, pop_h)
     },
     apply_visuals=fn(id, vis, patch) { self.apply_visuals(id, vis, patch) },
+    set_tracked_states=fn(id, mask) { self.set_tracked_states(id, mask) },
     custom_views=self.custom_views,
   )
 }

@@ -22,12 +22,15 @@ priv struct DomNode {
   widget : DomWidgetKind
   mut listener : ((@UiNativeReconciler.NativeEvent) -> Unit)?
   subs : Array[@JsRuntime.Subscription]
+  tracked_subs : Array[@JsRuntime.Subscription]
   item_subs : Array[@JsRuntime.Subscription]
   dismiss_subs : Array[@JsRuntime.Subscription]
   mut syncing : Bool
   mut disposed : Bool
   mut hidden : Bool
   mut layout_display : String
+  mut hover_enabled : Bool
+  mut tracked_states : UInt32
   mut title : String
   mut symbol : String
   mut selected : String
@@ -204,12 +207,15 @@ fn new_dom_node(kind : @UiNative.NativeKind, widget : DomWidgetKind) -> DomNode 
     widget,
     listener: None,
     subs: [],
+    tracked_subs: [],
     item_subs: [],
     dismiss_subs: [],
     syncing: false,
     disposed: false,
     hidden: false,
     layout_display: "",
+    hover_enabled: false,
+    tracked_states: 0U,
     title: "",
     symbol: "",
     selected: "",
@@ -499,6 +505,10 @@ pub fn DomNativeSurface::close(self : DomNativeSurface) -> Unit {
       sub.cancel()
     }
     node.subs.clear()
+    for sub in node.tracked_subs {
+      sub.cancel()
+    }
+    node.tracked_subs.clear()
     for sub in node.item_subs {
       sub.cancel()
     }
@@ -883,6 +893,10 @@ fn DomNativeSurface::destroy_node(self : DomNativeSurface, id : Int32) -> Unit {
     sub.cancel()
   }
   node.subs.clear()
+  for sub in node.tracked_subs {
+    sub.cancel()
+  }
+  node.tracked_subs.clear()
   for sub in node.item_subs {
     sub.cancel()
   }
@@ -1420,12 +1434,15 @@ fn DomNativeSurface::set_prop(
       }
     ScrollOffsetX(x) => outer.as_any().set_prop("scrollLeft", @JsRuntime.any(x))
     ScrollOffsetY(y) => outer.as_any().set_prop("scrollTop", @JsRuntime.any(y))
+    HoverEnabled(en) => {
+      node.hover_enabled = en
+      self.sync_tracked_listeners(node)
+    }
     PanEnabled(_)
     | PanThreshold(_)
     | PanAxis(_)
     | PanCapture(_)
     | PanCancelable(_)
-    | HoverEnabled(_)
     | PressedSurface(_)
     | HoverSurface(_)
     | PressedOpacity(_)
@@ -1946,6 +1963,76 @@ fn DomNativeSurface::apply_layout(
 }
 
 ///|
+fn DomNativeSurface::sync_tracked_listeners(
+  self : DomNativeSurface,
+  node : DomNode,
+) -> Unit {
+  ignore(self)
+  for sub in node.tracked_subs {
+    sub.cancel()
+  }
+  node.tracked_subs.clear()
+  if node.disposed {
+    return
+  }
+  let el = node.outer_el()
+  let want_hover = node.hover_enabled ||
+    (node.tracked_states & @UiNativeReconciler.TRACKED_STATE_HOVERED) != 0U
+  let want_press = (
+    node.tracked_states & @UiNativeReconciler.TRACKED_STATE_PRESSED
+  ) != 0U
+  let want_focus = (
+    node.tracked_states & @UiNativeReconciler.TRACKED_STATE_FOCUSED
+  ) != 0U
+  if want_hover {
+    node.tracked_subs.push(
+      el.on("pointerenter", fn(_ev) { node.emit(Hover(true)) }),
+    )
+    node.tracked_subs.push(
+      el.on("pointerleave", fn(_ev) { node.emit(Hover(false)) }),
+    )
+  }
+  if want_press {
+    node.tracked_subs.push(
+      el.on("pointerdown", fn(_ev) { node.emit(PressIn) }),
+    )
+    node.tracked_subs.push(
+      el.on("pointerup", fn(_ev) { node.emit(PressOut) }),
+    )
+    node.tracked_subs.push(
+      el.on("pointercancel", fn(_ev) { node.emit(PressOut) }),
+    )
+  }
+  if want_focus {
+    match node.widget {
+      DInput(_) => () // DInput already binds focus/blur in create_node
+      _ => {
+        node.tracked_subs.push(
+          el.on("focusin", fn(_ev) { node.emit(Focus(true)) }),
+        )
+        node.tracked_subs.push(
+          el.on("focusout", fn(_ev) { node.emit(Focus(false)) }),
+        )
+      }
+    }
+  }
+}
+
+///|
+fn DomNativeSurface::set_tracked_states(
+  self : DomNativeSurface,
+  id : Int32,
+  mask : UInt32,
+) -> Unit {
+  guard self.nodes.get(id) is Some(node) else { return }
+  if node.tracked_states == mask {
+    return
+  }
+  node.tracked_states = mask
+  self.sync_tracked_listeners(node)
+}
+
+///|
 fn DomNativeSurface::viewport_size(
   self : DomNativeSurface,
 ) -> (Double, Double, Double) {
@@ -2017,6 +2104,7 @@ pub fn DomNativeSurface::host_ops(
     viewport_size=fn() { self.viewport_size() },
     apply_visuals=fn(id, vis, patch) { self.apply_visuals(id, vis, patch) },
     apply_layout=fn(id, layout) { self.apply_layout(id, layout) },
+    set_tracked_states=fn(id, mask) { self.set_tracked_states(id, mask) },
     engine_layout=false,
   )
 }

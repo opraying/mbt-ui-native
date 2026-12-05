@@ -57,6 +57,12 @@ priv struct GtkNode {
   mut weight_class : String?
   mut color_class : String?
   mut visual_css_class : String?
+  mut hover_enabled : Bool
+  mut tracked_states : UInt32
+  mut motion_ctrl : @Gtk.EventControllerMotion?
+  motion_subs : Array[@LinuxRuntime.Subscription]
+  mut focus_ctrl : @Gtk.EventControllerFocus?
+  focus_subs : Array[@LinuxRuntime.Subscription]
   variant_classes : Array[String]
   mut testid : String
 }
@@ -182,6 +188,12 @@ fn new_gtk_node(widget : GtkWidgetKind) -> GtkNode {
     weight_class: None,
     color_class: None,
     visual_css_class: None,
+    hover_enabled: false,
+    tracked_states: 0U,
+    motion_ctrl: None,
+    motion_subs: [],
+    focus_ctrl: None,
+    focus_subs: [],
     variant_classes: [],
     testid: "",
   }
@@ -560,6 +572,7 @@ pub fn GtkSurface::close(self : GtkSurface) -> Unit {
       sub.cancel()
     }
     node.item_subs.clear()
+    cleanup_gtk_node_tracked_and_css(node)
     match node.widget {
       WPopover(_, pop, _) => pop.unparent()
       _ => ()
@@ -731,6 +744,7 @@ fn GtkSurface::create_node(
       node.subs.push(sub_ch)
       node.subs.push(sub_act)
       attach_key_controller(node, se.as_gtk_widget())
+      ensure_gtk_focus_controller(node, se.as_gtk_widget())
     }
     WTextField(e) => {
       let sub_ch = e
@@ -742,6 +756,7 @@ fn GtkSurface::create_node(
       node.subs.push(sub_ch)
       node.subs.push(sub_act)
       attach_key_controller(node, e.as_gtk_widget())
+      ensure_gtk_focus_controller(node, e.as_gtk_widget())
     }
     WSlider(scale) => {
       let sub = scale
@@ -886,6 +901,7 @@ fn GtkSurface::destroy_node(self : GtkSurface, id : Int32) -> Unit {
     sub.cancel()
   }
   node.item_subs.clear()
+  cleanup_gtk_node_tracked_and_css(node)
   if !node.testid.is_empty() {
     match self.testids.get(node.testid) {
       Some(existing) if existing == id => self.testids.remove(node.testid)
@@ -1355,12 +1371,15 @@ fn GtkSurface::set_prop(
         }
         _ => ()
       }
+    HoverEnabled(en) => {
+      node.hover_enabled = en
+      sync_gtk_tracked_controllers(node)
+    }
     PanEnabled(_)
     | PanThreshold(_)
     | PanAxis(_)
     | PanCapture(_)
     | PanCancelable(_)
-    | HoverEnabled(_)
     | PressedSurface(_)
     | HoverSurface(_)
     | PressedOpacity(_)
@@ -1405,6 +1424,104 @@ fn gtk_border_from_visuals(
       }
     }
     None => None
+  }
+}
+
+///|
+fn ensure_gtk_focus_controller(node : GtkNode, widget : @Gtk.Widget) -> Unit {
+  if node.focus_ctrl is Some(_) {
+    return
+  }
+  let ctrl = @Gtk.EventControllerFocus::new()
+  let s_enter = ctrl
+    .connect_enter(fn(_c) { node.emit(Focus(true)) })
+    .to_subscription(ctrl)
+  let s_leave = ctrl
+    .connect_leave(fn(_c) { node.emit(Focus(false)) })
+    .to_subscription(ctrl)
+  node.focus_subs.push(s_enter)
+  node.focus_subs.push(s_leave)
+  widget.add_controller(ctrl)
+  node.focus_ctrl = Some(ctrl)
+}
+
+///|
+fn sync_gtk_tracked_controllers(node : GtkNode) -> Unit {
+  let w = node.outer_widget()
+  let want_hover = node.hover_enabled ||
+    (node.tracked_states & @UiNativeReconciler.TRACKED_STATE_HOVERED) != 0U
+  if want_hover {
+    if node.motion_ctrl is None {
+      let ctrl = @Gtk.EventControllerMotion::new()
+      let s_enter = ctrl
+        .connect_enter(fn(_c, _x, _y) { node.emit(Hover(true)) })
+        .to_subscription(ctrl)
+      let s_leave = ctrl
+        .connect_leave(fn(_c) { node.emit(Hover(false)) })
+        .to_subscription(ctrl)
+      node.motion_subs.push(s_enter)
+      node.motion_subs.push(s_leave)
+      w.add_controller(ctrl)
+      node.motion_ctrl = Some(ctrl)
+    }
+  } else {
+    for sub in node.motion_subs {
+      sub.cancel()
+    }
+    node.motion_subs.clear()
+    match node.motion_ctrl {
+      Some(ctrl) => {
+        w.remove_controller(ctrl)
+        node.motion_ctrl = None
+      }
+      None => ()
+    }
+  }
+  if (node.tracked_states & @UiNativeReconciler.TRACKED_STATE_FOCUSED) != 0U {
+    ensure_gtk_focus_controller(node, w)
+  }
+}
+
+///|
+fn cleanup_gtk_node_tracked_and_css(node : GtkNode) -> Unit {
+  let w = node.outer_widget()
+  for sub in node.motion_subs {
+    sub.cancel()
+  }
+  node.motion_subs.clear()
+  match node.motion_ctrl {
+    Some(ctrl) => {
+      w.remove_controller(ctrl)
+      node.motion_ctrl = None
+    }
+    None => ()
+  }
+  for sub in node.focus_subs {
+    sub.cancel()
+  }
+  node.focus_subs.clear()
+  match node.focus_ctrl {
+    Some(ctrl) => {
+      w.remove_controller(ctrl)
+      node.focus_ctrl = None
+    }
+    None => ()
+  }
+}
+
+///|
+fn GtkSurface::set_tracked_states(
+  self : GtkSurface,
+  id : Int32,
+  mask : UInt32,
+) -> Unit {
+  match self.nodes.get(id) {
+    Some(node) =>
+      if node.tracked_states != mask {
+        node.tracked_states = mask
+        sync_gtk_tracked_controllers(node)
+      }
+    None => ()
   }
 }
 
@@ -2009,6 +2126,7 @@ pub fn GtkSurface::host_ops(
     },
     set_frame=fn(id, x, y, w, h) { self.set_frame(id, x, y, w, h) },
     apply_visuals=fn(id, vis, patch) { self.apply_visuals(id, vis, patch) },
+    set_tracked_states=fn(id, mask) { self.set_tracked_states(id, mask) },
     set_scroll_content_size=fn(id, w, h) {
       self.set_scroll_content_size(id, w, h)
     },

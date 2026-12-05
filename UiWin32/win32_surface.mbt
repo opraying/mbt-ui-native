@@ -649,6 +649,7 @@ priv struct Win32Node {
   mut hover_enabled : Bool
   mut hovered : Bool
   mut pressed : Bool
+  mut tracked_states : UInt32
   // Testing metadata
   mut testid : String
   mut tooltip : String
@@ -782,6 +783,7 @@ fn new_win32_node(
     hover_enabled: false,
     hovered: false,
     pressed: false,
+    tracked_states: 0U,
     testid: "",
     tooltip: "",
   }
@@ -1771,7 +1773,9 @@ fn Win32Surface::handle_pointer_move(
     None => ()
   }
   let next_hover = self.hit_test_matching(0, dp_x, dp_y, 0.0, 0.0, fn(n) {
-    n.hover_enabled || n.hover_surface != None
+    n.hover_enabled ||
+    n.hover_surface != None ||
+    (n.tracked_states & @UiNativeReconciler.TRACKED_STATE_HOVERED) != 0U
   })
   if next_hover != self.hovered_node {
     match self.hovered_node {
@@ -4023,6 +4027,17 @@ pub fn Win32Surface::dismiss_testid(
 // HostOps[Int32] & mount helpers
 // ---------------------------------------------------------------------------
 
+fn Win32Surface::set_tracked_states(
+  self : Win32Surface,
+  id : Int32,
+  mask : UInt32,
+) -> Unit {
+  match self.nodes.get(id) {
+    Some(node) => node.tracked_states = mask
+    None => ()
+  }
+}
+
 ///|
 /// Build a `@UiNativeReconciler.HostOps[Int32]` table backed by this Win32 surface.
 pub fn Win32Surface::host_ops(
@@ -4067,6 +4082,7 @@ pub fn Win32Surface::host_ops(
     },
     set_popover_frame=fn(id, w, h) { self.set_popover_frame(id, w, h) },
     apply_visuals=fn(id, vis, patch) { self.apply_visuals(id, vis, patch) },
+    set_tracked_states=fn(id, mask) { self.set_tracked_states(id, mask) },
     custom_views=self.custom_views,
   )
 }

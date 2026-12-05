@@ -504,3 +504,56 @@ test "DomNativeSurface apply_visuals renders per-side borders, shadow, typograph
   mounted.dispose()
   surface.close()
 }
+
+///|
+test "P0-3: DomNativeSurface applies Tailwind layout, resets on class removal, and wires hover via set_tracked_states" {
+  let env = make_fake_dom_js()
+  let doc : @Dom.Document = @JsRuntime.from_any(env.get_prop("doc"))
+  let container : @Dom.Element = @JsRuntime.from_any(env.get_prop("root"))
+  let comp : @Ui.UiComp[Unit, Bool, Bool, @Ui.NoEnv] = @Ui.UiComp::make(
+    "DomTwLayoutHover",
+    init=fn(ctx) { ctx.set(true) },
+    update=fn(ctx, next) { ctx.set(next) },
+    view=fn(_ctx, active) {
+      @UiNative.vstack(
+        width=120.0,
+        class=if active { "flex flex-row p-4 gap-3" } else { "" },
+        testid="tw-row",
+        [
+          @UiNative.box(
+            class=if active { "grow bg-blue-500 hover:bg-red-500" } else { "" },
+            testid="tw-item",
+            [],
+          ),
+        ],
+      )
+    },
+  )
+  let (surface, mounted) = @UiNativeDom.mount(doc, container, comp, ())
+  let row_el = surface.element_of(surface.node_by_testid("tw-row").unwrap()).unwrap()
+  let row_style = row_el.as_any().get_prop("style")
+  assert_eq(row_style.get_prop("display").to_string(), "flex")
+  assert_eq(row_style.get_prop("flexDirection").to_string(), "row")
+  assert_eq(row_style.get_prop("paddingTop").to_string(), "16px")
+  assert_eq(row_style.get_prop("columnGap").to_string(), "12px")
+
+  let item_el = surface.element_of(surface.node_by_testid("tw-item").unwrap()).unwrap()
+  let item_style = item_el.as_any().get_prop("style")
+  assert_eq(item_style.get_prop("flexGrow").to_string(), "1")
+  let base_bg = item_style.get_prop("backgroundColor").to_string()
+  let ev_enter = @JsRuntime.from_entries([("type", @JsRuntime.any("pointerenter"))])
+  ignore(item_el.as_any().call("dispatchEvent", [ev_enter]))
+  assert_true(item_style.get_prop("backgroundColor").to_string() != base_bg)
+  let ev_leave = @JsRuntime.from_entries([("type", @JsRuntime.any("pointerleave"))])
+  ignore(item_el.as_any().call("dispatchEvent", [ev_leave]))
+  assert_eq(item_style.get_prop("backgroundColor").to_string(), base_bg)
+
+  // Removing class resets layout styles cleanly while preserving explicit legacy props.
+  mounted.send(false)
+  mounted.flush()
+  assert_eq(row_style.get_prop("paddingTop").to_string(), "")
+  assert_eq(row_style.get_prop("width").to_string(), "120px")
+  assert_eq(item_style.get_prop("flexGrow").to_string(), "")
+  mounted.dispose()
+  surface.close()
+}

@@ -59,6 +59,9 @@ priv struct AppKitNode {
   applying : Ref[Bool]
   subs : Array[@Objc2Runtime.Subscription]
   menu_subs : Array[@Objc2Runtime.Subscription]
+  mut hover_enabled : Bool
+  mut tracked_states : UInt32
+  mut hover_sub : @Objc2Runtime.Subscription?
 }
 
 ///|
@@ -142,6 +145,9 @@ fn make_base_node(
     applying: { val: false, },
     subs: [],
     menu_subs: [],
+    hover_enabled: false,
+    tracked_states: 0U,
+    hover_sub: None,
   }
 }
 
@@ -636,6 +642,7 @@ fn AppKitSurface::create_node(
           }
         }),
       )
+      self.attach_field_focus_notifications(id, base, tf)
       { ..base, field: Some(tf), }
     }
     TextField => {
@@ -673,6 +680,7 @@ fn AppKitSurface::create_node(
           }
         }),
       )
+      self.attach_field_focus_notifications(id, base, tf)
       { ..base, field: Some(tf), }
     }
     Slider => {
@@ -861,6 +869,13 @@ fn AppKitSurface::destroy_node(self : AppKitSurface, node_id : Int32) -> Unit {
       }
       match node.border_box {
         Some(bx) => bx.as_nsview().remove_from_superview()
+        None => ()
+      }
+      match node.hover_sub {
+        Some(sub) => {
+          sub.cancel()
+          node.hover_sub = None
+        }
         None => ()
       }
       for sub in node.subs {
@@ -1548,12 +1563,15 @@ fn AppKitSurface::set_prop(
         }
         None => ()
       }
+    HoverEnabled(en) => {
+      node.hover_enabled = en
+      self.sync_hover_tracking(node)
+    }
     PanEnabled(_)
     | PanThreshold(_)
     | PanAxis(_)
     | PanCapture(_)
     | PanCancelable(_)
-    | HoverEnabled(_)
     | PressedSurface(_)
     | HoverSurface(_)
     | PressedOpacity(_)
@@ -2544,6 +2562,94 @@ fn AppKitSurface::commit(self : AppKitSurface) -> Unit {
   }
 }
 
+fn AppKitSurface::attach_field_focus_notifications(
+  self : AppKitSurface,
+  id : Int32,
+  node : AppKitNode,
+  tf : @AppKit.NSTextField,
+) -> Unit {
+  match @AppKit.ns_control_text_did_begin_editing_notification() {
+    Some(name) =>
+      node.subs.push(
+        @Foundation.NSNotificationCenter::default_center().on_notification(
+          name,
+          object=tf.as_nsobject(),
+          fn(_) {
+            if self.focused_node != Some(id) {
+              match self.focused_node {
+                Some(prev) => self.emit_event(prev, Focus(false))
+                None => ()
+              }
+              self.focused_node = Some(id)
+              self.emit_event(id, Focus(true))
+            }
+          },
+        ),
+      )
+    None => ()
+  }
+  match @AppKit.ns_control_text_did_end_editing_notification() {
+    Some(name) =>
+      node.subs.push(
+        @Foundation.NSNotificationCenter::default_center().on_notification(
+          name,
+          object=tf.as_nsobject(),
+          fn(_) {
+            if self.focused_node == Some(id) {
+              self.focused_node = None
+              self.emit_event(id, Focus(false))
+            }
+          },
+        ),
+      )
+    None => ()
+  }
+}
+
+///|
+fn AppKitSurface::sync_hover_tracking(
+  self : AppKitSurface,
+  node : AppKitNode,
+) -> Unit {
+  let want = node.hover_enabled ||
+    (node.tracked_states & @UiNativeReconciler.TRACKED_STATE_HOVERED) != 0U
+  if !want {
+    match node.hover_sub {
+      Some(sub) => {
+        sub.cancel()
+        node.hover_sub = None
+      }
+      None => ()
+    }
+    return
+  }
+  if node.hover_sub is Some(_) {
+    return
+  }
+  let node_id = node.id
+  let sub = node.view.on_mouse_tracking(
+    on_entered=fn(_) { self.emit_event(node_id, Hover(true)) },
+    on_exited=fn(_) { self.emit_event(node_id, Hover(false)) },
+  )
+  node.hover_sub = Some(sub)
+}
+
+///|
+fn AppKitSurface::set_tracked_states(
+  self : AppKitSurface,
+  node_id : Int32,
+  mask : UInt32,
+) -> Unit {
+  match self.nodes.get(node_id) {
+    Some(node) =>
+      if node.tracked_states != mask {
+        node.tracked_states = mask
+        self.sync_hover_tracking(node)
+      }
+    None => ()
+  }
+}
+
 ///|
 /// Build the `HostOps[Int32]` capability table connecting `UiNativeReconciler` to `self`.
 pub fn AppKitSurface::host_ops(
@@ -2584,6 +2690,7 @@ pub fn AppKitSurface::host_ops(
       self.set_popover_frame(id, pop_w, pop_h)
     },
     apply_visuals=fn(id, vis, patch) { self.apply_visuals(id, vis, patch) },
+    set_tracked_states=fn(id, mask) { self.set_tracked_states(id, mask) },
     custom_views=self.custom_views,
   )
 }

@@ -105,6 +105,10 @@ priv struct AndroidNode {
   mut pan_cancelable : Bool
   mut pan_recognizer : @UiNative.PanRecognizer?
   mut touch_bound : Bool
+  mut hover_enabled : Bool
+  mut tracked_states : UInt32
+  mut hover_bound : Bool
+  mut focus_bound : Bool
   mut pull_start_y : Double?
   mut pull_triggered : Bool
 }
@@ -225,6 +229,10 @@ fn new_android_node(widget : AndroidWidgetKind) -> AndroidNode {
     pan_cancelable: true,
     pan_recognizer: None,
     touch_bound: false,
+    hover_enabled: false,
+    tracked_states: 0U,
+    hover_bound: false,
+    focus_bound: false,
     pull_start_y: None,
     pull_triggered: false,
   }
@@ -1336,6 +1344,15 @@ fn AndroidSurface::create_node(
             }
           })
           et.as_view().set_on_key_listener(key_listener)
+          n.focus_bound = true
+          let focus_listener = @AndroidView.View_OnFocusChangeListener::implement(fn(
+              _v,
+              has_focus,
+            ) {
+              emit_node_event(disp, sync, lis, Focus(has_focus))
+            },
+          )
+          et.as_view().set_on_focus_change_listener(focus_listener)
         } catch {
           _ => ()
         }
@@ -2127,6 +2144,10 @@ fn AndroidSurface::set_prop(
             _ => ()
           }
         }
+      HoverEnabled(en) => {
+        node.hover_enabled = en
+        self.sync_tracked_listeners(node)
+      }
       // Layout props are owned by UiNativeReconciler's Taffy engine (`engine_layout = true`).
       Spacing(_)
       | Grow(_)
@@ -2150,7 +2171,6 @@ fn AndroidSurface::set_prop(
       | ScrollOffsetX(_)
       | ScrollOffsetY(_)
       | AnchorWidth(_)
-      | HoverEnabled(_)
       | ClassName(_)
       | Chrome(_)
       | CustomProp(_, _) => ()
@@ -2873,6 +2893,80 @@ fn AndroidSurface::set_popover_frame(
   })
 }
 
+fn AndroidSurface::sync_tracked_listeners(
+  self : AndroidSurface,
+  node : AndroidNode,
+) -> Unit {
+  if self.closed || node.disposed.val {
+    return
+  }
+  let want_hover = node.hover_enabled ||
+    (node.tracked_states & @UiNativeReconciler.TRACKED_STATE_HOVERED) != 0U
+  let want_focus = (
+    node.tracked_states & @UiNativeReconciler.TRACKED_STATE_FOCUSED
+  ) != 0U
+  let disp = node.disposed
+  let sync = node.syncing
+  let lis = node.listener
+  let outer = node.outer_view()
+  if want_hover && !node.hover_bound {
+    node.hover_bound = true
+    try {
+      let hl = @AndroidView.View_OnHoverListener::implement(fn(_v, ev_opt) {
+        match ev_opt {
+          Some(ev) => {
+            let act = ev.action_masked()
+            if act == @AndroidView.MotionEvent_ACTION_HOVER_ENTER {
+              emit_node_event(disp, sync, lis, Hover(true))
+              true
+            } else if act == @AndroidView.MotionEvent_ACTION_HOVER_EXIT {
+              emit_node_event(disp, sync, lis, Hover(false))
+              true
+            } else {
+              false
+            }
+          }
+          None => false
+        }
+      })
+      outer.set_on_hover_listener(hl)
+    } catch {
+      _ => ()
+    }
+  }
+  if want_focus && !node.focus_bound {
+    node.focus_bound = true
+    try {
+      let fl = @AndroidView.View_OnFocusChangeListener::implement(fn(
+          _v,
+          has_focus,
+        ) {
+          emit_node_event(disp, sync, lis, Focus(has_focus))
+        },
+      )
+      outer.set_on_focus_change_listener(fl)
+    } catch {
+      _ => ()
+    }
+  }
+}
+
+///|
+fn AndroidSurface::set_tracked_states(
+  self : AndroidSurface,
+  id : Int32,
+  mask : UInt32,
+) -> Unit {
+  match self.nodes.get(id) {
+    Some(node) =>
+      if node.tracked_states != mask {
+        node.tracked_states = mask
+        with_jni_frame(fn() { self.sync_tracked_listeners(node) })
+      }
+    None => ()
+  }
+}
+
 ///|
 /// Build a `@UiNativeReconciler.HostOps[Int32]` capability table backed by this
 /// Android surface.
@@ -2894,6 +2988,7 @@ pub fn AndroidSurface::host_ops(
     },
     set_window_title=fn(title) { self.set_window_title(title) },
     apply_visuals=fn(id, vis, patch) { self.apply_visuals(id, vis, patch) },
+    set_tracked_states=fn(id, mask) { self.set_tracked_states(id, mask) },
     schedule_flush=fn(flush_cb) {
       if self.closed {
         return
