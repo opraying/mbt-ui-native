@@ -2233,102 +2233,75 @@ fn android_apply_text_visuals(
   font_weight : Int32,
   italic : Bool,
   text_color : @TailwindTokens.RgbaColor?,
+  dark : Bool,
 ) -> Unit {
   let base_tf = match node.text_role {
     Mono => @AndroidGraphics.Typeface::get_monospace()
     _ => @AndroidGraphics.Typeface::get_sans_serif()
   }
+  let eff_size = if font_size > 0.0 {
+    font_size
+  } else {
+    match node.font_size {
+      Some(fs) if fs > 0.0 => fs
+      _ => node.text_role.default_font_size()
+    }
+  }
   let style_bits = android_typeface_style(font_weight, italic)
+  let eff_argb = match text_color {
+    Some(tc) => android_rgba_to_argb(tc)
+    None => color_argb(node.color_token, dark~)
+  }
   match node.widget {
     AText(tv, _) => {
-      if font_size > 0.0 {
-        tv.set_text_size_int_float(
-          @AndroidUtil.TypedValue_COMPLEX_UNIT_SP,
-          Float::from_double(font_size),
-        )
-      }
-      if font_weight > 0 || italic {
-        tv.set_typeface_int(base_tf, style_bits)
-      }
-      match text_color {
-        Some(tc) => tv.set_text_color(android_rgba_to_argb(tc))
-        None => ()
-      }
+      tv.set_text_size_int_float(
+        @AndroidUtil.TypedValue_COMPLEX_UNIT_SP,
+        Float::from_double(eff_size),
+      )
+      tv.set_typeface_int(base_tf, style_bits)
+      tv.set_text_color(eff_argb)
     }
     AButton(btn) | AMenuButton(btn, _) | APopover(btn, _, _, _) => {
-      if font_size > 0.0 {
-        btn.set_text_size_int_float(
-          @AndroidUtil.TypedValue_COMPLEX_UNIT_SP,
-          Float::from_double(font_size),
-        )
-      }
-      if font_weight > 0 || italic {
-        btn.set_typeface_int(base_tf, style_bits)
-      }
-      match text_color {
-        Some(tc) => btn.set_text_color(android_rgba_to_argb(tc))
-        None => ()
-      }
+      btn.set_text_size_int_float(
+        @AndroidUtil.TypedValue_COMPLEX_UNIT_SP,
+        Float::from_double(eff_size),
+      )
+      btn.set_typeface_int(base_tf, style_bits)
+      btn.set_text_color(eff_argb)
     }
     ACheckbox(cb) => {
-      if font_size > 0.0 {
-        cb.set_text_size_int_float(
-          @AndroidUtil.TypedValue_COMPLEX_UNIT_SP,
-          Float::from_double(font_size),
-        )
-      }
-      if font_weight > 0 || italic {
-        cb.set_typeface_int(base_tf, style_bits)
-      }
-      match text_color {
-        Some(tc) => cb.set_text_color(android_rgba_to_argb(tc))
-        None => ()
-      }
+      cb.set_text_size_int_float(
+        @AndroidUtil.TypedValue_COMPLEX_UNIT_SP,
+        Float::from_double(eff_size),
+      )
+      cb.set_typeface_int(base_tf, style_bits)
+      cb.set_text_color(eff_argb)
     }
     ASwitch(sw) => {
-      if font_size > 0.0 {
-        sw.set_text_size_int_float(
-          @AndroidUtil.TypedValue_COMPLEX_UNIT_SP,
-          Float::from_double(font_size),
-        )
-      }
-      if font_weight > 0 || italic {
-        sw.set_typeface_int(base_tf, style_bits)
-      }
-      match text_color {
-        Some(tc) => sw.set_text_color(android_rgba_to_argb(tc))
-        None => ()
-      }
+      sw.set_text_size_int_float(
+        @AndroidUtil.TypedValue_COMPLEX_UNIT_SP,
+        Float::from_double(eff_size),
+      )
+      sw.set_typeface_int(base_tf, style_bits)
+      sw.set_text_color(eff_argb)
     }
     AEditText(et, _) => {
-      if font_size > 0.0 {
-        et.set_text_size_int_float(
-          @AndroidUtil.TypedValue_COMPLEX_UNIT_SP,
-          Float::from_double(font_size),
-        )
-      }
-      if font_weight > 0 || italic {
-        et.set_typeface_int(base_tf, style_bits)
-      }
-      match text_color {
-        Some(tc) => et.set_text_color(android_rgba_to_argb(tc))
-        None => ()
-      }
+      et.set_text_size_int_float(
+        @AndroidUtil.TypedValue_COMPLEX_UNIT_SP,
+        Float::from_double(eff_size),
+      )
+      et.set_typeface_int(base_tf, style_bits)
+      et.set_text_color(eff_argb)
     }
     AImage(_, iv, tv) => {
-      if font_size > 0.0 {
-        tv.set_text_size_int_float(
-          @AndroidUtil.TypedValue_COMPLEX_UNIT_SP,
-          Float::from_double(font_size),
-        )
-      }
+      tv.set_text_size_int_float(
+        @AndroidUtil.TypedValue_COMPLEX_UNIT_SP,
+        Float::from_double(eff_size),
+      )
+      tv.set_text_color(eff_argb)
       match text_color {
-        Some(tc) => {
-          let argb = android_rgba_to_argb(tc)
-          tv.set_text_color(argb)
-          iv.set_color_filter_int(argb)
-        }
-        None => ()
+        Some(_) => iv.set_color_filter_int(eff_argb)
+        None => iv.clear_color_filter()
       }
     }
     _ => ()
@@ -2397,6 +2370,7 @@ fn AndroidSurface::apply_visuals(
           visuals.text.font_weight,
           visuals.text.italic,
           text_col,
+          self.dark_mode,
         )
       }
       System(_) => {
@@ -2420,6 +2394,7 @@ fn AndroidSurface::apply_visuals(
               sys.font_weight,
               false,
               eff_color,
+              self.dark_mode,
             )
           }
           None => ()

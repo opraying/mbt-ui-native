@@ -57,6 +57,8 @@ priv struct GtkNode {
   mut weight_class : String?
   mut color_class : String?
   mut visual_css_class : String?
+  mut node_css_provider : @Gtk.CssProvider?
+  mut last_visual_css : String
   mut hover_enabled : Bool
   mut tracked_states : UInt32
   mut motion_ctrl : @Gtk.EventControllerMotion?
@@ -83,8 +85,6 @@ pub struct GtkSurface {
   priv nodes : Map[Int32, GtkNode]
   priv testids : Map[String, Int32]
   priv custom_views : Map[String, @UiNativeReconciler.CustomViewSpec[Int32]]
-  priv visual_css_provider : @Gtk.CssProvider
-  priv visual_css_rules : Map[Int32, String]
   priv mut share_handler : ((String) -> Bool)?
   priv resize_subs : Array[@LinuxRuntime.Subscription]
   priv mut closed : Bool
@@ -188,6 +188,8 @@ fn new_gtk_node(widget : GtkWidgetKind) -> GtkNode {
     weight_class: None,
     color_class: None,
     visual_css_class: None,
+    node_css_provider: None,
+    last_visual_css: "",
     hover_enabled: false,
     tracked_states: 0U,
     motion_ctrl: None,
@@ -501,12 +503,6 @@ pub fn GtkSurface::new(
     provider,
     @Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION.reinterpret_as_uint(),
   )
-  let visual_css_provider = @Gtk.CssProvider::new()
-  @Gtk.StyleContext::add_provider_for_display(
-    root_box.display(),
-    visual_css_provider,
-    @Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION.reinterpret_as_uint() + 1U,
-  )
   let root_fixed = @Gtk.Fixed::new()
   root_fixed.set_hexpand(true)
   root_fixed.set_vexpand(true)
@@ -522,8 +518,6 @@ pub fn GtkSurface::new(
     nodes,
     testids: Map([]),
     custom_views: Map([]),
-    visual_css_provider,
-    visual_css_rules: Map([]),
     share_handler: None,
     resize_subs: [],
     closed: false,
@@ -580,8 +574,6 @@ pub fn GtkSurface::close(self : GtkSurface) -> Unit {
   }
   self.nodes.clear()
   self.testids.clear()
-  self.visual_css_rules.clear()
-  self.visual_css_provider.load_from_string("")
 }
 
 ///|
@@ -913,10 +905,6 @@ fn GtkSurface::destroy_node(self : GtkSurface, id : Int32) -> Unit {
     _ => ()
   }
   self.nodes.remove(id)
-  if self.visual_css_rules.contains(id) {
-    self.visual_css_rules.remove(id)
-    self.reload_visual_css()
-  }
 }
 
 ///|
@@ -1507,6 +1495,18 @@ fn cleanup_gtk_node_tracked_and_css(node : GtkNode) -> Unit {
     }
     None => ()
   }
+  match node.node_css_provider {
+    Some(prov) => {
+      let target = match node.widget {
+        WPopover(_, pop, _) => pop.as_gtk_widget()
+        _ => w
+      }
+      @Gtk.StyleContext::remove_provider_for_display(target.display(), prov)
+      node.node_css_provider = None
+      node.last_visual_css = ""
+    }
+    None => ()
+  }
 }
 
 ///|
@@ -1523,18 +1523,6 @@ fn GtkSurface::set_tracked_states(
       }
     None => ()
   }
-}
-
-///|
-fn GtkSurface::reload_visual_css(self : GtkSurface) -> Unit {
-  let buf = StringBuilder()
-  for _, rule in self.visual_css_rules {
-    if !rule.is_empty() {
-      buf.write_string(rule)
-      buf.write_char('\n')
-    }
-  }
-  self.visual_css_provider.load_from_string(buf.to_string())
 }
 
 ///|
@@ -1646,13 +1634,29 @@ fn GtkSurface::apply_visuals(
   }
   let body = decls.to_string()
   let rule = if body.is_empty() { "" } else { ".\{cls} { \{body} }" }
-  if self.visual_css_rules.get(id) != Some(rule) {
+  if node.last_visual_css != rule {
+    node.last_visual_css = rule
     if rule.is_empty() {
-      self.visual_css_rules.remove(id)
+      match node.node_css_provider {
+        Some(prov) => prov.load_from_string("")
+        None => ()
+      }
     } else {
-      self.visual_css_rules[id] = rule
+      let prov = match node.node_css_provider {
+        Some(existing) => existing
+        None => {
+          let fresh = @Gtk.CssProvider::new()
+          @Gtk.StyleContext::add_provider_for_display(
+            target.display(),
+            fresh,
+            @Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION.reinterpret_as_uint() + 1U,
+          )
+          node.node_css_provider = Some(fresh)
+          fresh
+        }
+      }
+      prov.load_from_string(rule)
     }
-    self.reload_visual_css()
   }
 }
 

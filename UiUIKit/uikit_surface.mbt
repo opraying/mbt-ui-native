@@ -2500,6 +2500,8 @@ fn UIKitSurface::apply_visuals(
           lbl.set_font(ui_font)
           if has_text_col {
             lbl.set_text_color(text_col)
+          } else {
+            lbl.set_text_color(resolve_uicolor(node.color))
           }
         }
         None => ()
@@ -2509,6 +2511,8 @@ fn UIKitSurface::apply_visuals(
           tf.set_font(Some(ui_font))
           if has_text_col {
             tf.set_text_color(Some(text_col))
+          } else {
+            tf.set_text_color(Some(@UIKit.UIColor::label_color()))
           }
         }
         None => ()
@@ -2525,6 +2529,20 @@ fn UIKitSurface::apply_visuals(
               for_state=@UIKit.UIControlState::normal(),
             )
             btn.set_tint_color(text_col)
+          } else {
+            let fg = if node.button_variant == "accent" ||
+              node.button_variant == "primary" ||
+              node.button_variant == "danger" ||
+              node.button_variant == "destructive" {
+              @UIKit.UIColor::white_color()
+            } else {
+              @UIKit.UIColor::system_blue_color()
+            }
+            btn.set_title_color(
+              color=fg,
+              for_state=@UIKit.UIControlState::normal(),
+            )
+            btn.set_tint_color(fg)
           }
         }
         _ => ()
