@@ -361,3 +361,83 @@ test "zero-VDOM dyn_label, dyn_progress, bind_color, bind_disabled, and RDynText
   root.dispose()
   assert_eq(g.topology().slots().0, base_slots)
 }
+
+///|
+test "P0-3: removing last class resets visuals/layout/tracked_states and styled parent preserves unstyled child" {
+  let mut next_id : Int32 = 1
+  let testid_map : Map[String, Int32] = Map([])
+  let visuals_map : Map[Int32, @FabricStyle.NodeVisuals] = Map([])
+  let visuals_calls : Map[Int32, Int32] = Map([])
+  let layouts_map : Map[Int32, @Taffy.LayoutStyle?] = Map([])
+  let tracked_map : Map[Int32, UInt32] = Map([])
+  let host : @UiNativeReconciler.HostOps[Int32] = @UiNativeReconciler.HostOps::make(
+    root_node=fn() { 0 },
+    create_node=fn(_kind) {
+      let id = next_id
+      next_id += 1
+      id
+    },
+    insert_before=fn(_p, _c, _b) { () },
+    detach_node=fn(_n) { () },
+    destroy_node=fn(_n) { () },
+    set_prop=fn(n, p) {
+      match p {
+        TestId(tid) => testid_map[tid] = n
+        _ => ()
+      }
+    },
+    set_listener=fn(_n, _l) { () },
+    apply_visuals=fn(n, vis, _patch) {
+      visuals_map[n] = vis
+      visuals_calls[n] = visuals_calls.get(n).unwrap_or(0) + 1
+    },
+    apply_layout=fn(n, layout) { layouts_map[n] = layout },
+    set_tracked_states=fn(n, mask) { tracked_map[n] = mask },
+    engine_layout=true,
+  )
+
+  let comp : @Ui.UiComp[Unit, Bool, Bool, @Ui.NoEnv] = @Ui.UiComp::make(
+    "StyleResetComp",
+    init=fn(ctx) { ctx.set(true) },
+    update=fn(ctx, next) { ctx.set(next) },
+    view=fn(_ctx, styled) {
+      @UiNative.vstack(
+        class=if styled { "p-4 bg-blue-500 hover:bg-red-500 text-red-500" } else { "" },
+        testid="parent",
+        [
+          @UiNative.hstack(
+            surface=@UiNative.SurfaceToken::Card,
+            border=true,
+            testid="legacy-card",
+            [@UiNative.label("Inherited text", testid="child-lbl")],
+          ),
+        ],
+      )
+    },
+  )
+
+  let root = @UiNativeReconciler.mount_root(host, comp, ())
+  let parent_id = testid_map.get("parent").unwrap()
+  let card_id = testid_map.get("legacy-card").unwrap()
+  let lbl_id = testid_map.get("child-lbl").unwrap()
+
+  // Styled parent gets visuals, layout, and hover tracking.
+  assert_true(visuals_map.get(parent_id).unwrap().view.background.a() > 0)
+  assert_true(layouts_map.get(parent_id).unwrap() is Some(_))
+  assert_true(
+    (tracked_map.get(parent_id).unwrap_or(0U) & @UiNativeReconciler.TRACKED_STATE_HOVERED) !=
+      0U,
+  )
+  // Unstyled legacy card must NOT be clobbered by parent's class="...".
+  assert_eq(visuals_calls.get(card_id).unwrap_or(0), 0)
+  // Bare child Label still inherits parent's text-red-500.
+  assert_true(visuals_map.get(lbl_id).unwrap().text.color.a() > 0)
+
+  // Removing class on parent resets its visuals, layout, and tracked_states cleanly.
+  root.send(false)
+  assert_eq(visuals_map.get(parent_id).unwrap().view.background.a(), 0)
+  assert_eq(layouts_map.get(parent_id).unwrap(), None)
+  assert_eq(tracked_map.get(parent_id).unwrap_or(0U), 0U)
+  root.dispose()
+}
+

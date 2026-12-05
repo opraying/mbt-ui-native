@@ -13,6 +13,12 @@ import {
 }
 
 // Values
+pub const TRACKED_STATE_FOCUSED : UInt32 = 276
+
+pub const TRACKED_STATE_HOVERED : UInt32 = 2
+
+pub const TRACKED_STATE_PRESSED : UInt32 = 1
+
 pub fn[Node, Props, Model, Msg] mount_root(HostOps[Node], @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, auto_flush? : Bool, device? : @UiNative.DeviceHub, design? : @TailwindTokens.DesignSystemSpec) -> MountedNativeRoot[Node, Model, Msg]
 
 // Errors
@@ -49,11 +55,12 @@ pub struct HostOps[Node] {
   bring_to_front : (Node, Node) -> Unit
   set_popover_frame : (Node, Double, Double) -> Unit
   apply_visuals : (Node, @FabricStyle.NodeVisuals, @FabricStyle.VisualPatch) -> Unit
+  apply_layout : (Node, @Taffy.LayoutStyle?) -> Unit
   set_tracked_states : (Node, UInt32) -> Unit
   custom_views : Map[String, CustomViewSpec[Node]]
 }
 pub fn[Node] HostOps::define_view(Self[Node], String, CustomViewSpec[Node]) -> Unit
-pub fn[Node] HostOps::make(root_node~ : () -> Node, create_node~ : (@UiNative.NativeKind) -> Node, insert_before~ : (Node, Node, Node?) -> Unit, detach_node~ : (Node) -> Unit, destroy_node~ : (Node) -> Unit, set_prop~ : (Node, NativeProp) -> Unit, set_listener~ : (Node, ((NativeEvent) -> Unit)?) -> Unit, run_host_effect? : (String, Node?, String) -> String, set_window_title? : (String) -> Unit, schedule_flush? : (() -> Unit) -> Unit, schedule_frame? : (() -> Unit) -> Unit, commit? : () -> Unit, engine_layout? : Bool, viewport_size? : () -> (Double, Double, Double), titlebar_safe_insets? : () -> @UiNative.Insets, measure_leaf? : (Node, Double?, Double?) -> (Double, Double), set_frame? : (Node, Double, Double, Double, Double) -> Unit, set_scroll_content_size? : (Node, Double, Double) -> Unit, set_scroll_offset? : (Node, Double, Double) -> Unit, bring_to_front? : (Node, Node) -> Unit, set_popover_frame? : (Node, Double, Double) -> Unit, apply_visuals? : (Node, @FabricStyle.NodeVisuals, @FabricStyle.VisualPatch) -> Unit, set_tracked_states? : (Node, UInt32) -> Unit, custom_views? : Map[String, CustomViewSpec[Node]]) -> Self[Node]
+pub fn[Node] HostOps::make(root_node~ : () -> Node, create_node~ : (@UiNative.NativeKind) -> Node, insert_before~ : (Node, Node, Node?) -> Unit, detach_node~ : (Node) -> Unit, destroy_node~ : (Node) -> Unit, set_prop~ : (Node, NativeProp) -> Unit, set_listener~ : (Node, ((NativeEvent) -> Unit)?) -> Unit, run_host_effect? : (String, Node?, String) -> String, set_window_title? : (String) -> Unit, schedule_flush? : (() -> Unit) -> Unit, schedule_frame? : (() -> Unit) -> Unit, commit? : () -> Unit, engine_layout? : Bool, viewport_size? : () -> (Double, Double, Double), titlebar_safe_insets? : () -> @UiNative.Insets, measure_leaf? : (Node, Double?, Double?) -> (Double, Double), set_frame? : (Node, Double, Double, Double, Double) -> Unit, set_scroll_content_size? : (Node, Double, Double) -> Unit, set_scroll_offset? : (Node, Double, Double) -> Unit, bring_to_front? : (Node, Node) -> Unit, set_popover_frame? : (Node, Double, Double) -> Unit, apply_visuals? : (Node, @FabricStyle.NodeVisuals, @FabricStyle.VisualPatch) -> Unit, apply_layout? : (Node, @Taffy.LayoutStyle?) -> Unit, set_tracked_states? : (Node, UInt32) -> Unit, custom_views? : Map[String, CustomViewSpec[Node]]) -> Self[Node]
 
 pub struct MountedNativeRoot[Node, Model, Msg] {
   // private fields

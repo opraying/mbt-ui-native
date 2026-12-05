@@ -232,19 +232,26 @@ fn base_patch_from_legacy_props(
 }
 
 ///|
-fn[Node] subtree_has_focus(live : LiveNode[Node]) -> Bool {
-  if live.disposed {
-    return false
-  }
-  if live.focused {
-    return true
-  }
-  for child in live.children {
-    if subtree_has_focus(child) {
-      return true
+fn[Node] collect_focus_within(
+  nodes : Array[LiveNode[Node]],
+  out : Map[Int32, Bool],
+) -> Bool {
+  let mut any = false
+  for live in nodes {
+    if live.disposed {
+      continue
+    }
+    let child_has = if !live.children.is_empty() {
+      collect_focus_within(live.children, out)
+    } else {
+      false
+    }
+    if live.focused || child_has {
+      out[live.id] = true
+      any = true
     }
   }
-  false
+  any
 }
 
 ///|
@@ -277,6 +284,15 @@ fn[Node] node_state_mask(
     Some(Checked(true)) => mask = mask | @Tailwind.TW_STATE_CHECKED
     _ => ()
   }
+  match live.props.get("selected") {
+    Some(Selected(s)) if !s.is_empty() =>
+      mask = mask | @Tailwind.TW_STATE_SELECTED
+    _ =>
+      match live.props.get("surface") {
+        Some(Surface(SelectedRow)) => mask = mask | @Tailwind.TW_STATE_SELECTED
+        _ => ()
+      }
+  }
   if !window_active {
     mask = mask | @FabricStyle.STATE_WINDOW_INACTIVE
   }
@@ -290,6 +306,8 @@ fn is_style_trigger_prop(key : String) -> Bool {
     | "chrome"
     | "disabled"
     | "checked"
+    | "selected"
+    | "surface"
     | "variant"
     | "padding"
     | "spacing"
@@ -320,6 +338,15 @@ fn is_style_trigger_prop(key : String) -> Bool {
 }
 
 ///|
+fn inherited_has_text_overrides(inherited : @FabricStyle.InheritedContext) -> Bool {
+  inherited.text_color.a() > 0 ||
+  inherited.font_size > 0.0 ||
+  inherited.font_weight > 0 ||
+  inherited.italic ||
+  inherited.font_family is Some(_)
+}
+
+///|
 fn[Node] resolve_style_subtree(
   host : HostOps[Node],
   style_state : StyleState,
@@ -328,9 +355,11 @@ fn[Node] resolve_style_subtree(
   nodes : Array[LiveNode[Node]],
   inherited : @FabricStyle.InheritedContext,
   ancestor_styled : Bool,
+  focus_within_ids : Map[Int32, Bool],
 ) -> Bool {
   let mut layout_changed = false
   let count = nodes.length()
+  let has_inherited_text = ancestor_styled && inherited_has_text_overrides(inherited)
   for idx in 0..<count {
     let live = nodes[idx]
     if live.disposed {
@@ -338,12 +367,41 @@ fn[Node] resolve_style_subtree(
     }
     let self_styled = !live.class_name.is_empty() ||
       live.chrome_override is Some(_)
-    let active_styled = self_styled || ancestor_styled
-    if !active_styled {
+    let apply_inherited_label = !self_styled &&
+      has_inherited_text &&
+      (live.kind == Label || live.kind == Paragraph)
+    if !self_styled && !apply_inherited_label {
+      if live.committed_visuals is Some(prev_vis) {
+        style_state.transitions.remove_node(live.id)
+        let reset_vis : @FabricStyle.NodeVisuals = {
+          ..@FabricStyle.NodeVisuals::default(),
+          chrome_mode: default_chrome_for_kind(live.kind, live.props),
+        }
+        let (vpatch, vchanged) = @FabricStyle.diff_visuals(
+          Some(prev_vis),
+          reset_vis,
+        )
+        if vchanged {
+          (host.apply_visuals)(live.node, reset_vis, vpatch)
+        }
+        live.committed_visuals = None
+      }
       if live.resolved_layout is Some(_) {
         live.resolved_layout = None
+        (host.apply_layout)(live.node, None)
+        if !host.engine_layout {
+          for k, prop in live.props {
+            if k != "class" && k != "chrome" && is_layout_style_prop(k) {
+              (host.set_prop)(live.node, prop)
+            }
+          }
+        }
         live.style_dirty = true
         layout_changed = true
+        match layout_engine {
+          Some(eng) => eng.needs_layout = true
+          None => ()
+        }
       }
       if live.tracked_states != 0U {
         live.tracked_states = 0U
@@ -358,7 +416,8 @@ fn[Node] resolve_style_subtree(
             ensure_listener,
             live.children,
             inherited,
-            false,
+            ancestor_styled,
+            focus_within_ids,
           ) {
           layout_changed = true
         }
@@ -387,7 +446,7 @@ fn[Node] resolve_style_subtree(
       states=node_state_mask(
         live,
         style_state.window_active,
-        subtree_has_focus(live),
+        focus_within_ids.get(live.id).unwrap_or(false),
       ),
       position=pos_mask,
       default_chrome=default_chrome_for_kind(live.kind, live.props),
@@ -420,6 +479,7 @@ fn[Node] resolve_style_subtree(
     }
     if live.resolved_layout != next_layout {
       live.resolved_layout = next_layout
+      (host.apply_layout)(live.node, next_layout)
       live.style_dirty = true
       layout_changed = true
       match layout_engine {
@@ -436,6 +496,7 @@ fn[Node] resolve_style_subtree(
           live.children,
           resolved.child_inherited,
           true,
+          focus_within_ids,
         ) {
         layout_changed = true
       }
@@ -467,9 +528,11 @@ fn[Node] run_style_pass(
     viewport_h: vh,
     container_w: vw,
   }
+  let focus_within_ids : Map[Int32, Bool] = Map([])
+  ignore(collect_focus_within(root_children, focus_within_ids))
   resolve_style_subtree(
     host, style_state, layout_engine, ensure_listener, root_children, base_inherited,
-    false,
+    false, focus_within_ids,
   )
 }
 

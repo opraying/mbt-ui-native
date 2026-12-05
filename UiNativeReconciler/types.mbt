@@ -319,6 +319,7 @@ fn default_reset_prop(key : String) -> NativeProp? {
     "scroll_offset_x" => Some(ScrollOffsetX(0.0))
     "scroll_offset_y" => Some(ScrollOffsetY(0.0))
     "class" => Some(ClassName(""))
+    "chrome" => Some(Chrome(@FabricStyle.ChromeMode::Styled))
     "surface" => Some(Surface(@UiNative.SurfaceToken::None))
     "corner_radius" => Some(CornerRadius(0.0))
     "border" => Some(Border(false))
@@ -855,6 +856,18 @@ pub fn[Node] CustomViewSpec::make(
 }
 
 ///|
+/// Tracked pseudo-state bitmask constants re-exported for host surfaces.
+pub const TRACKED_STATE_HOVERED : UInt32 = @Tailwind.TW_STATE_HOVERED
+
+///|
+pub const TRACKED_STATE_PRESSED : UInt32 = @Tailwind.TW_STATE_PRESSED
+
+///|
+pub const TRACKED_STATE_FOCUSED : UInt32 = @Tailwind.TW_STATE_FOCUSED |
+  @Tailwind.TW_STATE_FOCUS_VISIBLE |
+  @Tailwind.TW_STATE_FOCUS_WITHIN
+
+///|
 /// Backend-agnostic capability table implemented by macOS AppKit, Linux GTK4, JS/Web, or MockNativeHost.
 pub struct HostOps[Node] {
   root_node : () -> Node
@@ -879,6 +892,7 @@ pub struct HostOps[Node] {
   bring_to_front : (Node, Node) -> Unit
   set_popover_frame : (Node, Double, Double) -> Unit
   apply_visuals : (Node, @FabricStyle.NodeVisuals, @FabricStyle.VisualPatch) -> Unit
+  apply_layout : (Node, @Taffy.LayoutStyle?) -> Unit
   set_tracked_states : (Node, UInt32) -> Unit
   custom_views : Map[String, CustomViewSpec[Node]]
 }
@@ -908,6 +922,7 @@ pub fn[Node] HostOps::make(
   bring_to_front? : (Node, Node) -> Unit,
   set_popover_frame? : (Node, Double, Double) -> Unit,
   apply_visuals? : (Node, @FabricStyle.NodeVisuals, @FabricStyle.VisualPatch) -> Unit,
+  apply_layout? : (Node, @Taffy.LayoutStyle?) -> Unit,
   set_tracked_states? : (Node, UInt32) -> Unit,
   custom_views? : Map[String, CustomViewSpec[Node]],
 ) -> HostOps[Node] {
@@ -942,6 +957,7 @@ pub fn[Node] HostOps::make(
     bring_to_front: bring_to_front.unwrap_or(fn(_parent, _child) { () }),
     set_popover_frame: set_popover_frame.unwrap_or(fn(_node, _w, _h) { () }),
     apply_visuals: apply_visuals.unwrap_or(fn(_node, _vis, _patch) { () }),
+    apply_layout: apply_layout.unwrap_or(fn(_node, _layout) { () }),
     set_tracked_states: set_tracked_states.unwrap_or(fn(_node, _mask) { () }),
     custom_views: custom_views.unwrap_or(Map([])),
   }
