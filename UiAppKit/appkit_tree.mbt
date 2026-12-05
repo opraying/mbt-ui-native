@@ -1,0 +1,620 @@
+///|
+fn refresh_button_tint(node : AppKitNode) -> Unit {
+  guard node.button is Some(btn) else { return }
+  if node.kind == RowButton {
+    return
+  }
+  if is_filled_button_variant(node.button_variant) {
+    btn.set_content_tint_color(Some(@AppKit.NSColor::white_color()))
+  } else {
+    btn.set_content_tint_color(Some(resolve_color(node.color)))
+  }
+}
+
+///|
+fn layout_text_child(node : AppKitNode, w : Double, h : Double) -> Unit {
+  guard node.field is Some(tf) else { return }
+  let pad = node.insets
+  let inner_w = (w - pad.left - pad.right).max(0.0)
+  let inner_h = (h - pad.top - pad.bottom).max(0.0)
+  if node.kind == Label && node.wrap_mode != Wrap {
+    tf.set_preferred_max_layout_width(0.0)
+    let fit = tf
+      .as_nscontrol()
+      .size_that_fits(@CoreFoundation.CGSize::new(inner_w.max(1.0), 10000.0))
+    let text_h = if inner_h > 0.0 {
+      fit.height.ceil().min(inner_h)
+    } else {
+      0.0
+    }
+    let y_off = pad.top + ((inner_h - text_h) / 2.0).max(0.0)
+    tf
+    .as_nsview()
+    .set_frame(@CoreFoundation.CGRect::new(pad.left, y_off, inner_w, text_h))
+  } else {
+    tf.set_preferred_max_layout_width(inner_w.max(1.0))
+    tf
+    .as_nsview()
+    .set_frame(@CoreFoundation.CGRect::new(pad.left, pad.top, inner_w, inner_h))
+  }
+}
+
+///|
+fn measure_switch_parts(
+  sw : @AppKit.NSSwitch,
+  title_tf : @AppKit.NSTextField?,
+) -> (Double, Double, Double, Double, Bool) {
+  let raw_sw = sw
+    .as_nscontrol()
+    .size_that_fits(@CoreFoundation.CGSize::new(10000.0, 10000.0))
+  let sw_w = if raw_sw.width > 0.0 { raw_sw.width.ceil() } else { 38.0 }
+  let sw_h = if raw_sw.height > 0.0 { raw_sw.height.ceil() } else { 22.0 }
+  match title_tf {
+    Some(tf) if !tf.text().is_empty() => {
+      let raw_tf = tf
+        .as_nscontrol()
+        .size_that_fits(@CoreFoundation.CGSize::new(10000.0, 10000.0))
+      (sw_w, sw_h, raw_tf.width.ceil(), raw_tf.height.ceil(), true)
+    }
+    _ => (sw_w, sw_h, 0.0, 0.0, false)
+  }
+}
+
+///|
+fn layout_switch_children(node : AppKitNode, w : Double, h : Double) -> Unit {
+  guard node.switch_ is Some(sw) else { return }
+  let (sw_w, sw_h, _tf_w, tf_h, has_title) = measure_switch_parts(
+    sw,
+    node.field,
+  )
+  let sw_y = ((h - sw_h) / 2.0).max(0.0)
+  sw.as_nsview().set_frame(@CoreFoundation.CGRect::new(0.0, sw_y, sw_w, sw_h))
+  match node.field {
+    Some(tf) =>
+      if has_title {
+        let tf_x = sw_w + 8.0
+        let tf_avail_w = (w - tf_x).max(0.0)
+        let eff_tf_h = tf_h.min(h).max(0.0)
+        let tf_y = ((h - eff_tf_h) / 2.0).max(0.0)
+        tf
+        .as_nsview()
+        .set_frame(
+          @CoreFoundation.CGRect::new(tf_x, tf_y, tf_avail_w, eff_tf_h),
+        )
+      } else {
+        tf
+        .as_nsview()
+        .set_frame(@CoreFoundation.CGRect::new(0.0, 0.0, 0.0, 0.0))
+      }
+    None => ()
+  }
+}
+
+///|
+fn AppKitSurface::create_node(
+  self : AppKitSurface,
+  kind : @UiNative.NativeKind,
+) -> Int32 {
+  let id = self.next_node_id.val
+  self.next_node_id.val = id + 1
+
+  let node : AppKitNode = match kind {
+    Root | VStack | HStack | ZStack | Grid => {
+      let v = make_flipped_container_view()
+      make_base_node(id, kind, v)
+    }
+    Spacer => {
+      // Bare FlippedContainerView: zero subviews, zero layer, 100% transparent.
+      let v = make_flipped_container_view()
+      make_base_node(id, kind, v)
+    }
+    Scroll => {
+      let sv = @AppKit.NSScrollView::new()
+      sv.set_has_vertical_scroller(true)
+      sv.set_has_horizontal_scroller(false)
+      sv.set_autohides_scrollers(true)
+      sv.set_draws_background(false)
+      let clip = make_flipped_clip_view()
+      clip.set_draws_background(false)
+      sv.set_content_view(clip)
+      let doc_view = make_flipped_container_view()
+      sv.set_document_view(Some(doc_view))
+      clip.as_nsview().set_posts_bounds_changed_notifications(true)
+      let base = make_base_node(id, kind, sv.as_nsview(), content_view=doc_view)
+      let applying = base.applying
+      let bounds_name = @AppKit.ns_view_bounds_did_change_notification().unwrap_or(
+        "NSViewBoundsDidChangeNotification",
+      )
+      base.subs.push(
+        @Foundation.NSNotificationCenter::default_center().on_notification(
+          bounds_name,
+          object=clip.as_nsobject(),
+          fn(_) {
+            if !applying.val {
+              let b = clip.as_nsview().bounds()
+              self.emit_event(id, Scroll(b.origin.x, b.origin.y))
+            }
+          },
+        ),
+      )
+      { ..base, scroll_view: Some(sv), clip_view: Some(clip), }
+    }
+    Divider => {
+      let bx = @AppKit.NSBox::new()
+      bx.set_box_type(@AppKit.NSBoxType::separator())
+      make_base_node(id, kind, bx.as_nsview())
+    }
+    Popover => {
+      let btn = @AppKit.NSButton::button_with_title("")
+      btn.set_bordered(false)
+      btn.set_content_tint_color(Some(resolve_color(Primary)))
+      let pop = @AppKit.NSPopover::new()
+      pop.set_behavior(@AppKit.NSPopoverBehavior::transient())
+      let vc = @AppKit.NSViewController::new()
+      let pop_content = make_flipped_container_view()
+      vc.set_view(pop_content)
+      pop.set_content_view_controller(Some(vc))
+      let base = make_base_node(
+        id,
+        kind,
+        btn.as_nsview(),
+        content_view=pop_content,
+      )
+      let applying = base.applying
+      base.subs.push(btn.on_click(fn(_) { self.emit_event(id, Press) }))
+      let close_name = @AppKit.ns_popover_did_close_notification().unwrap_or(
+        "NSPopoverDidCloseNotification",
+      )
+      base.subs.push(
+        @Foundation.NSNotificationCenter::default_center().on_notification(
+          close_name,
+          object=pop.as_nsobject(),
+          fn(_) {
+            if !applying.val {
+              match self.nodes.get(id) {
+                Some(n) => n.want_open = false
+                None => ()
+              }
+              self.emit_event(id, Dismiss)
+            }
+          },
+        ),
+      )
+      {
+        ..base,
+        button: Some(btn),
+        popover: Some(pop),
+        button_variant: "plain",
+      }
+    }
+    Label => {
+      let host = make_flipped_container_view()
+      let tf = @AppKit.NSTextField::label("")
+      tf.set_maximum_number_of_lines(1L)
+      tf
+      .as_nscontrol()
+      .set_line_break_mode(@AppKit.NSLineBreakMode::by_truncating_tail())
+      host.add_subview(tf.as_nsview())
+      let base = make_base_node(id, kind, host)
+      { ..base, field: Some(tf), }
+    }
+    Paragraph => {
+      let host = make_flipped_container_view()
+      let tf = @AppKit.NSTextField::wrapping_label_with_string("")
+      tf.set_selectable(true)
+      host.add_subview(tf.as_nsview())
+      let base = make_base_node(id, kind, host)
+      { ..base, field: Some(tf), wrap_mode: Wrap, }
+    }
+    Icon => {
+      let iv = @AppKit.NSImageView::new()
+      iv.set_image_scaling(
+        @AppKit.NSImageScaling::scale_proportionally_up_or_down(),
+      )
+      iv.set_content_tint_color(Some(resolve_color(Primary)))
+      let base = make_base_node(id, kind, iv.as_nsview())
+      { ..base, image_view: Some(iv), }
+    }
+    Button => {
+      let btn = @AppKit.NSButton::button_with_title("")
+      btn.set_content_tint_color(Some(resolve_color(Primary)))
+      let base = make_base_node(id, kind, btn.as_nsview())
+      base.subs.push(btn.on_click(fn(_) { self.emit_event(id, Press) }))
+      { ..base, button: Some(btn), }
+    }
+    RowButton => {
+      let host = make_flipped_container_view()
+      let hit = @AppKit.NSButton::button_with_title("")
+      hit.set_bordered(false)
+      host.add_subview(hit.as_nsview())
+      let base = make_base_node(id, kind, host)
+      base.subs.push(hit.on_click(fn(_) { self.emit_event(id, Press) }))
+      { ..base, button: Some(hit), }
+    }
+    Checkbox => {
+      let btn = @AppKit.NSButton::checkbox_with_title("")
+      let base = make_base_node(id, kind, btn.as_nsview())
+      let applying = base.applying
+      base.subs.push(
+        btn.on_click(fn(b) {
+          if !applying.val {
+            self.emit_event(id, ChangeBool(b.state() == 1L))
+          }
+        }),
+      )
+      { ..base, button: Some(btn), }
+    }
+    Switch => {
+      let host = make_flipped_container_view()
+      let sw = @AppKit.NSSwitch::new()
+      let title_tf = @AppKit.NSTextField::label("")
+      title_tf.as_nsview().set_hidden(true)
+      host.add_subview(sw.as_nsview())
+      host.add_subview(title_tf.as_nsview())
+      let base = make_base_node(id, kind, host)
+      let applying = base.applying
+      base.subs.push(
+        sw
+        .as_nscontrol()
+        .on_action(fn(_) {
+          if !applying.val {
+            self.emit_event(id, ChangeBool(sw.state() == 1L))
+          }
+        }),
+      )
+      { ..base, switch_: Some(sw), field: Some(title_tf), }
+    }
+    Segmented => {
+      let seg = @AppKit.NSSegmentedControl::new()
+      let base = make_base_node(id, kind, seg.as_nsview())
+      let applying = base.applying
+      base.subs.push(
+        seg
+        .as_nscontrol()
+        .on_action(fn(_) {
+          if !applying.val {
+            match self.nodes.get(id) {
+              Some(n) => {
+                let idx = seg.selected_segment().to_int()
+                if idx >= 0 && idx < n.items.length() {
+                  let sel_id = n.items[idx].0
+                  n.selected_id = sel_id
+                  self.emit_event(id, ChangeStr(sel_id))
+                }
+              }
+              None => ()
+            }
+          }
+        }),
+      )
+      { ..base, segmented: Some(seg), }
+    }
+    MenuButton => {
+      let btn = @AppKit.NSButton::button_with_title("")
+      btn.set_bordered(true)
+      btn.set_bezel_style(@AppKit.NSBezelStyle::toolbar())
+      btn.set_content_tint_color(Some(resolve_color(Primary)))
+      let base = make_base_node(id, kind, btn.as_nsview())
+      base.subs.push(
+        btn.on_click(fn(b) {
+          match self.nodes.get(id) {
+            Some(n) => {
+              for ms in n.menu_subs {
+                ms.cancel()
+              }
+              n.menu_subs.clear()
+              let menu = @AppKit.NSMenu::new_popup()
+              for pair in n.items {
+                let (item_id, item_label) = pair
+                let sub = menu.add_action_item(item_label, fn(_) {
+                  self.emit_event(id, ChangeStr(item_id))
+                })
+                n.menu_subs.push(sub)
+              }
+              let h = b.as_nsview().bounds().size.height
+              ignore(menu.popup_in_view(b.as_nsview(), 0.0, h + 4.0))
+            }
+            None => ()
+          }
+        }),
+      )
+      { ..base, button: Some(btn), button_variant: "toolbar", }
+    }
+    SearchField => {
+      let sf = @AppKit.NSSearchField::new()
+      let tf = sf.as_nstextfield()
+      let base = make_base_node(id, kind, tf.as_nsview())
+      let applying = base.applying
+      base.subs.push(
+        tf.on_change(fn(_, txt) {
+          if !applying.val {
+            match self.nodes.get(id) {
+              Some(n) => n.last_text_value = txt
+              None => ()
+            }
+            self.emit_event(id, Edit(txt))
+          }
+        }),
+      )
+      base.subs.push(
+        tf.on_submit(fn(txt) {
+          if !applying.val {
+            let changed = match self.nodes.get(id) {
+              Some(n) =>
+                if n.last_text_value != txt {
+                  n.last_text_value = txt
+                  true
+                } else {
+                  false
+                }
+              None => false
+            }
+            if changed {
+              self.emit_event(id, Edit(txt))
+            }
+            if !txt.is_empty() {
+              self.emit_event(id, KeyDown("Enter"))
+            }
+          }
+        }),
+      )
+      self.attach_field_focus_notifications(id, base, tf)
+      { ..base, field: Some(tf), }
+    }
+    TextField => {
+      let tf = @AppKit.NSTextField::text_field_with_string("")
+      let base = make_base_node(id, kind, tf.as_nsview())
+      let applying = base.applying
+      base.subs.push(
+        tf.on_change(fn(_, txt) {
+          if !applying.val {
+            match self.nodes.get(id) {
+              Some(n) => n.last_text_value = txt
+              None => ()
+            }
+            self.emit_event(id, Edit(txt))
+          }
+        }),
+      )
+      base.subs.push(
+        tf.on_submit(fn(txt) {
+          if !applying.val {
+            let changed = match self.nodes.get(id) {
+              Some(n) =>
+                if n.last_text_value != txt {
+                  n.last_text_value = txt
+                  true
+                } else {
+                  false
+                }
+              None => false
+            }
+            if changed {
+              self.emit_event(id, Edit(txt))
+            }
+            self.emit_event(id, KeyDown("Enter"))
+          }
+        }),
+      )
+      self.attach_field_focus_notifications(id, base, tf)
+      { ..base, field: Some(tf), }
+    }
+    Slider => {
+      let sl = @AppKit.NSSlider::slider_with_value(
+        0.0,
+        min_value=0.0,
+        max_value=1.0,
+      )
+      sl.as_nscontrol().set_continuous(true)
+      let base = make_base_node(id, kind, sl.as_nsview())
+      let applying = base.applying
+      base.subs.push(
+        sl
+        .as_nscontrol()
+        .on_action(fn(_) {
+          if !applying.val {
+            match self.nodes.get(id) {
+              Some(n) => {
+                let raw = sl.as_nscontrol().double_value()
+                let val = snap_slider_value(
+                  raw,
+                  n.slider_min,
+                  n.slider_max,
+                  n.slider_step,
+                )
+                if val != raw {
+                  applying.val = true
+                  sl.as_nscontrol().set_double_value(val)
+                  applying.val = false
+                }
+                self.emit_event(id, ChangeNum(val))
+              }
+              None => ()
+            }
+          }
+        }),
+      )
+      { ..base, slider: Some(sl), }
+    }
+    Progress => {
+      let prog = @AppKit.NSProgressIndicator::new()
+      prog.set_style(@AppKit.NSProgressIndicatorStyle::bar())
+      prog.set_indeterminate(false)
+      prog.set_min_value(0.0)
+      prog.set_max_value(1.0)
+      prog.set_double_value(0.0)
+      let base = make_base_node(id, kind, prog.as_nsview())
+      { ..base, progress: Some(prog), }
+    }
+    Image => {
+      let iv = @AppKit.NSImageView::new()
+      iv.set_image_scaling(
+        @AppKit.NSImageScaling::scale_proportionally_up_or_down(),
+      )
+      iv.as_nsview().set_wants_layer(true)
+      let base = make_base_node(id, kind, iv.as_nsview())
+      { ..base, image_view: Some(iv), }
+    }
+    RefreshControl => {
+      let prog = @AppKit.NSProgressIndicator::new()
+      prog.set_style(@AppKit.NSProgressIndicatorStyle::spinning())
+      prog.set_indeterminate(true)
+      prog.as_nsview().set_hidden(true)
+      let base = make_base_node(id, kind, prog.as_nsview())
+      { ..base, progress: Some(prog), }
+    }
+    Custom(_) => {
+      let view = make_flipped_container_view()
+      make_base_node(id, kind, view)
+    }
+  }
+  self.nodes[id] = node
+  id
+}
+
+///|
+fn remove_child_id(children : Array[Int32], child_id : Int32) -> Unit {
+  let mut idx = -1
+  for i in 0..<children.length() {
+    if children[i] == child_id {
+      idx = i
+      break
+    }
+  }
+  if idx >= 0 {
+    ignore(children.remove(idx))
+  }
+}
+
+///|
+fn AppKitSurface::detach_node(self : AppKitSurface, node_id : Int32) -> Unit {
+  guard self.nodes.get(node_id) is Some(node) else { return }
+  if node.parent_id >= 0 {
+    match self.nodes.get(node.parent_id) {
+      Some(parent) => remove_child_id(parent.children, node_id)
+      None => ()
+    }
+    node.parent_id = -1
+  }
+  node.view.remove_from_superview()
+}
+
+///|
+fn AppKitSurface::insert_before(
+  self : AppKitSurface,
+  parent_id : Int32,
+  child_id : Int32,
+  before_id : Int32?,
+) -> Unit {
+  guard self.nodes.get(parent_id) is Some(parent) else { return }
+  guard self.nodes.get(child_id) is Some(child) else { return }
+  if child.parent_id >= 0 {
+    self.detach_node(child_id)
+  }
+
+  let mut logical_idx = parent.children.length()
+  match before_id {
+    Some(bid) =>
+      for i in 0..<parent.children.length() {
+        if parent.children[i] == bid {
+          logical_idx = i
+          break
+        }
+      }
+    None => ()
+  }
+  if logical_idx < parent.children.length() {
+    parent.children.insert(logical_idx, child_id)
+  } else {
+    parent.children.push(child_id)
+  }
+
+  let host = parent.content_view
+  let relative_view : @AppKit.NSView? = match before_id {
+    Some(bid) =>
+      match self.nodes.get(bid) {
+        Some(before_node) => Some(before_node.view)
+        None => None
+      }
+    None =>
+      if parent.kind == RowButton {
+        match parent.button {
+          Some(hit) => Some(hit.as_nsview())
+          None => None
+        }
+      } else if parent.kind != Scroll {
+        match parent.border_box {
+          Some(bx) => Some(bx.as_nsview())
+          None => None
+        }
+      } else {
+        None
+      }
+  }
+  match relative_view {
+    Some(rel) =>
+      host.add_subview_positioned(
+        child.view,
+        @AppKit.NSWindowOrderingMode::below(),
+        relative_to=rel,
+      )
+    None => host.add_subview(child.view)
+  }
+  child.parent_id = parent_id
+}
+
+///|
+fn AppKitSurface::destroy_node(self : AppKitSurface, node_id : Int32) -> Unit {
+  self.detach_node(node_id)
+  match self.nodes.get(node_id) {
+    Some(node) => {
+      match node.popover {
+        Some(pop) => {
+          node.want_open = false
+          if pop.is_shown() {
+            node.applying.val = true
+            pop.close()
+            node.applying.val = false
+          }
+        }
+        None => ()
+      }
+      match node.backdrop_view {
+        Some(bv) => bv.remove_from_superview()
+        None => ()
+      }
+      match node.border_box {
+        Some(bx) => bx.as_nsview().remove_from_superview()
+        None => ()
+      }
+      match node.hover_sub {
+        Some(sub) => {
+          sub.cancel()
+          node.hover_sub = None
+        }
+        None => ()
+      }
+      for sub in node.subs {
+        sub.cancel()
+      }
+      node.subs.clear()
+      for sub in node.menu_subs {
+        sub.cancel()
+      }
+      node.menu_subs.clear()
+      if !node.testid.is_empty() {
+        match self.by_testid.get(node.testid) {
+          Some(existing_id) if existing_id == node_id =>
+            self.by_testid.remove(node.testid)
+          _ => ()
+        }
+      }
+      if self.focused_node == Some(node_id) {
+        self.focused_node = None
+      }
+      node.listener = None
+      self.nodes.remove(node_id)
+    }
+    None => ()
+  }
+}

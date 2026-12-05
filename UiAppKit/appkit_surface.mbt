@@ -1,0 +1,487 @@
+///|
+/// Pure-MoonBit macOS AppKit host driver (`AppKitSurface`) implementing
+/// `UiNativeReconciler.HostOps[Int32]` with pure frame-driven `opraying/taffy`
+/// positioning (`engine_layout = true`) across all 22 `NativeKind`s and 49
+/// `NativeProp`s, plus E2E inspection helpers and TCC-free Retina PNG capture.
+
+///|
+priv struct AppKitNode {
+  id : Int32
+  kind : @UiNative.NativeKind
+  view : @AppKit.NSView
+  content_view : @AppKit.NSView
+  scroll_view : @AppKit.NSScrollView?
+  clip_view : @AppKit.NSClipView?
+  field : @AppKit.NSTextField?
+  button : @AppKit.NSButton?
+  switch_ : @AppKit.NSSwitch?
+  image_view : @AppKit.NSImageView?
+  segmented : @AppKit.NSSegmentedControl?
+  slider : @AppKit.NSSlider?
+  progress : @AppKit.NSProgressIndicator?
+  popover : @AppKit.NSPopover?
+  mut backdrop_view : @AppKit.NSView?
+  mut border_box : @AppKit.NSBox?
+  mut surface_token : @UiNative.SurfaceToken
+  mut corner_radius : Double
+  mut has_border : Bool
+  mut insets : @UiNative.Insets
+  mut wrap_mode : @UiNative.WrapMode
+  mut popover_width : Double
+  mut popover_height : Double
+  mut want_open : Bool
+  mut items : Array[(String, String)]
+  mut selected_id : String
+  mut text_role : @UiNative.TextRole
+  mut font_size : Double
+  mut font_weight : @UiNative.FontWeight?
+  mut color : @UiNative.ColorToken
+  mut button_variant : String
+  mut button_title : String
+  mut button_symbol : String
+  mut last_text_value : String
+  mut slider_min : Double
+  mut slider_max : Double
+  mut slider_step : Double
+  mut last_frame : @Taffy.Rect
+  mut opacity : Double
+  mut translate_x : Double
+  mut translate_y : Double
+  mut scale_x : Double
+  mut scale_y : Double
+  mut image_intrinsic_w : Double
+  mut image_intrinsic_h : Double
+  mut parent_id : Int32
+  children : Array[Int32]
+  mut testid : String
+  props : Map[String, @UiNativeReconciler.NativeProp]
+  mut listener : ((@UiNativeReconciler.NativeEvent) -> Unit)?
+  applying : Ref[Bool]
+  subs : Array[@Objc2Runtime.Subscription]
+  menu_subs : Array[@Objc2Runtime.Subscription]
+  mut hover_enabled : Bool
+  mut tracked_states : UInt32
+  mut hover_sub : @Objc2Runtime.Subscription?
+}
+
+///|
+/// Live macOS AppKit host surface driving an `NSWindow` for `opraying/ui-native`.
+pub struct AppKitSurface {
+  priv window : @AppKit.NSWindow
+  priv nodes : Map[Int32, AppKitNode]
+  priv by_testid : Map[String, Int32]
+  priv next_node_id : Ref[Int32]
+  priv mut window_title : String
+  priv mut last_clipboard : String
+  priv mut last_shared : String
+  priv mut vibrate_count : Int32
+  priv mut focused_node : Int32?
+  priv mut flush_timer : @Foundation.NSTimer?
+  priv mut frame_timer : @Foundation.NSTimer?
+  priv custom_views : Map[String, @UiNativeReconciler.CustomViewSpec[Int32]]
+  priv mut share_handler : ((String) -> Bool)?
+  priv window_subs : Array[@Objc2Runtime.Subscription]
+  priv mut closed : Bool
+}
+
+///|
+fn make_base_node(
+  id : Int32,
+  kind : @UiNative.NativeKind,
+  view : @AppKit.NSView,
+  content_view? : @AppKit.NSView,
+) -> AppKitNode {
+  {
+    id,
+    kind,
+    view,
+    content_view: content_view.unwrap_or(view),
+    scroll_view: None,
+    clip_view: None,
+    field: None,
+    button: None,
+    switch_: None,
+    image_view: None,
+    segmented: None,
+    slider: None,
+    progress: None,
+    popover: None,
+    backdrop_view: None,
+    border_box: None,
+    surface_token: None,
+    corner_radius: 0.0,
+    has_border: false,
+    insets: @UiNative.Insets::zero(),
+    wrap_mode: NoWrap,
+    popover_width: 290.0,
+    popover_height: 200.0,
+    want_open: false,
+    items: [],
+    selected_id: "",
+    text_role: Body,
+    font_size: 0.0,
+    font_weight: None,
+    color: Primary,
+    button_variant: "",
+    button_title: "",
+    button_symbol: "",
+    last_text_value: "",
+    slider_min: 0.0,
+    slider_max: 1.0,
+    slider_step: 0.0,
+    last_frame: @Taffy.Rect::new(x=0.0, y=0.0, w=0.0, h=0.0),
+    opacity: 1.0,
+    translate_x: 0.0,
+    translate_y: 0.0,
+    scale_x: 1.0,
+    scale_y: 1.0,
+    image_intrinsic_w: 0.0,
+    image_intrinsic_h: 0.0,
+    parent_id: -1,
+    children: [],
+    testid: "",
+    props: Map([]),
+    listener: None,
+    applying: { val: false, },
+    subs: [],
+    menu_subs: [],
+    hover_enabled: false,
+    tracked_states: 0U,
+    hover_sub: None,
+  }
+}
+
+///|
+/// Create a new `AppKitSurface` attached to `window`'s content view.
+pub fn AppKitSurface::new(window : @AppKit.NSWindow) -> AppKitSurface {
+  let content = match window.content_view() {
+    Some(cv) => cv
+    None => {
+      let v = @AppKit.NSView::with_frame(
+        @CoreFoundation.CGRect::new(0.0, 0.0, 1280.0, 800.0),
+      )
+      window.set_view(view=v)
+      v
+    }
+  }
+  let root_view = make_flipped_container_view()
+  content.add_subview(root_view)
+  root_view.fill_superview()
+  let b = content.bounds()
+
+  let root_base = make_base_node(0, Root, root_view)
+  let root_node : AppKitNode = {
+    ..root_base,
+    last_frame: @Taffy.Rect::new(
+      x=b.origin.x,
+      y=b.origin.y,
+      w=b.size.width,
+      h=b.size.height,
+    ),
+    testid: "root",
+  }
+  let nodes : Map[Int32, AppKitNode] = Map([])
+  nodes[0] = root_node
+  {
+    window,
+    nodes,
+    by_testid: Map([]),
+    next_node_id: { val: 1, },
+    window_title: window.title(),
+    last_clipboard: "",
+    last_shared: "",
+    vibrate_count: 0,
+    focused_node: None,
+    flush_timer: None,
+    frame_timer: None,
+    custom_views: Map([]),
+    share_handler: None,
+    window_subs: [],
+    closed: false,
+  }
+}
+
+///|
+/// Register a custom native view implementation (`define_view`) for `NativeKind::Custom(name)`.
+pub fn AppKitSurface::define_view(
+  self : AppKitSurface,
+  name : String,
+  spec : @UiNativeReconciler.CustomViewSpec[Int32],
+) -> Unit {
+  self.custom_views[name] = spec
+}
+
+///|
+/// Register an optional custom share callback (e.g. for headless tests instead of presenting `NSSharingServicePicker`).
+pub fn AppKitSurface::set_share_handler(
+  self : AppKitSurface,
+  handler : ((String) -> Bool)?,
+) -> Unit {
+  self.share_handler = handler
+}
+
+///|
+/// Return the last text/JSON payload passed to `share` on this surface.
+pub fn AppKitSurface::last_shared(self : AppKitSurface) -> String {
+  self.last_shared
+}
+
+///|
+/// Return the number of `vibrate` / haptic invocations performed on this surface.
+pub fn AppKitSurface::vibrate_count(self : AppKitSurface) -> Int32 {
+  self.vibrate_count
+}
+
+///|
+/// Return the underlying `NSWindow` managed by `self`.
+pub fn AppKitSurface::window(self : AppKitSurface) -> @AppKit.NSWindow {
+  self.window
+}
+
+///|
+fn AppKitSurface::add_window_sub(
+  self : AppKitSurface,
+  sub : @Objc2Runtime.Subscription,
+) -> Unit {
+  self.window_subs.push(sub)
+}
+
+///|
+fn AppKitSurface::sync_root_frame(self : AppKitSurface) -> Unit {
+  match (self.window.content_view(), self.nodes.get(0)) {
+    (Some(cv), Some(root_node)) => {
+      let b = cv.bounds()
+      root_node.view.set_frame(b)
+      root_node.last_frame = @Taffy.Rect::new(
+        x=b.origin.x,
+        y=b.origin.y,
+        w=b.size.width,
+        h=b.size.height,
+      )
+    }
+    _ => ()
+  }
+}
+
+///|
+fn AppKitSurface::emit_event(
+  self : AppKitSurface,
+  node_id : Int32,
+  event : @UiNativeReconciler.NativeEvent,
+) -> Unit {
+  if self.closed {
+    return
+  }
+  match self.nodes.get(node_id) {
+    Some(node) =>
+      match node.listener {
+        Some(cb) => cb(event)
+        None => ()
+      }
+    None => ()
+  }
+}
+
+///|
+fn AppKitSurface::schedule_frame(
+  self : AppKitSurface,
+  frame_cb : () -> Unit,
+) -> Unit {
+  if self.closed {
+    return
+  }
+  match self.frame_timer {
+    Some(old) => old.invalidate()
+    None => ()
+  }
+  let timer = @Foundation.NSTimer::scheduled_timer_with_time_interval_repeats(
+    0.0166667,
+    false,
+    block=fn(_t) {
+      self.frame_timer = None
+      if !self.closed {
+        frame_cb()
+      }
+    },
+  )
+  self.frame_timer = Some(timer)
+  @Foundation.NSRunLoop::main_run_loop().add_timer(
+    timer,
+    for_mode="kCFRunLoopCommonModes",
+  )
+}
+
+///|
+fn AppKitSurface::schedule_flush(
+  self : AppKitSurface,
+  flush_cb : () -> Unit,
+) -> Unit {
+  if self.closed {
+    return
+  }
+  match self.flush_timer {
+    Some(old) => old.invalidate()
+    None => ()
+  }
+  let timer = @Foundation.NSTimer::scheduled_timer_with_time_interval_repeats(
+    0.0,
+    false,
+    block=fn(_t) {
+      self.flush_timer = None
+      if !self.closed {
+        flush_cb()
+      }
+    },
+  )
+  self.flush_timer = Some(timer)
+  @Foundation.NSRunLoop::main_run_loop().add_timer(
+    timer,
+    for_mode="kCFRunLoopCommonModes",
+  )
+}
+
+///|
+fn AppKitSurface::commit(self : AppKitSurface) -> Unit {
+  if self.closed {
+    return
+  }
+  // Open any popovers requested open after layout_popover_subpass has sized them.
+  for _, node in self.nodes {
+    if node.kind == Popover && node.want_open {
+      try_open_popover(node)
+    }
+  }
+}
+
+fn AppKitSurface::attach_field_focus_notifications(
+  self : AppKitSurface,
+  id : Int32,
+  node : AppKitNode,
+  tf : @AppKit.NSTextField,
+) -> Unit {
+  match @AppKit.ns_control_text_did_begin_editing_notification() {
+    Some(name) =>
+      node.subs.push(
+        @Foundation.NSNotificationCenter::default_center().on_notification(
+          name,
+          object=tf.as_nsobject(),
+          fn(_) {
+            if self.focused_node != Some(id) {
+              match self.focused_node {
+                Some(prev) => self.emit_event(prev, Focus(false))
+                None => ()
+              }
+              self.focused_node = Some(id)
+              self.emit_event(id, Focus(true))
+            }
+          },
+        ),
+      )
+    None => ()
+  }
+  match @AppKit.ns_control_text_did_end_editing_notification() {
+    Some(name) =>
+      node.subs.push(
+        @Foundation.NSNotificationCenter::default_center().on_notification(
+          name,
+          object=tf.as_nsobject(),
+          fn(_) {
+            if self.focused_node == Some(id) {
+              self.focused_node = None
+              self.emit_event(id, Focus(false))
+            }
+          },
+        ),
+      )
+    None => ()
+  }
+}
+
+///|
+fn AppKitSurface::sync_hover_tracking(
+  self : AppKitSurface,
+  node : AppKitNode,
+) -> Unit {
+  let want = node.hover_enabled ||
+    (node.tracked_states & @UiNativeReconciler.TRACKED_STATE_HOVERED) != 0U
+  if !want {
+    match node.hover_sub {
+      Some(sub) => {
+        sub.cancel()
+        node.hover_sub = None
+      }
+      None => ()
+    }
+    return
+  }
+  if node.hover_sub is Some(_) {
+    return
+  }
+  let node_id = node.id
+  let sub = node.view.on_mouse_tracking(
+    on_entered=fn(_) { self.emit_event(node_id, Hover(true)) },
+    on_exited=fn(_) { self.emit_event(node_id, Hover(false)) },
+  )
+  node.hover_sub = Some(sub)
+}
+
+///|
+fn AppKitSurface::set_tracked_states(
+  self : AppKitSurface,
+  node_id : Int32,
+  mask : UInt32,
+) -> Unit {
+  match self.nodes.get(node_id) {
+    Some(node) =>
+      if node.tracked_states != mask {
+        node.tracked_states = mask
+        self.sync_hover_tracking(node)
+      }
+    None => ()
+  }
+}
+
+///|
+/// Tear down all live AppKit widgets, cancel subscriptions, and invalidate pending timers.
+pub fn AppKitSurface::close(self : AppKitSurface) -> Unit {
+  if self.closed {
+    return
+  }
+  self.closed = true
+  match self.flush_timer {
+    Some(t) => {
+      t.invalidate()
+      self.flush_timer = None
+    }
+    None => ()
+  }
+  match self.frame_timer {
+    Some(t) => {
+      t.invalidate()
+      self.frame_timer = None
+    }
+    None => ()
+  }
+  for sub in self.window_subs {
+    sub.cancel()
+  }
+  self.window_subs.clear()
+  let ids : Array[Int32] = []
+  for id, _ in self.nodes {
+    if id != 0 {
+      ids.push(id)
+    }
+  }
+  for id in ids {
+    self.destroy_node(id)
+  }
+  match self.nodes.get(0) {
+    Some(root) => {
+      root.children.clear()
+      root.view.remove_from_superview()
+    }
+    None => ()
+  }
+  self.by_testid.clear()
+  self.focused_node = None
+}

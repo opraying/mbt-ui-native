@@ -1,0 +1,605 @@
+///|
+fn refresh_text_style(node : AppKitNode) -> Unit {
+  guard node.field is Some(tf) else { return }
+  tf
+  .as_nscontrol()
+  .set_font(
+    Some(resolve_font(node.text_role, node.font_size, node.font_weight)),
+  )
+  tf.set_text_color(Some(resolve_color(node.color)))
+  if (node.kind == Label || node.kind == Paragraph) &&
+    (node.last_frame.w > 0.0 || node.last_frame.h > 0.0) {
+    layout_text_child(node, node.last_frame.w, node.last_frame.h)
+  }
+}
+
+///|
+fn sync_segmented_selection(
+  node : AppKitNode,
+  seg : @AppKit.NSSegmentedControl,
+) -> Unit {
+  if node.selected_id.is_empty() {
+    return
+  }
+  let mut target = -1L
+  for i in 0..<node.items.length() {
+    if node.items[i].0 == node.selected_id {
+      target = i.to_int64()
+      break
+    }
+  }
+  if target >= 0L && seg.selected_segment() != target {
+    node.applying.val = true
+    seg.set_selected_segment(target)
+    node.applying.val = false
+  }
+}
+
+///|
+fn try_open_popover(node : AppKitNode) -> Unit {
+  guard node.popover is Some(pop) else { return }
+  guard node.button is Some(btn) else { return }
+  if pop.is_shown() {
+    return
+  }
+  let anchor = btn.as_nsview()
+  guard anchor.window() is Some(_) else { return }
+  let w = if node.popover_width > 0.0 { node.popover_width } else { 240.0 }
+  let h = if node.popover_height > 0.0 { node.popover_height } else { 120.0 }
+  node.content_view.set_frame(@CoreFoundation.CGRect::new(0.0, 0.0, w, h))
+  pop.set_content_size(@CoreFoundation.CGSize::new(w, h))
+  pop.show_relative_to_rect(
+    anchor.bounds(),
+    of_view=anchor,
+    preferred_edge=@Foundation.NSRectEdge::max_y(),
+  )
+}
+
+///|
+fn AppKitSurface::set_prop(
+  self : AppKitSurface,
+  node_id : Int32,
+  prop : @UiNativeReconciler.NativeProp,
+) -> Unit {
+  guard self.nodes.get(node_id) is Some(node) else { return }
+  node.props[prop.key()] = prop
+
+  match prop {
+    TestId(id_str) => {
+      if !node.testid.is_empty() {
+        match self.by_testid.get(node.testid) {
+          Some(existing) if existing == node_id =>
+            self.by_testid.remove(node.testid)
+          _ => ()
+        }
+      }
+      node.testid = id_str
+      if !id_str.is_empty() {
+        self.by_testid[id_str] = node_id
+      }
+    }
+    Tooltip(tip) =>
+      if tip.is_empty() {
+        node.view.set_tool_tip(None)
+      } else {
+        node.view.set_tool_tip(Some(@Foundation.NSString::of(tip)))
+      }
+    Padding(insets) => {
+      node.insets = insets
+      if (node.kind == Label || node.kind == Paragraph) &&
+        (node.last_frame.w > 0.0 || node.last_frame.h > 0.0) {
+        layout_text_child(node, node.last_frame.w, node.last_frame.h)
+      }
+    }
+    Align(a) =>
+      match node.field {
+        Some(tf) if node.kind == Label || node.kind == Paragraph =>
+          tf.as_nscontrol().set_alignment(resolve_text_alignment(a))
+        _ => ()
+      }
+    Wrap(w) => {
+      node.wrap_mode = w
+      if node.kind == Label {
+        match node.field {
+          Some(tf) =>
+            match w {
+              Wrap => {
+                tf.set_maximum_number_of_lines(0L)
+                tf
+                .as_nscontrol()
+                .set_line_break_mode(
+                  @AppKit.NSLineBreakMode::by_word_wrapping(),
+                )
+              }
+              NoWrap => {
+                tf.set_maximum_number_of_lines(1L)
+                tf
+                .as_nscontrol()
+                .set_line_break_mode(
+                  @AppKit.NSLineBreakMode::by_truncating_tail(),
+                )
+              }
+            }
+          None => ()
+        }
+        if node.last_frame.w > 0.0 || node.last_frame.h > 0.0 {
+          layout_text_child(node, node.last_frame.w, node.last_frame.h)
+        }
+      }
+    }
+    Width(w) => if node.kind == Popover && w > 0.0 { node.popover_width = w }
+    Height(h) => if node.kind == Popover && h > 0.0 { node.popover_height = h }
+    Spacing(_)
+    | Grow(_)
+    | FlexGrow(_)
+    | FlexShrink(_)
+    | FillCross(_)
+    | Justify(_)
+    | MinWidth(_)
+    | MaxWidth(_)
+    | MinHeight(_)
+    | MaxHeight(_)
+    | GridColumns(_)
+    | GridRows(_)
+    | RowGap(_)
+    | ColumnGap(_)
+    | TitlebarSafeArea(_)
+    | AnchorWidth(_) => ()
+    Vertical(v) =>
+      match node.slider {
+        Some(sl) => sl.set_vertical(v)
+        None => ()
+      }
+    Horizontal(h) =>
+      if node.kind == Scroll {
+        match node.scroll_view {
+          Some(sv) => {
+            sv.set_has_horizontal_scroller(h)
+            sv.set_has_vertical_scroller(!h)
+          }
+          None => ()
+        }
+      }
+    Surface(tok) =>
+      if node.kind != Spacer && node.surface_token != tok {
+        node.surface_token = tok
+        apply_surface_and_chrome(node)
+      }
+    CornerRadius(r) =>
+      if node.kind != Spacer {
+        node.corner_radius = if r > 0.0 { r } else { 0.0 }
+        let target = surface_target_view(node)
+        target.set_corner_radius(node.corner_radius)
+        match node.backdrop_view {
+          Some(bv) => bv.set_corner_radius(node.corner_radius)
+          None => ()
+        }
+        match node.border_box {
+          Some(bx) => bx.set_corner_radius(node.corner_radius)
+          None => ()
+        }
+      }
+    Border(b) =>
+      if node.kind != Spacer && node.has_border != b {
+        node.has_border = b
+        apply_surface_and_chrome(node)
+      }
+    Variant(v) => {
+      node.button_variant = v
+      match node.button {
+        Some(btn) if node.kind != RowButton && node.kind != Checkbox => {
+          configure_button_variant(btn, v, is_menu=node.kind == MenuButton)
+          refresh_button_tint(node)
+        }
+        _ => ()
+      }
+    }
+    TextRole(role) => {
+      node.text_role = role
+      refresh_text_style(node)
+    }
+    FontSize(sz) => {
+      node.font_size = sz
+      if node.kind == Icon {
+        ()
+      } else if node.kind == Checkbox ||
+        node.kind == Button ||
+        node.kind == MenuButton ||
+        node.kind == Popover {
+        match node.button {
+          Some(btn) => {
+            let eff = if sz > 0.0 { sz } else { 13.0 }
+            btn
+            .as_nscontrol()
+            .set_font(Some(@AppKit.NSFont::system_font_of_size(eff)))
+          }
+          None => ()
+        }
+      } else {
+        refresh_text_style(node)
+      }
+    }
+    FontWeight(w) => {
+      node.font_weight = Some(w)
+      refresh_text_style(node)
+    }
+    Color(c) => {
+      node.color = c
+      if node.kind == Icon {
+        match node.image_view {
+          Some(iv) => iv.set_content_tint_color(Some(resolve_color(c)))
+          None => ()
+        }
+      } else if node.kind == Button ||
+        node.kind == MenuButton ||
+        node.kind == Popover ||
+        node.kind == Checkbox {
+        refresh_button_tint(node)
+      } else {
+        refresh_text_style(node)
+      }
+    }
+    Selectable(sel) =>
+      match node.field {
+        Some(tf) if node.kind == Label || node.kind == Paragraph =>
+          tf.set_selectable(sel)
+        _ => ()
+      }
+    Text(txt) =>
+      match node.field {
+        Some(tf) =>
+          if tf.text() != txt {
+            tf.set_text(txt)
+            if (node.kind == Label || node.kind == Paragraph) &&
+              (node.last_frame.w > 0.0 || node.last_frame.h > 0.0) {
+              layout_text_child(node, node.last_frame.w, node.last_frame.h)
+            }
+          }
+        None => ()
+      }
+    Title(t) =>
+      if node.kind == Switch {
+        match node.field {
+          Some(tf) => {
+            tf.set_text(t)
+            tf.as_nsview().set_hidden(t.is_empty())
+            if node.last_frame.w > 0.0 || node.last_frame.h > 0.0 {
+              layout_switch_children(node, node.last_frame.w, node.last_frame.h)
+            }
+          }
+          None => ()
+        }
+      } else {
+        match node.button {
+          Some(btn) => {
+            node.button_title = t
+            btn.set_title(t)
+            if !node.button_symbol.is_empty() {
+              configure_button_symbol(btn, node.button_symbol, !t.is_empty())
+              refresh_button_tint(node)
+            }
+          }
+          None => ()
+        }
+      }
+    Value(v) =>
+      match node.field {
+        Some(tf) if node.kind == TextField || node.kind == SearchField =>
+          if !has_active_ime_marked_text(tf) && tf.text() != v {
+            node.applying.val = true
+            node.last_text_value = v
+            tf.set_text(v)
+            node.applying.val = false
+          }
+        Some(tf) => if tf.text() != v { tf.set_text(v) }
+        None => ()
+      }
+    NumValue(v) => {
+      match node.slider {
+        Some(sl) =>
+          if sl.as_nscontrol().double_value() != v {
+            node.applying.val = true
+            sl.as_nscontrol().set_double_value(v)
+            node.applying.val = false
+          }
+        None => ()
+      }
+      match node.progress {
+        Some(prog) => prog.set_double_value(v)
+        None => ()
+      }
+    }
+    Checked(b) => {
+      let target_state = if b { 1L } else { 0L }
+      if node.kind == Checkbox {
+        match node.button {
+          Some(btn) =>
+            if btn.state() != target_state {
+              node.applying.val = true
+              btn.set_state(target_state)
+              node.applying.val = false
+            }
+          None => ()
+        }
+      } else if node.kind == Switch {
+        match node.switch_ {
+          Some(sw) =>
+            if sw.state() != target_state {
+              node.applying.val = true
+              sw.set_state(target_state)
+              node.applying.val = false
+            }
+          None => ()
+        }
+      } else if node.kind == RefreshControl {
+        match node.progress {
+          Some(prog) => {
+            prog.as_nsview().set_hidden(!b)
+            if b {
+              prog.start_animation()
+            } else {
+              prog.stop_animation()
+            }
+          }
+          None => ()
+        }
+      }
+    }
+    Selected(sel_id) => {
+      node.selected_id = sel_id
+      match node.segmented {
+        Some(seg) => sync_segmented_selection(node, seg)
+        None => ()
+      }
+    }
+    Min(v) => {
+      node.slider_min = v
+      match node.slider {
+        Some(sl) => sl.set_min_value(v)
+        None => ()
+      }
+      match node.progress {
+        Some(prog) => prog.set_min_value(v)
+        None => ()
+      }
+    }
+    Max(v) => {
+      node.slider_max = v
+      match node.slider {
+        Some(sl) => sl.set_max_value(v)
+        None => ()
+      }
+      match node.progress {
+        Some(prog) => prog.set_max_value(v)
+        None => ()
+      }
+    }
+    Step(s) => {
+      node.slider_step = s
+      match node.slider {
+        Some(sl) => if s > 0.0 { sl.set_alt_increment_value(s) }
+        None => ()
+      }
+    }
+    Indeterminate(ind) =>
+      match node.progress {
+        Some(prog) => {
+          prog.set_indeterminate(ind)
+          if ind {
+            prog.start_animation()
+          } else {
+            prog.stop_animation()
+          }
+        }
+        None => ()
+      }
+    Placeholder(ph) =>
+      match node.field {
+        Some(tf) =>
+          tf.set_placeholder_string(
+            if ph.is_empty() {
+              None
+            } else {
+              Some(@Foundation.NSString::of(ph))
+            },
+          )
+        None => ()
+      }
+    Symbol(sym) => {
+      match node.image_view {
+        Some(iv) =>
+          if sym.is_empty() {
+            iv.set_image(None)
+          } else {
+            match @AppKit.NSImage::image_with_system_symbol_name(sym) {
+              Some(img) => {
+                img.set_template(true)
+                iv.set_image(Some(img))
+                iv.set_content_tint_color(Some(resolve_color(node.color)))
+              }
+              None => iv.set_image(None)
+            }
+          }
+        None => ()
+      }
+      match node.button {
+        Some(btn) if node.kind != RowButton && node.kind != Checkbox => {
+          node.button_symbol = sym
+          configure_button_symbol(btn, sym, !node.button_title.is_empty())
+          refresh_button_tint(node)
+        }
+        _ => ()
+      }
+    }
+    Items(pairs) => {
+      node.items = pairs
+      match node.segmented {
+        Some(seg) => {
+          node.applying.val = true
+          seg.set_segment_count(pairs.length().to_int64())
+          for i in 0..<pairs.length() {
+            seg.set_label(pairs[i].1, for_segment=i.to_int64())
+          }
+          node.applying.val = false
+          sync_segmented_selection(node, seg)
+        }
+        None => ()
+      }
+    }
+    Open(is_open) =>
+      match node.popover {
+        Some(pop) => {
+          node.want_open = is_open
+          if !is_open && pop.is_shown() {
+            node.applying.val = true
+            pop.perform_close()
+            if pop.is_shown() {
+              pop.close()
+            }
+            node.applying.val = false
+          }
+        }
+        None => ()
+      }
+    Disabled(d) => {
+      let enabled = !d
+      match node.button {
+        Some(btn) => btn.as_nscontrol().set_enabled(enabled)
+        None => ()
+      }
+      match node.switch_ {
+        Some(sw) => sw.as_nscontrol().set_enabled(enabled)
+        None => ()
+      }
+      match node.segmented {
+        Some(seg) => seg.as_nscontrol().set_enabled(enabled)
+        None => ()
+      }
+      match node.slider {
+        Some(sl) => sl.as_nscontrol().set_enabled(enabled)
+        None => ()
+      }
+      match node.field {
+        Some(tf) if node.kind == TextField || node.kind == SearchField =>
+          tf.as_nscontrol().set_enabled(enabled)
+        _ => ()
+      }
+      if node.kind == RowButton {
+        node.view.set_alpha_value(if d { 0.5 } else { node.opacity })
+      }
+    }
+    Opacity(op) => {
+      let clamped = if op < 0.0 { 0.0 } else if op > 1.0 { 1.0 } else { op }
+      node.opacity = clamped
+      node.view.set_alpha_value(clamped)
+    }
+    TranslateX(tx) => {
+      node.translate_x = tx
+      apply_transformed_frame(node)
+    }
+    TranslateY(ty) => {
+      node.translate_y = ty
+      apply_transformed_frame(node)
+    }
+    ScaleX(sx) => {
+      node.scale_x = sx
+      apply_transformed_frame(node)
+    }
+    ScaleY(sy) => {
+      node.scale_y = sy
+      apply_transformed_frame(node)
+    }
+    ImageSource(src) =>
+      match node.image_view {
+        Some(iv) => {
+          let loaded : @AppKit.NSImage? = match src {
+            FilePath(path) =>
+              if path.is_empty() {
+                None
+              } else {
+                let url = @Foundation.NSURL::file_url_with_path(path)
+                @AppKit.NSImage::new_with_contents_of_url(url)
+              }
+            RawBytes(data) =>
+              if data.length() == 0 {
+                None
+              } else {
+                @AppKit.NSImage::from_bytes(data)
+              }
+            Symbol(sym) =>
+              if sym.is_empty() {
+                None
+              } else {
+                match @AppKit.NSImage::image_with_system_symbol_name(sym) {
+                  Some(img) => {
+                    img.set_template(true)
+                    Some(img)
+                  }
+                  None => None
+                }
+              }
+          }
+          match loaded {
+            Some(img) => {
+              let sz = img.size()
+              node.image_intrinsic_w = sz.width
+              node.image_intrinsic_h = sz.height
+              iv.set_image(Some(img))
+              if node.color != Primary {
+                iv.set_content_tint_color(Some(resolve_color(node.color)))
+              }
+            }
+            None => {
+              node.image_intrinsic_w = 0.0
+              node.image_intrinsic_h = 0.0
+              iv.set_image(None)
+            }
+          }
+        }
+        None => ()
+      }
+    ImageFit(fit) =>
+      match node.image_view {
+        Some(iv) => {
+          let scaling = match fit {
+            Contain => @AppKit.NSImageScaling::scale_proportionally_up_or_down()
+            Cover => @AppKit.NSImageScaling::scale_proportionally_up_or_down()
+            Fill => @AppKit.NSImageScaling::scale_axes_independently()
+            Center => @AppKit.NSImageScaling::scale_none()
+          }
+          iv.set_image_scaling(scaling)
+        }
+        None => ()
+      }
+    HoverEnabled(en) => {
+      node.hover_enabled = en
+      self.sync_hover_tracking(node)
+    }
+    PanEnabled(_)
+    | PanThreshold(_)
+    | PanAxis(_)
+    | PanCapture(_)
+    | PanCancelable(_)
+    | PressedSurface(_)
+    | HoverSurface(_)
+    | PressedOpacity(_)
+    | Sticky(_)
+    | ScrollOffsetX(_)
+    | ScrollOffsetY(_)
+    | ClassName(_)
+    | Chrome(_)
+    | CustomProp(_, _) => ()
+  }
+}
+
+///|
+fn AppKitSurface::set_listener(
+  self : AppKitSurface,
+  node_id : Int32,
+  listener : ((@UiNativeReconciler.NativeEvent) -> Unit)?,
+) -> Unit {
+  match self.nodes.get(node_id) {
+    Some(node) => node.listener = listener
+    None => ()
+  }
+}
