@@ -26,6 +26,8 @@ priv struct DomNode {
   dismiss_subs : Array[@JsRuntime.Subscription]
   mut syncing : Bool
   mut disposed : Bool
+  mut hidden : Bool
+  mut layout_display : String
   mut title : String
   mut symbol : String
   mut selected : String
@@ -206,6 +208,8 @@ fn new_dom_node(kind : @UiNative.NativeKind, widget : DomWidgetKind) -> DomNode 
     dismiss_subs: [],
     syncing: false,
     disposed: false,
+    hidden: false,
+    layout_display: "",
     title: "",
     symbol: "",
     selected: "",
@@ -1464,10 +1468,11 @@ fn DomNativeSurface::apply_visuals(
   guard self.nodes.get(id) is Some(node) else { return }
   let outer = node.outer_el()
   set_style(outer, "opacity", visuals.view.opacity.to_string())
+  node.hidden = visuals.view.hidden
   if visuals.view.hidden {
     set_style(outer, "display", "none")
   } else {
-    set_style(outer, "display", "")
+    set_style(outer, "display", node.layout_display)
   }
   let tr = visuals.view.transform
   if tr.is_identity() {
@@ -1772,6 +1777,218 @@ fn DomNativeSurface::run_host_effect(
   }
 }
 
+fn dom_taffy_dim_css(d : @Taffy.Dimension) -> String {
+  match d {
+    Length(v) => "\{v}px"
+    Percent(p) => "\{p * 100.0}%"
+    Auto => ""
+    _ => ""
+  }
+}
+
+///|
+fn dom_taffy_align_items_css(a : @Taffy.AlignItems) -> String {
+  match a {
+    FlexStart | Start => "flex-start"
+    Center => "center"
+    FlexEnd | End => "flex-end"
+    Stretch => "stretch"
+    Baseline => "baseline"
+    _ => ""
+  }
+}
+
+///|
+fn dom_taffy_justify_css(j : @Taffy.AlignContent) -> String {
+  match j {
+    FlexStart | Start => "flex-start"
+    Center => "center"
+    FlexEnd | End => "flex-end"
+    SpaceBetween => "space-between"
+    SpaceAround => "space-around"
+    SpaceEvenly => "space-evenly"
+    Stretch => "stretch"
+    _ => ""
+  }
+}
+
+///|
+fn DomNativeSurface::apply_layout(
+  self : DomNativeSurface,
+  id : Int32,
+  layout_opt : @Taffy.LayoutStyle?,
+) -> Unit {
+  guard self.nodes.get(id) is Some(node) else { return }
+  let outer = node.outer_el()
+  match layout_opt {
+    None => {
+      node.layout_display = ""
+      if !node.hidden {
+        set_style(outer, "display", "")
+      }
+      set_style(outer, "flexDirection", "")
+      set_style(outer, "flexWrap", "")
+      set_style(outer, "flexGrow", "")
+      set_style(outer, "flexShrink", "")
+      set_style(outer, "flexBasis", "")
+      set_style(outer, "alignItems", "")
+      set_style(outer, "alignSelf", "")
+      set_style(outer, "justifyContent", "")
+      set_style(outer, "rowGap", "")
+      set_style(outer, "columnGap", "")
+      set_style(outer, "paddingTop", "")
+      set_style(outer, "paddingRight", "")
+      set_style(outer, "paddingBottom", "")
+      set_style(outer, "paddingLeft", "")
+      set_style(outer, "marginTop", "")
+      set_style(outer, "marginRight", "")
+      set_style(outer, "marginBottom", "")
+      set_style(outer, "marginLeft", "")
+      set_style(outer, "width", "")
+      set_style(outer, "height", "")
+      set_style(outer, "minWidth", "")
+      set_style(outer, "maxWidth", "")
+      set_style(outer, "minHeight", "")
+      set_style(outer, "maxHeight", "")
+      set_style(outer, "position", "")
+      set_style(outer, "top", "")
+      set_style(outer, "right", "")
+      set_style(outer, "bottom", "")
+      set_style(outer, "left", "")
+    }
+    Some(st) => {
+      let disp = match st.display {
+        DisplayNone => "none"
+        Flex => "flex"
+        Grid => "grid"
+        Block | FlowRoot => "block"
+        _ => ""
+      }
+      node.layout_display = disp
+      if !node.hidden {
+        set_style(outer, "display", disp)
+      }
+      set_style(
+        outer,
+        "flexDirection",
+        match st.flex_direction {
+          Row => "row"
+          RowReverse => "row-reverse"
+          Column => "column"
+          ColumnReverse => "column-reverse"
+        },
+      )
+      set_style(
+        outer,
+        "flexWrap",
+        match st.flex_wrap {
+          NoWrap => "nowrap"
+          Wrap => "wrap"
+          WrapReverse => "wrap-reverse"
+          _ => "wrap"
+        },
+      )
+      set_style(
+        outer,
+        "flexGrow",
+        if st.flex_grow > 0.0 { st.flex_grow.to_string() } else { "" },
+      )
+      set_style(
+        outer,
+        "flexShrink",
+        if st.flex_shrink != 1.0 { st.flex_shrink.to_string() } else { "" },
+      )
+      set_style(outer, "flexBasis", dom_taffy_dim_css(st.flex_basis))
+      set_style(outer, "alignItems", dom_taffy_align_items_css(st.align_items))
+      set_style(
+        outer,
+        "alignSelf",
+        match st.align_self {
+          Some(a) => dom_taffy_align_items_css(a)
+          None => ""
+        },
+      )
+      set_style(outer, "justifyContent", dom_taffy_justify_css(st.justify_content))
+      let rg = if st.row_gap > 0.0 { st.row_gap } else { st.gap }
+      let cg = if st.column_gap > 0.0 { st.column_gap } else { st.gap }
+      set_style(outer, "rowGap", if rg > 0.0 { "\{rg}px" } else { "" })
+      set_style(outer, "columnGap", if cg > 0.0 { "\{cg}px" } else { "" })
+      set_style(outer, "paddingTop", if st.padding.top > 0.0 { "\{st.padding.top}px" } else { "" })
+      set_style(outer, "paddingRight", if st.padding.right > 0.0 { "\{st.padding.right}px" } else { "" })
+      set_style(outer, "paddingBottom", if st.padding.bottom > 0.0 { "\{st.padding.bottom}px" } else { "" })
+      set_style(outer, "paddingLeft", if st.padding.left > 0.0 { "\{st.padding.left}px" } else { "" })
+      set_style(outer, "marginTop", if st.margin.top != 0.0 { "\{st.margin.top}px" } else { "" })
+      set_style(outer, "marginRight", if st.margin.right != 0.0 { "\{st.margin.right}px" } else { "" })
+      set_style(outer, "marginBottom", if st.margin.bottom != 0.0 { "\{st.margin.bottom}px" } else { "" })
+      set_style(outer, "marginLeft", if st.margin.left != 0.0 { "\{st.margin.left}px" } else { "" })
+      set_style(outer, "width", dom_taffy_dim_css(st.width))
+      set_style(outer, "height", dom_taffy_dim_css(st.height))
+      set_style(outer, "minWidth", dom_taffy_dim_css(st.min_width))
+      set_style(outer, "maxWidth", dom_taffy_dim_css(st.max_width))
+      set_style(outer, "minHeight", dom_taffy_dim_css(st.min_height))
+      set_style(outer, "maxHeight", dom_taffy_dim_css(st.max_height))
+      set_style(
+        outer,
+        "position",
+        match st.position {
+          Absolute => "absolute"
+          Fixed => "fixed"
+          Sticky => "sticky"
+          Relative | Static => ""
+        },
+      )
+      set_style(outer, "top", dom_taffy_dim_css(st.inset.top))
+      set_style(outer, "right", dom_taffy_dim_css(st.inset.right))
+      set_style(outer, "bottom", dom_taffy_dim_css(st.inset.bottom))
+      set_style(outer, "left", dom_taffy_dim_css(st.inset.left))
+    }
+  }
+}
+
+///|
+fn DomNativeSurface::viewport_size(
+  self : DomNativeSurface,
+) -> (Double, Double, Double) {
+  let c_any = self.container.as_any()
+  let cw_any = c_any.get_prop("clientWidth")
+  let ch_any = c_any.get_prop("clientHeight")
+  let w : Double = if @JsRuntime.is_nullish(cw_any) {
+    1280.0
+  } else {
+    let v : Double = @JsRuntime.from_any(cw_any)
+    if v > 0.0 { v } else { 1280.0 }
+  }
+  let h : Double = if @JsRuntime.is_nullish(ch_any) {
+    820.0
+  } else {
+    let v : Double = @JsRuntime.from_any(ch_any)
+    if v > 0.0 { v } else { 820.0 }
+  }
+  (w, h, 1.0)
+}
+
+///|
+fn DomNativeSurface::schedule_frame(
+  self : DomNativeSurface,
+  frame_cb : () -> Unit,
+) -> Unit {
+  if self.closed {
+    return
+  }
+  ignore(
+    @JsRuntime.request_animation_frame(fn(_ts) {
+      if !self.closed {
+        frame_cb()
+      }
+    }),
+  ) catch {
+    _ =>
+      @JsRuntime.queue_microtask(
+        @JsRuntime.from_fn0(fn() { if !self.closed { frame_cb() } }),
+      )
+  }
+}
+
 ///|
 /// Build a `@UiNativeReconciler.HostOps[Int32]` table backed by this browser DOM surface.
 pub fn DomNativeSurface::host_ops(
@@ -1796,7 +2013,10 @@ pub fn DomNativeSurface::host_ops(
         @JsRuntime.from_fn0(fn() { if !self.closed { flush_cb() } }),
       )
     },
+    schedule_frame=fn(frame_cb) { self.schedule_frame(frame_cb) },
+    viewport_size=fn() { self.viewport_size() },
     apply_visuals=fn(id, vis, patch) { self.apply_visuals(id, vis, patch) },
+    apply_layout=fn(id, layout) { self.apply_layout(id, layout) },
     engine_layout=false,
   )
 }

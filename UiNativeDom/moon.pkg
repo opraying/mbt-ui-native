@@ -1,6 +1,7 @@
 import {
   "opraying/js/Dom",
   "opraying/js/JsRuntime",
+  "opraying/taffy/Taffy",
   "opraying/tailwind/TailwindTokens",
   "opraying/fabric/FabricStyle",
   "opraying/ui/Ui",

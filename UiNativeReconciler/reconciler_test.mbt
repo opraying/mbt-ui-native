@@ -441,3 +441,54 @@ test "P0-3: removing last class resets visuals/layout/tracked_states and styled 
   root.dispose()
 }
 
+///|
+test "P0-3: Tailwind padding and gap apply on Scroll sub-layout pass" {
+  let mut next_id : Int32 = 1
+  let testid_map : Map[String, Int32] = Map([])
+  let frames : Map[Int32, (Double, Double, Double, Double)] = Map([])
+  let host : @UiNativeReconciler.HostOps[Int32] = @UiNativeReconciler.HostOps::make(
+    root_node=fn() { 0 },
+    create_node=fn(_kind) {
+      let id = next_id
+      next_id += 1
+      id
+    },
+    insert_before=fn(_p, _c, _b) { () },
+    detach_node=fn(_n) { () },
+    destroy_node=fn(_n) { () },
+    set_prop=fn(n, p) {
+      match p {
+        TestId(tid) => testid_map[tid] = n
+        _ => ()
+      }
+    },
+    set_listener=fn(_n, _l) { () },
+    viewport_size=fn() { (400.0, 300.0, 1.0) },
+    set_frame=fn(n, x, y, w, h) { frames[n] = (x, y, w, h) },
+    engine_layout=true,
+  )
+  let comp : @Ui.UiComp[Unit, Unit, Unit, @Ui.NoEnv] = @Ui.UiComp::make(
+    "ScrollTwLayout",
+    init=fn(ctx) { ctx.set(()) },
+    update=fn(ctx, _) { ctx.set(()) },
+    view=fn(_ctx, _) {
+      @UiNative.scroll(
+        class="w-[400] h-[300] p-4 gap-3",
+        testid="sc",
+        [
+          @UiNative.box(class="w-[100] h-[20]", testid="item-a", []),
+          @UiNative.box(class="w-[100] h-[20]", testid="item-b", []),
+        ],
+      )
+    },
+  )
+  let root = @UiNativeReconciler.mount_root(host, comp, ())
+  let a_id = testid_map.get("item-a").unwrap()
+  let b_id = testid_map.get("item-b").unwrap()
+  let fa = frames.get(a_id).unwrap()
+  let fb = frames.get(b_id).unwrap()
+  assert_eq(fa.0, 16.0)
+  assert_eq(fa.1, 16.0)
+  assert_eq(fb.1, 48.0) // 16px pad + 20px item-a + 12px gap-3
+  root.dispose()
+}
