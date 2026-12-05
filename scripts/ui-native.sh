@@ -19,6 +19,9 @@ Commands:
   build-android                   Cross-compile examples/notebook/android via Android NDK into arm64-v8a .so
   build-windows                   Cross-compile examples/notebook/windows into Windows PE32+ executable
   demo-macos                      Build and launch interactive macOS Kestrel Travel Notebook window
+  demo-web [--port PORT]          Build Web bundle and serve interactive Kestrel Travel Notebook locally
+  demo-ios [--udid UDID]          Build, bundle, install, and launch iOS/iPadOS Kestrel Travel Notebook in Simulator
+  demo-android [--avd AVD]        Build .so, pack debug APK, boot emulator if needed, and launch on Android
   build-web                       Build release JS bundle into dist/notebook-web.js
   verify-isolation                Verify zero JavaScriptCore linkage across all 6 backends & clean upstream repos
 EOF
@@ -202,7 +205,7 @@ EOF
     JNI_ANDROID_ENV="${ndk_target_dir}/android-env.sh" \
     "${jni_cc_dir}/cc" -shared -o "${so_out}" \
     -Wl,--whole-archive "${archive}" -Wl,--no-whole-archive \
-    -Wl,--wrap=moonbit_panic -Wl,--export-dynamic -llog -lm -ldl
+    -Wl,--wrap=moonbit_panic -Wl,--export-dynamic -Wl,--no-undefined -llog -landroid -lm -ldl
 
   local file_out
   file_out="$(file "${so_out}")"
@@ -254,6 +257,233 @@ cmd_demo_macos() {
   local bin
   bin="$(macos_release_bin)"
   exec "${bin}" "$@"
+}
+
+cmd_demo_web() {
+  local port="18765"
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --port)
+        port="${2:?missing value for --port}"
+        shift 2
+        ;;
+      *)
+        echo "ERROR: unknown demo-web argument: $1" >&2
+        exit 1
+        ;;
+    esac
+  done
+  cmd_build_web
+  echo "==> [demo-web] serving http://127.0.0.1:${port}/examples/notebook/web/"
+  exec python3 -m http.server "${port}" --bind 127.0.0.1 --directory "${REPO_ROOT}"
+}
+
+cmd_demo_ios() {
+  local sim_udid="${OBJC2_SIM_UDID:-}"
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --udid)
+        sim_udid="${2:?missing value for --udid}"
+        shift 2
+        ;;
+      *)
+        echo "ERROR: unknown demo-ios argument: $1" >&2
+        exit 1
+        ;;
+    esac
+  done
+
+  local apple_cc="${APPLE_CC:-${REPO_ROOT}/../mbt-objc2/scripts/apple-cc/cc}"
+  local bundle_sh="${REPO_ROOT}/../mbt-objc2/scripts/bundle-app.sh"
+  if [[ ! -x "${apple_cc}" ]]; then
+    echo "ERROR: missing apple-cc wrapper at ${apple_cc}" >&2
+    exit 1
+  fi
+  if [[ ! -x "${bundle_sh}" ]]; then
+    echo "ERROR: missing bundle-app.sh at ${bundle_sh}" >&2
+    exit 1
+  fi
+
+  if [[ -n "${sim_udid}" ]]; then
+    xcrun simctl boot "${sim_udid}" 2>/dev/null || true
+    xcrun simctl bootstatus "${sim_udid}" -b
+  else
+    sim_udid="$(xcrun simctl list devices booted -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k,v in d.items() if "SimRuntime.iOS-" in k for x in v if x.get("state")=="Booted"))')"
+  fi
+  if [[ -z "${sim_udid}" ]]; then
+    echo "ERROR: no booted iOS/iPadOS Simulator found (pass --udid or boot one)" >&2
+    exit 1
+  fi
+
+  local sim_target_dir="${REPO_ROOT}/_build/ios-sim"
+  local ios_bin="${sim_target_dir}/native/release/build/examples/notebook/ios/ios.exe"
+  local app_bundle="${sim_target_dir}/KestrelNotebook.app"
+  local bundle_id="dev.opraying.uinative.notebook"
+
+  echo "==> [demo-ios] building release examples/notebook/ios (UDID=${sim_udid})"
+  MOON_CC="${apple_cc}" OBJC2_TARGET=ios-sim MBT_TARGET=ios-sim \
+    moon build --target native --release examples/notebook/ios --target-dir "${sim_target_dir}"
+
+  echo "==> [demo-ios] bundling ${app_bundle}"
+  "${bundle_sh}" --bin "${ios_bin}" -t ios-sim -o "${app_bundle}" \
+    --name "Kestrel Notebook" --bundle-id "${bundle_id}"
+
+  python3 - "${app_bundle}/Info.plist" <<'PY'
+import plistlib, sys
+p = sys.argv[1]
+with open(p, "rb") as f:
+    data = plistlib.load(f)
+data["UIApplicationSceneManifest"] = {
+    "UIApplicationSupportsMultipleScenes": False,
+    "UISceneConfigurations": {
+        "UIWindowSceneSessionRoleApplication": [
+            {
+                "UISceneConfigurationName": "Default Configuration",
+                "UISceneDelegateClassName": "NotebookIOSSceneDelegate",
+            }
+        ]
+    },
+}
+with open(p, "wb") as f:
+    plistlib.dump(data, f, fmt=plistlib.FMT_XML, sort_keys=True)
+PY
+  plutil -lint -s "${app_bundle}/Info.plist"
+  codesign --force --sign - "${app_bundle}"
+
+  local dev_dir
+  dev_dir="$(xcode-select -p 2>/dev/null || echo /Applications/Xcode.app/Contents/Developer)"
+  local xcode_contents
+  xcode_contents="$(dirname "${dev_dir}")"
+  if [[ -d "${dev_dir}/Applications/Simulator.app" ]]; then
+    open "${dev_dir}/Applications/Simulator.app" || true
+  elif [[ -d "${xcode_contents}/Applications/DeviceHub.app" ]]; then
+    open "${xcode_contents}/Applications/DeviceHub.app" || true
+  else
+    open -a Simulator 2>/dev/null || true
+  fi
+  xcrun simctl terminate "${sim_udid}" "${bundle_id}" 2>/dev/null || true
+  echo "==> [demo-ios] installing and launching ${bundle_id} on ${sim_udid}"
+  xcrun simctl install "${sim_udid}" "${app_bundle}"
+  xcrun simctl launch "${sim_udid}" "${bundle_id}"
+}
+
+cmd_demo_android() {
+  local avd="${ANDROID_AVD:-LabPlay35}"
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --avd)
+        avd="${2:?missing value for --avd}"
+        shift 2
+        ;;
+      *)
+        echo "ERROR: unknown demo-android argument: $1" >&2
+        exit 1
+        ;;
+    esac
+  done
+
+  cmd_build_android
+
+  local abi="${ANDROID_ABI:-arm64-v8a}"
+  local min_api="${ANDROID_MIN_API:-28}"
+  local ndk_target_dir="${REPO_ROOT}/_build/android-ndk"
+  local so_out="${ndk_target_dir}/libmbt_notebook.${abi}.so"
+  local apk_out="${ndk_target_dir}/notebook-debug.apk"
+  local jni_env_script="${JNI_ANDROID_ENV:-/Users/kee/Workspace/ai-stack/android-debug-research/scripts/env-android.sh}"
+  if [[ -f "${jni_env_script}" ]]; then
+    # shellcheck disable=SC1090
+    source "${jni_env_script}"
+  fi
+  local android_home="${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}"
+  local build_tools="${ANDROID_BUILD_TOOLS:-${android_home}/build-tools/35.0.0}"
+  local android_jar="${ANDROID_JAR:-${android_home}/platforms/android-35/android.jar}"
+  local adb_bin="${android_home}/platform-tools/adb"
+  local emulator_bin="${android_home}/emulator/emulator"
+  local javac_bin
+  javac_bin="$(readlink -f "$(command -v javac)")"
+  local java_home="${JAVA_HOME:-$(dirname "$(dirname "${javac_bin}")")}"
+
+  local mooncake_jni="${REPO_ROOT}/.mooncakes/opraying/jni"
+  local jni_repo="${REPO_ROOT}/../mbt-jni"
+  local host_dir="${ndk_target_dir}/host-classes"
+  rm -rf "${host_dir}"
+  mkdir -p "${host_dir}/stubs"
+
+  local stubs=""
+  for spec in "${mooncake_jni}"/generated/stubs/*.stub; do
+    [[ -f "${spec}" ]] || continue
+    case "$(basename "${spec}")" in
+      Androidx*|ComGoogle*) continue ;;
+    esac
+    stubs="${stubs:+${stubs} }${spec}"
+  done
+
+  echo "==> [demo-android] generating MbtActivity & stub classes (JNI_STUB_LOAD_LIB=0)"
+  (
+    cd "${jni_repo}"
+    env -u MOON_CC -u MOON_AR -u JNI_TARGET \
+      JNI_HOST_DIR="${host_dir}" JNI_LIB_NAME="mbt_notebook" JNI_STUB_LOAD_LIB=0 JNI_STUBS="${stubs}" \
+      moon run --target native JniHostGen
+  )
+
+  local work_dir="${ndk_target_dir}/apk-work"
+  rm -rf "${work_dir}"
+  mkdir -p "${work_dir}/classes" "${work_dir}/lib/${abi}"
+
+  echo "==> [demo-android] packing ${apk_out}"
+  "${build_tools}/aapt2" link -o "${work_dir}/unsigned.apk" \
+    --manifest "${REPO_ROOT}/examples/notebook/android/AndroidManifest.xml" \
+    -I "${android_jar}" --min-sdk-version "${min_api}" --target-sdk-version 35
+
+  "${java_home}/bin/javac" --release 17 -classpath "${android_jar}" -nowarn \
+    -d "${work_dir}/classes" "${mooncake_jni}"/JniRuntime/java/mbt/runtime/*.java
+
+  local class_files=()
+  while IFS= read -r cf; do
+    class_files+=("${cf}")
+  done < <(find "${work_dir}/classes" "${host_dir}" -name '*.class' | sort)
+
+  "${build_tools}/d8" --lib "${android_jar}" --min-api "${min_api}" \
+    --output "${work_dir}" "${class_files[@]}"
+
+  (
+    cd "${work_dir}"
+    zip -q -j unsigned.apk classes*.dex
+    cp "${so_out}" "lib/${abi}/libmbt_notebook.so"
+    zip -q -0 unsigned.apk "lib/${abi}/libmbt_notebook.so"
+  )
+
+  "${build_tools}/zipalign" -f -P 16 4 "${work_dir}/unsigned.apk" "${work_dir}/aligned.apk"
+  local ks="${ndk_target_dir}/debug.keystore"
+  if [[ ! -f "${ks}" ]]; then
+    "${java_home}/bin/keytool" -genkeypair -keystore "${ks}" -storepass android \
+      -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
+      -validity 10000 -dname "CN=ui-native"
+  fi
+  "${build_tools}/apksigner" sign --ks "${ks}" --ks-pass pass:android \
+    --key-pass pass:android --out "${apk_out}" "${work_dir}/aligned.apk"
+
+  local serial
+  serial="$("${adb_bin}" devices | awk 'NR>1 && $2=="device" {print $1; exit}')"
+  if [[ -z "${serial}" ]]; then
+    echo "==> [demo-android] booting emulator AVD ${avd}"
+    nohup "${emulator_bin}" -avd "${avd}" >"${ndk_target_dir}/emulator.log" 2>&1 </dev/null &
+    "${adb_bin}" wait-for-device
+    local tries=0
+    while [[ "$("${adb_bin}" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" != "1" ]]; do
+      tries=$((tries + 1))
+      if [[ "${tries}" -ge 90 ]]; then
+        echo "ERROR: Android emulator ${avd} did not finish booting within 90s" >&2
+        exit 1
+      fi
+      sleep 1
+    done
+    serial="$("${adb_bin}" devices | awk 'NR>1 && $2=="device" {print $1; exit}')"
+  fi
+
+  echo "==> [demo-android] installing and launching on ${serial}"
+  "${adb_bin}" -s "${serial}" install -r "${apk_out}"
+  "${adb_bin}" -s "${serial}" shell am start -W -n dev.opraying.uinative.notebook/mbt.runtime.MbtActivity
 }
 
 cmd_build_web() {
@@ -365,6 +595,18 @@ case "${1:-}" in
   demo-macos)
     shift
     cmd_demo_macos "$@"
+    ;;
+  demo-web)
+    shift
+    cmd_demo_web "$@"
+    ;;
+  demo-ios)
+    shift
+    cmd_demo_ios "$@"
+    ;;
+  demo-android)
+    shift
+    cmd_demo_android "$@"
     ;;
   build-web)
     shift

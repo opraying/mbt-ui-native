@@ -273,6 +273,99 @@ fn run_smoke_test(
 }
 
 ///|
+fn run_interactive_app() -> Unit {
+  let win_slot : @ref.Ref[@UIKit.UIWindow?] = @ref.Ref(None)
+  let surface_slot : @ref.Ref[@UiUIKit.UIKitSurface?] = @ref.Ref(None)
+  let root_slot : @ref.Ref[
+    @UiNativeReconciler.MountedNativeRoot[
+      Int32,
+      @app.NotebookModel,
+      @app.NotebookMsg,
+    ]?,
+  ] = @ref.Ref(None)
+
+  let scene_del_cls = @Objc2Runtime.ClassDecl::new("NotebookIOSSceneDelegate")
+    .conform("UISceneDelegate")
+    .conform("UIWindowSceneDelegate")
+    |> @UIKit.UISceneDelegate::on_will_connect_to_session(fn(
+      _me,
+      scene,
+      _session,
+      _options,
+    ) {
+      guard @UIKit.UIWindowScene::cast(scene) is Some(ws) else { return }
+      let bounds = ws.screen().bounds()
+      let w = if bounds.size.width > 0.0 { bounds.size.width } else { 1024.0 }
+      let h = if bounds.size.height > 0.0 { bounds.size.height } else { 768.0 }
+      let win = @UiUIKit.make_uikit_window(width=w, height=h)
+      win.set_window_scene(Some(ws))
+      win.as_uiview().set_frame(bounds)
+      let hub = @UiNative.DeviceHub::new()
+      let (surface, root) = @UiUIKit.mount_window(
+        win,
+        @app.notebook_app(),
+        (),
+        device_hub=hub,
+      )
+      win_slot.val = Some(win)
+      surface_slot.val = Some(surface)
+      root_slot.val = Some(root)
+      win.make_key_and_visible()
+      root.relayout()
+    })
+    |> @UIKit.UIWindowSceneDelegate::on_window(fn(_me) { win_slot.val })
+    |> @UIKit.UIWindowSceneDelegate::on_set_window(fn(_me, w) {
+      win_slot.val = w
+    })
+    |> @UIKit.UIWindowSceneDelegate::on_did_update_coordinate_space(fn(
+      _me,
+      ws,
+      _prev_coord,
+      _prev_orient,
+      _prev_traits,
+    ) {
+      match win_slot.val {
+        Some(win) => {
+          let b = ws.screen().bounds()
+          if b.size.width > 0.0 && b.size.height > 0.0 {
+            win.as_uiview().set_frame(b)
+          }
+        }
+        None => ()
+      }
+      match root_slot.val {
+        Some(root) => root.relayout()
+        None => ()
+      }
+    })
+    |> @UIKit.UISceneDelegate::on_scene_did_become_active(fn(_me, _scene) {
+      match root_slot.val {
+        Some(root) => root.relayout()
+        None => ()
+      }
+    })
+    |> @Objc2Runtime.ClassDecl::register_default()
+  ignore(scene_del_cls)
+
+  let app_del_cls = @Objc2Runtime.ClassDecl::new("NotebookIOSAppDelegate")
+    .conform("UIApplicationDelegate")
+    |> @UIKit.UIApplicationDelegate::on_did_finish_launching_with_options(fn(
+      _me,
+      _app,
+      _opts,
+    ) {
+      true
+    })
+    |> @Objc2Runtime.ClassDecl::register_default()
+  ignore(app_del_cls)
+
+  ignore(@UIKit.run_app(delegate_class=Some("NotebookIOSAppDelegate"))) catch {
+    _ => ()
+  }
+  ignore(surface_slot)
+}
+
+///|
 fn main {
   let args = @env.args()
   let mut smoke_test = false
@@ -308,25 +401,20 @@ fn main {
     return
   }
 
-  let win = @UiUIKit.make_uikit_window(width=1160.0, height=780.0)
-  let hub = @UiNative.DeviceHub::new()
-  let (surface, root) = @UiUIKit.mount_window(
-    win,
-    @app.notebook_app(),
-    (),
-    device_hub=hub,
-  )
-  win.make_key_and_visible()
-
   if smoke_test {
+    let win = @UiUIKit.make_uikit_window(width=1160.0, height=780.0)
+    let hub = @UiNative.DeviceHub::new()
+    let (surface, root) = @UiUIKit.mount_window(
+      win,
+      @app.notebook_app(),
+      (),
+      device_hub=hub,
+    )
+    win.make_key_and_visible()
     run_smoke_test(surface, root, hub, screenshot_path, screenshot_dark_path)
     root.dispose()
     surface.close()
   } else {
-    ignore(@UIKit.run_app()) catch {
-      _ => ()
-    }
-    root.dispose()
-    surface.close()
+    run_interactive_app()
   }
 }
