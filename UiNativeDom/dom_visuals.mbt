@@ -50,25 +50,33 @@ fn DomNativeSurface::apply_visuals(
   set_style(
     outer,
     "pointerEvents",
-    if visuals.view.pointer_events_none { "none" } else { "" },
+    match visuals.view.pointer_events {
+      Some(pe) => pe.to_web_css()
+      None => ""
+    },
   )
   set_style(
     outer,
     "cursor",
     match visuals.view.cursor {
-      Some(c) => c.name()
+      Some(c) => c.to_css()
       None => ""
+    },
+  )
+  set_style(
+    outer,
+    "touchAction",
+    if visuals.view.touch_action.is_specified() {
+      visuals.view.touch_action.to_css()
+    } else {
+      ""
     },
   )
   match visuals.chrome_mode {
     Styled => {
       set_style(outer, "appearance", "none")
       set_style(outer, "accentColor", "")
-      set_style(
-        outer,
-        "backgroundColor",
-        dom_rgba_css(visuals.view.background),
-      )
+      set_style(outer, "backgroundColor", dom_rgba_css(visuals.view.background))
       set_style(
         outer,
         "backgroundImage",
@@ -135,7 +143,11 @@ fn DomNativeSurface::apply_visuals(
       match visuals.view.outline {
         Some(o) if o.is_visible() => {
           let oc = @TailwindTokens.RgbaColor::from_u32(o.color)
-          set_style(outer, "outline", "\{o.width}px \{o.style.name()} \{dom_rgba_css(oc)}")
+          set_style(
+            outer,
+            "outline",
+            "\{o.width}px \{o.style.name()} \{dom_rgba_css(oc)}",
+          )
           set_style(outer, "outlineOffset", "\{o.offset}px")
         }
         _ => {
@@ -144,7 +156,15 @@ fn DomNativeSurface::apply_visuals(
         }
       }
       if node.kind != Scroll {
-        set_style(outer, "overflow", if visuals.view.clips { "hidden" } else { "" })
+        set_style(
+          outer,
+          "overflow",
+          if visuals.view.clips {
+            "hidden"
+          } else {
+            ""
+          },
+        )
       }
       set_style(
         outer,
@@ -176,7 +196,11 @@ fn DomNativeSurface::apply_visuals(
       set_style(
         outer,
         "fontStyle",
-        if visuals.text.italic { "italic" } else { "" },
+        if visuals.text.italic {
+          "italic"
+        } else {
+          ""
+        },
       )
       set_style(
         outer,
@@ -250,12 +274,20 @@ fn DomNativeSurface::apply_visuals(
           set_style(
             outer,
             "fontSize",
-            if sys.font_size > 0.0 { "\{sys.font_size}px" } else { "" },
+            if sys.font_size > 0.0 {
+              "\{sys.font_size}px"
+            } else {
+              ""
+            },
           )
           set_style(
             outer,
             "fontWeight",
-            if sys.font_weight > 0 { sys.font_weight.to_string() } else { "" },
+            if sys.font_weight > 0 {
+              sys.font_weight.to_string()
+            } else {
+              ""
+            },
           )
         }
         None => {
