@@ -187,8 +187,17 @@ fn android_apply_text_visuals(
     Some(tc) => android_rgba_to_argb(tc)
     None => color_argb(node.color_token, dark~)
   }
-  match node.widget {
-    AText(tv, _) => {
+  let text_view_opt : @AndroidWidget.TextView? = match node.widget {
+    AText(tv, _) => Some(tv)
+    AButton(btn) | AMenuButton(btn, _) | APopover(btn, _, _, _) =>
+      Some(btn.as_text_view())
+    ACheckbox(cb) => Some(cb.as_text_view())
+    ASwitch(sw) => Some(sw.as_text_view())
+    AEditText(et, _) => Some(et.as_text_view())
+    _ => None
+  }
+  match text_view_opt {
+    Some(tv) => {
       tv.set_text_size_int_float(
         @AndroidUtil.TypedValue_COMPLEX_UNIT_SP,
         Float::from_double(eff_size),
@@ -196,50 +205,21 @@ fn android_apply_text_visuals(
       tv.set_typeface_int(base_tf, style_bits)
       tv.set_text_color(eff_argb)
     }
-    AButton(btn) | AMenuButton(btn, _) | APopover(btn, _, _, _) => {
-      btn.set_text_size_int_float(
-        @AndroidUtil.TypedValue_COMPLEX_UNIT_SP,
-        Float::from_double(eff_size),
-      )
-      btn.set_typeface_int(base_tf, style_bits)
-      btn.set_text_color(eff_argb)
-    }
-    ACheckbox(cb) => {
-      cb.set_text_size_int_float(
-        @AndroidUtil.TypedValue_COMPLEX_UNIT_SP,
-        Float::from_double(eff_size),
-      )
-      cb.set_typeface_int(base_tf, style_bits)
-      cb.set_text_color(eff_argb)
-    }
-    ASwitch(sw) => {
-      sw.set_text_size_int_float(
-        @AndroidUtil.TypedValue_COMPLEX_UNIT_SP,
-        Float::from_double(eff_size),
-      )
-      sw.set_typeface_int(base_tf, style_bits)
-      sw.set_text_color(eff_argb)
-    }
-    AEditText(et, _) => {
-      et.set_text_size_int_float(
-        @AndroidUtil.TypedValue_COMPLEX_UNIT_SP,
-        Float::from_double(eff_size),
-      )
-      et.set_typeface_int(base_tf, style_bits)
-      et.set_text_color(eff_argb)
-    }
-    AImage(_, iv, tv) => {
-      tv.set_text_size_int_float(
-        @AndroidUtil.TypedValue_COMPLEX_UNIT_SP,
-        Float::from_double(eff_size),
-      )
-      tv.set_text_color(eff_argb)
-      match text_color {
-        Some(_) => iv.set_color_filter_int(eff_argb)
-        None => iv.clear_color_filter()
+    None =>
+      match node.widget {
+        AImage(_, iv, tv) => {
+          tv.set_text_size_int_float(
+            @AndroidUtil.TypedValue_COMPLEX_UNIT_SP,
+            Float::from_double(eff_size),
+          )
+          tv.set_text_color(eff_argb)
+          match text_color {
+            Some(_) => iv.set_color_filter_int(eff_argb)
+            None => iv.clear_color_filter()
+          }
+        }
+        _ => ()
       }
-    }
-    _ => ()
   }
 }
 
@@ -251,7 +231,16 @@ fn AndroidSurface::apply_visuals(
   _patch : @FabricStyle.VisualPatch,
 ) -> Unit {
   guard self.nodes.get(id) is Some(node) else { return }
-  with_jni_frame(fn() {
+  with_jni_frame(fn() { self.apply_visuals_to_node(node, visuals) })
+}
+
+///|
+#inline(never)
+fn AndroidSurface::apply_visuals_to_node(
+  self : AndroidSurface,
+  node : AndroidNode,
+  visuals : @FabricStyle.NodeVisuals,
+) -> Unit {
     let v = node.outer_view()
     v.set_visibility(
       if visuals.view.hidden {
@@ -336,5 +325,4 @@ fn AndroidSurface::apply_visuals(
         }
       }
     }
-  })
 }

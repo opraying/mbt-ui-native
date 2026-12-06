@@ -161,10 +161,19 @@ fn AndroidSurface::set_prop(
   prop : @UiNativeReconciler.NativeProp,
 ) -> Unit {
   with_jni_frame(fn() {
-    let node = match self.nodes.get(id) {
-      Some(n) => n
-      None => return
-    }
+    guard self.nodes.get(id) is Some(node) else { return }
+    self.apply_prop_to_node(id, node, prop)
+  })
+}
+
+///|
+#inline(never)
+fn AndroidSurface::apply_prop_to_node(
+  self : AndroidSurface,
+  id : Int32,
+  node : AndroidNode,
+  prop : @UiNativeReconciler.NativeProp,
+) -> Unit {
     let outer = node.outer_view()
     match prop {
       Padding(ins) =>
@@ -611,7 +620,6 @@ fn AndroidSurface::set_prop(
       | Chrome(_)
       | CustomProp(_, _) => ()
     }
-  })
 }
 
 ///|

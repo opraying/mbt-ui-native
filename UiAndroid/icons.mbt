@@ -152,87 +152,173 @@ pub fn border_argb(dark~ : Bool = false) -> Int32 {
 }
 
 ///|
+/// Shortlex-sorted `(symbol_name, unicode_glyph)` table for zero-allocation
+/// O(log N) binary search. Verified by `icons_wbtest.mbt`.
+let android_sf_symbol_glyphs : ReadOnlyArray[(String, String)] = [
+  ("cpu", "▣"),
+  ("doc", "📄"),
+  ("eye", "👁"),
+  ("map", "🗺"),
+  ("pin", "📌"),
+  ("tag", "🏷"),
+  ("bell", "🔔"),
+  ("bolt", "⚡"),
+  ("gear", "⚙"),
+  ("link", "🔗"),
+  ("lock", "🔒"),
+  ("moon", "☾"),
+  ("play", "▶"),
+  ("plus", "+"),
+  ("star", "★"),
+  ("stop", "■"),
+  ("tram", "✈"),
+  ("tray", "📥"),
+  ("wifi", "📶"),
+  ("clock", "🕒"),
+  ("globe", "🗺"),
+  ("heart", "♥"),
+  ("house", "⌂"),
+  ("minus", "−"),
+  ("pause", "⏸"),
+  ("trash", "🗑"),
+  ("xmark", "✕"),
+  ("folder", "📁"),
+  ("mappin", "📍"),
+  ("pencil", "✎"),
+  ("person", "👤"),
+  ("message", "💬"),
+  ("sun.max", "☀"),
+  ("airplane", "✈"),
+  ("arrow.up", "↑"),
+  ("bookmark", "🔖"),
+  ("calendar", "📅"),
+  ("doc.text", "📄"),
+  ("ellipsis", "⋯"),
+  ("envelope", "✉"),
+  ("eye.fill", "👁"),
+  ("location", "📍"),
+  ("map.fill", "🗺"),
+  ("person.2", "👥"),
+  ("pin.fill", "📌"),
+  ("sparkles", "✦"),
+  ("tag.fill", "🏷"),
+  ("terminal", ">_"),
+  ("bell.fill", "🔔"),
+  ("bolt.fill", "⚡"),
+  ("chart.bar", "📊"),
+  ("checklist", "☰"),
+  ("checkmark", "✓"),
+  ("eye.slash", "⊘"),
+  ("gearshape", "⚙"),
+  ("lock.fill", "🔒"),
+  ("lock.open", "🔓"),
+  ("moon.fill", "☾"),
+  ("paperclip", "📎"),
+  ("play.fill", "▶"),
+  ("star.fill", "★"),
+  ("stop.fill", "■"),
+  ("tram.fill", "✈"),
+  ("tray.fill", "📥"),
+  ("tray.full", "📥"),
+  ("archivebox", "🗄"),
+  ("arrow.down", "↓"),
+  ("arrow.left", "←"),
+  ("chevron.up", "⌃"),
+  ("clock.fill", "🕒"),
+  ("doc.on.doc", "📋"),
+  ("heart.fill", "♥"),
+  ("house.fill", "⌂"),
+  ("memorychip", "▣"),
+  ("mountain.2", "⛰"),
+  ("pause.fill", "⏸"),
+  ("trash.fill", "🗑"),
+  ("arrow.right", "→"),
+  ("bubble.left", "💬"),
+  ("folder.fill", "📁"),
+  ("info.circle", "ℹ"),
+  ("list.bullet", "☰"),
+  ("person.fill", "👤"),
+  ("plus.circle", "+"),
+  ("chevron.down", "⌄"),
+  ("chevron.left", "‹"),
+  ("message.fill", "💬"),
+  ("minus.circle", "−"),
+  ("sidebar.left", "☰"),
+  ("sun.max.fill", "☀"),
+  ("xmark.circle", "✕"),
+  ("bookmark.fill", "🔖"),
+  ("chevron.right", "›"),
+  ("doc.text.fill", "📄"),
+  ("envelope.fill", "✉"),
+  ("location.fill", "📍"),
+  ("person.2.fill", "👥"),
+  ("person.circle", "👤"),
+  ("speaker.slash", "🔇"),
+  ("chart.bar.fill", "📊"),
+  ("eye.slash.fill", "⊘"),
+  ("gearshape.fill", "⚙"),
+  ("lock.open.fill", "🔓"),
+  ("speaker.wave.2", "🔊"),
+  ("speaker.wave.3", "🔊"),
+  ("wand.and.stars", "✦"),
+  ("archivebox.fill", "🗄"),
+  ("arrow.clockwise", "↻"),
+  ("ellipsis.circle", "⋯"),
+  ("magnifyingglass", "🔍"),
+  ("mountain.2.fill", "⛰"),
+  ("square.grid.2x2", "⊞"),
+  ("textformat.size", "Aa"),
+  ("checkmark.circle", "✓"),
+  ("doc.on.clipboard", "📋"),
+  ("info.circle.fill", "ℹ"),
+  ("plus.circle.fill", "+"),
+  ("line.3.horizontal", "☰"),
+  ("minus.circle.fill", "−"),
+  ("square.and.pencil", "✎"),
+  ("xmark.circle.fill", "✕"),
+  ("mappin.and.ellipse", "📍"),
+  ("questionmark.circle", "?"),
+  ("slider.horizontal.3", "⚙"),
+  ("square.and.arrow.up", "⬆"),
+  ("tray.and.arrow.down", "⬇"),
+  ("checkmark.circle.fill", "✓"),
+  ("square.and.arrow.down", "⬇"),
+  ("exclamationmark.circle", "!"),
+  ("exclamationmark.octagon", "!"),
+  ("exclamationmark.triangle", "⚠"),
+  ("arrow.triangle.2.circlepath", "↻"),
+  ("exclamationmark.triangle.fill", "⚠"),
+  ("chevron.left.forwardslash.chevron.right", ">_"),
+]
+
+///|
 /// Map a semantic SF Symbol name to a crisp Unicode glyph for Android
 /// `TextView` / `Button` / `Image` symbol rendering.
 pub fn sf_symbol_to_glyph(symbol : StringView) -> String {
-  match symbol {
-    "" => ""
-    // Navigation & actions
-    "plus" | "plus.circle" | "plus.circle.fill" => "+"
-    "minus" | "minus.circle" | "minus.circle.fill" => "−"
-    "xmark" | "xmark.circle" | "xmark.circle.fill" => "✕"
-    "checkmark" | "checkmark.circle" | "checkmark.circle.fill" => "✓"
-    "chevron.left" => "‹"
-    "arrow.left" => "←"
-    "chevron.right" => "›"
-    "arrow.right" => "→"
-    "chevron.up" => "⌃"
-    "arrow.up" => "↑"
-    "chevron.down" => "⌄"
-    "arrow.down" => "↓"
-    "arrow.clockwise" | "arrow.triangle.2.circlepath" => "↻"
-    "magnifyingglass" => "🔍"
-    "line.3.horizontal" | "sidebar.left" => "☰"
-    "ellipsis" | "ellipsis.circle" => "⋯"
-    "slider.horizontal.3" => "⚙"
-    "gear" | "gearshape" | "gearshape.fill" => "⚙"
-    // Documents, folders & editing
-    "doc" | "doc.text" | "doc.text.fill" => "📄"
-    "doc.on.doc" | "doc.on.clipboard" => "📋"
-    "folder" | "folder.fill" => "📁"
-    "trash" | "trash.fill" => "🗑"
-    "pencil" | "square.and.pencil" => "✎"
-    "square.and.arrow.down" | "tray.and.arrow.down" => "⬇"
-    "square.and.arrow.up" => "⬆"
-    "paperclip" => "📎"
-    "link" => "🔗"
-    "pin" | "pin.fill" => "📌"
-    "bookmark" | "bookmark.fill" => "🔖"
-    "star" | "star.fill" => "★"
-    "heart" | "heart.fill" => "♥"
-    "tag" | "tag.fill" => "🏷"
-    "tray" | "tray.fill" | "tray.full" => "📥"
-    "archivebox" | "archivebox.fill" => "🗄"
-    // Communication & status
-    "bell" | "bell.fill" => "🔔"
-    "envelope" | "envelope.fill" => "✉"
-    "bubble.left" | "message" | "message.fill" => "💬"
-    "person" | "person.fill" | "person.circle" => "👤"
-    "person.2" | "person.2.fill" => "👥"
-    "info.circle" | "info.circle.fill" => "ℹ"
-    "exclamationmark.triangle" | "exclamationmark.triangle.fill" => "⚠"
-    "exclamationmark.circle" | "exclamationmark.octagon" => "!"
-    "questionmark.circle" => "?"
-    "lock" | "lock.fill" => "🔒"
-    "lock.open" | "lock.open.fill" => "🔓"
-    "eye" | "eye.fill" => "👁"
-    "eye.slash" | "eye.slash.fill" => "⊘"
-    // Media, travel & controls
-    "play" | "play.fill" => "▶"
-    "pause" | "pause.fill" => "⏸"
-    "stop" | "stop.fill" => "■"
-    "speaker.wave.2" | "speaker.wave.3" => "🔊"
-    "speaker.slash" => "🔇"
-    "sun.max" | "sun.max.fill" => "☀"
-    "moon" | "moon.fill" => "☾"
-    "sparkles" | "wand.and.stars" => "✦"
-    "bolt" | "bolt.fill" => "⚡"
-    "clock" | "clock.fill" => "🕒"
-    "calendar" => "📅"
-    "globe" | "map" | "map.fill" => "🗺"
-    "mappin" | "mappin.and.ellipse" | "location" | "location.fill" => "📍"
-    "mountain.2" | "mountain.2.fill" => "⛰"
-    "airplane" | "tram" | "tram.fill" => "✈"
-    "wifi" => "📶"
-    "house" | "house.fill" => "⌂"
-    "terminal" | "chevron.left.forwardslash.chevron.right" => ">_"
-    "cpu" | "memorychip" => "▣"
-    "chart.bar" | "chart.bar.fill" => "📊"
-    "list.bullet" | "checklist" => "☰"
-    "square.grid.2x2" => "⊞"
-    "textformat.size" => "Aa"
-    other => other.to_owned()
+  let slen = symbol.length()
+  if slen == 0 {
+    return ""
   }
+  let mut lo = 0
+  let mut hi = android_sf_symbol_glyphs.length()
+  while lo < hi {
+    let mid = lo + (hi - lo) / 2
+    let (k, v) = android_sf_symbol_glyphs[mid]
+    let klen = k.length()
+    let cmp = if slen != klen {
+      slen.compare(klen)
+    } else {
+      symbol.lexical_compare(k[:])
+    }
+    if cmp == 0 {
+      return v
+    } else if cmp < 0 {
+      hi = mid
+    } else {
+      lo = mid + 1
+    }
+  }
+  symbol.to_owned()
 }
 
 ///|
