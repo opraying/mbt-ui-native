@@ -11,11 +11,7 @@ fn UIKitSurface::viewport_size(self : UIKitSurface) -> (Double, Double, Double) 
 
 ///|
 fn UIKitSurface::titlebar_safe_insets(self : UIKitSurface) -> @UiNative.Insets {
-  if is_uikit_available() {
-    insets_from_ui_edge_insets(self.window.as_uiview().safe_area_insets())
-  } else {
-    @UiNative.Insets::zero()
-  }
+  insets_from_ui_edge_insets(self.window.as_uiview().safe_area_insets_or_zero())
 }
 
 ///|

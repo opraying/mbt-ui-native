@@ -236,8 +236,9 @@ fn AndroidSurface::sync_tracked_listeners(
   let want_hover = node.hover_enabled ||
     (node.tracked_states & @UiNativeReconciler.TRACKED_STATE_HOVERED) != 0U
   let want_focus = (
-    node.tracked_states & @UiNativeReconciler.TRACKED_STATE_FOCUSED
-  ) != 0U
+      node.tracked_states & @UiNativeReconciler.TRACKED_STATE_FOCUSED
+    ) !=
+    0U
   let disp = node.disposed
   let sync = node.syncing
   let lis = node.listener
@@ -271,12 +272,11 @@ fn AndroidSurface::sync_tracked_listeners(
     node.focus_bound = true
     try {
       let fl = @AndroidView.View_OnFocusChangeListener::implement(fn(
-          _v,
-          has_focus,
-        ) {
-          emit_node_event(disp, sync, lis, Focus(has_focus))
-        },
-      )
+        _v,
+        has_focus,
+      ) {
+        emit_node_event(disp, sync, lis, Focus(has_focus))
+      })
       outer.set_on_focus_change_listener(fl)
     } catch {
       _ => ()

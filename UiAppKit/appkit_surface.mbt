@@ -62,12 +62,23 @@ priv struct AppKitNode {
   mut hover_enabled : Bool
   mut tracked_states : UInt32
   mut hover_sub : @Objc2Runtime.Subscription?
+  mut visuals_applied : Bool
+}
+
+///|
+#derive(Eq, Hash)
+priv struct AppKitFontKey {
+  size_bits : Int64
+  weight : Int32
+  family : String
+  italic : Bool
 }
 
 ///|
 /// Live macOS AppKit host surface driving an `NSWindow` for `opraying/ui-native`.
 pub struct AppKitSurface {
   priv window : @AppKit.NSWindow
+  priv root_view : @AppKit.NSView
   priv nodes : Map[Int32, AppKitNode]
   priv by_testid : Map[String, Int32]
   priv next_node_id : Ref[Int32]
@@ -76,8 +87,11 @@ pub struct AppKitSurface {
   priv mut last_shared : String
   priv mut vibrate_count : Int32
   priv mut focused_node : Int32?
-  priv mut flush_timer : @Foundation.NSTimer?
-  priv mut frame_timer : @Foundation.NSTimer?
+  priv mut flush_cb : (() -> Unit)?
+  priv mut flush_waker : @Objc2Runtime.MainLoopWaker?
+  priv mut frame_cb : ((Double) -> Unit)?
+  priv mut frame_sub : @Objc2Runtime.Subscription?
+  priv font_cache : Map[AppKitFontKey, @AppKit.NSFont]
   priv custom_views : Map[String, @UiNativeReconciler.CustomViewSpec[Int32]]
   priv mut share_handler : ((String) -> Bool)?
   priv window_subs : Array[@Objc2Runtime.Subscription]
@@ -148,6 +162,7 @@ fn make_base_node(
     hover_enabled: false,
     tracked_states: 0U,
     hover_sub: None,
+    visuals_applied: false,
   }
 }
 
@@ -184,6 +199,7 @@ pub fn AppKitSurface::new(window : @AppKit.NSWindow) -> AppKitSurface {
   nodes[0] = root_node
   {
     window,
+    root_view,
     nodes,
     by_testid: Map([]),
     next_node_id: { val: 1, },
@@ -192,8 +208,11 @@ pub fn AppKitSurface::new(window : @AppKit.NSWindow) -> AppKitSurface {
     last_shared: "",
     vibrate_count: 0,
     focused_node: None,
-    flush_timer: None,
-    frame_timer: None,
+    flush_cb: None,
+    flush_waker: None,
+    frame_cb: None,
+    frame_sub: None,
+    font_cache: Map([]),
     custom_views: Map([]),
     share_handler: None,
     window_subs: [],
@@ -226,9 +245,11 @@ pub fn AppKitSurface::register_view(
   let id = self.next_node_id.val
   self.next_node_id.val = id + 1
   let node = make_base_node(id, Custom("external"), view)
+  let weak_view = @Objc2Runtime.WeakRef::new(view)
   let track_sub = view.on_mouse_tracking(
     on_moved=fn(ev) {
-      let pt = view.convert_point_from_view(ev.location_in_window())
+      guard weak_view.get() is Some(v) else { return }
+      let pt = v.convert_point_from_view(ev.location_in_window())
       self.emit_event(id, PointerMove(pt.x, pt.y, ev.timestamp()))
     },
     on_entered=fn(_) { self.emit_event(id, Hover(true)) },
@@ -342,32 +363,80 @@ fn AppKitSurface::emit_event(
 }
 
 ///|
+/// Return `true` when the surface's root view is currently resolving a Dark Aqua
+/// effective appearance.
+pub fn AppKitSurface::is_dark_mode(self : AppKitSurface) -> Bool {
+  self.root_view.is_dark_mode()
+}
+
+///|
+/// Override the window's effective `NSAppearance` (`None` = System,
+/// `Some(false)` = Light Aqua, `Some(true)` = Dark Aqua).
+pub fn AppKitSurface::set_appearance(
+  self : AppKitSurface,
+  dark : Bool?,
+) -> Unit {
+  let ap : @AppKit.NSAppearance? = match dark {
+    None => None
+    Some(false) =>
+      @AppKit.NSAppearance::appearance_named("NSAppearanceNameAqua")
+    Some(true) =>
+      @AppKit.NSAppearance::appearance_named("NSAppearanceNameDarkAqua")
+  }
+  self.window.as_nsappearancecustomization().set_appearance(ap)
+  self.root_view.set_needs_display(true)
+  self.window.display_if_needed()
+}
+
+///|
+fn AppKitSurface::stop_display_frame(self : AppKitSurface) -> Unit {
+  self.frame_cb = None
+  match self.frame_sub {
+    Some(sub) => {
+      self.frame_sub = None
+      sub.cancel()
+    }
+    None => ()
+  }
+}
+
+///|
 fn AppKitSurface::schedule_frame(
   self : AppKitSurface,
-  frame_cb : () -> Unit,
+  frame_cb : (Double) -> Unit,
 ) -> Unit {
   if self.closed {
     return
   }
-  match self.frame_timer {
-    Some(old) => old.invalidate()
-    None => ()
-  }
-  let timer = @Foundation.NSTimer::scheduled_timer_with_time_interval_repeats(
-    0.0166667,
-    false,
-    block=fn(_t) {
-      self.frame_timer = None
-      if !self.closed {
-        frame_cb()
+  self.frame_cb = Some(frame_cb)
+  match self.frame_sub {
+    Some(sub) if sub.is_active() => ()
+    _ => {
+      let range = @QuartzCore.CAFrameRateRange::new(60.0, 120.0, 120.0)
+      let sub = self.root_view.on_display_frame(
+        fn(ts_ms) {
+          if self.closed {
+            self.stop_display_frame()
+            return
+          }
+          match self.frame_cb {
+            Some(cb) => {
+              self.frame_cb = None
+              cb(ts_ms)
+              if self.frame_cb is None {
+                self.stop_display_frame()
+              }
+            }
+            None => self.stop_display_frame()
+          }
+        },
+        preferred_frame_rate_range=range,
+      )
+      if sub.is_active() {
+        self.frame_sub = Some(sub)
       }
-    },
-  )
-  self.frame_timer = Some(timer)
-  @Foundation.NSRunLoop::main_run_loop().add_timer(
-    timer,
-    for_mode="kCFRunLoopCommonModes",
-  )
+    }
+  }
 }
 
 ///|
@@ -378,25 +447,25 @@ fn AppKitSurface::schedule_flush(
   if self.closed {
     return
   }
-  match self.flush_timer {
-    Some(old) => old.invalidate()
-    None => ()
+  self.flush_cb = Some(flush_cb)
+  let waker = match self.flush_waker {
+    Some(w) if w.is_active() => w
+    _ => {
+      let w = @Objc2Runtime.MainLoopWaker::new(fn() {
+        let pending = self.flush_cb
+        self.flush_cb = None
+        if !self.closed {
+          match pending {
+            Some(cb) => cb()
+            None => ()
+          }
+        }
+      })
+      self.flush_waker = Some(w)
+      w
+    }
   }
-  let timer = @Foundation.NSTimer::scheduled_timer_with_time_interval_repeats(
-    0.0,
-    false,
-    block=fn(_t) {
-      self.flush_timer = None
-      if !self.closed {
-        flush_cb()
-      }
-    },
-  )
-  self.flush_timer = Some(timer)
-  @Foundation.NSRunLoop::main_run_loop().add_timer(
-    timer,
-    for_mode="kCFRunLoopCommonModes",
-  )
+  waker.wake()
 }
 
 ///|
@@ -508,20 +577,16 @@ pub fn AppKitSurface::close(self : AppKitSurface) -> Unit {
     return
   }
   self.closed = true
-  match self.flush_timer {
-    Some(t) => {
-      t.invalidate()
-      self.flush_timer = None
+  self.flush_cb = None
+  match self.flush_waker {
+    Some(w) => {
+      self.flush_waker = None
+      w.close()
     }
     None => ()
   }
-  match self.frame_timer {
-    Some(t) => {
-      t.invalidate()
-      self.frame_timer = None
-    }
-    None => ()
-  }
+  self.stop_display_frame()
+  self.font_cache.clear()
   for sub in self.window_subs {
     sub.cancel()
   }

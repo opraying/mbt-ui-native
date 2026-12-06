@@ -339,6 +339,7 @@ pub fn DeviceHub::set_design_system(Self, @TailwindTokens.DesignSystemSpec) -> U
 pub fn DeviceHub::set_dimensions(Self, WindowDimensions) -> Unit
 pub fn DeviceHub::set_keyboard(Self, KeyboardState) -> Unit
 pub fn DeviceHub::set_layout_direction(Self, LayoutDirection) -> Unit
+pub fn DeviceHub::set_safe_area(Self, Insets) -> Unit
 pub fn DeviceHub::set_status_bar_style(Self, StatusBarStyle) -> Unit
 pub fn DeviceHub::set_window_active(Self, Bool) -> Unit
 pub fn DeviceHub::state(Self) -> DeviceState

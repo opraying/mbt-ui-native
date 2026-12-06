@@ -447,6 +447,12 @@ pub fn DeviceHub::set_status_bar_style(
 }
 
 ///|
+/// Update the recorded safe-area `Insets` on `self`.
+pub fn DeviceHub::set_safe_area(self : DeviceHub, insets : Insets) -> Unit {
+  self.state = { ..self.state, safe_area: insets, }
+}
+
+///|
 /// Deliver an incoming OS deep link URL to all `linking_sub` listeners.
 pub fn DeviceHub::emit_deep_link(self : DeviceHub, url : String) -> Unit {
   let snap : Array[(String) -> Unit] = []

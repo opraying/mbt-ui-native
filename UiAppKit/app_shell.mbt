@@ -226,6 +226,29 @@ pub fn[Props, Model, Msg] mount_window(
     hydrated_state?,
     graph?,
   )
+  root.set_dark_mode(surface.is_dark_mode())
+  root.set_reduce_motion(@AppKit.is_reduce_motion_enabled())
+  surface.add_window_sub(
+    surface.root_view.on_effective_appearance_change(fn(_v, is_dark) {
+      if !surface.closed {
+        root.set_dark_mode(is_dark)
+        root.set_reduce_motion(@AppKit.is_reduce_motion_enabled())
+      }
+    }),
+  )
+  surface.add_window_sub(
+    @AppKit.NSWorkspace::shared_workspace()
+    .notification_center()
+    .on_notification(
+      "NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification",
+      fn(_) {
+        if !surface.closed {
+          root.set_reduce_motion(@AppKit.is_reduce_motion_enabled())
+          root.set_dark_mode(surface.is_dark_mode())
+        }
+      },
+    ),
+  )
   let resize_name = @AppKit.ns_window_did_resize_notification().unwrap_or(
     "NSWindowDidResizeNotification",
   )

@@ -11,7 +11,7 @@ let interactive_view_decl : Ref[@Objc2Runtime.ClassDecl?] = { val: None, }
 
 ///|
 let interactive_view_handlers : Map[
-  @Objc2Runtime.Object,
+  Int64,
   (@UiNativeReconciler.NativeEvent) -> Unit,
 ] = Map([])
 
@@ -21,8 +21,10 @@ fn dispatch_interactive_mouse(
   ev : @AppKit.NSEvent,
   phase : Int32,
 ) -> Bool {
-  let key = view.as_object()
-  guard interactive_view_handlers.get(key) is Some(handler) else { return false }
+  let key = view.as_object().raw_ptr().addr()
+  guard interactive_view_handlers.get(key) is Some(handler) else {
+    return false
+  }
   let pt = view.convert_point_from_view(ev.location_in_window())
   let t = ev.timestamp()
   match phase {
@@ -58,10 +60,10 @@ fn make_interactive_flipped_view(
         |> @AppKit.NSView::on_accepts_first_mouse(fn(_v, _ev) { true })
         |> @AppKit.NSResponder::on_mouse_down(fn(r, ev) {
           if !dispatch_interactive_mouse(
-            @AppKit.NSView::from_object(r.as_object()),
-            ev,
-            0,
-          ) {
+              @AppKit.NSView::from_object(r.as_object()),
+              ev,
+              0,
+            ) {
             if interactive_view_decl.val is Some(cls) {
               cls.call_super_void_id(
                 r.as_object(),
@@ -73,10 +75,10 @@ fn make_interactive_flipped_view(
         })
         |> @AppKit.NSResponder::on_mouse_dragged(fn(r, ev) {
           if !dispatch_interactive_mouse(
-            @AppKit.NSView::from_object(r.as_object()),
-            ev,
-            1,
-          ) {
+              @AppKit.NSView::from_object(r.as_object()),
+              ev,
+              1,
+            ) {
             if interactive_view_decl.val is Some(cls) {
               cls.call_super_void_id(
                 r.as_object(),
@@ -88,10 +90,10 @@ fn make_interactive_flipped_view(
         })
         |> @AppKit.NSResponder::on_mouse_up(fn(r, ev) {
           if !dispatch_interactive_mouse(
-            @AppKit.NSView::from_object(r.as_object()),
-            ev,
-            2,
-          ) {
+              @AppKit.NSView::from_object(r.as_object()),
+              ev,
+              2,
+            ) {
             if interactive_view_decl.val is Some(cls) {
               cls.call_super_void_id(
                 r.as_object(),
@@ -110,19 +112,39 @@ fn make_interactive_flipped_view(
     None => make_flipped_container_view()
   }
   view.set_translates_autoresizing_mask_into_constraints(true)
-  let key = view.as_object()
+  let key = view.as_object().raw_ptr().addr()
   interactive_view_handlers[key] = on_event
+  let weak_view = @Objc2Runtime.WeakRef::new(view)
   let track_sub = view.on_mouse_tracking(
     on_moved=fn(ev) {
-      let pt = view.convert_point_from_view(ev.location_in_window())
+      guard weak_view.get() is Some(v) else { return }
+      let pt = v.convert_point_from_view(ev.location_in_window())
       on_event(PointerMove(pt.x, pt.y, ev.timestamp()))
     },
     on_entered=fn(_) { on_event(Hover(true)) },
     on_exited=fn(_) { on_event(Hover(false)) },
   )
-  let sub = @Objc2Runtime.Subscription::new(fn() {
-    track_sub.cancel()
-    interactive_view_handlers.remove(key)
+  let cleaned = Ref(false)
+  let dealloc_slot : Ref[@Objc2Runtime.Subscription?] = { val: None, }
+  let cleanup = fn() {
+    if !cleaned.val {
+      cleaned.val = true
+      track_sub.cancel()
+      interactive_view_handlers.remove(key)
+      match dealloc_slot.val {
+        Some(d) => {
+          dealloc_slot.val = None
+          d.cancel()
+        }
+        None => ()
+      }
+    }
+  }
+  dealloc_slot.val = Some(
+    @Objc2Runtime.on_dealloc(view.as_object(), fn() { cleanup() }),
+  )
+  let sub = @Objc2Runtime.Subscription::with_active(cleanup, fn() {
+    !cleaned.val
   })
   (view, sub)
 }

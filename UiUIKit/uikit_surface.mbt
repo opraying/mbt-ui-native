@@ -77,6 +77,17 @@ priv struct UIKitNode {
   mut listener : ((@UiNativeReconciler.NativeEvent) -> Unit)?
   applying : Ref[Bool]
   subs : Array[@Objc2Runtime.Subscription]
+  mut visuals_applied : Bool
+  mut visuals_active : Bool
+}
+
+///|
+#derive(Eq, Hash)
+priv struct UIKitFontKey {
+  size_bits : Int64
+  weight : Int32
+  family : String
+  italic : Bool
 }
 
 ///|
@@ -95,11 +106,16 @@ pub struct UIKitSurface {
   priv mut status_bar_style : @UiNative.StatusBarStyle
   priv mut appearance_override : Bool?
   priv mut focused_node : Int32?
-  priv mut flush_timer : @Foundation.NSTimer?
-  priv mut frame_timer : @Foundation.NSTimer?
+  priv mut flush_cb : (() -> Unit)?
+  priv mut flush_waker : @Objc2Runtime.MainLoopWaker?
+  priv mut frame_cb : ((Double) -> Unit)?
+  priv mut frame_sub : @Objc2Runtime.Subscription?
+  priv font_cache : Map[UIKitFontKey, @UIKit.UIFont]
   priv custom_views : Map[String, @UiNativeReconciler.CustomViewSpec[Int32]]
   priv mut share_handler : ((String) -> Bool)?
   priv mut device_hub : @UiNative.DeviceHub?
+  priv env_listeners : Array[(Bool, Bool) -> Unit]
+  priv mut style_sub_attached : Bool
   priv window_subs : Array[@Objc2Runtime.Subscription]
   priv mut closed : Bool
 }
@@ -181,6 +197,8 @@ fn make_base_node(
     listener: None,
     applying: { val: false, },
     subs: [],
+    visuals_applied: false,
+    visuals_active: false,
   }
 }
 
@@ -237,7 +255,7 @@ pub fn UIKitSurface::new(window : @UIKit.UIWindow) -> UIKitSurface {
   }
   let nodes : Map[Int32, UIKitNode] = Map([])
   nodes[0] = root_node
-  {
+  let surface : UIKitSurface = {
     window,
     root_view,
     nodes,
@@ -250,14 +268,21 @@ pub fn UIKitSurface::new(window : @UIKit.UIWindow) -> UIKitSurface {
     status_bar_style: Default,
     appearance_override: None,
     focused_node: None,
-    flush_timer: None,
-    frame_timer: None,
+    flush_cb: None,
+    flush_waker: None,
+    frame_cb: None,
+    frame_sub: None,
+    font_cache: Map([]),
     custom_views: Map([]),
     share_handler: None,
     device_hub: None,
+    env_listeners: [],
+    style_sub_attached: false,
     window_subs: [],
     closed: false,
   }
+  surface.ensure_env_observers()
+  surface
 }
 
 ///|
@@ -324,9 +349,49 @@ pub fn UIKitSurface::window(self : UIKitSurface) -> @UIKit.UIWindow {
 }
 
 ///|
+fn UIKitSurface::notify_env_change(self : UIKitSurface) -> Unit {
+  if self.closed {
+    return
+  }
+  let dark = self.is_dark_mode()
+  let reduce = @UIKit.is_reduce_motion_enabled()
+  for cb in self.env_listeners {
+    cb(dark, reduce)
+  }
+}
+
+///|
+fn UIKitSurface::ensure_env_observers(self : UIKitSurface) -> Unit {
+  if self.style_sub_attached || !is_uikit_available() {
+    return
+  }
+  self.style_sub_attached = true
+  let style_sub = self.root_view.on_user_interface_style_change(fn(_v) {
+    if !self.closed {
+      self.refresh_all_chrome()
+      self.sync_device_hub()
+      self.notify_env_change()
+    }
+  })
+  self.window_subs.push(style_sub)
+  let center = @Foundation.NSNotificationCenter::default_center()
+  self.window_subs.push(
+    center.on_notification(
+      "UIAccessibilityReduceMotionStatusDidChangeNotification",
+      fn(_note) {
+        if !self.closed {
+          self.sync_device_hub()
+          self.notify_env_change()
+        }
+      },
+    ),
+  )
+}
+
+///|
 /// Override the window's `UIUserInterfaceStyle` (`None` = Unspecified/System,
 /// `Some(false)` = Light, `Some(true)` = Dark), refresh resolved `CALayer`
-/// borders, and synchronize any attached `DeviceHub`.
+/// borders, and synchronize any attached `DeviceHub` and mounted reconciler root.
 pub fn UIKitSurface::set_appearance(self : UIKitSurface, dark : Bool?) -> Unit {
   self.appearance_override = dark
   let style = match dark {
@@ -338,6 +403,7 @@ pub fn UIKitSurface::set_appearance(self : UIKitSurface, dark : Bool?) -> Unit {
   self.root_view.set_override_user_interface_style(style)
   self.refresh_all_chrome()
   self.sync_device_hub()
+  self.notify_env_change()
 }
 
 ///|
@@ -353,45 +419,16 @@ pub fn UIKitSurface::attach_device_hub(
   if !is_uikit_available() {
     return
   }
-  let style_sub = self.root_view.on_user_interface_style_change(fn(_v) {
-    if !self.closed {
-      self.refresh_all_chrome()
-      self.sync_device_hub()
-    }
-  })
-  self.window_subs.push(style_sub)
-
-  let center = @Foundation.NSNotificationCenter::default_center()
-  let show_name = @UIKit.ui_keyboard_will_show_notification().unwrap_or(
-    "UIKeyboardWillShowNotification",
-  )
-  let hide_name = @UIKit.ui_keyboard_will_hide_notification().unwrap_or(
-    "UIKeyboardWillHideNotification",
-  )
+  self.ensure_env_observers()
   self.window_subs.push(
-    center.on_notification(show_name, fn(_note) {
+    self.root_view.on_keyboard_frame_change(fn(ev) {
       if !self.closed {
         match self.device_hub {
           Some(h) =>
             h.set_keyboard({
-              visible: true,
-              height: 300.0,
-              animation_duration_ms: 250.0,
-            })
-          None => ()
-        }
-      }
-    }),
-  )
-  self.window_subs.push(
-    center.on_notification(hide_name, fn(_note) {
-      if !self.closed {
-        match self.device_hub {
-          Some(h) =>
-            h.set_keyboard({
-              visible: false,
-              height: 0.0,
-              animation_duration_ms: 250.0,
+              visible: ev.height > 0.0,
+              height: ev.height,
+              animation_duration_ms: ev.duration * 1000.0,
             })
           None => ()
         }
@@ -439,6 +476,9 @@ fn UIKitSurface::sync_device_hub(self : UIKitSurface) -> Unit {
   guard self.device_hub is Some(hub) else { return }
   let (w, h, scale) = self.viewport_size()
   hub.set_dimensions({ width: w, height: h, scale, })
+  hub.set_safe_area(
+    insets_from_ui_edge_insets(self.root_view.safe_area_insets_or_zero()),
+  )
   hub.set_color_scheme(if self.is_dark_mode() { Dark } else { Light })
   hub.set_status_bar_style(self.status_bar_style)
   hub.set_accessibility({
@@ -491,32 +531,54 @@ fn UIKitSurface::emit_event(
 }
 
 ///|
+fn UIKitSurface::stop_display_frame(self : UIKitSurface) -> Unit {
+  self.frame_cb = None
+  match self.frame_sub {
+    Some(sub) => {
+      self.frame_sub = None
+      sub.cancel()
+    }
+    None => ()
+  }
+}
+
+///|
 fn UIKitSurface::schedule_frame(
   self : UIKitSurface,
-  frame_cb : () -> Unit,
+  frame_cb : (Double) -> Unit,
 ) -> Unit {
   if self.closed {
     return
   }
-  match self.frame_timer {
-    Some(old) => old.invalidate()
-    None => ()
-  }
-  let timer = @Foundation.NSTimer::scheduled_timer_with_time_interval_repeats(
-    0.0166667,
-    false,
-    block=fn(_t) {
-      self.frame_timer = None
-      if !self.closed {
-        frame_cb()
+  self.frame_cb = Some(frame_cb)
+  match self.frame_sub {
+    Some(sub) if sub.is_active() => ()
+    _ => {
+      let range = @QuartzCore.CAFrameRateRange::new(60.0, 120.0, 120.0)
+      let sub = self.root_view.on_display_frame(
+        fn(ts_ms) {
+          if self.closed {
+            self.stop_display_frame()
+            return
+          }
+          match self.frame_cb {
+            Some(cb) => {
+              self.frame_cb = None
+              cb(ts_ms)
+              if self.frame_cb is None {
+                self.stop_display_frame()
+              }
+            }
+            None => self.stop_display_frame()
+          }
+        },
+        preferred_frame_rate_range=range,
+      )
+      if sub.is_active() {
+        self.frame_sub = Some(sub)
       }
-    },
-  )
-  self.frame_timer = Some(timer)
-  @Foundation.NSRunLoop::main_run_loop().add_timer(
-    timer,
-    for_mode="kCFRunLoopCommonModes",
-  )
+    }
+  }
 }
 
 ///|
@@ -527,25 +589,25 @@ fn UIKitSurface::schedule_flush(
   if self.closed {
     return
   }
-  match self.flush_timer {
-    Some(old) => old.invalidate()
-    None => ()
+  self.flush_cb = Some(flush_cb)
+  let waker = match self.flush_waker {
+    Some(w) if w.is_active() => w
+    _ => {
+      let w = @Objc2Runtime.MainLoopWaker::new(fn() {
+        let pending = self.flush_cb
+        self.flush_cb = None
+        if !self.closed {
+          match pending {
+            Some(cb) => cb()
+            None => ()
+          }
+        }
+      })
+      self.flush_waker = Some(w)
+      w
+    }
   }
-  let timer = @Foundation.NSTimer::scheduled_timer_with_time_interval_repeats(
-    0.0,
-    false,
-    block=fn(_t) {
-      self.flush_timer = None
-      if !self.closed {
-        flush_cb()
-      }
-    },
-  )
-  self.flush_timer = Some(timer)
-  @Foundation.NSRunLoop::main_run_loop().add_timer(
-    timer,
-    for_mode="kCFRunLoopCommonModes",
-  )
+  waker.wake()
 }
 
 ///|
@@ -567,20 +629,17 @@ pub fn UIKitSurface::close(self : UIKitSurface) -> Unit {
     return
   }
   self.closed = true
-  match self.flush_timer {
-    Some(t) => {
-      t.invalidate()
-      self.flush_timer = None
+  self.flush_cb = None
+  match self.flush_waker {
+    Some(w) => {
+      self.flush_waker = None
+      w.close()
     }
     None => ()
   }
-  match self.frame_timer {
-    Some(t) => {
-      t.invalidate()
-      self.frame_timer = None
-    }
-    None => ()
-  }
+  self.stop_display_frame()
+  self.font_cache.clear()
+  self.env_listeners.clear()
   for sub in self.window_subs {
     sub.cancel()
   }

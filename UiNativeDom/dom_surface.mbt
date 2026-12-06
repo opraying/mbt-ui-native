@@ -124,7 +124,11 @@ fn remove_attr_safe(el : @Dom.Element, name : String) -> Unit {
 }
 
 ///|
-fn set_style_prop(style : @JsRuntime.Any, prop : String, value : String) -> Unit {
+fn set_style_prop(
+  style : @JsRuntime.Any,
+  prop : String,
+  value : String,
+) -> Unit {
   style.set_prop(prop, @JsRuntime.any(value))
 }
 

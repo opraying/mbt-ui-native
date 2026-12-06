@@ -411,3 +411,79 @@ test "FabricStyle programmatic native_focus and native_blur host effects update 
   assert_true((blur_vis.view.opacity - 1.0).abs() < 1.0e-6)
   root.dispose()
 }
+
+///|
+test "UI-P0-1: variable dt_ms frame pacing handles 120Hz ProMotion, clamping, and burst reset" {
+  let scheduled : Array[(Double) -> Unit] = []
+  let av = @UiNative.AnimValue::new(0.0)
+  let host = @UiNativeTesting.MockNativeHost::new()
+  let comp : @Ui.UiComp[Unit, Unit, Unit, @Ui.NoEnv] = @Ui.UiComp::make(
+    "VariableDtAnim",
+    init=fn(ctx) { ctx.set(()) },
+    update=fn(ctx, _msg) { ctx.set(()) },
+    view=fn(_ctx, _m) {
+      @UiNative.bind_anim_style(
+        @UiNative.box(testid="dt-box", []),
+        translate_x=fn() { av.get() },
+      )
+    },
+  )
+  let root = @UiNativeReconciler.mount_root(
+    host.host_ops_with(schedule_frame=fn(cb) { scheduled.push(cb) }),
+    comp,
+    (),
+  )
+  assert_eq(scheduled.length(), 0)
+
+  // Start linear 0.0 -> 200.0 over 200ms (1.0 unit per ms)
+  av.timing(200.0, duration_ms=200.0, easing=Linear)
+  assert_eq(scheduled.length(), 1)
+
+  // Frame 1 (t = 1000.0ms): first frame uses default 16.6666667ms
+  let cb1 = scheduled.pop().unwrap()
+  cb1(1000.0)
+  let v1 = av.get()
+  assert_true((v1 - 16.6666667).abs() < 1.0e-3)
+  assert_eq(scheduled.length(), 1)
+
+  // Frame 2 (t = 1008.3333ms): 120Hz ProMotion step (~8.3333ms, NOT doubled to 16.67ms!)
+  let cb2 = scheduled.pop().unwrap()
+  cb2(1008.3333)
+  let v2 = av.get()
+  assert_true((v2 - v1 - 8.3333).abs() < 1.0e-3)
+  assert_eq(scheduled.length(), 1)
+
+  // Frame 3 (t = 1008.5ms): sub-ms jitter (0.1667ms) clamped to 1.0ms
+  let cb3 = scheduled.pop().unwrap()
+  cb3(1008.5)
+  let v3 = av.get()
+  assert_true((v3 - v2 - 1.0).abs() < 1.0e-3)
+  assert_eq(scheduled.length(), 1)
+
+  // Frame 4 (t = 1500.0ms): huge 491.5ms hitch clamped to 50.0ms
+  let cb4 = scheduled.pop().unwrap()
+  cb4(1500.0)
+  let v4 = av.get()
+  assert_true((v4 - v3 - 50.0).abs() < 1.0e-3)
+  assert_eq(scheduled.length(), 1)
+
+  // Finish burst 1 at +50ms steps
+  let mut t = 1500.0
+  while !scheduled.is_empty() {
+    t = t + 50.0
+    let cb = scheduled.pop().unwrap()
+    cb(t)
+  }
+  assert_true((av.get() - 200.0).abs() < 1.0e-3)
+  assert_false(root.has_active_animations())
+
+  // Burst 2 starts much later (t = 5000.0ms): prev_frame_ts must have reset to None
+  // so first frame uses 16.6666667ms, NOT clamped 50.0ms!
+  av.timing(0.0, duration_ms=200.0, easing=Linear)
+  assert_eq(scheduled.length(), 1)
+  let cb_b2 = scheduled.pop().unwrap()
+  cb_b2(5000.0)
+  assert_true((200.0 - av.get() - 16.6666667).abs() < 1.0e-3)
+  av.stop()
+  root.dispose()
+}

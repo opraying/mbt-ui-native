@@ -294,7 +294,9 @@ pub fn AndroidSurface::host_ops(
         try {
           let r = @JavaLang.Runnable::implement(fn() {
             if !self.closed {
-              with_jni_frame(fn() { frame_cb() })
+              with_jni_frame(fn() {
+                frame_cb(@AndroidOs.uptime_millis().to_double())
+              })
             }
           })
           ignore(self.root_frame.as_view().post_delayed(r, 16L))

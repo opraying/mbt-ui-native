@@ -174,7 +174,11 @@ fn DomNativeSurface::apply_layout(
         },
       )
       set_style_prop(style, "flexBasis", dom_taffy_dim_css(st.flex_basis))
-      set_style_prop(style, "alignItems", dom_taffy_align_items_css(st.align_items))
+      set_style_prop(
+        style,
+        "alignItems",
+        dom_taffy_align_items_css(st.align_items),
+      )
       set_style_prop(
         style,
         "alignSelf",
@@ -389,21 +393,21 @@ fn DomNativeSurface::viewport_size(
 ///|
 fn DomNativeSurface::schedule_frame(
   self : DomNativeSurface,
-  frame_cb : () -> Unit,
+  frame_cb : (Double) -> Unit,
 ) -> Unit {
   if self.closed {
     return
   }
   ignore(
-    @JsRuntime.request_animation_frame(fn(_ts) {
+    @JsRuntime.request_animation_frame(fn(ts) {
       if !self.closed {
-        frame_cb()
+        frame_cb(ts)
       }
     }),
   ) catch {
     _ =>
       @JsRuntime.queue_microtask(
-        @JsRuntime.from_fn0(fn() { if !self.closed { frame_cb() } }),
+        @JsRuntime.from_fn0(fn() { if !self.closed { frame_cb(0.0) } }),
       )
   }
 }

@@ -422,3 +422,154 @@ test "live UIKitSurface E2E across all NativeKinds, effects, DeviceHub, and Reti
   root.dispose()
   surface.close()
 }
+
+///|
+priv struct UkPatchModel {
+  dimmed : Bool
+  thick_border : Bool
+}
+
+///|
+priv enum UkPatchMsg {
+  SetDimmed(Bool)
+  SetThickBorder(Bool)
+}
+
+///|
+test "UI-P0-2, UI-P1-1 & UI-P1-3: UIKit dark:* sync, VisualPatch incremental updates, italic mono font, safeArea, and keyboard" {
+  if !@UiUIKit.is_uikit_available() {
+    return
+  }
+  let win = @UiUIKit.make_uikit_window(width=420.0, height=760.0)
+  win.make_key_and_visible()
+  let hub = @UiNative.DeviceHub::new()
+  let comp : @Ui.UiComp[Unit, UkPatchModel, UkPatchMsg, @Ui.NoEnv] = @Ui.UiComp::make(
+    "UIKitDarkPatch",
+    init=fn(ctx) { ctx.set({ dimmed: false, thick_border: false, }) },
+    update=fn(ctx, msg) {
+      let m = ctx.model()
+      match msg {
+        SetDimmed(d) => ctx.set({ ..m, dimmed: d, })
+        SetThickBorder(b) => ctx.set({ ..m, thick_border: b, })
+      }
+    },
+    view=fn(_ctx, m) {
+      let card_cls = if m.thick_border {
+        "bg-white dark:bg-slate-900 border-4 border-blue-500 p-2 opacity-100"
+      } else if m.dimmed {
+        "bg-white dark:bg-slate-900 border-2 border-blue-500 p-2 opacity-50 translate-x-4"
+      } else {
+        "bg-white dark:bg-slate-900 border-2 border-blue-500 p-2 opacity-100"
+      }
+      let lbl_cls = if m.thick_border {
+        "italic font-mono text-xl text-slate-900 dark:text-white"
+      } else {
+        "italic font-mono text-base text-slate-900 dark:text-white"
+      }
+      @UiNative.vstack(class="p-4", [
+        @UiNative.box(class=card_cls, testid="uk-vp-card", [
+          @UiNative.label("Italic Mono", class=lbl_cls, testid="uk-vp-lbl"),
+        ]),
+      ])
+    },
+  )
+  let (surface, root) = @UiUIKit.mount_window(win, comp, (), device_hub=hub)
+  surface.set_appearance(Some(false))
+  let card_id = surface.node_by_testid("uk-vp-card").unwrap()
+  let card_view = surface.view_of(card_id).unwrap()
+  let lbl_id = surface.node_by_testid("uk-vp-lbl").unwrap()
+  let lbl_view = surface.view_of(lbl_id).unwrap()
+  let lbl_sub = lbl_view.subview_list()[0]
+  let lbl = @UIKit.UILabel::cast(lbl_sub).unwrap()
+
+  // 1. italic + font-mono resolved via UIFont::resolve_styled
+  let init_font = lbl.font().unwrap()
+  assert_true(
+    init_font
+    .font_descriptor()
+    .symbolic_traits()
+    .contains(@UIKit.UIFontDescriptorSymbolicTraits::trait_italic()),
+  )
+
+  // 2. dark:* appearance switching updates UIView.backgroundColor and DeviceHub
+  let light_bg = card_view.background_color().unwrap()
+  surface.set_appearance(Some(true))
+  assert_eq(hub.state().color_scheme, @UiNative.ColorScheme::Dark)
+  let dark_bg = card_view.background_color().unwrap()
+  assert_true(dark_bg != light_bg)
+  surface.set_appearance(Some(false))
+  assert_eq(hub.state().color_scheme, @UiNative.ColorScheme::Light)
+  let back_light_bg = card_view.background_color().unwrap()
+  assert_true(back_light_bg == light_bg)
+
+  // 3. VisualPatch incremental update: opacity/transform must NOT reset border or font!
+  let card_layer = card_view.layer()
+  assert_eq(card_layer.border_width(), 2.0)
+  card_layer.set_border_width(7.0)
+  let sentinel_font = @UIKit.UIFont::system_font_of_size(29.0)
+  lbl.set_font(sentinel_font)
+
+  root.send(SetDimmed(true))
+  root.flush()
+  assert_true((card_view.alpha() - 0.5).abs() < 1.0e-3)
+  assert_eq(card_layer.border_width(), 7.0)
+  assert_eq(lbl.font().unwrap().point_size_value(), 29.0)
+
+  // Real border + font size change updates them
+  root.send(SetThickBorder(true))
+  root.flush()
+  assert_eq(card_layer.border_width(), 4.0)
+  assert_eq(lbl.font().unwrap().point_size_value(), 20.0)
+
+  // 4. Real keyboard frame change updates DeviceHub with actual height & duration_ms
+  let kb_name = @UIKit.ui_keyboard_will_change_frame_notification().unwrap_or(
+    "UIKeyboardWillChangeFrameNotification",
+  )
+  let end_key = @UIKit.ui_keyboard_frame_end_user_info_key().unwrap_or(
+    "UIKeyboardFrameEndUserInfoKey",
+  )
+  let dur_key = @UIKit.ui_keyboard_animation_duration_user_info_key().unwrap_or(
+    "UIKeyboardAnimationDurationUserInfoKey",
+  )
+  let info = @Foundation.NSMutableDictionary::new()
+  let kb_rect = @CoreFoundation.CGRect::new(0.0, 480.0, 420.0, 280.0)
+  info.set_object_for_key(
+    @UIKit.ns_value_value_with_cg_rect(kb_rect).as_nsobject(),
+    @Foundation.NSString::of(end_key).as_nsobject(),
+  )
+  info.set_object_for_key(
+    @Foundation.NSNumber::number_with_double(0.35).as_nsobject(),
+    @Foundation.NSString::of(dur_key).as_nsobject(),
+  )
+  let center = @Foundation.NSNotificationCenter::default_center()
+  center.post_notification_name(
+    @Foundation.NSString::of(kb_name),
+    user_info=info.as_nsdictionary(),
+  )
+  assert_true(hub.state().keyboard.visible)
+  assert_true((hub.state().keyboard.height - 280.0).abs() < 1.0)
+  assert_true((hub.state().keyboard.animation_duration_ms - 350.0).abs() < 1.0)
+
+  // Keyboard hide frame -> visible=false, height=0.0
+  let hide_info = @Foundation.NSMutableDictionary::new()
+  hide_info.set_object_for_key(
+    @UIKit.ns_value_value_with_cg_rect(
+      @CoreFoundation.CGRect::new(0.0, 760.0, 420.0, 280.0),
+    ).as_nsobject(),
+    @Foundation.NSString::of(end_key).as_nsobject(),
+  )
+  hide_info.set_object_for_key(
+    @Foundation.NSNumber::number_with_double(0.20).as_nsobject(),
+    @Foundation.NSString::of(dur_key).as_nsobject(),
+  )
+  center.post_notification_name(
+    @Foundation.NSString::of(kb_name),
+    user_info=hide_info.as_nsdictionary(),
+  )
+  assert_false(hub.state().keyboard.visible)
+  assert_eq(hub.state().keyboard.height, 0.0)
+
+  surface.set_appearance(None)
+  root.dispose()
+  surface.close()
+}

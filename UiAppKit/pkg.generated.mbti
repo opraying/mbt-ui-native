@@ -36,6 +36,7 @@ pub fn AppKitSurface::dispatch_event(Self, Int32, @UiNativeReconciler.NativeEven
 pub fn AppKitSurface::edit_testid(Self, String, String) -> Bool
 pub fn AppKitSurface::frame_by_testid(Self, String) -> @Taffy.Rect?
 pub fn AppKitSurface::host_ops(Self) -> @UiNativeReconciler.HostOps[Int32]
+pub fn AppKitSurface::is_dark_mode(Self) -> Bool
 pub fn AppKitSurface::last_shared(Self) -> String
 pub fn AppKitSurface::new(@AppKit.NSWindow) -> Self
 pub fn AppKitSurface::node_by_testid(Self, String) -> Int32?
@@ -43,6 +44,7 @@ pub fn AppKitSurface::press_key_testid(Self, String, String) -> Bool
 pub fn AppKitSurface::register_view(Self, @AppKit.NSView) -> Int32
 pub fn AppKitSurface::scroll_testid(Self, String, Double, Double) -> Bool
 pub fn AppKitSurface::select_testid(Self, String, String) -> Bool
+pub fn AppKitSurface::set_appearance(Self, Bool?) -> Unit
 pub fn AppKitSurface::set_num_testid(Self, String, Double) -> Bool
 pub fn AppKitSurface::set_share_handler(Self, ((String) -> Bool)?) -> Unit
 pub fn AppKitSurface::snapshot_json(Self) -> @json.Json

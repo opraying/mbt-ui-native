@@ -551,9 +551,12 @@ fn UIKitSurface::set_prop(
     | Selectable(_)
     | AnchorWidth(_)
     | HoverSurface(_)
-    | ClassName(_)
     | Chrome(_)
     | CustomProp(_, _) => ()
+    ClassName(cls) =>
+      if cls.is_empty() && node.props.get("chrome") is None {
+        node.visuals_active = false
+      }
   }
 }
 

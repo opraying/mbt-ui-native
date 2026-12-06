@@ -136,8 +136,7 @@ fn Win32Surface::run_host_effect(
       match target {
         Some(id) =>
           match self.nodes.get(id) {
-            Some(node) if !node.disposed =>
-              self.effect_focus_node(id, node)
+            Some(node) if !node.disposed => self.effect_focus_node(id, node)
             _ => "false"
           }
         None => "false"

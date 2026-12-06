@@ -36,7 +36,7 @@ pub fn MockNativeHost::focused_node(Self) -> Int32?
 pub fn MockNativeHost::frame_of(Self, Int32) -> @Taffy.Rect?
 pub fn MockNativeHost::front_child_of(Self, Int32) -> Int32?
 pub fn MockNativeHost::host_ops(Self) -> @UiNativeReconciler.HostOps[Int32]
-pub fn MockNativeHost::host_ops_with(Self, schedule_flush? : (() -> Unit) -> Unit, schedule_frame? : (() -> Unit) -> Unit) -> @UiNativeReconciler.HostOps[Int32]
+pub fn MockNativeHost::host_ops_with(Self, schedule_flush? : (() -> Unit) -> Unit, schedule_frame? : ((Double) -> Unit) -> Unit) -> @UiNativeReconciler.HostOps[Int32]
 pub fn MockNativeHost::hover(Self, Int32, Bool) -> Unit
 pub fn MockNativeHost::insert_count(Self) -> Int32
 pub fn MockNativeHost::kind_of(Self, Int32) -> @UiNative.NativeKind?

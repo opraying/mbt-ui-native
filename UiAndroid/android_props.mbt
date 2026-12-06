@@ -174,307 +174,317 @@ fn AndroidSurface::apply_prop_to_node(
   node : AndroidNode,
   prop : @UiNativeReconciler.NativeProp,
 ) -> Unit {
-    let outer = node.outer_view()
-    match prop {
-      Padding(ins) =>
-        match node.widget {
-          AText(tv, _) => {
-            node.leaf_pad_w = ins.left + ins.right
-            node.leaf_pad_h = ins.top + ins.bottom
-            tv
-            .as_view()
-            .set_padding(
-              self.px(ins.left),
-              self.px(ins.top),
-              self.px(ins.right),
-              self.px(ins.bottom),
-            )
-          }
-          _ => ()
+  let outer = node.outer_view()
+  match prop {
+    Padding(ins) =>
+      match node.widget {
+        AText(tv, _) => {
+          node.leaf_pad_w = ins.left + ins.right
+          node.leaf_pad_h = ins.top + ins.bottom
+          tv
+          .as_view()
+          .set_padding(
+            self.px(ins.left),
+            self.px(ins.top),
+            self.px(ins.right),
+            self.px(ins.bottom),
+          )
         }
-      Horizontal(is_h) =>
-        match node.widget {
-          AScroll(outer_fl, sv, hsv, inner, horiz_ref) =>
-            if horiz_ref.val != is_h {
-              horiz_ref.val = is_h
-              outer_fl.remove_all_views()
-              sv.remove_all_views()
-              hsv.remove_all_views()
-              let lp = @AndroidWidget.FrameLayout_LayoutParams::new(
-                @AndroidView.ViewGroup_LayoutParams_MATCH_PARENT,
+        _ => ()
+      }
+    Horizontal(is_h) =>
+      match node.widget {
+        AScroll(outer_fl, sv, hsv, inner, horiz_ref) =>
+          if horiz_ref.val != is_h {
+            horiz_ref.val = is_h
+            outer_fl.remove_all_views()
+            sv.remove_all_views()
+            hsv.remove_all_views()
+            let lp = @AndroidWidget.FrameLayout_LayoutParams::new(
+              @AndroidView.ViewGroup_LayoutParams_MATCH_PARENT,
+              @AndroidView.ViewGroup_LayoutParams_MATCH_PARENT,
+            )
+            if is_h {
+              let inner_lp = @AndroidWidget.FrameLayout_LayoutParams::new(
+                @AndroidView.ViewGroup_LayoutParams_WRAP_CONTENT,
                 @AndroidView.ViewGroup_LayoutParams_MATCH_PARENT,
               )
-              if is_h {
-                let inner_lp = @AndroidWidget.FrameLayout_LayoutParams::new(
-                  @AndroidView.ViewGroup_LayoutParams_WRAP_CONTENT,
-                  @AndroidView.ViewGroup_LayoutParams_MATCH_PARENT,
-                )
-                hsv.add_view_layout_params_void(inner.as_view(), inner_lp)
-                outer_fl.add_view_layout_params(hsv.as_view(), lp)
-              } else {
-                let inner_lp = @AndroidWidget.FrameLayout_LayoutParams::new(
-                  @AndroidView.ViewGroup_LayoutParams_MATCH_PARENT,
-                  @AndroidView.ViewGroup_LayoutParams_WRAP_CONTENT,
-                )
-                sv.add_view_layout_params(inner.as_view(), inner_lp)
-                outer_fl.add_view_layout_params(sv.as_view(), lp)
-              }
+              hsv.add_view_layout_params_void(inner.as_view(), inner_lp)
+              outer_fl.add_view_layout_params(hsv.as_view(), lp)
+            } else {
+              let inner_lp = @AndroidWidget.FrameLayout_LayoutParams::new(
+                @AndroidView.ViewGroup_LayoutParams_MATCH_PARENT,
+                @AndroidView.ViewGroup_LayoutParams_WRAP_CONTENT,
+              )
+              sv.add_view_layout_params(inner.as_view(), inner_lp)
+              outer_fl.add_view_layout_params(sv.as_view(), lp)
             }
-          _ => ()
-        }
-      Surface(tok) => {
-        node.surface = tok
-        self.apply_background(node)
-      }
-      CornerRadius(r) => {
-        node.corner_radius = r
-        self.apply_background(node)
-      }
-      Border(b) => {
-        node.has_border = b
-        self.apply_background(node)
-      }
-      Opacity(op) => {
-        node.opacity = clamp_double(op, 0.0, 1.0)
-        AndroidSurface::apply_opacity(node)
-      }
-      TranslateX(tx) =>
-        outer.set_translation_x(Float::from_double(self.px(tx).to_double()))
-      TranslateY(ty) =>
-        outer.set_translation_y(Float::from_double(self.px(ty).to_double()))
-      ScaleX(sx) => outer.set_scale_x(Float::from_double(sx))
-      ScaleY(sy) => outer.set_scale_y(Float::from_double(sy))
-      TextRole(role) => {
-        node.text_role = role
-        match node.widget {
-          AText(tv, _) => self.apply_text_style(tv, node)
-          _ => ()
-        }
-      }
-      FontSize(fs) => {
-        node.font_size = Some(fs)
-        match node.widget {
-          AText(tv, _) => self.apply_text_style(tv, node)
-          AImage(_, _, tv) =>
-            tv.set_text_size_int_float(
-              @AndroidUtil.TypedValue_COMPLEX_UNIT_SP,
-              Float::from_double(fs),
-            )
-          ACheckbox(cb) =>
-            cb.set_text_size_int_float(
-              @AndroidUtil.TypedValue_COMPLEX_UNIT_SP,
-              Float::from_double(fs),
-            )
-          AButton(btn) =>
-            btn.set_text_size_int_float(
-              @AndroidUtil.TypedValue_COMPLEX_UNIT_SP,
-              Float::from_double(fs),
-            )
-          _ => ()
-        }
-      }
-      FontWeight(fw) => {
-        node.font_weight = Some(fw)
-        match node.widget {
-          AText(tv, _) => self.apply_text_style(tv, node)
-          _ => ()
-        }
-      }
-      Color(col) => {
-        node.color_token = col
-        let argb = color_argb(col, dark=self.dark_mode)
-        match node.widget {
-          AText(tv, _) => tv.set_text_color(argb)
-          AImage(_, iv, tv) => {
-            tv.set_text_color(argb)
-            iv.set_color_filter_int(argb)
           }
-          AButton(btn) => btn.set_text_color(argb)
-          ACheckbox(cb) => cb.set_text_color(argb)
-          ASwitch(sw) => sw.set_text_color(argb)
-          _ => ()
-        }
+        _ => ()
       }
-      Wrap(mode) =>
-        match node.widget {
-          AText(tv, _) =>
-            match mode {
-              NoWrap => {
-                tv.set_single_line_bool(true)
-                tv.set_max_lines(1)
-              }
-              Wrap => {
-                tv.set_single_line_bool(false)
-                tv.set_max_lines(2147483647)
-              }
-            }
-          _ => ()
+    Surface(tok) => {
+      node.surface = tok
+      self.apply_background(node)
+    }
+    CornerRadius(r) => {
+      node.corner_radius = r
+      self.apply_background(node)
+    }
+    Border(b) => {
+      node.has_border = b
+      self.apply_background(node)
+    }
+    Opacity(op) => {
+      node.opacity = clamp_double(op, 0.0, 1.0)
+      AndroidSurface::apply_opacity(node)
+    }
+    TranslateX(tx) =>
+      outer.set_translation_x(Float::from_double(self.px(tx).to_double()))
+    TranslateY(ty) =>
+      outer.set_translation_y(Float::from_double(self.px(ty).to_double()))
+    ScaleX(sx) => outer.set_scale_x(Float::from_double(sx))
+    ScaleY(sy) => outer.set_scale_y(Float::from_double(sy))
+    TextRole(role) => {
+      node.text_role = role
+      match node.widget {
+        AText(tv, _) => self.apply_text_style(tv, node)
+        _ => ()
+      }
+    }
+    FontSize(fs) => {
+      node.font_size = Some(fs)
+      match node.widget {
+        AText(tv, _) => self.apply_text_style(tv, node)
+        AImage(_, _, tv) =>
+          tv.set_text_size_int_float(
+            @AndroidUtil.TypedValue_COMPLEX_UNIT_SP,
+            Float::from_double(fs),
+          )
+        ACheckbox(cb) =>
+          cb.set_text_size_int_float(
+            @AndroidUtil.TypedValue_COMPLEX_UNIT_SP,
+            Float::from_double(fs),
+          )
+        AButton(btn) =>
+          btn.set_text_size_int_float(
+            @AndroidUtil.TypedValue_COMPLEX_UNIT_SP,
+            Float::from_double(fs),
+          )
+        _ => ()
+      }
+    }
+    FontWeight(fw) => {
+      node.font_weight = Some(fw)
+      match node.widget {
+        AText(tv, _) => self.apply_text_style(tv, node)
+        _ => ()
+      }
+    }
+    Color(col) => {
+      node.color_token = col
+      let argb = color_argb(col, dark=self.dark_mode)
+      match node.widget {
+        AText(tv, _) => tv.set_text_color(argb)
+        AImage(_, iv, tv) => {
+          tv.set_text_color(argb)
+          iv.set_color_filter_int(argb)
         }
-      Align(align) =>
-        match node.widget {
-          AText(tv, _) => {
-            let g = match align {
-              Start =>
-                @AndroidView.Gravity_START |
-                @AndroidView.Gravity_CENTER_VERTICAL
-              Center => @AndroidView.Gravity_CENTER
-              End =>
-                @AndroidView.Gravity_END | @AndroidView.Gravity_CENTER_VERTICAL
-              Stretch => @AndroidView.Gravity_FILL_HORIZONTAL
+        AButton(btn) => btn.set_text_color(argb)
+        ACheckbox(cb) => cb.set_text_color(argb)
+        ASwitch(sw) => sw.set_text_color(argb)
+        _ => ()
+      }
+    }
+    Wrap(mode) =>
+      match node.widget {
+        AText(tv, _) =>
+          match mode {
+            NoWrap => {
+              tv.set_single_line_bool(true)
+              tv.set_max_lines(1)
             }
-            tv.set_gravity(g)
+            Wrap => {
+              tv.set_single_line_bool(false)
+              tv.set_max_lines(2147483647)
+            }
           }
-          _ => ()
-        }
-      Selectable(sel) =>
-        match node.widget {
-          AText(tv, _) => tv.set_text_is_selectable(sel)
-          _ => ()
-        }
-      Text(txt) =>
-        match node.widget {
-          AText(tv, false) => tv.set_text(txt)
-          _ => ()
-        }
-      Title(t) => {
-        node.title = t
-        match node.widget {
-          AButton(_) | AMenuButton(_, _) | APopover(_, _, _, _) =>
-            AndroidSurface::apply_button_label(node)
-          ACheckbox(cb) => cb.set_text(t)
-          ASwitch(sw) => sw.set_text(t)
-          _ => ()
-        }
+        _ => ()
       }
-      Symbol(sym) => {
-        node.symbol = sym
-        match node.widget {
-          AText(tv, true) => tv.set_text(sf_symbol_to_glyph(sym))
-          AButton(_) | AMenuButton(_, _) | APopover(_, _, _, _) =>
-            AndroidSurface::apply_button_label(node)
-          _ => ()
+    Align(align) =>
+      match node.widget {
+        AText(tv, _) => {
+          let g = match align {
+            Start =>
+              @AndroidView.Gravity_START | @AndroidView.Gravity_CENTER_VERTICAL
+            Center => @AndroidView.Gravity_CENTER
+            End =>
+              @AndroidView.Gravity_END | @AndroidView.Gravity_CENTER_VERTICAL
+            Stretch => @AndroidView.Gravity_FILL_HORIZONTAL
+          }
+          tv.set_gravity(g)
         }
+        _ => ()
       }
-      Value(v) =>
-        match node.widget {
-          AEditText(et, shown) =>
-            if shown.val != v {
-              let prev = node.syncing.val
-              node.syncing.val = true
-              shown.val = v
-              et.set_text(v)
-              et.set_selection(v.length())
-              node.syncing.val = prev
-            }
-          _ => ()
-        }
-      Placeholder(ph) =>
-        match node.widget {
-          AEditText(et, _) => et.set_hint(ph)
-          _ => ()
-        }
-      Checked(b) =>
-        match node.widget {
-          ACheckbox(cb) => {
+    Selectable(sel) =>
+      match node.widget {
+        AText(tv, _) => tv.set_text_is_selectable(sel)
+        _ => ()
+      }
+    Text(txt) =>
+      match node.widget {
+        AText(tv, false) => tv.set_text(txt)
+        _ => ()
+      }
+    Title(t) => {
+      node.title = t
+      match node.widget {
+        AButton(_) | AMenuButton(_, _) | APopover(_, _, _, _) =>
+          AndroidSurface::apply_button_label(node)
+        ACheckbox(cb) => cb.set_text(t)
+        ASwitch(sw) => sw.set_text(t)
+        _ => ()
+      }
+    }
+    Symbol(sym) => {
+      node.symbol = sym
+      match node.widget {
+        AText(tv, true) => tv.set_text(sf_symbol_to_glyph(sym))
+        AButton(_) | AMenuButton(_, _) | APopover(_, _, _, _) =>
+          AndroidSurface::apply_button_label(node)
+        _ => ()
+      }
+    }
+    Value(v) =>
+      match node.widget {
+        AEditText(et, shown) =>
+          if shown.val != v {
             let prev = node.syncing.val
             node.syncing.val = true
-            cb.set_checked(b)
+            shown.val = v
+            et.set_text(v)
+            et.set_selection(v.length())
             node.syncing.val = prev
           }
-          ASwitch(sw) => {
-            let prev = node.syncing.val
-            node.syncing.val = true
-            sw.set_checked(b)
-            node.syncing.val = prev
+        _ => ()
+      }
+    Placeholder(ph) =>
+      match node.widget {
+        AEditText(et, _) => et.set_hint(ph)
+        _ => ()
+      }
+    Checked(b) =>
+      match node.widget {
+        ACheckbox(cb) => {
+          let prev = node.syncing.val
+          node.syncing.val = true
+          cb.set_checked(b)
+          node.syncing.val = prev
+        }
+        ASwitch(sw) => {
+          let prev = node.syncing.val
+          node.syncing.val = true
+          sw.set_checked(b)
+          node.syncing.val = prev
+        }
+        ARefresh(pb) =>
+          pb
+          .as_view()
+          .set_visibility(
+            if b {
+              @AndroidView.View_VISIBLE
+            } else {
+              @AndroidView.View_GONE
+            },
+          )
+        _ => ()
+      }
+    Selected(sel) => {
+      node.selected = sel
+      match node.widget {
+        ASegmented(_, buttons) => self.sync_segmented_selection(node, buttons)
+        _ => ()
+      }
+    }
+    Items(items) =>
+      match node.widget {
+        ASegmented(ll, buttons) =>
+          self.rebuild_segmented_items(node, ll, buttons, items)
+        AMenuButton(_, store) => {
+          store.clear()
+          for item in items {
+            store.push(item)
           }
-          ARefresh(pb) =>
-            pb
-            .as_view()
-            .set_visibility(
-              if b {
-                @AndroidView.View_VISIBLE
-              } else {
-                @AndroidView.View_GONE
-              },
-            )
-          _ => ()
         }
-      Selected(sel) => {
-        node.selected = sel
-        match node.widget {
-          ASegmented(_, buttons) => self.sync_segmented_selection(node, buttons)
-          _ => ()
-        }
+        _ => ()
       }
-      Items(items) =>
-        match node.widget {
-          ASegmented(ll, buttons) =>
-            self.rebuild_segmented_items(node, ll, buttons, items)
-          AMenuButton(_, store) => {
-            store.clear()
-            for item in items {
-              store.push(item)
-            }
-          }
-          _ => ()
-        }
-      NumValue(nv) => {
-        node.num_val = nv
-        match node.widget {
-          ASlider(sb) => AndroidSurface::sync_slider_value(node, sb)
-          AProgress(pb) => AndroidSurface::sync_progress_value(node, pb)
-          _ => ()
-        }
+    NumValue(nv) => {
+      node.num_val = nv
+      match node.widget {
+        ASlider(sb) => AndroidSurface::sync_slider_value(node, sb)
+        AProgress(pb) => AndroidSurface::sync_progress_value(node, pb)
+        _ => ()
       }
-      Min(mv) => {
-        node.min_val = mv
-        match node.widget {
-          ASlider(sb) => AndroidSurface::sync_slider_value(node, sb)
-          AProgress(pb) => AndroidSurface::sync_progress_value(node, pb)
-          _ => ()
-        }
+    }
+    Min(mv) => {
+      node.min_val = mv
+      match node.widget {
+        ASlider(sb) => AndroidSurface::sync_slider_value(node, sb)
+        AProgress(pb) => AndroidSurface::sync_progress_value(node, pb)
+        _ => ()
       }
-      Max(mv) => {
-        node.max_val = mv
-        match node.widget {
-          ASlider(sb) => AndroidSurface::sync_slider_value(node, sb)
-          AProgress(pb) => AndroidSurface::sync_progress_value(node, pb)
-          _ => ()
-        }
+    }
+    Max(mv) => {
+      node.max_val = mv
+      match node.widget {
+        ASlider(sb) => AndroidSurface::sync_slider_value(node, sb)
+        AProgress(pb) => AndroidSurface::sync_progress_value(node, pb)
+        _ => ()
       }
-      Step(sv) => node.step_val = sv
-      Indeterminate(ind) => {
-        node.indeterminate = ind
-        match node.widget {
-          AProgress(pb) => AndroidSurface::sync_progress_value(node, pb)
-          ARefresh(pb) =>
-            pb
-            .as_view()
-            .set_visibility(
-              if ind {
-                @AndroidView.View_VISIBLE
-              } else {
-                @AndroidView.View_GONE
-              },
-            )
-          _ => ()
-        }
+    }
+    Step(sv) => node.step_val = sv
+    Indeterminate(ind) => {
+      node.indeterminate = ind
+      match node.widget {
+        AProgress(pb) => AndroidSurface::sync_progress_value(node, pb)
+        ARefresh(pb) =>
+          pb
+          .as_view()
+          .set_visibility(
+            if ind {
+              @AndroidView.View_VISIBLE
+            } else {
+              @AndroidView.View_GONE
+            },
+          )
+        _ => ()
       }
-      ImageSource(src) =>
-        match node.widget {
-          AImage(_, iv, tv) =>
-            match src {
-              RawBytes(bytes) => {
-                let bmp_opt = match @JniRuntime.JByteArray::from_bytes(bytes) {
-                  Some(jbytes) =>
-                    @AndroidGraphics.BitmapFactory::decode_byte_array(
-                      jbytes,
-                      0,
-                      bytes.length(),
-                    )
-                  None => None
+    }
+    ImageSource(src) =>
+      match node.widget {
+        AImage(_, iv, tv) =>
+          match src {
+            RawBytes(bytes) => {
+              let bmp_opt = match @JniRuntime.JByteArray::from_bytes(bytes) {
+                Some(jbytes) =>
+                  @AndroidGraphics.BitmapFactory::decode_byte_array(
+                    jbytes,
+                    0,
+                    bytes.length(),
+                  )
+                None => None
+              }
+              match bmp_opt {
+                Some(bmp) => {
+                  iv.set_image_bitmap(bmp)
+                  iv.as_view().set_visibility(@AndroidView.View_VISIBLE)
+                  tv.as_view().set_visibility(@AndroidView.View_GONE)
                 }
-                match bmp_opt {
+                None => ()
+              }
+            }
+            FilePath(path) =>
+              if !path.is_empty() {
+                match @AndroidGraphics.BitmapFactory::decode_file(path) {
                   Some(bmp) => {
                     iv.set_image_bitmap(bmp)
                     iv.as_view().set_visibility(@AndroidView.View_VISIBLE)
@@ -483,143 +493,132 @@ fn AndroidSurface::apply_prop_to_node(
                   None => ()
                 }
               }
-              FilePath(path) =>
-                if !path.is_empty() {
-                  match @AndroidGraphics.BitmapFactory::decode_file(path) {
-                    Some(bmp) => {
-                      iv.set_image_bitmap(bmp)
-                      iv.as_view().set_visibility(@AndroidView.View_VISIBLE)
-                      tv.as_view().set_visibility(@AndroidView.View_GONE)
-                    }
-                    None => ()
-                  }
-                }
-              Symbol(sym) => {
-                tv.set_text(sf_symbol_to_glyph(sym))
-                tv.set_text_color(
-                  color_argb(node.color_token, dark=self.dark_mode),
-                )
-                tv.as_view().set_visibility(@AndroidView.View_VISIBLE)
-                iv.as_view().set_visibility(@AndroidView.View_GONE)
-              }
-            }
-          _ => ()
-        }
-      ImageFit(fit) =>
-        match node.widget {
-          AImage(_, iv, _) => {
-            let name = match fit {
-              Contain => "FIT_CENTER"
-              Cover => "CENTER_CROP"
-              Fill => "FIT_XY"
-              Center => "CENTER"
-            }
-            match @AndroidWidget.ImageView_ScaleType::value_of(name) {
-              Some(st) => iv.set_scale_type(st)
-              None => ()
+            Symbol(sym) => {
+              tv.set_text(sf_symbol_to_glyph(sym))
+              tv.set_text_color(
+                color_argb(node.color_token, dark=self.dark_mode),
+              )
+              tv.as_view().set_visibility(@AndroidView.View_VISIBLE)
+              iv.as_view().set_visibility(@AndroidView.View_GONE)
             }
           }
-          _ => ()
-        }
-      Open(is_open) => {
-        node.is_open = is_open
-        match node.widget {
-          APopover(btn, pop, inner, dlg_ref) =>
-            self.sync_popover_visibility(node, btn, pop, inner, dlg_ref)
-          _ => ()
-        }
+        _ => ()
       }
-      Disabled(d) => outer.set_enabled(!d)
-      TestId(tid) => {
-        if !node.testid.is_empty() {
-          match self.testids.get(node.testid) {
-            Some(existing) if existing == id => self.testids.remove(node.testid)
-            _ => ()
+    ImageFit(fit) =>
+      match node.widget {
+        AImage(_, iv, _) => {
+          let name = match fit {
+            Contain => "FIT_CENTER"
+            Cover => "CENTER_CROP"
+            Fill => "FIT_XY"
+            Center => "CENTER"
+          }
+          match @AndroidWidget.ImageView_ScaleType::value_of(name) {
+            Some(st) => iv.set_scale_type(st)
+            None => ()
           }
         }
-        node.testid = tid
-        if !tid.is_empty() {
-          self.testids[tid] = id
-          outer.set_content_description(tid)
-        }
+        _ => ()
       }
-      Tooltip(tip) => if !tip.is_empty() { outer.set_tooltip_text(tip) }
-      PanEnabled(en) => {
-        node.pan_enabled = en
-        if en {
-          self.ensure_touch_listener(id, node)
-        }
+    Open(is_open) => {
+      node.is_open = is_open
+      match node.widget {
+        APopover(btn, pop, inner, dlg_ref) =>
+          self.sync_popover_visibility(node, btn, pop, inner, dlg_ref)
+        _ => ()
       }
-      PanThreshold(th) => node.pan_threshold = th
-      PanAxis(ax) => node.pan_axis = ax
-      PanCapture(cap) => node.pan_capture = cap
-      PanCancelable(can) => node.pan_cancelable = can
-      PressedSurface(tok) => {
-        node.pressed_surface = Some(tok)
-        self.ensure_touch_listener(id, node)
-      }
-      HoverSurface(_) => ()
-      PressedOpacity(po) => {
-        node.pressed_opacity = Some(po)
-        self.ensure_touch_listener(id, node)
-      }
-      Variant(v) =>
-        if v == "accent" || v == "primary" {
-          match node.widget {
-            AButton(btn) => {
-              let gd = @AndroidGraphicsDrawable.GradientDrawable::new()
-              gd.set_shape(@AndroidGraphicsDrawable.GradientDrawable_RECTANGLE)
-              gd.set_color(color_argb(Accent, dark=self.dark_mode))
-              gd.set_corner_radius(Float::from_double(self.px(8.0).to_double()))
-              btn.as_view().set_background(gd.as_drawable())
-              btn.set_text_color((0xFFFFFFFF : UInt32).reinterpret_as_int())
-            }
-            _ => ()
-          }
-        } else if v == "destructive" || v == "danger" {
-          match node.widget {
-            AButton(btn) => {
-              let gd = @AndroidGraphicsDrawable.GradientDrawable::new()
-              gd.set_shape(@AndroidGraphicsDrawable.GradientDrawable_RECTANGLE)
-              gd.set_color(color_argb(Danger, dark=self.dark_mode))
-              gd.set_corner_radius(Float::from_double(self.px(8.0).to_double()))
-              btn.as_view().set_background(gd.as_drawable())
-              btn.set_text_color((0xFFFFFFFF : UInt32).reinterpret_as_int())
-            }
-            _ => ()
-          }
-        }
-      HoverEnabled(en) => {
-        node.hover_enabled = en
-        self.sync_tracked_listeners(node)
-      }
-      // Layout props are owned by UiNativeReconciler's Taffy engine (`engine_layout = true`).
-      Spacing(_)
-      | Grow(_)
-      | FlexGrow(_)
-      | FlexShrink(_)
-      | FillCross(_)
-      | Justify(_)
-      | Width(_)
-      | Height(_)
-      | MinWidth(_)
-      | MaxWidth(_)
-      | MinHeight(_)
-      | MaxHeight(_)
-      | GridColumns(_)
-      | GridRows(_)
-      | RowGap(_)
-      | ColumnGap(_)
-      | TitlebarSafeArea(_)
-      | Vertical(_)
-      | Sticky(_)
-      | ScrollOffsetX(_)
-      | ScrollOffsetY(_)
-      | AnchorWidth(_)
-      | ClassName(_)
-      | Chrome(_)
-      | CustomProp(_, _) => ()
     }
+    Disabled(d) => outer.set_enabled(!d)
+    TestId(tid) => {
+      if !node.testid.is_empty() {
+        match self.testids.get(node.testid) {
+          Some(existing) if existing == id => self.testids.remove(node.testid)
+          _ => ()
+        }
+      }
+      node.testid = tid
+      if !tid.is_empty() {
+        self.testids[tid] = id
+        outer.set_content_description(tid)
+      }
+    }
+    Tooltip(tip) => if !tip.is_empty() { outer.set_tooltip_text(tip) }
+    PanEnabled(en) => {
+      node.pan_enabled = en
+      if en {
+        self.ensure_touch_listener(id, node)
+      }
+    }
+    PanThreshold(th) => node.pan_threshold = th
+    PanAxis(ax) => node.pan_axis = ax
+    PanCapture(cap) => node.pan_capture = cap
+    PanCancelable(can) => node.pan_cancelable = can
+    PressedSurface(tok) => {
+      node.pressed_surface = Some(tok)
+      self.ensure_touch_listener(id, node)
+    }
+    HoverSurface(_) => ()
+    PressedOpacity(po) => {
+      node.pressed_opacity = Some(po)
+      self.ensure_touch_listener(id, node)
+    }
+    Variant(v) =>
+      if v == "accent" || v == "primary" {
+        match node.widget {
+          AButton(btn) => {
+            let gd = @AndroidGraphicsDrawable.GradientDrawable::new()
+            gd.set_shape(@AndroidGraphicsDrawable.GradientDrawable_RECTANGLE)
+            gd.set_color(color_argb(Accent, dark=self.dark_mode))
+            gd.set_corner_radius(Float::from_double(self.px(8.0).to_double()))
+            btn.as_view().set_background(gd.as_drawable())
+            btn.set_text_color((0xFFFFFFFF : UInt32).reinterpret_as_int())
+          }
+          _ => ()
+        }
+      } else if v == "destructive" || v == "danger" {
+        match node.widget {
+          AButton(btn) => {
+            let gd = @AndroidGraphicsDrawable.GradientDrawable::new()
+            gd.set_shape(@AndroidGraphicsDrawable.GradientDrawable_RECTANGLE)
+            gd.set_color(color_argb(Danger, dark=self.dark_mode))
+            gd.set_corner_radius(Float::from_double(self.px(8.0).to_double()))
+            btn.as_view().set_background(gd.as_drawable())
+            btn.set_text_color((0xFFFFFFFF : UInt32).reinterpret_as_int())
+          }
+          _ => ()
+        }
+      }
+    HoverEnabled(en) => {
+      node.hover_enabled = en
+      self.sync_tracked_listeners(node)
+    }
+    // Layout props are owned by UiNativeReconciler's Taffy engine (`engine_layout = true`).
+    Spacing(_)
+    | Grow(_)
+    | FlexGrow(_)
+    | FlexShrink(_)
+    | FillCross(_)
+    | Justify(_)
+    | Width(_)
+    | Height(_)
+    | MinWidth(_)
+    | MaxWidth(_)
+    | MinHeight(_)
+    | MaxHeight(_)
+    | GridColumns(_)
+    | GridRows(_)
+    | RowGap(_)
+    | ColumnGap(_)
+    | TitlebarSafeArea(_)
+    | Vertical(_)
+    | Sticky(_)
+    | ScrollOffsetX(_)
+    | ScrollOffsetY(_)
+    | AnchorWidth(_)
+    | ClassName(_)
+    | Chrome(_)
+    | CustomProp(_, _) => ()
+  }
 }
 
 ///|

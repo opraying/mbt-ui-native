@@ -724,7 +724,7 @@ pub struct HostOps[Node] {
   run_host_effect : (String, Node?, String) -> String
   set_window_title : (String) -> Unit
   schedule_flush : ((() -> Unit) -> Unit)?
-  schedule_frame : ((() -> Unit) -> Unit)?
+  schedule_frame : (((Double) -> Unit) -> Unit)?
   commit : () -> Unit
   engine_layout : Bool
   viewport_size : () -> (Double, Double, Double)
@@ -754,7 +754,7 @@ pub fn[Node] HostOps::make(
   run_host_effect? : (String, Node?, String) -> String,
   set_window_title? : (String) -> Unit,
   schedule_flush? : (() -> Unit) -> Unit,
-  schedule_frame? : (() -> Unit) -> Unit,
+  schedule_frame? : ((Double) -> Unit) -> Unit,
   commit? : () -> Unit,
   engine_layout~ : Bool = false,
   viewport_size? : () -> (Double, Double, Double),

@@ -926,3 +926,141 @@ test "CustomViewSpec: mount_window setup, register_view, set_frame, and pointer 
   root.dispose()
   surface.close()
 }
+
+///|
+priv struct VisualPatchModel {
+  dimmed : Bool
+  thick_border : Bool
+}
+
+///|
+priv enum VisualPatchMsg {
+  SetDimmed(Bool)
+  SetThickBorder(Bool)
+}
+
+///|
+test "UI-P0-2, UI-P1-1 & UI-P1-4: AppKit dark:* sync, VisualPatch incremental updates, italic mono font, CALayer border, and interactive view dealloc" {
+  let win = @UiAppKit.make_vibrant_window(
+    title="AppKit Dark & VisualPatch Test",
+    width=480.0,
+    height=320.0,
+    chromeless=false,
+  )
+  let comp : @Ui.UiComp[Unit, VisualPatchModel, VisualPatchMsg, @Ui.NoEnv] = @Ui.UiComp::make(
+    "AppKitDarkPatch",
+    init=fn(ctx) { ctx.set({ dimmed: false, thick_border: false, }) },
+    update=fn(ctx, msg) {
+      let m = ctx.model()
+      match msg {
+        SetDimmed(d) => ctx.set({ ..m, dimmed: d, })
+        SetThickBorder(b) => ctx.set({ ..m, thick_border: b, })
+      }
+    },
+    view=fn(_ctx, m) {
+      let card_cls = if m.thick_border {
+        "bg-white dark:bg-slate-900 border-4 border-blue-500 p-2 opacity-100"
+      } else if m.dimmed {
+        "bg-white dark:bg-slate-900 border-2 border-blue-500 p-2 opacity-50 translate-x-4"
+      } else {
+        "bg-white dark:bg-slate-900 border-2 border-blue-500 p-2 opacity-100"
+      }
+      let tf_cls = if m.thick_border {
+        "italic font-mono text-xl text-slate-900 dark:text-white"
+      } else {
+        "italic font-mono text-base text-slate-900 dark:text-white"
+      }
+      @UiNative.vstack(class="p-4", [
+        @UiNative.box(class=card_cls, testid="vp-card", [
+          @UiNative.text_field(
+            value="Italic Mono",
+            on_edit=fn(_) { SetDimmed(false) },
+            class=tf_cls,
+            testid="vp-tf",
+          ),
+        ]),
+      ])
+    },
+  )
+  let (surface, root) = @UiAppKit.mount_window(win, comp, ())
+  surface.set_appearance(Some(false))
+  let card_id = surface.node_by_testid("vp-card").unwrap()
+  let card_view = surface.view_of(card_id).unwrap()
+  let tf_id = surface.node_by_testid("vp-tf").unwrap()
+  let tf_view = surface.view_of(tf_id).unwrap()
+  let tf = @AppKit.NSTextField::cast(tf_view).unwrap()
+
+  // 1. Styled border uses CALayer directly (zero NSBox subview!)
+  let card_layer = card_view.layer().unwrap()
+  assert_eq(card_layer.border_width(), 2.0)
+  assert_eq(card_view.subviews().len(), 1)
+
+  // 2. italic + font-mono resolved an actual italic NSFont via FontDescriptor
+  let init_font = tf.as_nscontrol().font().unwrap()
+  assert_true(
+    init_font
+    .font_descriptor()
+    .symbolic_traits()
+    .contains(@AppKit.NSFontDescriptorSymbolicTraits::trait_italic()) ||
+    init_font.italic_angle() != 0.0,
+  )
+
+  // 3. Appearance switching updates dark:* styles via NSView::on_effective_appearance_change
+  let light_bg = @AppKit.NSColor::color_with_cg_color(
+    card_layer.background_color(),
+  ).unwrap()
+  assert_true(light_bg.red_component() > 0.9)
+  surface.set_appearance(Some(true))
+  assert_true(surface.is_dark_mode())
+  let dark_bg = @AppKit.NSColor::color_with_cg_color(
+    card_layer.background_color(),
+  ).unwrap()
+  assert_true(dark_bg.red_component() < 0.2)
+  surface.set_appearance(Some(false))
+  assert_false(surface.is_dark_mode())
+  let back_light = @AppKit.NSColor::color_with_cg_color(
+    card_layer.background_color(),
+  ).unwrap()
+  assert_true(back_light.red_component() > 0.9)
+
+  // 4. VisualPatch incremental update: opacity/transform change must NOT reset border or font!
+  let x_before = card_view.frame().origin.x
+  card_layer.set_border_width(7.0)
+  let sentinel_font = @AppKit.NSFont::system_font_of_size(29.0)
+  tf.as_nscontrol().set_font(Some(sentinel_font))
+
+  root.send(SetDimmed(true))
+  root.flush()
+  assert_true((card_view.alpha_value() - 0.5).abs() < 1.0e-3)
+  assert_true((card_view.frame().origin.x - (x_before + 16.0)).abs() < 1.0)
+  assert_eq(card_layer.border_width(), 7.0)
+  assert_eq(tf.as_nscontrol().font().unwrap().point_size(), 29.0)
+
+  // Real border + font size change DOES update them
+  root.send(SetThickBorder(true))
+  root.flush()
+  assert_eq(card_layer.border_width(), 4.0)
+  assert_eq(tf.as_nscontrol().font().unwrap().point_size(), 20.0)
+
+  // 5. Interactive custom view deallocates cleanly with WeakRef + on_dealloc
+  let weak_custom : Ref[@Objc2Runtime.WeakRef[@AppKit.NSView]?] = { val: None, }
+  @Objc2Runtime.autoreleasepool(fn() {
+    let win2 = @UiAppKit.make_vibrant_window(
+      title="Dealloc Check",
+      width=200.0,
+      height=200.0,
+      chromeless=false,
+    )
+    let s2 = @UiAppKit.AppKitSurface::new(win2)
+    let (_cid, cview) = s2.create_custom_view(name="ephemeral_canvas")
+    weak_custom.val = Some(@Objc2Runtime.WeakRef::new(cview))
+    s2.close()
+    win2.close()
+  })
+  @Objc2Runtime.drain_deferred_releases()
+  assert_true(weak_custom.val.unwrap().get() is None)
+
+  surface.set_appearance(None)
+  root.dispose()
+  surface.close()
+}

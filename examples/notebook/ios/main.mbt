@@ -294,12 +294,12 @@ fn run_interactive_app() -> Unit {
       _options,
     ) {
       guard @UIKit.UIWindowScene::cast(scene) is Some(ws) else { return }
-      let bounds = ws.screen().bounds()
-      let w = if bounds.size.width > 0.0 { bounds.size.width } else { 1024.0 }
-      let h = if bounds.size.height > 0.0 { bounds.size.height } else { 768.0 }
-      let win = @UiUIKit.make_uikit_window(width=w, height=h)
+      let win = @UiUIKit.make_uikit_window()
       win.set_window_scene(Some(ws))
-      win.as_uiview().set_frame(bounds)
+      let bounds = win.as_uiview().bounds()
+      if bounds.size.width > 0.0 && bounds.size.height > 0.0 {
+        win.as_uiview().set_frame(bounds)
+      }
       let hub = @UiNative.DeviceHub::new()
       let (surface, root) = @UiUIKit.mount_window(
         win,
@@ -319,14 +319,14 @@ fn run_interactive_app() -> Unit {
     })
     |> @UIKit.UIWindowSceneDelegate::on_did_update_coordinate_space(fn(
       _me,
-      ws,
+      _ws,
       _prev_coord,
       _prev_orient,
       _prev_traits,
     ) {
       match win_slot.val {
         Some(win) => {
-          let b = ws.screen().bounds()
+          let b = win.as_uiview().bounds()
           if b.size.width > 0.0 && b.size.height > 0.0 {
             win.as_uiview().set_frame(b)
           }

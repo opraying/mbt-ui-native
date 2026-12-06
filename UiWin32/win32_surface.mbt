@@ -24,7 +24,7 @@ pub struct Win32Surface {
   priv subs : Array[@Win32Runtime.Subscription]
   priv mut flush_queue : Array[() -> Unit]
   priv mut flush_scheduled : Bool
-  priv mut frame_queue : Array[() -> Unit]
+  priv mut frame_queue : Array[(Double) -> Unit]
   priv mut frame_timer_active : Bool
   priv mut dpi_scale : Double
   priv mut dark_mode : Bool
@@ -699,9 +699,10 @@ fn Win32Surface::drain_frame_queue(self : Win32Surface) -> Unit {
   }
   let queue = self.frame_queue
   self.frame_queue = []
+  let now_ms = @Win32Runtime.monotonic_ms()
   for cb in queue {
     if !self.closed {
-      cb()
+      cb(now_ms)
     }
   }
 }
@@ -709,7 +710,7 @@ fn Win32Surface::drain_frame_queue(self : Win32Surface) -> Unit {
 ///|
 fn Win32Surface::schedule_frame(
   self : Win32Surface,
-  frame_cb : () -> Unit,
+  frame_cb : (Double) -> Unit,
 ) -> Unit {
   if self.closed {
     return

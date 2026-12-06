@@ -79,7 +79,11 @@ fn DomNativeSurface::apply_visuals(
     Styled => {
       set_style_prop(style, "appearance", "none")
       set_style_prop(style, "accentColor", "")
-      set_style_prop(style, "backgroundColor", dom_rgba_css(visuals.view.background))
+      set_style_prop(
+        style,
+        "backgroundColor",
+        dom_rgba_css(visuals.view.background),
+      )
       set_style_prop(
         style,
         "backgroundImage",

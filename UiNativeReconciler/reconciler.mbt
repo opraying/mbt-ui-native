@@ -1127,6 +1127,7 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
   let needs_reflush : Ref[Bool] = Ref(false)
   let scheduled : Ref[Bool] = Ref(false)
   let frame_scheduled : Ref[Bool] = Ref(false)
+  let prev_frame_ts : Ref[Double?] = Ref(None)
   let disposed : Ref[Bool] = Ref(false)
   let active_pan_owner : Ref[LiveNode[Node]?] = Ref(None)
   let active_pressed : Ref[LiveNode[Node]?] = Ref(None)
@@ -1160,29 +1161,53 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
       still_running = true
     }
     match layout_driver {
-      Some(d) =>
-        if (d.step_frame_anims)(dt_ms) {
-          still_running = true
-        }
+      Some(d) => if (d.step_frame_anims)(dt_ms) { still_running = true }
       None => ()
     }
     (host.commit)()
     still_running
   }
   fn schedule_anim_tick() -> Unit {
-    if disposed.val || frame_scheduled.val || !has_active_anims() {
+    if disposed.val || frame_scheduled.val {
+      return
+    }
+    if !has_active_anims() {
+      prev_frame_ts.val = None
       return
     }
     match host.schedule_frame {
       Some(sched) => {
         frame_scheduled.val = true
-        sched(fn() {
+        sched(fn(now_ms : Double) {
           frame_scheduled.val = false
           if disposed.val {
+            prev_frame_ts.val = None
             return
           }
-          if do_advance_frame(16.6666667) {
+          let dt_ms = if now_ms > 0.0 {
+            let dt = match prev_frame_ts.val {
+              Some(prev) => {
+                let raw = now_ms - prev
+                if raw < 1.0 {
+                  1.0
+                } else if raw > 50.0 {
+                  50.0
+                } else {
+                  raw
+                }
+              }
+              None => 16.6666667
+            }
+            prev_frame_ts.val = Some(now_ms)
+            dt
+          } else {
+            prev_frame_ts.val = None
+            16.6666667
+          }
+          if do_advance_frame(dt_ms) {
             (schedule_anim_tick_ref.val)()
+          } else {
+            prev_frame_ts.val = None
           }
         })
       }
@@ -1225,10 +1250,7 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
     )
     if layout_changed {
       match layout_driver {
-        Some(d) =>
-          if (d.sync_and_layout)(root_live) {
-            schedule_anim_tick()
-          }
+        Some(d) => if (d.sync_and_layout)(root_live) { schedule_anim_tick() }
         None => ()
       }
     }
@@ -1558,10 +1580,7 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
           schedule_anim_tick()
         }
         match layout_driver {
-          Some(d) =>
-            if (d.sync_and_layout)(root_live) {
-              schedule_anim_tick()
-            }
+          Some(d) => if (d.sync_and_layout)(root_live) { schedule_anim_tick() }
           None => ()
         }
       }
@@ -1866,7 +1885,8 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
       }
       do_flush()
       match layout_driver {
-        Some(d) => (d.measure_content)(root_live.children, max_width, max_height)
+        Some(d) =>
+          (d.measure_content)(root_live.children, max_width, max_height)
         None => (max_width, max_height.unwrap_or(0.0))
       }
     },

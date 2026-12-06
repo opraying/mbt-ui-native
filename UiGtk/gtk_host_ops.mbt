@@ -170,9 +170,9 @@ pub fn GtkSurface::host_ops(
     schedule_frame=fn(frame_cb) {
       if !self.closed {
         ignore(
-          self.root_box.add_tick_callback(fn(_w, _clock) {
+          self.root_box.add_tick_callback(fn(_w, clock) {
             if !self.closed {
-              frame_cb()
+              frame_cb(clock.frame_time().to_double() / 1000.0)
             }
             false
           }),

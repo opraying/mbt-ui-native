@@ -443,8 +443,20 @@ pub fn UIKitSurface::capture_window_png(
     return false
   }
   let fmt = @UIKit.UIGraphicsImageRendererFormat::default_format()
-  let screen_scale = @UIKit.UIScreen::main_screen().scale()
-  let scale = if screen_scale > 0.0 { screen_scale } else { 2.0 }
+  let win_scale = self.window.as_uiview().backing_scale_factor()
+  let scale = if win_scale > 1.0 {
+    win_scale
+  } else {
+    let trait_scale = self.root_view
+      .as_uitraitenvironment()
+      .trait_collection()
+      .display_scale()
+    if trait_scale > 0.0 {
+      trait_scale
+    } else {
+      2.0
+    }
+  }
   fmt.set_scale(scale)
   fmt.set_opaque(true)
   let renderer = @UIKit.UIGraphicsImageRenderer::new_with_bounds_format(
@@ -487,6 +499,15 @@ pub fn[Props, Model, Msg] mount_window(
     initial_url~,
     hydrated_state?,
     graph?,
+    device?=device_hub,
   )
+  root.set_dark_mode(surface.is_dark_mode())
+  root.set_reduce_motion(@UIKit.is_reduce_motion_enabled())
+  surface.env_listeners.push(fn(dark, reduce) {
+    if !surface.closed {
+      root.set_dark_mode(dark)
+      root.set_reduce_motion(reduce)
+    }
+  })
   (surface, root)
 }

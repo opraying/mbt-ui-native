@@ -293,7 +293,7 @@ pub fn MockNativeHost::host_ops(
 pub fn MockNativeHost::host_ops_with(
   self : MockNativeHost,
   schedule_flush? : (() -> Unit) -> Unit,
-  schedule_frame? : (() -> Unit) -> Unit,
+  schedule_frame? : ((Double) -> Unit) -> Unit,
 ) -> @UiNativeReconciler.HostOps[Int32] {
   @UiNativeReconciler.HostOps::make(
     root_node=fn() { self.root_node_id },
