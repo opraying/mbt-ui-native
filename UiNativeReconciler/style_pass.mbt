@@ -98,137 +98,137 @@ fn map_wrap_to_tw(w : @UiNative.WrapMode) -> @TailwindTokens.FlexWrap {
 fn base_patch_from_legacy_props(
   props : Map[String, NativeProp],
 ) -> @FabricStyle.StylePatch {
-  let mut p = @FabricStyle.StylePatch::empty()
-  match props.get("width") {
-    Some(Width(v)) if v > 0.0 => p = { ..p, width: Override(Points(v)), }
-    _ => ()
+  let mut width : @FabricStyle.PropOverride[@TailwindTokens.CssLength] = Unchanged
+  let mut height : @FabricStyle.PropOverride[@TailwindTokens.CssLength] = Unchanged
+  let mut min_width : @FabricStyle.PropOverride[@TailwindTokens.CssLength] = Unchanged
+  let mut max_width : @FabricStyle.PropOverride[@TailwindTokens.CssLength] = Unchanged
+  let mut min_height : @FabricStyle.PropOverride[@TailwindTokens.CssLength] = Unchanged
+  let mut max_height : @FabricStyle.PropOverride[@TailwindTokens.CssLength] = Unchanged
+  let mut padding : @FabricStyle.PropOverride[@Taffy.Edges] = Unchanged
+  let mut gap_row : @FabricStyle.PropOverride[Double] = Unchanged
+  let mut gap_col : @FabricStyle.PropOverride[Double] = Unchanged
+  let mut flex_grow : @FabricStyle.PropOverride[Double] = Unchanged
+  let mut flex_shrink : @FabricStyle.PropOverride[Double] = Unchanged
+  let mut align_items : @FabricStyle.PropOverride[@TailwindTokens.AlignItems] = Unchanged
+  let mut justify_content : @FabricStyle.PropOverride[
+    @TailwindTokens.JustifyContent,
+  ] = Unchanged
+  let mut flex_wrap : @FabricStyle.PropOverride[@TailwindTokens.FlexWrap] = Unchanged
+  let mut corner_radius : @FabricStyle.PropOverride[Double] = Unchanged
+  let mut opacity : @FabricStyle.PropOverride[Double] = Unchanged
+  let mut font_size : @FabricStyle.PropOverride[Double] = Unchanged
+  let mut font_weight : @FabricStyle.PropOverride[Int32] = Unchanged
+  let mut transform : @FabricStyle.PropOverride[@FabricStyle.Transform2D] = Unchanged
+  if props.get("width") is Some(Width(v)) && v > 0.0 {
+    width = Override(Points(v))
   }
-  match props.get("height") {
-    Some(Height(v)) if v > 0.0 => p = { ..p, height: Override(Points(v)), }
-    _ => ()
+  if props.get("height") is Some(Height(v)) && v > 0.0 {
+    height = Override(Points(v))
   }
-  match props.get("min_width") {
-    Some(MinWidth(v)) if v > 0.0 => p = { ..p, min_width: Override(Points(v)), }
-    _ => ()
+  if props.get("min_width") is Some(MinWidth(v)) && v > 0.0 {
+    min_width = Override(Points(v))
   }
-  match props.get("max_width") {
-    Some(MaxWidth(v)) if v > 0.0 => p = { ..p, max_width: Override(Points(v)), }
-    _ => ()
+  if props.get("max_width") is Some(MaxWidth(v)) && v > 0.0 {
+    max_width = Override(Points(v))
   }
-  match props.get("min_height") {
-    Some(MinHeight(v)) if v > 0.0 =>
-      p = { ..p, min_height: Override(Points(v)), }
-    _ => ()
+  if props.get("min_height") is Some(MinHeight(v)) && v > 0.0 {
+    min_height = Override(Points(v))
   }
-  match props.get("max_height") {
-    Some(MaxHeight(v)) if v > 0.0 =>
-      p = { ..p, max_height: Override(Points(v)), }
-    _ => ()
+  if props.get("max_height") is Some(MaxHeight(v)) && v > 0.0 {
+    max_height = Override(Points(v))
   }
-  match props.get("padding") {
-    Some(Padding(ins)) =>
-      p = {
-        ..p,
-        padding: Override({
-          top: ins.top,
-          right: ins.right,
-          bottom: ins.bottom,
-          left: ins.left,
-        }),
-      }
-    _ => ()
+  if props.get("padding") is Some(Padding(ins)) {
+    padding = Override({
+      top: ins.top,
+      right: ins.right,
+      bottom: ins.bottom,
+      left: ins.left,
+    })
   }
-  match props.get("spacing") {
-    Some(Spacing(v)) => p = { ..p, gap_row: Override(v), gap_col: Override(v), }
-    _ => ()
+  if props.get("spacing") is Some(Spacing(v)) {
+    gap_row = Override(v)
+    gap_col = Override(v)
   }
-  match props.get("row_gap") {
-    Some(RowGap(v)) => p = { ..p, gap_row: Override(v), }
-    _ => ()
+  if props.get("row_gap") is Some(RowGap(v)) {
+    gap_row = Override(v)
   }
-  match props.get("column_gap") {
-    Some(ColumnGap(v)) => p = { ..p, gap_col: Override(v), }
-    _ => ()
+  if props.get("column_gap") is Some(ColumnGap(v)) {
+    gap_col = Override(v)
   }
   match props.get("flex_grow") {
-    Some(FlexGrow(v)) => p = { ..p, flex_grow: Override(v), }
-    _ =>
-      match props.get("grow") {
-        Some(Grow(true)) => p = { ..p, flex_grow: Override(1.0), }
-        _ => ()
-      }
+    Some(FlexGrow(v)) => flex_grow = Override(v)
+    _ => if props.get("grow") is Some(Grow(true)) { flex_grow = Override(1.0) }
   }
-  match props.get("flex_shrink") {
-    Some(FlexShrink(v)) => p = { ..p, flex_shrink: Override(v), }
-    _ => ()
+  if props.get("flex_shrink") is Some(FlexShrink(v)) {
+    flex_shrink = Override(v)
   }
-  match props.get("align") {
-    Some(Align(a)) => p = { ..p, align_items: Override(map_align_to_tw(a)), }
-    _ => ()
+  if props.get("align") is Some(Align(a)) {
+    align_items = Override(map_align_to_tw(a))
   }
-  match props.get("justify") {
-    Some(Justify(j)) =>
-      p = { ..p, justify_content: Override(map_justify_to_tw(j)), }
-    _ => ()
+  if props.get("justify") is Some(Justify(j)) {
+    justify_content = Override(map_justify_to_tw(j))
   }
-  match props.get("wrap") {
-    Some(Wrap(w)) => p = { ..p, flex_wrap: Override(map_wrap_to_tw(w)), }
-    _ => ()
+  if props.get("wrap") is Some(Wrap(w)) {
+    flex_wrap = Override(map_wrap_to_tw(w))
   }
-  match props.get("corner_radius") {
-    Some(CornerRadius(r)) if r > 0.0 => p = { ..p, corner_radius: Override(r), }
-    _ => ()
+  if props.get("corner_radius") is Some(CornerRadius(r)) && r > 0.0 {
+    corner_radius = Override(r)
   }
-  match props.get("opacity") {
-    Some(Opacity(op)) => p = { ..p, opacity: Override(op), }
-    _ => ()
+  if props.get("opacity") is Some(Opacity(op)) {
+    opacity = Override(op)
   }
-  match props.get("font_size") {
-    Some(FontSize(sz)) if sz > 0.0 => p = { ..p, font_size: Override(sz), }
-    _ => ()
+  if props.get("font_size") is Some(FontSize(sz)) && sz > 0.0 {
+    font_size = Override(sz)
   }
-  match props.get("font_weight") {
-    Some(FontWeight(w)) =>
-      p = { ..p, font_weight: Override(map_font_weight_num(w)), }
-    _ => ()
+  if props.get("font_weight") is Some(FontWeight(w)) {
+    font_weight = Override(map_font_weight_num(w))
   }
   let mut has_tr = false
   let mut tx = 0.0
   let mut ty = 0.0
   let mut sx = 1.0
   let mut sy = 1.0
-  match props.get("translate_x") {
-    Some(TranslateX(v)) => {
-      tx = v
-      has_tr = true
-    }
-    _ => ()
+  if props.get("translate_x") is Some(TranslateX(v)) {
+    tx = v
+    has_tr = true
   }
-  match props.get("translate_y") {
-    Some(TranslateY(v)) => {
-      ty = v
-      has_tr = true
-    }
-    _ => ()
+  if props.get("translate_y") is Some(TranslateY(v)) {
+    ty = v
+    has_tr = true
   }
-  match props.get("scale_x") {
-    Some(ScaleX(v)) => {
-      sx = v
-      has_tr = true
-    }
-    _ => ()
+  if props.get("scale_x") is Some(ScaleX(v)) {
+    sx = v
+    has_tr = true
   }
-  match props.get("scale_y") {
-    Some(ScaleY(v)) => {
-      sy = v
-      has_tr = true
-    }
-    _ => ()
+  if props.get("scale_y") is Some(ScaleY(v)) {
+    sy = v
+    has_tr = true
   }
   if has_tr {
-    p = { ..p, transform: Override({ tx, ty, sx, sy, rotate_deg: 0.0, }), }
+    transform = Override({ tx, ty, sx, sy, rotate_deg: 0.0, })
   }
-  p
+  {
+    ..@FabricStyle.StylePatch::empty(),
+    width,
+    height,
+    min_width,
+    max_width,
+    min_height,
+    max_height,
+    padding,
+    gap_row,
+    gap_col,
+    flex_grow,
+    flex_shrink,
+    align_items,
+    justify_content,
+    flex_wrap,
+    corner_radius,
+    opacity,
+    font_size,
+    font_weight,
+    transform,
+  }
 }
 
 ///|
@@ -338,7 +338,9 @@ fn is_style_trigger_prop(key : String) -> Bool {
 }
 
 ///|
-fn inherited_has_text_overrides(inherited : @FabricStyle.InheritedContext) -> Bool {
+fn inherited_has_text_overrides(
+  inherited : @FabricStyle.InheritedContext,
+) -> Bool {
   inherited.text_color.a() > 0 ||
   inherited.font_size > 0.0 ||
   inherited.font_weight > 0 ||
@@ -359,7 +361,8 @@ fn[Node] resolve_style_subtree(
 ) -> Bool {
   let mut layout_changed = false
   let count = nodes.length()
-  let has_inherited_text = ancestor_styled && inherited_has_text_overrides(inherited)
+  let has_inherited_text = ancestor_styled &&
+    inherited_has_text_overrides(inherited)
   for idx in 0..<count {
     let live = nodes[idx]
     if live.disposed {

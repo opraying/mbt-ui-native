@@ -39,7 +39,7 @@ fn encode_control_size(sz : ControlSize) -> String {
 
 ///|
 fn decode_control_size(raw : StringView) -> ControlSize? {
-  match raw {
+  match raw.to_owned() {
     "mini" => Some(Mini)
     "small" => Some(Small)
     "regular" => Some(Regular)
@@ -63,7 +63,7 @@ fn encode_button_bezel(bezel : SystemButtonBezel) -> String {
 
 ///|
 fn decode_button_bezel(raw : StringView) -> SystemButtonBezel? {
-  match raw {
+  match raw.to_owned() {
     "push" => Some(Push)
     "accent" => Some(AccentPush)
     "destructive" => Some(DestructivePush)
@@ -125,7 +125,7 @@ pub fn decode_chrome_mode(raw : String) -> ChromeMode? {
   } else if parts.length() > 2 {
     return Option::None
   }
-  let kind : SystemWidgetKind? = match body {
+  let kind : SystemWidgetKind? = match body.to_owned() {
     "system:switch" => Some(Switch)
     "system:checkbox" => Some(Checkbox)
     "system:radio" => Some(Radio)

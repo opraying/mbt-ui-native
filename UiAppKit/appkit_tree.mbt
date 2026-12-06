@@ -137,7 +137,9 @@ fn AppKitSurface::create_node(
           },
         ),
       )
-      { ..base, scroll_view: Some(sv), clip_view: Some(clip), }
+      base.scroll_view = Some(sv)
+      base.clip_view = Some(clip)
+      base
     }
     Divider => {
       let bx = @AppKit.NSBox::new()
@@ -180,12 +182,10 @@ fn AppKitSurface::create_node(
           },
         ),
       )
-      {
-        ..base,
-        button: Some(btn),
-        popover: Some(pop),
-        button_variant: "plain",
-      }
+      base.button = Some(btn)
+      base.popover = Some(pop)
+      base.button_variant = "plain"
+      base
     }
     Label => {
       let host = make_flipped_container_view()
@@ -196,7 +196,8 @@ fn AppKitSurface::create_node(
       .set_line_break_mode(@AppKit.NSLineBreakMode::by_truncating_tail())
       host.add_subview(tf.as_nsview())
       let base = make_base_node(id, kind, host)
-      { ..base, field: Some(tf), }
+      base.field = Some(tf)
+      base
     }
     Paragraph => {
       let host = make_flipped_container_view()
@@ -204,7 +205,9 @@ fn AppKitSurface::create_node(
       tf.set_selectable(true)
       host.add_subview(tf.as_nsview())
       let base = make_base_node(id, kind, host)
-      { ..base, field: Some(tf), wrap_mode: Wrap, }
+      base.field = Some(tf)
+      base.wrap_mode = Wrap
+      base
     }
     Icon => {
       let iv = @AppKit.NSImageView::new()
@@ -213,14 +216,16 @@ fn AppKitSurface::create_node(
       )
       iv.set_content_tint_color(Some(resolve_color(Primary)))
       let base = make_base_node(id, kind, iv.as_nsview())
-      { ..base, image_view: Some(iv), }
+      base.image_view = Some(iv)
+      base
     }
     Button => {
       let btn = @AppKit.NSButton::button_with_title("")
       btn.set_content_tint_color(Some(resolve_color(Primary)))
       let base = make_base_node(id, kind, btn.as_nsview())
       base.subs.push(btn.on_click(fn(_) { self.emit_event(id, Press) }))
-      { ..base, button: Some(btn), }
+      base.button = Some(btn)
+      base
     }
     RowButton => {
       let host = make_flipped_container_view()
@@ -229,7 +234,8 @@ fn AppKitSurface::create_node(
       host.add_subview(hit.as_nsview())
       let base = make_base_node(id, kind, host)
       base.subs.push(hit.on_click(fn(_) { self.emit_event(id, Press) }))
-      { ..base, button: Some(hit), }
+      base.button = Some(hit)
+      base
     }
     Checkbox => {
       let btn = @AppKit.NSButton::checkbox_with_title("")
@@ -242,7 +248,8 @@ fn AppKitSurface::create_node(
           }
         }),
       )
-      { ..base, button: Some(btn), }
+      base.button = Some(btn)
+      base
     }
     Switch => {
       let host = make_flipped_container_view()
@@ -262,7 +269,9 @@ fn AppKitSurface::create_node(
           }
         }),
       )
-      { ..base, switch_: Some(sw), field: Some(title_tf), }
+      base.switch_ = Some(sw)
+      base.field = Some(title_tf)
+      base
     }
     Segmented => {
       let seg = @AppKit.NSSegmentedControl::new()
@@ -287,7 +296,8 @@ fn AppKitSurface::create_node(
           }
         }),
       )
-      { ..base, segmented: Some(seg), }
+      base.segmented = Some(seg)
+      base
     }
     MenuButton => {
       let btn = @AppKit.NSButton::button_with_title("")
@@ -318,7 +328,9 @@ fn AppKitSurface::create_node(
           }
         }),
       )
-      { ..base, button: Some(btn), button_variant: "toolbar", }
+      base.button = Some(btn)
+      base.button_variant = "toolbar"
+      base
     }
     SearchField => {
       let sf = @AppKit.NSSearchField::new()
@@ -359,7 +371,8 @@ fn AppKitSurface::create_node(
         }),
       )
       self.attach_field_focus_notifications(id, base, tf)
-      { ..base, field: Some(tf), }
+      base.field = Some(tf)
+      base
     }
     TextField => {
       let tf = @AppKit.NSTextField::text_field_with_string("")
@@ -397,7 +410,8 @@ fn AppKitSurface::create_node(
         }),
       )
       self.attach_field_focus_notifications(id, base, tf)
-      { ..base, field: Some(tf), }
+      base.field = Some(tf)
+      base
     }
     Slider => {
       let sl = @AppKit.NSSlider::slider_with_value(
@@ -434,7 +448,8 @@ fn AppKitSurface::create_node(
           }
         }),
       )
-      { ..base, slider: Some(sl), }
+      base.slider = Some(sl)
+      base
     }
     Progress => {
       let prog = @AppKit.NSProgressIndicator::new()
@@ -444,7 +459,8 @@ fn AppKitSurface::create_node(
       prog.set_max_value(1.0)
       prog.set_double_value(0.0)
       let base = make_base_node(id, kind, prog.as_nsview())
-      { ..base, progress: Some(prog), }
+      base.progress = Some(prog)
+      base
     }
     Image => {
       let iv = @AppKit.NSImageView::new()
@@ -453,7 +469,8 @@ fn AppKitSurface::create_node(
       )
       iv.as_nsview().set_wants_layer(true)
       let base = make_base_node(id, kind, iv.as_nsview())
-      { ..base, image_view: Some(iv), }
+      base.image_view = Some(iv)
+      base
     }
     RefreshControl => {
       let prog = @AppKit.NSProgressIndicator::new()
@@ -461,7 +478,8 @@ fn AppKitSurface::create_node(
       prog.set_indeterminate(true)
       prog.as_nsview().set_hidden(true)
       let base = make_base_node(id, kind, prog.as_nsview())
-      { ..base, progress: Some(prog), }
+      base.progress = Some(prog)
+      base
     }
     Custom(_) => {
       let (view, sub) = make_interactive_flipped_view(fn(ev) {
@@ -493,14 +511,30 @@ fn remove_child_id(children : Array[Int32], child_id : Int32) -> Unit {
 ///|
 fn AppKitSurface::detach_node(self : AppKitSurface, node_id : Int32) -> Unit {
   guard self.nodes.get(node_id) is Some(node) else { return }
+  self.detach_node_inner(node_id, node)
+}
+
+///|
+#inline(never)
+fn AppKitSurface::detach_node_inner(
+  self : AppKitSurface,
+  node_id : Int32,
+  node : AppKitNode,
+) -> Unit {
   if node.parent_id >= 0 {
     match self.nodes.get(node.parent_id) {
-      Some(parent) => remove_child_id(parent.children, node_id)
+      Some(parent) => remove_child_from_node(parent, node_id)
       None => ()
     }
     node.parent_id = -1
   }
   node.view.remove_from_superview()
+}
+
+///|
+#inline(never)
+fn remove_child_from_node(parent : AppKitNode, node_id : Int32) -> Unit {
+  remove_child_id(parent.children, node_id)
 }
 
 ///|
@@ -512,6 +546,18 @@ fn AppKitSurface::insert_before(
 ) -> Unit {
   guard self.nodes.get(parent_id) is Some(parent) else { return }
   guard self.nodes.get(child_id) is Some(child) else { return }
+  self.insert_before_nodes(parent_id, parent, child_id, child, before_id)
+}
+
+///|
+fn AppKitSurface::insert_before_nodes(
+  self : AppKitSurface,
+  parent_id : Int32,
+  parent : AppKitNode,
+  child_id : Int32,
+  child : AppKitNode,
+  before_id : Int32?,
+) -> Unit {
   if child.parent_id >= 0 {
     self.detach_node(child_id)
   }
@@ -572,53 +618,63 @@ fn AppKitSurface::destroy_node(self : AppKitSurface, node_id : Int32) -> Unit {
   self.detach_node(node_id)
   match self.nodes.get(node_id) {
     Some(node) => {
-      match node.popover {
-        Some(pop) => {
-          node.want_open = false
-          if pop.is_shown() {
-            node.applying.val = true
-            pop.close()
-            node.applying.val = false
-          }
-        }
-        None => ()
-      }
-      match node.backdrop_view {
-        Some(bv) => bv.remove_from_superview()
-        None => ()
-      }
-      match node.border_box {
-        Some(bx) => bx.as_nsview().remove_from_superview()
-        None => ()
-      }
-      match node.hover_sub {
-        Some(sub) => {
-          sub.cancel()
-          node.hover_sub = None
-        }
-        None => ()
-      }
-      for sub in node.subs {
-        sub.cancel()
-      }
-      node.subs.clear()
-      for sub in node.menu_subs {
-        sub.cancel()
-      }
-      node.menu_subs.clear()
-      if !node.testid.is_empty() {
-        match self.by_testid.get(node.testid) {
-          Some(existing_id) if existing_id == node_id =>
-            self.by_testid.remove(node.testid)
-          _ => ()
-        }
-      }
-      if self.focused_node == Some(node_id) {
-        self.focused_node = None
-      }
-      node.listener = None
+      self.destroy_node_inner(node_id, node)
       self.nodes.remove(node_id)
     }
     None => ()
   }
+}
+
+///|
+#inline(never)
+fn AppKitSurface::destroy_node_inner(
+  self : AppKitSurface,
+  node_id : Int32,
+  node : AppKitNode,
+) -> Unit {
+  match node.popover {
+    Some(pop) => {
+      node.want_open = false
+      if pop.is_shown() {
+        node.applying.val = true
+        pop.close()
+        node.applying.val = false
+      }
+    }
+    None => ()
+  }
+  match node.backdrop_view {
+    Some(bv) => bv.remove_from_superview()
+    None => ()
+  }
+  match node.border_box {
+    Some(bx) => bx.as_nsview().remove_from_superview()
+    None => ()
+  }
+  match node.hover_sub {
+    Some(sub) => {
+      sub.cancel()
+      node.hover_sub = None
+    }
+    None => ()
+  }
+  for sub in node.subs {
+    sub.cancel()
+  }
+  node.subs.clear()
+  for sub in node.menu_subs {
+    sub.cancel()
+  }
+  node.menu_subs.clear()
+  if !node.testid.is_empty() {
+    match self.by_testid.get(node.testid) {
+      Some(existing_id) if existing_id == node_id =>
+        self.by_testid.remove(node.testid)
+      _ => ()
+    }
+  }
+  if self.focused_node == Some(node_id) {
+    self.focused_node = None
+  }
+  node.listener = None
 }

@@ -62,6 +62,16 @@ fn AppKitSurface::set_prop(
   prop : @UiNativeReconciler.NativeProp,
 ) -> Unit {
   guard self.nodes.get(node_id) is Some(node) else { return }
+  self.set_prop_on_node(node_id, node, prop)
+}
+
+///|
+fn AppKitSurface::set_prop_on_node(
+  self : AppKitSurface,
+  node_id : Int32,
+  node : AppKitNode,
+  prop : @UiNativeReconciler.NativeProp,
+) -> Unit {
   node.props[prop.key()] = prop
 
   match prop {

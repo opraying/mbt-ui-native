@@ -1,6 +1,6 @@
 name = "opraying/ui-native"
 
-version = "0.8.2"
+version = "0.8.3"
 
 repository = "https://github.com/opraying/mbt-ui-native"
 
@@ -32,13 +32,13 @@ supported_targets = "native+js"
 description = "Native UI hosts for opraying/ui: semantic native UI DSL, LIS keyed reconciler with controlled-widget guards, zero-VDOM reactive bindings, animations, gestures, native router, Virtualizer lists, headless testing host, and 6 native/web backends (AppKit, UIKit/iOS, GTK4, Android/JNI, Win32, DOM)"
 
 import {
-  "opraying/ui@0.5.1",
+  "opraying/ui@0.5.2",
   "opraying/reactive@0.1.2",
   "opraying/reconciler@0.1.1",
-  "opraying/taffy@0.3.2",
-  "opraying/tailwind@0.3.3",
-  "opraying/fabric@0.4.2",
-  "opraying/objc2@0.2.7",
+  "opraying/taffy@0.3.3",
+  "opraying/tailwind@0.3.4",
+  "opraying/fabric@0.4.4",
+  "opraying/objc2@0.2.8",
   "opraying/linux@0.1.9",
   "opraying/jni@0.1.11",
   "opraying/win32@0.1.9",

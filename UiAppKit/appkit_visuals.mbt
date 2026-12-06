@@ -196,6 +196,15 @@ fn AppKitSurface::apply_visuals(
   _patch : @FabricStyle.VisualPatch,
 ) -> Unit {
   guard self.nodes.get(node_id) is Some(node) else { return }
+  apply_visuals_on_node(node, visuals)
+}
+
+///|
+#inline(never)
+fn apply_visuals_on_node(
+  node : AppKitNode,
+  visuals : @FabricStyle.NodeVisuals,
+) -> Unit {
   let target = surface_target_view(node)
   node.view.set_hidden(visuals.view.hidden)
   let op = if visuals.view.opacity < 0.0 {
@@ -391,7 +400,8 @@ fn AppKitSurface::apply_visuals(
               }
               btn.as_nscontrol().set_font(Some(sys_font))
               match sys.text_color {
-                Some(tc) => btn.set_content_tint_color(Some(rgba_to_nscolor(tc)))
+                Some(tc) =>
+                  btn.set_content_tint_color(Some(rgba_to_nscolor(tc)))
                 None => btn.set_content_tint_color(None)
               }
             }

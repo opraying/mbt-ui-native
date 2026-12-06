@@ -371,26 +371,28 @@ fn[Node] build_layout_style(
 ) -> @Taffy.LayoutStyle {
   match live.resolved_layout {
     Some(fabric_style) => {
-      let mut out = fabric_style
       let use_safe = match live.props.get("titlebar_safe_area") {
         Some(TitlebarSafeArea(true)) => true
         _ => false
       }
+      let mut need_copy = false
+      let mut padding = fabric_style.padding
       if live.kind == Scroll || live.kind == Popover {
-        out = { ..out, padding: @Taffy.Edges::zero(), }
+        padding = @Taffy.Edges::zero()
+        need_copy = true
       } else if use_safe {
-        out = {
-          ..out,
-          padding: {
-            top: out.padding.top + safe_insets.top,
-            right: out.padding.right + safe_insets.right,
-            bottom: out.padding.bottom + safe_insets.bottom,
-            left: out.padding.left + safe_insets.left,
-          },
+        padding = {
+          top: fabric_style.padding.top + safe_insets.top,
+          right: fabric_style.padding.right + safe_insets.right,
+          bottom: fabric_style.padding.bottom + safe_insets.bottom,
+          left: fabric_style.padding.left + safe_insets.left,
         }
+        need_copy = true
       }
-      if parent_kind == ZStack && out.position != Absolute {
-        let inset : @Taffy.InsetEdges = match parent_align {
+      let mut position = fabric_style.position
+      let mut inset = fabric_style.inset
+      if parent_kind == ZStack && fabric_style.position != Absolute {
+        inset = match parent_align {
           Stretch =>
             {
               top: Length(parent_pad.top),
@@ -413,9 +415,13 @@ fn[Node] build_layout_style(
               left: Auto,
             }
         }
-        out = { ..out, position: Absolute, inset, }
+        position = Absolute
+        need_copy = true
       }
-      return out
+      if need_copy {
+        return { ..fabric_style, padding, position, inset, }
+      }
+      return fabric_style
     }
     None => ()
   }
@@ -676,6 +682,169 @@ fn[Node] build_layout_style(
 }
 
 ///|
+#inline(never)
+fn resolved_layout_container_info(
+  rl : @Taffy.LayoutStyle,
+  use_safe : Bool,
+  safe_insets : @UiNative.Insets,
+) -> (Bool, Bool, Bool, @UiNative.Align, @Taffy.Edges) {
+  let has_w = rl.width != Auto || rl.max_width != Auto
+  let has_h = rl.height != Auto
+  let is_row = rl.flex_direction == Row || rl.flex_direction == RowReverse
+  let align : @UiNative.Align = match rl.align_items {
+    FlexStart | Start => Start
+    Center => Center
+    FlexEnd | End => End
+    _ => Stretch
+  }
+  let pad : @Taffy.Edges = if use_safe {
+    {
+      top: rl.padding.top + safe_insets.top,
+      right: rl.padding.right + safe_insets.right,
+      bottom: rl.padding.bottom + safe_insets.bottom,
+      left: rl.padding.left + safe_insets.left,
+    }
+  } else {
+    rl.padding
+  }
+  (has_w, has_h, is_row, align, pad)
+}
+
+///|
+#inline(never)
+fn[Node] sync_style_node(
+  engine : LayoutEngine[Node],
+  live : LiveNode[Node],
+  parent_kind : @UiNative.NativeKind,
+  parent_is_row : Bool,
+  parent_align : @UiNative.Align,
+  parent_pad : @Taffy.Edges,
+  parent_w_def : Bool,
+  parent_h_def : Bool,
+  parent_main_def : Bool,
+  safe_insets : @UiNative.Insets,
+  safe_changed : Bool,
+  ancestor_changed : Bool,
+) -> Unit {
+  match live.layout_id {
+    Some(lid) => {
+      let needs_style_update = live.style_dirty ||
+        ancestor_changed ||
+        (safe_changed && live.props.contains("titlebar_safe_area"))
+      if needs_style_update {
+        let style = build_layout_style(
+          live, parent_kind, parent_is_row, parent_align, parent_pad, parent_main_def,
+          safe_insets,
+        )
+        engine.tree.set_style(lid, style)
+        live.style_dirty = false
+      }
+      if live.content_dirty {
+        if !live.kind.is_container() || live.kind == Popover {
+          engine.tree.set_node_context(
+            lid,
+            Some(@Taffy.LeafContext::new(text=leaf_context_text(live))),
+          )
+        }
+        live.content_dirty = false
+      }
+      if live.kind.is_container() {
+        let cur_style = engine.tree.style(lid)
+        let use_safe = match live.props.get("titlebar_safe_area") {
+          Some(TitlebarSafeArea(true)) => true
+          _ => false
+        }
+        let (rl_w, rl_h, my_is_row, my_align, my_pad) = match
+          live.resolved_layout {
+          Some(rl) => resolved_layout_container_info(rl, use_safe, safe_insets)
+          None => {
+            let is_row = match live.kind {
+              HStack | RowButton => true
+              Scroll =>
+                match live.props.get("horizontal") {
+                  Some(Horizontal(true)) => true
+                  _ => false
+                }
+              _ => false
+            }
+            let align : @UiNative.Align = match live.props.get("align") {
+              Some(Align(a)) => a
+              _ =>
+                match live.kind {
+                  RowButton =>
+                    match live.props.get("fill_cross") {
+                      Some(FillCross(true)) => Stretch
+                      _ => Center
+                    }
+                  VStack | HStack =>
+                    match live.props.get("fill_cross") {
+                      Some(FillCross(false)) => Start
+                      _ => Stretch
+                    }
+                  _ => Stretch
+                }
+            }
+            (
+              false,
+              false,
+              is_row,
+              align,
+              resolve_padding(live.props, safe_insets),
+            )
+          }
+        }
+        let has_w = live.props.contains("width") ||
+          live.props.contains("max_width") ||
+          rl_w
+        let has_h = live.props.contains("height") || rl_h
+        let has_grow = cur_style.flex_grow > 0.0
+        let stretches_cross = parent_align == Stretch
+        let my_w_def = if live.kind == Scroll {
+          let horiz = match live.props.get("horizontal") {
+            Some(Horizontal(true)) => true
+            _ => false
+          }
+          !horiz && (has_w || parent_w_def)
+        } else if live.kind == Popover {
+          has_w
+        } else if parent_is_row {
+          has_w || (has_grow && parent_w_def)
+        } else {
+          has_w || (stretches_cross && parent_w_def)
+        }
+        let my_h_def = if live.kind == Scroll {
+          let horiz = match live.props.get("horizontal") {
+            Some(Horizontal(true)) => true
+            _ => false
+          }
+          horiz && (has_h || parent_h_def)
+        } else if live.kind == Popover {
+          false
+        } else if parent_is_row {
+          has_h || (stretches_cross && parent_h_def)
+        } else {
+          has_h || (has_grow && parent_h_def)
+        }
+        sync_styles_tree(
+          engine,
+          live.children,
+          live.kind,
+          my_is_row,
+          my_align,
+          my_pad,
+          my_w_def,
+          my_h_def,
+          safe_insets,
+          safe_changed,
+          needs_style_update,
+        )
+      }
+    }
+    None => ()
+  }
+}
+
+///|
 fn[Node] sync_styles_tree(
   engine : LayoutEngine[Node],
   nodes : Array[LiveNode[Node]],
@@ -691,146 +860,10 @@ fn[Node] sync_styles_tree(
 ) -> Unit {
   let parent_main_def = if parent_is_row { parent_w_def } else { parent_h_def }
   for live in nodes {
-    match live.layout_id {
-      Some(lid) => {
-        let needs_style_update = live.style_dirty ||
-          ancestor_changed ||
-          (safe_changed && live.props.contains("titlebar_safe_area"))
-        if needs_style_update {
-          let style = build_layout_style(
-            live, parent_kind, parent_is_row, parent_align, parent_pad, parent_main_def,
-            safe_insets,
-          )
-          engine.tree.set_style(lid, style)
-          live.style_dirty = false
-        }
-        if live.content_dirty {
-          if !live.kind.is_container() || live.kind == Popover {
-            engine.tree.set_node_context(
-              lid,
-              Some(@Taffy.LeafContext::new(text=leaf_context_text(live))),
-            )
-          }
-          live.content_dirty = false
-        }
-        if live.kind.is_container() {
-          let cur_style = engine.tree.style(lid)
-          let has_w = live.props.contains("width") ||
-            live.props.contains("max_width") ||
-            (match live.resolved_layout {
-              Some(rl) => rl.width != Auto || rl.max_width != Auto
-              None => false
-            })
-          let has_h = live.props.contains("height") ||
-            (match live.resolved_layout {
-              Some(rl) => rl.height != Auto
-              None => false
-            })
-          let has_grow = cur_style.flex_grow > 0.0
-          let stretches_cross = parent_align == Stretch
-          let my_w_def = if live.kind == Scroll {
-            let horiz = match live.props.get("horizontal") {
-              Some(Horizontal(true)) => true
-              _ => false
-            }
-            !horiz && (has_w || parent_w_def)
-          } else if live.kind == Popover {
-            has_w
-          } else if parent_is_row {
-            has_w || (has_grow && parent_w_def)
-          } else {
-            has_w || (stretches_cross && parent_w_def)
-          }
-          let my_h_def = if live.kind == Scroll {
-            let horiz = match live.props.get("horizontal") {
-              Some(Horizontal(true)) => true
-              _ => false
-            }
-            horiz && (has_h || parent_h_def)
-          } else if live.kind == Popover {
-            false
-          } else if parent_is_row {
-            has_h || (stretches_cross && parent_h_def)
-          } else {
-            has_h || (has_grow && parent_h_def)
-          }
-          let my_is_row = match live.resolved_layout {
-            Some(rl) =>
-              rl.flex_direction == Row || rl.flex_direction == RowReverse
-            None =>
-              match live.kind {
-                HStack | RowButton => true
-                Scroll =>
-                  match live.props.get("horizontal") {
-                    Some(Horizontal(true)) => true
-                    _ => false
-                  }
-                _ => false
-              }
-          }
-          let my_align : @UiNative.Align = match live.resolved_layout {
-            Some(rl) =>
-              match rl.align_items {
-                FlexStart | Start => Start
-                Center => Center
-                FlexEnd | End => End
-                _ => Stretch
-              }
-            None =>
-              match live.props.get("align") {
-                Some(Align(a)) => a
-                _ =>
-                  match live.kind {
-                    RowButton =>
-                      match live.props.get("fill_cross") {
-                        Some(FillCross(true)) => Stretch
-                        _ => Center
-                      }
-                    VStack | HStack =>
-                      match live.props.get("fill_cross") {
-                        Some(FillCross(false)) => Start
-                        _ => Stretch
-                      }
-                    _ => Stretch
-                  }
-              }
-          }
-          let my_pad : @Taffy.Edges = match live.resolved_layout {
-            Some(rl) => {
-              let use_safe = match live.props.get("titlebar_safe_area") {
-                Some(TitlebarSafeArea(true)) => true
-                _ => false
-              }
-              if use_safe {
-                {
-                  top: rl.padding.top + safe_insets.top,
-                  right: rl.padding.right + safe_insets.right,
-                  bottom: rl.padding.bottom + safe_insets.bottom,
-                  left: rl.padding.left + safe_insets.left,
-                }
-              } else {
-                rl.padding
-              }
-            }
-            None => resolve_padding(live.props, safe_insets)
-          }
-          sync_styles_tree(
-            engine,
-            live.children,
-            live.kind,
-            my_is_row,
-            my_align,
-            my_pad,
-            my_w_def,
-            my_h_def,
-            safe_insets,
-            safe_changed,
-            needs_style_update,
-          )
-        }
-      }
-      None => ()
-    }
+    sync_style_node(
+      engine, live, parent_kind, parent_is_row, parent_align, parent_pad, parent_w_def,
+      parent_h_def, parent_main_def, safe_insets, safe_changed, ancestor_changed,
+    )
   }
 }
 
@@ -849,6 +882,166 @@ fn clamp_axis(val : Double, min_v : Double?, max_v : Double?) -> Double {
     0.0
   } else {
     out
+  }
+}
+
+///|
+#inline(never)
+fn[Node] measure_live_node(
+  host : HostOps[Node],
+  live : LiveNode[Node],
+  parent_w : Double?,
+  parent_h : Double?,
+  min_w : Double?,
+  max_w : Double?,
+  min_h : Double?,
+  max_h : Double?,
+  pad_w : Double,
+  pad_h : Double,
+  known_or_styled_w : Double?,
+  known_or_styled_h : Double?,
+) -> @Taffy.LayoutOutput {
+  match live.kind {
+    Spacer => {
+      let w = match known_or_styled_w {
+        Some(v) => v
+        None => 0.0
+      }
+      let h = match known_or_styled_h {
+        Some(v) => v
+        None => 0.0
+      }
+      @Taffy.LayoutOutput::new(
+        width=clamp_axis(w, min_w, max_w),
+        height=clamp_axis(h, min_h, max_h),
+      )
+    }
+    Divider => {
+      let w = match known_or_styled_w {
+        Some(v) => v
+        None => 1.0
+      }
+      let h = match known_or_styled_h {
+        Some(v) => v
+        None => 1.0
+      }
+      @Taffy.LayoutOutput::new(
+        width=clamp_axis(w, min_w, max_w),
+        height=clamp_axis(h, min_h, max_h),
+      )
+    }
+    Scroll => {
+      let w = match known_or_styled_w {
+        Some(v) => v
+        None =>
+          match parent_w {
+            Some(v) => v
+            None => pad_w
+          }
+      }
+      let h = match known_or_styled_h {
+        Some(v) => v
+        None =>
+          match parent_h {
+            Some(v) => v
+            None => pad_h
+          }
+      }
+      @Taffy.LayoutOutput::new(
+        width=clamp_axis(w, min_w, max_w),
+        height=clamp_axis(h, min_h, max_h),
+      )
+    }
+    RefreshControl => {
+      let is_refreshing = match live.props.get("checked") {
+        Some(Checked(true)) => true
+        _ => false
+      }
+      let w = match known_or_styled_w {
+        Some(v) => v
+        None =>
+          match parent_w {
+            Some(v) => v
+            None => 0.0
+          }
+      }
+      let h = match known_or_styled_h {
+        Some(v) => v
+        None => if is_refreshing { 36.0 } else { 0.0 }
+      }
+      @Taffy.LayoutOutput::new(
+        width=clamp_axis(w, min_w, max_w),
+        height=clamp_axis(h, min_h, max_h),
+      )
+    }
+    Custom(name) => {
+      let (mw, mh) = match host.custom_views.get(name) {
+        Some(spec) if live.children.is_empty() =>
+          (spec.measure_leaf)(live.node, parent_w, parent_h)
+        _ => (pad_w, pad_h)
+      }
+      let w = match known_or_styled_w {
+        Some(v) => v
+        None => mw
+      }
+      let h = match known_or_styled_h {
+        Some(v) => v
+        None => mh
+      }
+      @Taffy.LayoutOutput::new(
+        width=clamp_axis(w, min_w, max_w),
+        height=clamp_axis(h, min_h, max_h),
+      )
+    }
+    VStack | HStack | ZStack | Grid | RowButton | Root => {
+      let w = match known_or_styled_w {
+        Some(v) => v
+        None => pad_w
+      }
+      let h = match known_or_styled_h {
+        Some(v) => v
+        None => pad_h
+      }
+      @Taffy.LayoutOutput::new(
+        width=clamp_axis(w, min_w, max_w),
+        height=clamp_axis(h, min_h, max_h),
+      )
+    }
+    _ => {
+      let raw_avail_w : Double? = match known_or_styled_w {
+        Some(v) => Some(v)
+        None => parent_w
+      }
+      let eff_avail_w : Double? = match (raw_avail_w, max_w) {
+        (Some(a), Some(m)) => Some(if a < m { a } else { m })
+        (Some(a), None) => Some(a)
+        (None, Some(m)) => Some(m)
+        (None, None) => None
+      }
+      let raw_avail_h : Double? = match known_or_styled_h {
+        Some(v) => Some(v)
+        None => parent_h
+      }
+      let eff_avail_h : Double? = match (raw_avail_h, max_h) {
+        (Some(a), Some(m)) => Some(if a < m { a } else { m })
+        (Some(a), None) => Some(a)
+        (None, Some(m)) => Some(m)
+        (None, None) => None
+      }
+      let (mw, mh) = (host.measure_leaf)(live.node, eff_avail_w, eff_avail_h)
+      let w = match known_or_styled_w {
+        Some(v) => v
+        None => mw
+      }
+      let h = match known_or_styled_h {
+        Some(v) => v
+        None => mh
+      }
+      @Taffy.LayoutOutput::new(
+        width=clamp_axis(w, min_w, max_w),
+        height=clamp_axis(h, min_h, max_h),
+      )
+    }
   }
 }
 
@@ -902,153 +1095,100 @@ fn[Node] make_measure_fn(
         )
       }
       Some(live) =>
-        match live.kind {
-          Spacer => {
-            let w = match known_or_styled_w {
-              Some(v) => v
-              None => 0.0
-            }
-            let h = match known_or_styled_h {
-              Some(v) => v
-              None => 0.0
-            }
-            @Taffy.LayoutOutput::new(
-              width=clamp_axis(w, min_w, max_w),
-              height=clamp_axis(h, min_h, max_h),
-            )
-          }
-          Divider => {
-            let w = match known_or_styled_w {
-              Some(v) => v
-              None => 1.0
-            }
-            let h = match known_or_styled_h {
-              Some(v) => v
-              None => 1.0
-            }
-            @Taffy.LayoutOutput::new(
-              width=clamp_axis(w, min_w, max_w),
-              height=clamp_axis(h, min_h, max_h),
-            )
-          }
-          Scroll => {
-            let w = match known_or_styled_w {
-              Some(v) => v
-              None =>
-                match parent_w {
-                  Some(v) => v
-                  None => pad_w
-                }
-            }
-            let h = match known_or_styled_h {
-              Some(v) => v
-              None =>
-                match parent_h {
-                  Some(v) => v
-                  None => pad_h
-                }
-            }
-            @Taffy.LayoutOutput::new(
-              width=clamp_axis(w, min_w, max_w),
-              height=clamp_axis(h, min_h, max_h),
-            )
-          }
-          RefreshControl => {
-            let is_refreshing = match live.props.get("checked") {
-              Some(Checked(true)) => true
-              _ => false
-            }
-            let w = match known_or_styled_w {
-              Some(v) => v
-              None =>
-                match parent_w {
-                  Some(v) => v
-                  None => 0.0
-                }
-            }
-            let h = match known_or_styled_h {
-              Some(v) => v
-              None => if is_refreshing { 36.0 } else { 0.0 }
-            }
-            @Taffy.LayoutOutput::new(
-              width=clamp_axis(w, min_w, max_w),
-              height=clamp_axis(h, min_h, max_h),
-            )
-          }
-          Custom(name) => {
-            let (mw, mh) = match host.custom_views.get(name) {
-              Some(spec) if live.children.is_empty() =>
-                (spec.measure_leaf)(live.node, parent_w, parent_h)
-              _ => (pad_w, pad_h)
-            }
-            let w = match known_or_styled_w {
-              Some(v) => v
-              None => mw
-            }
-            let h = match known_or_styled_h {
-              Some(v) => v
-              None => mh
-            }
-            @Taffy.LayoutOutput::new(
-              width=clamp_axis(w, min_w, max_w),
-              height=clamp_axis(h, min_h, max_h),
-            )
-          }
-          VStack | HStack | ZStack | Grid | RowButton | Root => {
-            let w = match known_or_styled_w {
-              Some(v) => v
-              None => pad_w
-            }
-            let h = match known_or_styled_h {
-              Some(v) => v
-              None => pad_h
-            }
-            @Taffy.LayoutOutput::new(
-              width=clamp_axis(w, min_w, max_w),
-              height=clamp_axis(h, min_h, max_h),
-            )
-          }
-          _ => {
-            let raw_avail_w : Double? = match known_or_styled_w {
-              Some(v) => Some(v)
-              None => parent_w
-            }
-            let eff_avail_w : Double? = match (raw_avail_w, max_w) {
-              (Some(a), Some(m)) => Some(if a < m { a } else { m })
-              (Some(a), None) => Some(a)
-              (None, Some(m)) => Some(m)
-              (None, None) => None
-            }
-            let raw_avail_h : Double? = match known_or_styled_h {
-              Some(v) => Some(v)
-              None => parent_h
-            }
-            let eff_avail_h : Double? = match (raw_avail_h, max_h) {
-              (Some(a), Some(m)) => Some(if a < m { a } else { m })
-              (Some(a), None) => Some(a)
-              (None, Some(m)) => Some(m)
-              (None, None) => None
-            }
-            let (mw, mh) = (host.measure_leaf)(
-              live.node,
-              eff_avail_w,
-              eff_avail_h,
-            )
-            let w = match known_or_styled_w {
-              Some(v) => v
-              None => mw
-            }
-            let h = match known_or_styled_h {
-              Some(v) => v
-              None => mh
-            }
-            @Taffy.LayoutOutput::new(
-              width=clamp_axis(w, min_w, max_w),
-              height=clamp_axis(h, min_h, max_h),
-            )
-          }
-        }
+        measure_live_node(
+          host, live, parent_w, parent_h, min_w, max_w, min_h, max_h, pad_w, pad_h,
+          known_or_styled_w, known_or_styled_h,
+        )
     }
+  }
+}
+
+///|
+#inline(never)
+fn[Node] post_adjust_grid_child(
+  engine : LayoutEngine[Node],
+  child : LiveNode[Node],
+  measure_fn : (
+    @Taffy.LayoutInput,
+    @Taffy.NodeId,
+    @Taffy.LeafContext?,
+    @Taffy.LayoutStyle,
+  ) -> @Taffy.LayoutOutput,
+) -> Unit {
+  match child.layout_id {
+    Some(cid) =>
+      if child.kind.is_container() &&
+        child.kind != Scroll &&
+        child.kind != Popover &&
+        !child.children.is_empty() {
+        let cell = engine.tree.unrounded_layout(cid)
+        engine.tree.cache_clear(cid)
+        ignore(
+          engine.tree.compute_child_layout(
+            cid,
+            @Taffy.LayoutInput::perform_layout_known(
+              @Taffy.SizeSpace::definite(width=cell.width, height=cell.height),
+              Some(cell.width),
+              Some(cell.height),
+            ),
+            measure_fn,
+          ),
+        )
+        let laid = engine.tree.unrounded_layout(cid)
+        engine.tree.set_unrounded_layout(cid, { ..laid, x: cell.x, y: cell.y, })
+      }
+    None => ()
+  }
+}
+
+///|
+#inline(never)
+fn[Node] post_adjust_node(
+  engine : LayoutEngine[Node],
+  live : LiveNode[Node],
+  measure_fn : (
+    @Taffy.LayoutInput,
+    @Taffy.NodeId,
+    @Taffy.LeafContext?,
+    @Taffy.LayoutStyle,
+  ) -> @Taffy.LayoutOutput,
+) -> Unit {
+  match live.layout_id {
+    Some(lid) => {
+      if live.kind == Grid {
+        // Re-layout container children inside Grid cells using the real host measurer.
+        for child in live.children {
+          post_adjust_grid_child(engine, child, measure_fn)
+        }
+      } else if live.kind == ZStack {
+        match live.props.get("align") {
+          Some(Align(Center)) => {
+            let zbox = engine.tree.unrounded_layout(lid)
+            let pad = engine.tree.style(lid).padding
+            let inner_w = (zbox.width - pad.horizontal()).max(0.0)
+            let inner_h = (zbox.height - pad.vertical()).max(0.0)
+            for child in live.children {
+              match child.layout_id {
+                Some(cid) => {
+                  let cb = engine.tree.unrounded_layout(cid)
+                  engine.tree.set_unrounded_layout(cid, {
+                    ..cb,
+                    x: pad.left + (inner_w - cb.width) / 2.0,
+                    y: pad.top + (inner_h - cb.height) / 2.0,
+                  })
+                }
+                None => ()
+              }
+            }
+          }
+          _ => ()
+        }
+      }
+      if live.kind != Scroll && live.kind != Popover {
+        post_adjust_tree(engine, live.children, measure_fn)
+      }
+    }
+    None => ()
   }
 }
 
@@ -1064,73 +1204,7 @@ fn[Node] post_adjust_tree(
   ) -> @Taffy.LayoutOutput,
 ) -> Unit {
   for live in nodes {
-    match live.layout_id {
-      Some(lid) => {
-        if live.kind == Grid {
-          // Re-layout container children inside Grid cells using the real host measurer.
-          for child in live.children {
-            match child.layout_id {
-              Some(cid) =>
-                if child.kind.is_container() &&
-                  child.kind != Scroll &&
-                  child.kind != Popover &&
-                  !child.children.is_empty() {
-                  let cell = engine.tree.unrounded_layout(cid)
-                  engine.tree.cache_clear(cid)
-                  ignore(
-                    engine.tree.compute_child_layout(
-                      cid,
-                      @Taffy.LayoutInput::perform_layout_known(
-                        @Taffy.SizeSpace::definite(
-                          width=cell.width,
-                          height=cell.height,
-                        ),
-                        Some(cell.width),
-                        Some(cell.height),
-                      ),
-                      measure_fn,
-                    ),
-                  )
-                  let laid = engine.tree.unrounded_layout(cid)
-                  engine.tree.set_unrounded_layout(cid, {
-                    ..laid,
-                    x: cell.x,
-                    y: cell.y,
-                  })
-                }
-              None => ()
-            }
-          }
-        } else if live.kind == ZStack {
-          match live.props.get("align") {
-            Some(Align(Center)) => {
-              let zbox = engine.tree.unrounded_layout(lid)
-              let pad = engine.tree.style(lid).padding
-              let inner_w = (zbox.width - pad.horizontal()).max(0.0)
-              let inner_h = (zbox.height - pad.vertical()).max(0.0)
-              for child in live.children {
-                match child.layout_id {
-                  Some(cid) => {
-                    let cb = engine.tree.unrounded_layout(cid)
-                    engine.tree.set_unrounded_layout(cid, {
-                      ..cb,
-                      x: pad.left + (inner_w - cb.width) / 2.0,
-                      y: pad.top + (inner_h - cb.height) / 2.0,
-                    })
-                  }
-                  None => ()
-                }
-              }
-            }
-            _ => ()
-          }
-        }
-        if live.kind != Scroll && live.kind != Popover {
-          post_adjust_tree(engine, live.children, measure_fn)
-        }
-      }
-      None => ()
-    }
+    post_adjust_node(engine, live, measure_fn)
   }
 }
 

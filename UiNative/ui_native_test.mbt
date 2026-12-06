@@ -344,3 +344,60 @@ test "apply_layout uses zero-alloc numeric padding props and compute_virtual_win
   assert_eq(win_mid.top_spacer, 3800.0)
   assert_eq(win_mid.bottom_spacer, 400000.0 - 4800.0)
 }
+
+///|
+test "encode_items and decode_items RFC 8259 escapes, surrogates, and edge cases" {
+  // Empty array
+  assert_eq(@UiNative.encode_items([]), "[]")
+  assert_eq(@UiNative.decode_items("[]"), [])
+  assert_eq(@UiNative.decode_items(" [ ] "), [])
+
+  // Escapes, control characters, Unicode, and emoji surrogate pairs
+  let ctrl_label = "a\"b\\c\nd\re\tf\bg\u{0c}h\u{01}🚀中文"
+  let items : Array[(String, String)] = [
+    ("k1", ctrl_label),
+    ("k2", "plain/slash"),
+  ]
+  let encoded = @UiNative.encode_items(items)
+  assert_eq(@UiNative.decode_items(encoded), items)
+
+  // Escaped surrogate pair and whitespace
+  assert_eq(
+    @UiNative.decode_items(" [ [ \"id\" , \"\\uD83D\\uDE80\\/ok\" ] ] "),
+    [("id", "🚀/ok")],
+  )
+
+  // Lone raw UTF-16 high surrogate (both mid-string and at end) must round-trip
+  let lone_hi = (0xD800).unsafe_to_char()
+  let lone_mid_buf = StringBuilder()
+  lone_mid_buf.write_char(lone_hi)
+  lone_mid_buf.write_char('x')
+  let lone_mid = lone_mid_buf.to_string()
+  let lone_end_buf = StringBuilder()
+  lone_end_buf.write_char('y')
+  lone_end_buf.write_char(lone_hi)
+  let lone_end = lone_end_buf.to_string()
+  let lone_items : Array[(String, String)] = [
+    (lone_mid, "ok1"),
+    ("k2", lone_end),
+  ]
+  assert_eq(
+    @UiNative.decode_items(@UiNative.encode_items(lone_items)),
+    lone_items,
+  )
+
+  // Escaped lone high surrogate followed by non-surrogate \u0041
+  let esc_lone_expected = StringBuilder()
+  esc_lone_expected.write_char(lone_hi)
+  esc_lone_expected.write_char('A')
+  assert_eq(@UiNative.decode_items("[[\"k\",\"\\uD800\\u0041\"]]"), [
+    ("k", esc_lone_expected.to_string()),
+  ])
+
+  // Unescaped control characters (< 0x20) and malformed payloads are rejected
+  assert_eq(@UiNative.decode_items("[[\"a\",\"b\tc\"]]"), [])
+  assert_eq(@UiNative.decode_items("[[\"a\",\"b\nc\"]]"), [])
+  assert_eq(@UiNative.decode_items("[[\"a\"]]"), [])
+  assert_eq(@UiNative.decode_items("[[\"a\",\"b\"] trailing]"), [])
+  assert_eq(@UiNative.decode_items("not-json"), [])
+}

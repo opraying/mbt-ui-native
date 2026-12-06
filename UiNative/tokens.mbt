@@ -299,10 +299,11 @@ fn parse_double_view(raw : StringView) -> Double? {
   if trimmed.is_empty() {
     return Option::None
   }
-  let parsed = @json.parse(trimmed) catch { _ => return Option::None }
-  match parsed {
-    Number(v, ..) => Some(v)
-    _ => Option::None
+  let v = @string.parse_double(trimmed) catch { _ => return Option::None }
+  if v.is_nan() || v.is_inf() {
+    Option::None
+  } else {
+    Some(v)
   }
 }
 
@@ -879,30 +880,223 @@ pub fn NativeKind::is_controlled(self : NativeKind) -> Bool {
 }
 
 ///|
+fn write_json_escaped_string(buf : StringBuilder, s : String) -> Unit {
+  buf.write_char('"')
+  for ch in s {
+    let code = ch.to_int()
+    match ch {
+      '"' => buf.write_string("\\\"")
+      '\\' => buf.write_string("\\\\")
+      '\b' => buf.write_string("\\b")
+      '\u{0c}' => buf.write_string("\\f")
+      '\n' => buf.write_string("\\n")
+      '\r' => buf.write_string("\\r")
+      '\t' => buf.write_string("\\t")
+      _ if code < 0x20 => {
+        buf.write_string("\\u00")
+        let hex = "0123456789abcdef"
+        buf.write_char(
+          hex.unsafe_get((code >> 4) & 0xF).to_int().unsafe_to_char(),
+        )
+        buf.write_char(hex.unsafe_get(code & 0xF).to_int().unsafe_to_char())
+      }
+      _ => buf.write_char(ch)
+    }
+  }
+  buf.write_char('"')
+}
+
+///|
+fn skip_json_ws(s : String, start : Int32) -> Int32 {
+  let len = s.length()
+  let mut i = start
+  while i < len {
+    let cu = s.unsafe_get(i)
+    if cu == 32 || cu == 9 || cu == 10 || cu == 13 {
+      i = i + 1
+    } else {
+      break
+    }
+  }
+  i
+}
+
+///|
+fn parse_hex_digit(cu : UInt16) -> Int32 {
+  let c = cu.to_int()
+  if c >= 48 && c <= 57 {
+    c - 48
+  } else if c >= 65 && c <= 70 {
+    c - 55
+  } else if c >= 97 && c <= 102 {
+    c - 87
+  } else {
+    -1
+  }
+}
+
+///|
+fn parse_json_string(s : String, start : Int32) -> (String, Int32)? {
+  let len = s.length()
+  if start >= len || s.unsafe_get(start) != 34 {
+    return None
+  }
+  let buf = StringBuilder()
+  let mut i = start + 1
+  while i < len {
+    let cu = s.unsafe_get(i)
+    if cu == 34 {
+      return Some((buf.to_string(), i + 1))
+    }
+    if cu < 32 {
+      return None
+    }
+    if cu == 92 {
+      i = i + 1
+      if i >= len {
+        return None
+      }
+      let esc = s.unsafe_get(i)
+      match esc {
+        34 => buf.write_char('"')
+        92 => buf.write_char('\\')
+        47 => buf.write_char('/')
+        98 => buf.write_char('\b')
+        102 => buf.write_char('\u{0c}')
+        110 => buf.write_char('\n')
+        114 => buf.write_char('\r')
+        116 => buf.write_char('\t')
+        117 => {
+          if i + 4 >= len {
+            return None
+          }
+          let d0 = parse_hex_digit(s.unsafe_get(i + 1))
+          let d1 = parse_hex_digit(s.unsafe_get(i + 2))
+          let d2 = parse_hex_digit(s.unsafe_get(i + 3))
+          let d3 = parse_hex_digit(s.unsafe_get(i + 4))
+          if d0 < 0 || d1 < 0 || d2 < 0 || d3 < 0 {
+            return None
+          }
+          let cp = (d0 << 12) | (d1 << 8) | (d2 << 4) | d3
+          i = i + 4
+          if cp >= 0xD800 &&
+            cp <= 0xDBFF &&
+            i + 6 < len &&
+            s.unsafe_get(i + 1) == 92 &&
+            s.unsafe_get(i + 2) == 117 {
+            let l0 = parse_hex_digit(s.unsafe_get(i + 3))
+            let l1 = parse_hex_digit(s.unsafe_get(i + 4))
+            let l2 = parse_hex_digit(s.unsafe_get(i + 5))
+            let l3 = parse_hex_digit(s.unsafe_get(i + 6))
+            if l0 < 0 || l1 < 0 || l2 < 0 || l3 < 0 {
+              return None
+            }
+            let low = (l0 << 12) | (l1 << 8) | (l2 << 4) | l3
+            if low >= 0xDC00 && low <= 0xDFFF {
+              let full = 0x10000 + ((cp - 0xD800) << 10) + (low - 0xDC00)
+              buf.write_char(full.unsafe_to_char())
+              i = i + 6
+            } else {
+              // Followed by a non-low-surrogate \uXXXX (e.g. "\uD800\u0041"):
+              // emit lone high surrogate and let the next iteration decode it.
+              buf.write_char(cp.unsafe_to_char())
+            }
+          } else {
+            buf.write_char(cp.unsafe_to_char())
+          }
+        }
+        _ => return None
+      }
+      i = i + 1
+    } else if cu >= 0xD800 && cu <= 0xDBFF {
+      if i + 1 < len {
+        let lo = s.unsafe_get(i + 1)
+        if lo >= 0xDC00 && lo <= 0xDFFF {
+          let full = 0x10000 +
+            ((cu.to_int() - 0xD800) << 10) +
+            (lo.to_int() - 0xDC00)
+          buf.write_char(full.unsafe_to_char())
+          i = i + 2
+        } else {
+          buf.write_char(cu.to_int().unsafe_to_char())
+          i = i + 1
+        }
+      } else {
+        buf.write_char(cu.to_int().unsafe_to_char())
+        i = i + 1
+      }
+    } else {
+      buf.write_char(cu.to_int().unsafe_to_char())
+      i = i + 1
+    }
+  }
+  None
+}
+
+///|
 /// Losslessly encode `(id, label)` option pairs to a JSON string for `segmented` / `menu_button`.
 pub fn encode_items(items : ArrayView[(String, String)]) -> String {
-  let arr : Array[Json] = Array(capacity=items.length())
-  for pair in items {
-    arr.push(Json::array([Json::string(pair.0), Json::string(pair.1)]))
+  let buf = StringBuilder()
+  buf.write_char('[')
+  for i, pair in items {
+    if i > 0 {
+      buf.write_char(',')
+    }
+    buf.write_char('[')
+    write_json_escaped_string(buf, pair.0)
+    buf.write_char(',')
+    write_json_escaped_string(buf, pair.1)
+    buf.write_char(']')
   }
-  Json::array(arr).stringify()
+  buf.write_char(']')
+  buf.to_string()
 }
 
 ///|
 /// Decode JSON-encoded `(id, label)` option pairs.
 pub fn decode_items(raw : String) -> Array[(String, String)] {
-  let parsed = @json.parse(raw) catch { _ => return [] }
-  match parsed {
-    Array(entries) => {
-      let out : Array[(String, String)] = Array(capacity=entries.length())
-      for entry in entries {
-        match entry {
-          Array([String(id), String(label)]) => out.push((id, label))
-          _ => ()
-        }
-      }
-      out
+  let len = raw.length()
+  let mut i = skip_json_ws(raw, 0)
+  if i >= len || raw.unsafe_get(i) != 91 {
+    return []
+  }
+  i = skip_json_ws(raw, i + 1)
+  let out : Array[(String, String)] = []
+  if i < len && raw.unsafe_get(i) == 93 {
+    i = skip_json_ws(raw, i + 1)
+    return if i == len { out } else { [] }
+  }
+  for ;; {
+    if i >= len || raw.unsafe_get(i) != 91 {
+      return []
     }
-    _ => []
+    i = skip_json_ws(raw, i + 1)
+    let (id, i1) = match parse_json_string(raw, i) {
+      Some(p) => p
+      None => return []
+    }
+    i = skip_json_ws(raw, i1)
+    if i >= len || raw.unsafe_get(i) != 44 {
+      return []
+    }
+    i = skip_json_ws(raw, i + 1)
+    let (label, i2) = match parse_json_string(raw, i) {
+      Some(p) => p
+      None => return []
+    }
+    i = skip_json_ws(raw, i2)
+    if i >= len || raw.unsafe_get(i) != 93 {
+      return []
+    }
+    out.push((id, label))
+    i = skip_json_ws(raw, i + 1)
+    if i < len && raw.unsafe_get(i) == 44 {
+      i = skip_json_ws(raw, i + 1)
+    } else if i < len && raw.unsafe_get(i) == 93 {
+      i = skip_json_ws(raw, i + 1)
+      return if i == len { out } else { [] }
+    } else {
+      return []
+    }
   }
 }

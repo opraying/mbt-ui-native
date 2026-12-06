@@ -368,6 +368,7 @@ fn default_reset_prop(key : String) -> NativeProp? {
 }
 
 ///|
+#inline(never)
 fn decode_native_prop(name : String, val : @Ui.PropValue) -> NativeProp? {
   match (name, val) {
     ("padding", Str(s)) =>
@@ -502,283 +503,120 @@ fn decode_native_prop(name : String, val : @Ui.PropValue) -> NativeProp? {
 }
 
 ///|
-fn dyn_prop_key(attr_key : String) -> String? {
-  match attr_key {
-    "data-testid" => Some("testid")
-    "ui_prop:padding" => Some("padding")
-    "ui_prop:spacing" => Some("spacing")
-    "ui_prop:grow" => Some("grow")
-    "ui_prop:flex_grow" => Some("flex_grow")
-    "ui_prop:flex_shrink" => Some("flex_shrink")
-    "ui_prop:fill_cross" => Some("fill_cross")
-    "ui_prop:align" => Some("align")
-    "ui_prop:justify" => Some("justify")
-    "ui_prop:wrap" => Some("wrap")
-    "ui_prop:width" => Some("width")
-    "ui_prop:height" => Some("height")
-    "ui_prop:min_width" => Some("min_width")
-    "ui_prop:max_width" => Some("max_width")
-    "ui_prop:min_height" => Some("min_height")
-    "ui_prop:max_height" => Some("max_height")
-    "ui_prop:grid_columns" => Some("grid_columns")
-    "ui_prop:grid_rows" => Some("grid_rows")
-    "ui_prop:row_gap" => Some("row_gap")
-    "ui_prop:column_gap" => Some("column_gap")
-    "ui_prop:titlebar_safe_area" => Some("titlebar_safe_area")
-    "ui_prop:vertical" => Some("vertical")
-    "ui_prop:horizontal" => Some("horizontal")
-    "ui_prop:sticky" => Some("sticky")
-    "ui_prop:scroll_offset_x" => Some("scroll_offset_x")
-    "ui_prop:scroll_offset_y" => Some("scroll_offset_y")
-    "ui_prop:class" => Some("class")
-    "ui_prop:chrome" => Some("chrome")
-    "ui_prop:surface" => Some("surface")
-    "ui_prop:corner_radius" => Some("corner_radius")
-    "ui_prop:border" => Some("border")
-    "ui_prop:variant" => Some("variant")
-    "ui_prop:opacity" => Some("opacity")
-    "ui_prop:translate_x" => Some("translate_x")
-    "ui_prop:translate_y" => Some("translate_y")
-    "ui_prop:scale_x" => Some("scale_x")
-    "ui_prop:scale_y" => Some("scale_y")
-    "ui_prop:text_role" => Some("text_role")
-    "ui_prop:font_size" => Some("font_size")
-    "ui_prop:font_weight" => Some("font_weight")
-    "ui_prop:color" => Some("color")
-    "ui_prop:selectable" => Some("selectable")
-    "ui_prop:text" => Some("text")
-    "ui_prop:title" => Some("title")
-    "ui_prop:value" => Some("value")
-    "ui_prop:num_value" => Some("num_value")
-    "ui_prop:checked" => Some("checked")
-    "ui_prop:selected" => Some("selected")
-    "ui_prop:min" => Some("min")
-    "ui_prop:max" => Some("max")
-    "ui_prop:step" => Some("step")
-    "ui_prop:indeterminate" => Some("indeterminate")
-    "ui_prop:placeholder" => Some("placeholder")
-    "ui_prop:symbol" => Some("symbol")
-    "ui_prop:image_source" => Some("image_source")
-    "ui_prop:image_fit" => Some("image_fit")
-    "ui_prop:open" => Some("open")
-    "ui_prop:anchor_width" => Some("anchor_width")
-    "ui_prop:disabled" => Some("disabled")
-    "ui_prop:testid" => Some("testid")
-    "ui_prop:tooltip" => Some("tooltip")
+priv enum DynPropWireKind {
+  WireStr
+  WireNum
+  WireBool
+}
+
+///|
+#inline(never)
+fn dyn_prop_wire_kind(name : String) -> DynPropWireKind? {
+  match name {
+    "spacing"
+    | "flex_grow"
+    | "flex_shrink"
+    | "width"
+    | "height"
+    | "min_width"
+    | "max_width"
+    | "min_height"
+    | "max_height"
+    | "row_gap"
+    | "column_gap"
+    | "scroll_offset_x"
+    | "scroll_offset_y"
+    | "corner_radius"
+    | "opacity"
+    | "translate_x"
+    | "translate_y"
+    | "scale_x"
+    | "scale_y"
+    | "font_size"
+    | "num_value"
+    | "min"
+    | "max"
+    | "step"
+    | "anchor_width" => Some(WireNum)
+    "grow"
+    | "fill_cross"
+    | "titlebar_safe_area"
+    | "vertical"
+    | "horizontal"
+    | "sticky"
+    | "border"
+    | "selectable"
+    | "checked"
+    | "indeterminate"
+    | "open"
+    | "disabled" => Some(WireBool)
+    "padding"
+    | "align"
+    | "justify"
+    | "wrap"
+    | "grid_columns"
+    | "grid_rows"
+    | "class"
+    | "chrome"
+    | "surface"
+    | "variant"
+    | "text_role"
+    | "font_weight"
+    | "color"
+    | "text"
+    | "title"
+    | "value"
+    | "selected"
+    | "placeholder"
+    | "symbol"
+    | "image_source"
+    | "image_fit"
+    | "testid"
+    | "tooltip" => Some(WireStr)
     _ => None
   }
 }
 
 ///|
+#inline(never)
+fn dyn_prop_key(attr_key : String) -> String? {
+  if attr_key == "data-testid" {
+    return Some("testid")
+  }
+  match attr_key.strip_prefix("ui_prop:") {
+    Some(rest) => {
+      let name = rest.to_owned()
+      if dyn_prop_wire_kind(name) is Some(_) {
+        Some(name)
+      } else {
+        None
+      }
+    }
+    None => None
+  }
+}
+
+///|
+#inline(never)
 fn decode_native_dyn_prop(attr_key : String, raw : String) -> NativeProp? {
-  match attr_key {
-    "data-testid" => if raw.is_empty() { None } else { Some(TestId(raw)) }
-    "ui_prop:padding" =>
-      match @UiNative.Insets::decode(raw) {
-        Some(insets) => Some(Padding(insets))
+  if attr_key == "data-testid" {
+    return if raw.is_empty() { None } else { Some(TestId(raw)) }
+  }
+  match attr_key.strip_prefix("ui_prop:") {
+    Some(rest) => {
+      let name = rest.to_owned()
+      match dyn_prop_wire_kind(name) {
+        Some(WireStr) => decode_native_prop(name, Str(raw))
+        Some(WireBool) => decode_native_prop(name, Bool(raw == "true"))
+        Some(WireNum) =>
+          match @UiNative.parse_double_wire(raw) {
+            Some(n) => decode_native_prop(name, Num(n))
+            None => None
+          }
         None => None
       }
-    "ui_prop:spacing" =>
-      match @UiNative.parse_double_wire(raw) {
-        Some(n) => Some(Spacing(n))
-        None => None
-      }
-    "ui_prop:grow" => Some(Grow(raw == "true"))
-    "ui_prop:flex_grow" =>
-      match @UiNative.parse_double_wire(raw) {
-        Some(n) => Some(FlexGrow(n))
-        None => None
-      }
-    "ui_prop:flex_shrink" =>
-      match @UiNative.parse_double_wire(raw) {
-        Some(n) => Some(FlexShrink(n))
-        None => None
-      }
-    "ui_prop:fill_cross" => Some(FillCross(raw == "true"))
-    "ui_prop:align" =>
-      match @UiNative.Align::from_token(raw) {
-        Some(a) => Some(Align(a))
-        None => None
-      }
-    "ui_prop:justify" =>
-      match @UiNative.Justify::from_token(raw) {
-        Some(j) => Some(Justify(j))
-        None => None
-      }
-    "ui_prop:wrap" =>
-      match @UiNative.WrapMode::from_token(raw) {
-        Some(w) => Some(Wrap(w))
-        None => None
-      }
-    "ui_prop:width" =>
-      match @UiNative.parse_double_wire(raw) {
-        Some(n) => Some(Width(n))
-        None => None
-      }
-    "ui_prop:height" =>
-      match @UiNative.parse_double_wire(raw) {
-        Some(n) => Some(Height(n))
-        None => None
-      }
-    "ui_prop:min_width" =>
-      match @UiNative.parse_double_wire(raw) {
-        Some(n) => Some(MinWidth(n))
-        None => None
-      }
-    "ui_prop:max_width" =>
-      match @UiNative.parse_double_wire(raw) {
-        Some(n) => Some(MaxWidth(n))
-        None => None
-      }
-    "ui_prop:min_height" =>
-      match @UiNative.parse_double_wire(raw) {
-        Some(n) => Some(MinHeight(n))
-        None => None
-      }
-    "ui_prop:max_height" =>
-      match @UiNative.parse_double_wire(raw) {
-        Some(n) => Some(MaxHeight(n))
-        None => None
-      }
-    "ui_prop:grid_columns" =>
-      Some(GridColumns(@UiNative.decode_grid_tracks(raw)))
-    "ui_prop:grid_rows" => Some(GridRows(@UiNative.decode_grid_tracks(raw)))
-    "ui_prop:row_gap" =>
-      match @UiNative.parse_double_wire(raw) {
-        Some(n) => Some(RowGap(n))
-        None => None
-      }
-    "ui_prop:column_gap" =>
-      match @UiNative.parse_double_wire(raw) {
-        Some(n) => Some(ColumnGap(n))
-        None => None
-      }
-    "ui_prop:titlebar_safe_area" => Some(TitlebarSafeArea(raw == "true"))
-    "ui_prop:vertical" => Some(Vertical(raw == "true"))
-    "ui_prop:horizontal" => Some(Horizontal(raw == "true"))
-    "ui_prop:sticky" => Some(Sticky(raw == "true"))
-    "ui_prop:scroll_offset_x" =>
-      match @UiNative.parse_double_wire(raw) {
-        Some(n) => Some(ScrollOffsetX(n))
-        None => None
-      }
-    "ui_prop:scroll_offset_y" =>
-      match @UiNative.parse_double_wire(raw) {
-        Some(n) => Some(ScrollOffsetY(n))
-        None => None
-      }
-    "ui_prop:class" => Some(ClassName(raw))
-    "ui_prop:chrome" =>
-      match @UiNative.decode_chrome_mode(raw) {
-        Some(m) => Some(Chrome(m))
-        None => None
-      }
-    "ui_prop:surface" =>
-      match @UiNative.SurfaceToken::from_token(raw) {
-        Some(tok) => Some(Surface(tok))
-        None => None
-      }
-    "ui_prop:corner_radius" =>
-      match @UiNative.parse_double_wire(raw) {
-        Some(n) => Some(CornerRadius(n))
-        None => None
-      }
-    "ui_prop:border" => Some(Border(raw == "true"))
-    "ui_prop:variant" => Some(Variant(raw))
-    "ui_prop:opacity" =>
-      match @UiNative.parse_double_wire(raw) {
-        Some(n) => Some(Opacity(n))
-        None => None
-      }
-    "ui_prop:translate_x" =>
-      match @UiNative.parse_double_wire(raw) {
-        Some(n) => Some(TranslateX(n))
-        None => None
-      }
-    "ui_prop:translate_y" =>
-      match @UiNative.parse_double_wire(raw) {
-        Some(n) => Some(TranslateY(n))
-        None => None
-      }
-    "ui_prop:scale_x" =>
-      match @UiNative.parse_double_wire(raw) {
-        Some(n) => Some(ScaleX(n))
-        None => None
-      }
-    "ui_prop:scale_y" =>
-      match @UiNative.parse_double_wire(raw) {
-        Some(n) => Some(ScaleY(n))
-        None => None
-      }
-    "ui_prop:text_role" =>
-      match @UiNative.TextRole::from_token(raw) {
-        Some(r) => Some(TextRole(r))
-        None => None
-      }
-    "ui_prop:font_size" =>
-      match @UiNative.parse_double_wire(raw) {
-        Some(n) => Some(FontSize(n))
-        None => None
-      }
-    "ui_prop:font_weight" =>
-      match @UiNative.FontWeight::from_token(raw) {
-        Some(w) => Some(FontWeight(w))
-        None => None
-      }
-    "ui_prop:color" =>
-      match @UiNative.ColorToken::from_token(raw) {
-        Some(c) => Some(Color(c))
-        None => None
-      }
-    "ui_prop:selectable" => Some(Selectable(raw == "true"))
-    "ui_prop:text" => Some(Text(raw))
-    "ui_prop:title" => Some(Title(raw))
-    "ui_prop:value" => Some(Value(raw))
-    "ui_prop:num_value" =>
-      match @UiNative.parse_double_wire(raw) {
-        Some(n) => Some(NumValue(n))
-        None => None
-      }
-    "ui_prop:checked" => Some(Checked(raw == "true"))
-    "ui_prop:selected" => Some(Selected(raw))
-    "ui_prop:min" =>
-      match @UiNative.parse_double_wire(raw) {
-        Some(n) => Some(Min(n))
-        None => None
-      }
-    "ui_prop:max" =>
-      match @UiNative.parse_double_wire(raw) {
-        Some(n) => Some(Max(n))
-        None => None
-      }
-    "ui_prop:step" =>
-      match @UiNative.parse_double_wire(raw) {
-        Some(n) => Some(Step(n))
-        None => None
-      }
-    "ui_prop:indeterminate" => Some(Indeterminate(raw == "true"))
-    "ui_prop:placeholder" => Some(Placeholder(raw))
-    "ui_prop:symbol" => Some(Symbol(raw))
-    "ui_prop:image_source" =>
-      match @UiNative.ImageSource::from_wire(raw) {
-        Some(src) => Some(ImageSource(src))
-        None => None
-      }
-    "ui_prop:image_fit" =>
-      match @UiNative.ImageFit::from_token(raw) {
-        Some(f) => Some(ImageFit(f))
-        None => None
-      }
-    "ui_prop:open" => Some(Open(raw == "true"))
-    "ui_prop:anchor_width" =>
-      match @UiNative.parse_double_wire(raw) {
-        Some(n) => Some(AnchorWidth(n))
-        None => None
-      }
-    "ui_prop:disabled" => Some(Disabled(raw == "true"))
-    "ui_prop:testid" => Some(TestId(raw))
-    "ui_prop:tooltip" => Some(Tooltip(raw))
-    _ => None
+    }
+    None => None
   }
 }
 

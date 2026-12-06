@@ -35,6 +35,15 @@ fn AppKitSurface::measure_leaf(
   avail_h : Double?,
 ) -> (Double, Double) {
   guard self.nodes.get(node_id) is Some(node) else { return (0.0, 0.0) }
+  measure_leaf_node(node, avail_w, avail_h)
+}
+
+///|
+fn measure_leaf_node(
+  node : AppKitNode,
+  avail_w : Double?,
+  avail_h : Double?,
+) -> (Double, Double) {
   let pad_w = node.insets.left + node.insets.right
   let pad_h = node.insets.top + node.insets.bottom
   let aw = avail_w.unwrap_or(10000.0)
@@ -241,13 +250,13 @@ fn AppKitSurface::set_scroll_content_size(
 }
 
 ///|
-fn AppKitSurface::set_scroll_offset(
+#inline(never)
+fn AppKitSurface::set_scroll_offset_on_node(
   self : AppKitSurface,
-  node_id : Int32,
+  node : AppKitNode,
   x : Double,
   y : Double,
 ) -> Unit {
-  guard self.nodes.get(node_id) is Some(node) else { return }
   if node.kind != Scroll {
     return
   }
@@ -267,6 +276,24 @@ fn AppKitSurface::set_scroll_offset(
 }
 
 ///|
+fn AppKitSurface::set_scroll_offset(
+  self : AppKitSurface,
+  node_id : Int32,
+  x : Double,
+  y : Double,
+) -> Unit {
+  guard self.nodes.get(node_id) is Some(node) else { return }
+  self.set_scroll_offset_on_node(node, x, y)
+}
+
+///|
+#inline(never)
+fn bring_to_front_nodes(parent : AppKitNode, child : AppKitNode) -> Unit {
+  // Re-adding a subview to FlippedContainerView raises it to the front z-order for pinned sticky headers.
+  parent.content_view.add_subview(child.view)
+}
+
+///|
 fn AppKitSurface::bring_to_front(
   self : AppKitSurface,
   parent_id : Int32,
@@ -274,8 +301,7 @@ fn AppKitSurface::bring_to_front(
 ) -> Unit {
   guard self.nodes.get(parent_id) is Some(parent) else { return }
   guard self.nodes.get(child_id) is Some(child) else { return }
-  // Re-adding a subview to FlippedContainerView raises it to the front z-order for pinned sticky headers.
-  parent.content_view.add_subview(child.view)
+  bring_to_front_nodes(parent, child)
 }
 
 ///|
@@ -372,7 +398,8 @@ fn AppKitSurface::run_host_effect(
               )
               if ok {
                 match self.focused_node {
-                  Some(prev) if prev != id => self.emit_event(prev, Focus(false))
+                  Some(prev) if prev != id =>
+                    self.emit_event(prev, Focus(false))
                   _ => ()
                 }
                 self.focused_node = Some(id)

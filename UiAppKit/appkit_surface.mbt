@@ -10,16 +10,16 @@ priv struct AppKitNode {
   kind : @UiNative.NativeKind
   view : @AppKit.NSView
   content_view : @AppKit.NSView
-  scroll_view : @AppKit.NSScrollView?
-  clip_view : @AppKit.NSClipView?
-  field : @AppKit.NSTextField?
-  button : @AppKit.NSButton?
-  switch_ : @AppKit.NSSwitch?
-  image_view : @AppKit.NSImageView?
-  segmented : @AppKit.NSSegmentedControl?
-  slider : @AppKit.NSSlider?
-  progress : @AppKit.NSProgressIndicator?
-  popover : @AppKit.NSPopover?
+  mut scroll_view : @AppKit.NSScrollView?
+  mut clip_view : @AppKit.NSClipView?
+  mut field : @AppKit.NSTextField?
+  mut button : @AppKit.NSButton?
+  mut switch_ : @AppKit.NSSwitch?
+  mut image_view : @AppKit.NSImageView?
+  mut segmented : @AppKit.NSSegmentedControl?
+  mut slider : @AppKit.NSSlider?
+  mut progress : @AppKit.NSProgressIndicator?
+  mut popover : @AppKit.NSPopover?
   mut backdrop_view : @AppKit.NSView?
   mut border_box : @AppKit.NSBox?
   mut surface_token : @UiNative.SurfaceToken
