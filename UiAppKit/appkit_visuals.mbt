@@ -202,7 +202,7 @@ fn clear_appkit_border_layers(node : AppKitNode) -> Unit {
 fn sync_appkit_border_edge(
   parent_layer : @QuartzCore.CALayer,
   slots : FixedArray[@QuartzCore.CALayer?],
-  idx : Int,
+  idx : Int32,
   width : Double,
   color_u32 : UInt32,
   x : Double,
@@ -677,7 +677,13 @@ fn AppKitSurface::apply_visuals_on_node(
               None => ()
             }
             match node.slider {
-              Some(sl) => sl.as_nscontrol().set_control_size(cs)
+              Some(sl) => {
+                sl.as_nscontrol().set_control_size(cs)
+                match sys.tint_color {
+                  Some(tc) => sl.set_track_fill_color(Some(rgba_to_nscolor(tc)))
+                  None => sl.set_track_fill_color(None)
+                }
+              }
               None => ()
             }
             match node.field {

@@ -541,3 +541,75 @@ test "display block preserves vertical block formatting even with flex-row" {
   assert_eq(blk.3, 40.0)
   root.dispose()
 }
+
+///|
+test "retargeted LayoutAnimation starts from in-flight interpolated frame" {
+  let mut next_id : Int32 = 1
+  let testid_map : Map[String, Int32] = Map([])
+  let frames : Map[Int32, (Double, Double, Double, Double)] = Map([])
+  let host : @UiNativeReconciler.HostOps[Int32] = @UiNativeReconciler.HostOps::make(
+    root_node=fn() { 0 },
+    create_node=fn(_kind) {
+      let id = next_id
+      next_id += 1
+      id
+    },
+    insert_before=fn(_p, _c, _b) { () },
+    detach_node=fn(_n) { () },
+    destroy_node=fn(_n) { () },
+    set_prop=fn(n, p) {
+      match p {
+        TestId(tid) => testid_map[tid] = n
+        _ => ()
+      }
+    },
+    set_listener=fn(_n, _l) { () },
+    viewport_size=fn() { (400.0, 300.0, 1.0) },
+    set_frame=fn(n, x, y, w, h) { frames[n] = (x, y, w, h) },
+    engine_layout=true,
+  )
+  let comp : @Ui.UiComp[Unit, Double, Double, @Ui.NoEnv] = @Ui.UiComp::make(
+    "RetargetAnimComp",
+    init=fn(ctx) { ctx.set(0.0) },
+    update=fn(ctx, y) {
+      ctx
+      .set(y)
+      .run_one(
+        @UiNative.configure_next_layout_animation(
+          @UiNative.LayoutAnimationConfig::linear(duration_ms=100.0),
+        ),
+      )
+    },
+    view=fn(_ctx, y) {
+      let yi = y.to_int()
+      @UiNative.zstack(width=400.0, height=300.0, [
+        @UiNative.vstack(
+          width=100.0,
+          height=20.0,
+          class="absolute left-[0px] top-[\{yi}px]",
+          key="mover",
+          testid="mover",
+          [],
+        ),
+      ])
+    },
+  )
+  let root = @UiNativeReconciler.mount_root(host, comp, ())
+  let id = testid_map.get("mover").unwrap()
+  assert_eq(frames.get(id).unwrap().1, 0.0)
+
+  // Start animating 0 -> 100 over 100ms, advance halfway to y=50.
+  root.send(100.0)
+  root.flush()
+  assert_true(root.advance_frame_ms(50.0))
+  assert_eq(frames.get(id).unwrap().1, 50.0)
+
+  // Reverse back to 0 mid-flight: after 50ms of 100ms, should be at 25 (not 50 from 100->0).
+  root.send(0.0)
+  root.flush()
+  assert_true(root.advance_frame_ms(50.0))
+  assert_eq(frames.get(id).unwrap().1, 25.0)
+  assert_false(root.advance_frame_ms(50.0))
+  assert_eq(frames.get(id).unwrap().1, 0.0)
+  root.dispose()
+}

@@ -75,6 +75,35 @@ fn[Node] apply_node_frame(
 }
 
 ///|
+fn[Node] sample_frame_anim(
+  anim : FrameAnim[Node],
+  scale : Double,
+) -> @Taffy.Rect {
+  if anim.duration_ms <= 0.0 || anim.elapsed_ms >= anim.duration_ms {
+    return anim.to
+  }
+  let t = anim.easing.eval(anim.elapsed_ms / anim.duration_ms)
+  @Taffy.Rect::new(
+    x=@Taffy.round_points_to_device(
+      anim.from.x + (anim.to.x - anim.from.x) * t,
+      scale,
+    ),
+    y=@Taffy.round_points_to_device(
+      anim.from.y + (anim.to.y - anim.from.y) * t,
+      scale,
+    ),
+    w=@Taffy.round_points_to_device(
+      anim.from.w + (anim.to.w - anim.from.w) * t,
+      scale,
+    ),
+    h=@Taffy.round_points_to_device(
+      anim.from.h + (anim.to.h - anim.from.h) * t,
+      scale,
+    ),
+  )
+}
+
+///|
 fn[Node] step_frame_animations(
   host : HostOps[Node],
   engine : LayoutEngine[Node],
@@ -1245,10 +1274,22 @@ fn[Node] apply_rounded_frames(
               engine.pending_layout_reports.push((live, next_frame))
             }
             if live.last_frame != Some(next_frame) {
-              let prev_frame = live.last_frame
+              let prev_frame = match engine.active_frame_anims.get(live.id) {
+                Some(existing) => Some(sample_frame_anim(existing, scale))
+                None => live.last_frame
+              }
               live.last_frame = Some(next_frame)
+              let is_tiny_delta = match prev_frame {
+                Some(from) =>
+                  (next_frame.x - from.x).abs() <= 4.0 &&
+                  (next_frame.y - from.y).abs() <= 4.0 &&
+                  next_frame.w == from.w &&
+                  next_frame.h == from.h
+                None => true
+              }
               match (layout_anim, prev_frame) {
-                (Some(cfg), Some(from)) if cfg.duration_ms > 0.0 =>
+                (Some(cfg), Some(from)) if cfg.duration_ms > 0.0 &&
+                  !is_tiny_delta =>
                   engine.active_frame_anims[live.id] = {
                     live,
                     from,

@@ -5,8 +5,12 @@ fn[Msg, R] apply_style_props(
 ) -> @Ui.ViewBuilder[Msg, R] {
   let mut b = builder
   match class {
-    Some(c) if !c.is_empty() =>
-      b = b.prop_str("class", c).prop_str("chrome", encode_chrome_mode(Styled))
+    Some(c) if !c.is_empty() => {
+      b = b.prop_str("class", c)
+      if !c.contains("appearance-auto") {
+        b = b.prop_str("chrome", encode_chrome_mode(Styled))
+      }
+    }
     _ => ()
   }
   b
