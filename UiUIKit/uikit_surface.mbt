@@ -68,6 +68,9 @@ priv struct UIKitNode {
   mut translate_y : Double
   mut scale_x : Double
   mut scale_y : Double
+  mut rotate_deg : Double
+  mut border_sides_spec : @TailwindTokens.BorderSides?
+  mut border_layers : FixedArray[@QuartzCore.CALayer?]?
   mut image_intrinsic_w : Double
   mut image_intrinsic_h : Double
   mut parent_id : Int32
@@ -188,6 +191,9 @@ fn make_base_node(
     translate_y: 0.0,
     scale_x: 1.0,
     scale_y: 1.0,
+    rotate_deg: 0.0,
+    border_sides_spec: None,
+    border_layers: None,
     image_intrinsic_w: 0.0,
     image_intrinsic_h: 0.0,
     parent_id: -1,

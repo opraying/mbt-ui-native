@@ -119,6 +119,8 @@ fn AppKitSurface::create_node(
       sv.set_content_view(clip)
       let doc_view = make_flipped_container_view()
       sv.set_document_view(Some(doc_view))
+      clip.as_nsview().set_wants_layer(true)
+      doc_view.set_wants_layer(true)
       clip.as_nsview().set_posts_bounds_changed_notifications(true)
       let base = make_base_node(id, kind, sv.as_nsview(), content_view=doc_view)
       let applying = base.applying
@@ -154,6 +156,7 @@ fn AppKitSurface::create_node(
       pop.set_behavior(@AppKit.NSPopoverBehavior::transient())
       let vc = @AppKit.NSViewController::new()
       let pop_content = make_flipped_container_view()
+      pop_content.set_wants_layer(true)
       vc.set_view(pop_content)
       pop.set_content_view_controller(Some(vc))
       let base = make_base_node(
@@ -467,7 +470,6 @@ fn AppKitSurface::create_node(
       iv.set_image_scaling(
         @AppKit.NSImageScaling::scale_proportionally_up_or_down(),
       )
-      iv.as_nsview().set_wants_layer(true)
       let base = make_base_node(id, kind, iv.as_nsview())
       base.image_view = Some(iv)
       base
@@ -610,7 +612,17 @@ fn AppKitSurface::insert_before_nodes(
       )
     None => host.add_subview(child.view)
   }
+  host.set_wants_layer(true)
   child.parent_id = parent_id
+  if appkit_node_has_transform(child) {
+    apply_node_transform(child)
+  }
+  if child.border_sides_spec is Some(_) {
+    sync_appkit_border_layers(child)
+  }
+  if child.kind == Image {
+    sync_appkit_image_presentation(child)
+  }
 }
 
 ///|
@@ -651,6 +663,15 @@ fn AppKitSurface::destroy_node_inner(
     Some(bx) => bx.as_nsview().remove_from_superview()
     None => ()
   }
+  clear_appkit_border_layers(node)
+  match node.cover_layer {
+    Some(cl) => {
+      cl.remove_from_superlayer()
+      node.cover_layer = None
+    }
+    None => ()
+  }
+  node.loaded_image = None
   match node.hover_sub {
     Some(sub) => {
       sub.cancel()

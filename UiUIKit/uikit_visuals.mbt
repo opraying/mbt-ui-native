@@ -71,8 +71,10 @@ fn UIKitSurface::apply_node_chrome(
     node.corner_radius
   }
   layer.set_corner_radius(radius)
+  layer.set_masked_corners(all_ca_corners())
   target.set_clips_to_bounds(radius > 0.0 || node.kind == Image)
 
+  clear_uikit_border_layers(node)
   let traits = self.current_trait_collection()
   let want_border = node.has_border || node.kind == Popover
   if want_border {
@@ -125,32 +127,232 @@ fn rgba_to_uicolor(c : @TailwindTokens.RgbaColor) -> @UIKit.UIColor {
 }
 
 ///|
-fn uikit_border_from_visuals(
-  border_sides : @TailwindTokens.BorderSides?,
-) -> (Double, @TailwindTokens.RgbaColor)? {
-  match border_sides {
-    Some(bs) => {
-      let w = bs.top_width
-        .max(bs.right_width)
-        .max(bs.bottom_width)
-        .max(bs.left_width)
-      if w > 0.0 {
-        let color_u32 = if bs.top_width > 0.0 {
-          bs.top_color
-        } else if bs.right_width > 0.0 {
-          bs.right_color
-        } else if bs.bottom_width > 0.0 {
-          bs.bottom_color
-        } else {
-          bs.left_color
+fn all_ca_corners() -> @Objc2Runtime.Bitflags[@QuartzCore.CACornerMask] {
+  @QuartzCore.CACornerMask::layer_min_x_min_y_corner() |
+  @QuartzCore.CACornerMask::layer_max_x_min_y_corner() |
+  @QuartzCore.CACornerMask::layer_min_x_max_y_corner() |
+  @QuartzCore.CACornerMask::layer_max_x_max_y_corner()
+}
+
+///|
+fn resolve_uikit_corner_radii_and_mask(
+  corner_radii : @TailwindTokens.CornerRadiiSpec?,
+) -> (Double, @Objc2Runtime.Bitflags[@QuartzCore.CACornerMask]) {
+  let (tl, tr, br, bl) = match corner_radii {
+    Some(cr) if cr.curve != Square =>
+      (cr.tl.max(0.0), cr.tr.max(0.0), cr.br.max(0.0), cr.bl.max(0.0))
+    _ => (0.0, 0.0, 0.0, 0.0)
+  }
+  let rad = tl.max(tr).max(br).max(bl)
+  if rad <= 0.0 || (tl > 0.0 && tr > 0.0 && br > 0.0 && bl > 0.0) {
+    return (rad, all_ca_corners())
+  }
+  let mut mask : @Objc2Runtime.Bitflags[@QuartzCore.CACornerMask] = @Objc2Runtime.Bitflags::empty()
+  if tl > 0.0 {
+    mask = mask | @QuartzCore.CACornerMask::layer_min_x_min_y_corner()
+  }
+  if tr > 0.0 {
+    mask = mask | @QuartzCore.CACornerMask::layer_max_x_min_y_corner()
+  }
+  if br > 0.0 {
+    mask = mask | @QuartzCore.CACornerMask::layer_max_x_max_y_corner()
+  }
+  if bl > 0.0 {
+    mask = mask | @QuartzCore.CACornerMask::layer_min_x_max_y_corner()
+  }
+  (rad, mask)
+}
+
+///|
+fn clear_uikit_border_layers(node : UIKitNode) -> Unit {
+  match node.border_layers {
+    Some(arr) => {
+      for i in 0..<4 {
+        match arr[i] {
+          Some(l) => {
+            l.remove_from_superlayer()
+            arr[i] = None
+          }
+          None => ()
         }
-        Some((w, @TailwindTokens.RgbaColor::from_u32(color_u32)))
+      }
+      node.border_layers = None
+    }
+    None => ()
+  }
+  node.border_sides_spec = None
+}
+
+///|
+fn sync_uikit_border_edge(
+  parent_layer : @QuartzCore.CALayer,
+  slots : FixedArray[@QuartzCore.CALayer?],
+  idx : Int,
+  width : Double,
+  color_u32 : UInt32,
+  x : Double,
+  y : Double,
+  w : Double,
+  h : Double,
+) -> Unit {
+  let visible = width > 0.0 && (color_u32 & 0xFFU) > 0U
+  if !visible {
+    match slots[idx] {
+      Some(old) => {
+        old.remove_from_superlayer()
+        slots[idx] = None
+      }
+      None => ()
+    }
+    return
+  }
+  let edge = match slots[idx] {
+    Some(existing) => {
+      if existing.superlayer() != Some(parent_layer) {
+        parent_layer.add_sublayer(existing)
+      }
+      existing
+    }
+    None => {
+      let l = @QuartzCore.CALayer::layer()
+      l.set_z_position(1.0)
+      parent_layer.add_sublayer(l)
+      slots[idx] = Some(l)
+      l
+    }
+  }
+  let c = @TailwindTokens.RgbaColor::from_u32(color_u32)
+  edge.set_frame_rect(x, y, w.max(0.0), h.max(0.0))
+  edge.set_background_rgba(
+    c.r().to_double() / 255.0,
+    c.g().to_double() / 255.0,
+    c.b().to_double() / 255.0,
+    c.a().to_double() / 255.0,
+  )
+}
+
+///|
+fn sync_uikit_border_layers(node : UIKitNode) -> Unit {
+  guard node.border_sides_spec is Some(bs) else { return }
+  let target = UIKitSurface::surface_target_view(node)
+  let parent_layer = target.layer()
+  let slots = match node.border_layers {
+    Some(arr) => arr
+    None => {
+      let arr : FixedArray[@QuartzCore.CALayer?] = FixedArray::make(4, None)
+      node.border_layers = Some(arr)
+      arr
+    }
+  }
+  let (w, h) = if node.kind == Popover {
+    (node.popover_width.max(0.0), node.popover_height.max(0.0))
+  } else {
+    (node.last_frame.w.max(0.0), node.last_frame.h.max(0.0))
+  }
+  @QuartzCore.CATransaction::without_actions(fn() {
+    sync_uikit_border_edge(
+      parent_layer,
+      slots,
+      0,
+      bs.top_width,
+      bs.top_color,
+      0.0,
+      0.0,
+      w,
+      bs.top_width,
+    )
+    sync_uikit_border_edge(
+      parent_layer,
+      slots,
+      1,
+      bs.right_width,
+      bs.right_color,
+      (w - bs.right_width).max(0.0),
+      0.0,
+      bs.right_width,
+      h,
+    )
+    sync_uikit_border_edge(
+      parent_layer,
+      slots,
+      2,
+      bs.bottom_width,
+      bs.bottom_color,
+      0.0,
+      (h - bs.bottom_width).max(0.0),
+      w,
+      bs.bottom_width,
+    )
+    sync_uikit_border_edge(
+      parent_layer,
+      slots,
+      3,
+      bs.left_width,
+      bs.left_color,
+      0.0,
+      0.0,
+      bs.left_width,
+      h,
+    )
+  })
+}
+
+///|
+fn apply_uikit_border_sides(
+  node : UIKitNode,
+  border_sides : @TailwindTokens.BorderSides?,
+) -> Unit {
+  let target = UIKitSurface::surface_target_view(node)
+  let layer = target.layer()
+  match border_sides {
+    Some(bs) if bs.is_visible() => {
+      let uniform = bs.top_width > 0.0 &&
+        (bs.top_color & 0xFFU) > 0U &&
+        bs.top_width == bs.right_width &&
+        bs.top_width == bs.bottom_width &&
+        bs.top_width == bs.left_width &&
+        bs.top_color == bs.right_color &&
+        bs.top_color == bs.bottom_color &&
+        bs.top_color == bs.left_color
+      if uniform {
+        clear_uikit_border_layers(node)
+        node.has_border = true
+        let bc = @TailwindTokens.RgbaColor::from_u32(bs.top_color)
+        target.set_border_rgba(
+          bc.r().to_double() / 255.0,
+          bc.g().to_double() / 255.0,
+          bc.b().to_double() / 255.0,
+          bc.a().to_double() / 255.0,
+          width=bs.top_width,
+        )
       } else {
-        None
+        layer.set_border_width(0.0)
+        layer.set_border_color(None)
+        node.has_border = true
+        node.border_sides_spec = Some(bs.copy())
+        sync_uikit_border_layers(node)
       }
     }
-    None => None
+    _ => {
+      clear_uikit_border_layers(node)
+      node.has_border = false
+      layer.set_border_width(0.0)
+      layer.set_border_color(None)
+    }
   }
+}
+
+///|
+fn sync_node_alpha(node : UIKitNode) -> Unit {
+  let is_dimmed_disabled = node.disabled &&
+    (node.kind == RowButton || node.kind == Button)
+  let base = node.opacity * (if is_dimmed_disabled { 0.45 } else { 1.0 })
+  let eff = if node.is_pressed && !node.disabled && node.pressed_opacity < 1.0 {
+    base * node.pressed_opacity
+  } else {
+    base
+  }
+  node.view.set_alpha(eff)
 }
 
 ///|
@@ -221,59 +423,45 @@ fn UIKitSurface::apply_visuals(
       visuals.view.opacity
     }
     node.opacity = op
-    node.view.set_alpha(op)
+    sync_node_alpha(node)
   }
   if full || !(patch.transform is Keep) {
     let tr = visuals.view.transform
     if node.translate_x != tr.tx ||
       node.translate_y != tr.ty ||
       node.scale_x != tr.sx ||
-      node.scale_y != tr.sy {
+      node.scale_y != tr.sy ||
+      node.rotate_deg != tr.rotate_deg {
       node.translate_x = tr.tx
       node.translate_y = tr.ty
       node.scale_x = tr.sx
       node.scale_y = tr.sy
+      node.rotate_deg = tr.rotate_deg
       apply_node_transform(node)
     }
   }
+  let target = UIKitSurface::surface_target_view(node)
   match visuals.chrome_mode {
     Styled => {
       if full || !(patch.background is Keep) {
-        node.view.set_background_color(
+        target.set_background_color(
           Some(rgba_to_uicolor(visuals.view.background)),
         )
       }
       if full || !(patch.corner_radii is Keep) || !(patch.clips is Keep) {
-        let layer = node.view.layer()
-        let rad = match visuals.view.corner_radii {
-          Some(cr) => cr.tl.max(0.0)
-          None => 0.0
-        }
+        let layer = target.layer()
+        let (rad, mask) = resolve_uikit_corner_radii_and_mask(
+          visuals.view.corner_radii,
+        )
         node.corner_radius = rad
         layer.set_corner_radius(rad)
-        node.view.set_clips_to_bounds(
+        layer.set_masked_corners(mask)
+        target.set_clips_to_bounds(
           rad > 0.0 || visuals.view.clips || node.kind == Image,
         )
       }
       if full || !(patch.border_sides is Keep) {
-        match uikit_border_from_visuals(visuals.view.border_sides) {
-          Some((bw, bc)) => {
-            node.has_border = true
-            node.view.set_border_rgba(
-              bc.r().to_double() / 255.0,
-              bc.g().to_double() / 255.0,
-              bc.b().to_double() / 255.0,
-              bc.a().to_double() / 255.0,
-              width=bw,
-            )
-          }
-          None => {
-            node.has_border = false
-            let layer = node.view.layer()
-            layer.set_border_width(0.0)
-            layer.set_border_color(None)
-          }
-        }
+        apply_uikit_border_sides(node, visuals.view.border_sides)
       }
       let has_text_ctl = uikit_node_has_text_control(node)
       let font_dirty = full ||
@@ -378,11 +566,13 @@ fn UIKitSurface::apply_visuals(
     System(_) => {
       if full {
         // Suppress conflicting outer box fills & borders so OS controls never get double chrome.
-        let layer = node.view.layer()
-        node.view.set_background_color(Some(@UIKit.UIColor::clear_color()))
+        let layer = target.layer()
+        target.set_background_color(Some(@UIKit.UIColor::clear_color()))
         node.corner_radius = 0.0
         node.has_border = false
+        clear_uikit_border_layers(node)
         layer.set_corner_radius(0.0)
+        layer.set_masked_corners(all_ca_corners())
         layer.set_border_width(0.0)
         layer.set_border_color(None)
       }

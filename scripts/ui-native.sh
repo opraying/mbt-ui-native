@@ -146,7 +146,7 @@ cmd_smoke_ios() {
 
   echo "==> [smoke-ios] running UiUIKit live simulator tests"
   xcrun simctl spawn "${sim_udid}" \
-    "${sim_target_dir}/native/debug/test/UiUIKit/UiUIKit.blackbox_test.exe" "uikit_test.mbt:0-3"
+    "${sim_target_dir}/native/debug/test/UiUIKit/UiUIKit.blackbox_test.exe" "uikit_test.mbt:0-4"
 
   mkdir -p "$(dirname "${light_png}")" "$(dirname "${dark_png}")"
   echo "==> [smoke-ios] running examples/notebook/ios --smoke-test"

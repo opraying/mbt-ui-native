@@ -56,6 +56,106 @@ fn try_open_popover(node : AppKitNode) -> Unit {
 }
 
 ///|
+fn sync_appkit_image_presentation(node : AppKitNode) -> Unit {
+  guard node.image_view is Some(iv) else { return }
+  let (scaling, gravity) = match node.image_fit {
+    Contain =>
+      (
+        @AppKit.NSImageScaling::scale_proportionally_up_or_down(),
+        @QuartzCore.k_ca_gravity_resize_aspect().unwrap_or("resizeAspect"),
+      )
+    Cover =>
+      (
+        @AppKit.NSImageScaling::scale_proportionally_up_or_down(),
+        @QuartzCore.k_ca_gravity_resize_aspect_fill().unwrap_or(
+          "resizeAspectFill",
+        ),
+      )
+    Fill =>
+      (
+        @AppKit.NSImageScaling::scale_axes_independently(),
+        @QuartzCore.k_ca_gravity_resize().unwrap_or("resize"),
+      )
+    Center =>
+      (
+        @AppKit.NSImageScaling::scale_none(),
+        @QuartzCore.k_ca_gravity_center().unwrap_or("center"),
+      )
+  }
+  iv.set_image_scaling(scaling)
+  let view = iv.as_nsview()
+  let clip = node.kind == Image ||
+    node.image_fit == Cover ||
+    node.corner_radius > 0.0 ||
+    node.clips_to_bounds
+  view.set_clips_to_bounds(clip)
+  match view.ensure_layer() {
+    Some(layer) => {
+      layer.set_contents_gravity(gravity)
+      layer.set_masks_to_bounds(clip)
+      if node.image_fit == Cover {
+        iv.set_image(None)
+        match node.loaded_image {
+          Some(img) => {
+            let cl = match node.cover_layer {
+              Some(existing) => {
+                if existing.superlayer() != Some(layer) {
+                  layer.add_sublayer(existing)
+                }
+                existing
+              }
+              None => {
+                let fresh = @QuartzCore.CALayer::layer()
+                layer.add_sublayer(fresh)
+                node.cover_layer = Some(fresh)
+                fresh
+              }
+            }
+            @QuartzCore.CATransaction::without_actions(fn() {
+              cl.set_contents_gravity(gravity)
+              cl.set_masks_to_bounds(true)
+              cl.set_frame_rect(
+                0.0,
+                0.0,
+                node.last_frame.w.max(0.0),
+                node.last_frame.h.max(0.0),
+              )
+              cl.set_contents(Some(img.as_nsobject()))
+            })
+          }
+          None =>
+            match node.cover_layer {
+              Some(cl) => {
+                cl.remove_from_superlayer()
+                node.cover_layer = None
+              }
+              None => ()
+            }
+        }
+      } else {
+        match node.cover_layer {
+          Some(cl) => {
+            cl.remove_from_superlayer()
+            node.cover_layer = None
+          }
+          None => ()
+        }
+        iv.set_image(node.loaded_image)
+        if node.loaded_image is Some(_) && node.color != Primary {
+          iv.set_content_tint_color(Some(resolve_color(node.color)))
+        }
+      }
+    }
+    None => {
+      iv.set_image(node.loaded_image)
+      if node.loaded_image is Some(_) && node.color != Primary {
+        iv.set_content_tint_color(Some(resolve_color(node.color)))
+      }
+    }
+  }
+}
+
+///|
 fn AppKitSurface::set_prop(
   self : AppKitSurface,
   node_id : Int32,
@@ -179,7 +279,16 @@ fn AppKitSurface::set_prop_on_node(
       if node.kind != Spacer {
         node.corner_radius = if r > 0.0 { r } else { 0.0 }
         let target = surface_target_view(node)
-        target.set_corner_radius(node.corner_radius)
+        let clip = node.corner_radius > 0.0 ||
+          node.clips_to_bounds ||
+          node.kind == Image ||
+          node.image_fit == Cover
+        target.set_corner_radius(node.corner_radius, masks_to_bounds=clip)
+        match target.layer() {
+          Some(layer) => layer.set_masked_corners(all_ca_corners())
+          None => ()
+        }
+        target.set_clips_to_bounds(clip)
         match node.backdrop_view {
           Some(bv) => bv.set_corner_radius(node.corner_radius)
           None => ()
@@ -240,6 +349,8 @@ fn AppKitSurface::set_prop_on_node(
           Some(iv) => iv.set_content_tint_color(Some(resolve_color(c)))
           None => ()
         }
+      } else if node.kind == Image {
+        sync_appkit_image_presentation(node)
       } else if node.kind == Button ||
         node.kind == MenuButton ||
         node.kind == Popover ||
@@ -472,6 +583,7 @@ fn AppKitSurface::set_prop_on_node(
         None => ()
       }
     Disabled(d) => {
+      node.disabled = d
       let enabled = !d
       match node.button {
         Some(btn) => btn.as_nscontrol().set_enabled(enabled)
@@ -494,34 +606,32 @@ fn AppKitSurface::set_prop_on_node(
           tf.as_nscontrol().set_enabled(enabled)
         _ => ()
       }
-      if node.kind == RowButton {
-        node.view.set_alpha_value(if d { 0.5 } else { node.opacity })
-      }
+      sync_node_alpha(node)
     }
     Opacity(op) => {
       let clamped = if op < 0.0 { 0.0 } else if op > 1.0 { 1.0 } else { op }
       node.opacity = clamped
-      node.view.set_alpha_value(clamped)
+      sync_node_alpha(node)
     }
     TranslateX(tx) => {
       node.translate_x = tx
-      apply_transformed_frame(node)
+      apply_node_transform(node)
     }
     TranslateY(ty) => {
       node.translate_y = ty
-      apply_transformed_frame(node)
+      apply_node_transform(node)
     }
     ScaleX(sx) => {
       node.scale_x = sx
-      apply_transformed_frame(node)
+      apply_node_transform(node)
     }
     ScaleY(sy) => {
       node.scale_y = sy
-      apply_transformed_frame(node)
+      apply_node_transform(node)
     }
     ImageSource(src) =>
       match node.image_view {
-        Some(iv) => {
+        Some(_) => {
           let loaded : @AppKit.NSImage? = match src {
             FilePath(path) =>
               if path.is_empty() {
@@ -554,33 +664,22 @@ fn AppKitSurface::set_prop_on_node(
               let sz = img.size()
               node.image_intrinsic_w = sz.width
               node.image_intrinsic_h = sz.height
-              iv.set_image(Some(img))
-              if node.color != Primary {
-                iv.set_content_tint_color(Some(resolve_color(node.color)))
-              }
+              node.loaded_image = Some(img)
             }
             None => {
               node.image_intrinsic_w = 0.0
               node.image_intrinsic_h = 0.0
-              iv.set_image(None)
+              node.loaded_image = None
             }
           }
+          sync_appkit_image_presentation(node)
         }
         None => ()
       }
-    ImageFit(fit) =>
-      match node.image_view {
-        Some(iv) => {
-          let scaling = match fit {
-            Contain => @AppKit.NSImageScaling::scale_proportionally_up_or_down()
-            Cover => @AppKit.NSImageScaling::scale_proportionally_up_or_down()
-            Fill => @AppKit.NSImageScaling::scale_axes_independently()
-            Center => @AppKit.NSImageScaling::scale_none()
-          }
-          iv.set_image_scaling(scaling)
-        }
-        None => ()
-      }
+    ImageFit(fit) => {
+      node.image_fit = fit
+      sync_appkit_image_presentation(node)
+    }
     HoverEnabled(en) => {
       node.hover_enabled = en
       self.sync_hover_tracking(node)

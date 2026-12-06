@@ -175,6 +175,9 @@ fn UIKitSurface::set_frame(
   guard self.nodes.get(node_id) is Some(node) else { return }
   node.last_frame = @Taffy.Rect::new(x~, y~, w~, h~)
   apply_node_transform(node)
+  if node.kind != Popover && node.border_sides_spec is Some(_) {
+    sync_uikit_border_layers(node)
+  }
   if node.kind == RowButton {
     match node.button {
       Some(hit) =>
@@ -262,6 +265,9 @@ fn UIKitSurface::set_popover_frame(
   node.popover_width = w
   node.popover_height = h
   node.content_view.set_frame(@CoreFoundation.CGRect::new(0.0, 0.0, w, h))
+  if node.border_sides_spec is Some(_) {
+    sync_uikit_border_layers(node)
+  }
   if node.popover_shown {
     self.position_popover_overlay(node)
   }

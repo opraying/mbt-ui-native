@@ -573,3 +573,166 @@ test "UI-P0-2, UI-P1-1 & UI-P1-3: UIKit dark:* sync, VisualPatch incremental upd
   root.dispose()
   surface.close()
 }
+
+///|
+priv struct UkR2Model {
+  uniform_border : Bool
+  show_refresh : Bool
+  refresh_key : String
+}
+
+///|
+priv enum UkR2Msg {
+  SetUniformBorder(Bool)
+  SetShowRefresh(Bool)
+  SetRefreshKey(String)
+  NoOp
+}
+
+///|
+test "UI-R2-3..6: UIKit @2x logical pt image size, single-side border-b, maskedCorners, Disabled+Opacity commutativity, and RefreshControl detach" {
+  if !@UiUIKit.is_uikit_available() {
+    return
+  }
+  // Generate a real 60x40 pixel PNG saved with @2x suffix -> logical size must be 30x20 pt!
+  let img_2x_path = "/tmp/uikit_r2_icon@2x.png"
+  let fmt = @UIKit.UIGraphicsImageRendererFormat::default_format()
+  fmt.set_scale(1.0)
+  fmt.set_opaque(true)
+  let renderer = @UIKit.UIGraphicsImageRenderer::new_with_bounds_format(
+    @CoreFoundation.CGRect::new(0.0, 0.0, 60.0, 40.0),
+    fmt,
+  )
+  let png_data = renderer.png_data_with_actions(fn(ctx) {
+    @UIKit.UIColor::system_blue_color().set_fill()
+    ctx
+    .as_uigraphicsrenderercontext()
+    .fill_rect(@CoreFoundation.CGRect::new(0.0, 0.0, 60.0, 40.0))
+  })
+  assert_true(png_data.write_to_file(img_2x_path, atomically=true))
+
+  let win = @UiUIKit.make_uikit_window(width=420.0, height=760.0)
+  win.make_key_and_visible()
+  let comp : @Ui.UiComp[Unit, UkR2Model, UkR2Msg, @Ui.NoEnv] = @Ui.UiComp::make(
+    "UIKitR2",
+    init=fn(ctx) {
+      ctx.set({
+        uniform_border: false,
+        show_refresh: true,
+        refresh_key: "rc-1",
+      })
+    },
+    update=fn(ctx, msg) {
+      let m = ctx.model()
+      match msg {
+        SetUniformBorder(u) => ctx.set({ ..m, uniform_border: u, })
+        SetShowRefresh(s) => ctx.set({ ..m, show_refresh: s, })
+        SetRefreshKey(k) => ctx.set({ ..m, refresh_key: k, })
+        NoOp => ctx.set(m)
+      }
+    },
+    view=fn(_ctx, m) {
+      let border_cls = if m.uniform_border {
+        "w-40 h-12 bg-white border-2 border-blue-500 rounded-t-xl"
+      } else {
+        "w-40 h-12 bg-white border-b-2 border-blue-500 rounded-t-xl"
+      }
+      let scroll_kids : Array[@Ui.ViewNode[UkR2Msg, @Ui.NoEnv]] = []
+      if m.show_refresh {
+        scroll_kids.push(
+          @UiNative.refresh_control(
+            refreshing=true,
+            on_refresh=NoOp,
+            key=m.refresh_key,
+            testid="uk-r2-rc",
+          ),
+        )
+      }
+      scroll_kids.push(@UiNative.label("Scroll item"))
+      @UiNative.vstack(class="p-4 gap-2 items-start", [
+        @UiNative.image(FilePath(img_2x_path), testid="uk-r2-img-2x"),
+        @UiNative.image(Symbol("star.fill"), testid="uk-r2-img-sym"),
+        @UiNative.box(class=border_cls, testid="uk-r2-box", []),
+        @UiNative.scroll(
+          width=240.0,
+          height=140.0,
+          testid="uk-r2-scroll",
+          scroll_kids[:],
+        ),
+      ])
+    },
+  )
+  let (surface, root) = @UiUIKit.mount_window(win, comp, ())
+
+  // 1. [UI-R2-3] @2x 60x40px image measures at 30x20 logical points (not 60x40 physical pixels)
+  let fr_2x = surface.frame_by_testid("uk-r2-img-2x").unwrap()
+  assert_true((fr_2x.w - 30.0).abs() < 1.0)
+  assert_true((fr_2x.h - 20.0).abs() < 1.0)
+  // SF Symbol also measures at logical point size (<= 48pt for point_size=24, not 2x/3x pixel size)
+  let fr_sym = surface.frame_by_testid("uk-r2-img-sym").unwrap()
+  assert_true(fr_sym.w > 0.0 && fr_sym.w < 48.0)
+  assert_true(fr_sym.h > 0.0 && fr_sym.h < 48.0)
+
+  // 2. [UI-R2-4] Single-side border-b uses 1 bottom CALayer sublayer + rounded-t-xl maskedCorners
+  let box_id = surface.node_by_testid("uk-r2-box").unwrap()
+  let box_view = surface.view_of(box_id).unwrap()
+  let box_layer = box_view.layer()
+  assert_eq(box_layer.border_width(), 0.0)
+  let border_subs = box_layer.sublayer_list()
+  assert_eq(border_subs.length(), 1)
+  let bfr = border_subs[0].frame()
+  assert_true((bfr.origin.y - 46.0).abs() < 1.0)
+  assert_true((bfr.size.width - 160.0).abs() < 1.0)
+  assert_true((bfr.size.height - 2.0).abs() < 1.0)
+  assert_eq(box_layer.corner_radius(), 12.0)
+  assert_eq(
+    box_layer.masked_corners(),
+    @QuartzCore.CACornerMask::layer_min_x_min_y_corner() |
+    @QuartzCore.CACornerMask::layer_max_x_min_y_corner(),
+  )
+
+  // Switching to uniform border-2 clears edge sublayers and sets CALayer.borderWidth=2.0
+  root.send(SetUniformBorder(true))
+  root.flush()
+  assert_eq(box_layer.border_width(), 2.0)
+  assert_eq(box_layer.sublayer_list().length(), 0)
+
+  // 3. [UI-R2-5] Disabled + Opacity commutativity on UIKit Button and RowButton
+  let ops = surface.host_ops()
+  let btn_a = (ops.create_node)(Button)
+  (ops.set_prop)(btn_a, Disabled(true))
+  (ops.set_prop)(btn_a, Opacity(0.5))
+  let btn_b = (ops.create_node)(Button)
+  (ops.set_prop)(btn_b, Opacity(0.5))
+  (ops.set_prop)(btn_b, Disabled(true))
+  let alpha_a = surface.view_of(btn_a).unwrap().alpha()
+  let alpha_b = surface.view_of(btn_b).unwrap().alpha()
+  assert_true((alpha_a - 0.225).abs() < 1.0e-3)
+  assert_true((alpha_b - 0.225).abs() < 1.0e-3)
+  assert_true((alpha_a - alpha_b).abs() < 1.0e-6)
+  (ops.set_prop)(btn_a, Disabled(false))
+  (ops.set_prop)(btn_b, Disabled(false))
+  assert_true((surface.view_of(btn_a).unwrap().alpha() - 0.5).abs() < 1.0e-3)
+  assert_true((surface.view_of(btn_b).unwrap().alpha() - 0.5).abs() < 1.0e-3)
+  (ops.destroy_node)(btn_a)
+  (ops.destroy_node)(btn_b)
+
+  // 4. [UI-R2-6] RefreshControl keyed swap & unmount unbinds UIScrollView.refreshControl
+  let scroll_id = surface.node_by_testid("uk-r2-scroll").unwrap()
+  let scroll_view = surface.view_of(scroll_id).unwrap()
+  let sv = @UIKit.UIScrollView::cast(scroll_view).unwrap()
+  assert_true(sv.refresh_control() is Some(_))
+
+  // Keyed replacement must keep the newly mounted RefreshControl bound
+  root.send(SetRefreshKey("rc-2"))
+  root.flush()
+  assert_true(sv.refresh_control() is Some(_))
+
+  // Unmounting RefreshControl must unbind UIScrollView.refreshControl to None
+  root.send(SetShowRefresh(false))
+  root.flush()
+  assert_true(sv.refresh_control() is None)
+
+  root.dispose()
+  surface.close()
+}

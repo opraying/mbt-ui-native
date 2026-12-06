@@ -44,11 +44,19 @@ priv struct AppKitNode {
   mut slider_max : Double
   mut slider_step : Double
   mut last_frame : @Taffy.Rect
+  mut disabled : Bool
   mut opacity : Double
   mut translate_x : Double
   mut translate_y : Double
   mut scale_x : Double
   mut scale_y : Double
+  mut rotate_deg : Double
+  mut clips_to_bounds : Bool
+  mut image_fit : @UiNative.ImageFit
+  mut loaded_image : @AppKit.NSImage?
+  mut cover_layer : @QuartzCore.CALayer?
+  mut border_sides_spec : @TailwindTokens.BorderSides?
+  mut border_layers : FixedArray[@QuartzCore.CALayer?]?
   mut image_intrinsic_w : Double
   mut image_intrinsic_h : Double
   mut parent_id : Int32
@@ -144,11 +152,19 @@ fn make_base_node(
     slider_max: 1.0,
     slider_step: 0.0,
     last_frame: @Taffy.Rect::new(x=0.0, y=0.0, w=0.0, h=0.0),
+    disabled: false,
     opacity: 1.0,
     translate_x: 0.0,
     translate_y: 0.0,
     scale_x: 1.0,
     scale_y: 1.0,
+    rotate_deg: 0.0,
+    clips_to_bounds: false,
+    image_fit: Contain,
+    loaded_image: None,
+    cover_layer: None,
+    border_sides_spec: None,
+    border_layers: None,
     image_intrinsic_w: 0.0,
     image_intrinsic_h: 0.0,
     parent_id: -1,
@@ -179,8 +195,10 @@ pub fn AppKitSurface::new(window : @AppKit.NSWindow) -> AppKitSurface {
       v
     }
   }
+  content.set_wants_layer(true)
   let root_view = make_flipped_container_view()
   content.add_subview(root_view)
+  root_view.set_wants_layer(true)
   root_view.fill_superview()
   let b = content.bounds()
 

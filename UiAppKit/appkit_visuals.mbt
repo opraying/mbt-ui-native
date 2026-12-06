@@ -61,6 +61,11 @@ fn apply_surface_and_chrome(node : AppKitNode) -> Unit {
       }
   }
   target.set_corner_radius(node.corner_radius)
+  match target.layer() {
+    Some(layer) => layer.set_masked_corners(all_ca_corners())
+    None => ()
+  }
+  clear_appkit_border_layers(node)
   if node.has_border {
     match node.border_box {
       Some(bx) => {
@@ -121,32 +126,242 @@ fn appkit_weight_from_css(w : Int32) -> Double {
 }
 
 ///|
-fn appkit_border_from_visuals(
-  border_sides : @TailwindTokens.BorderSides?,
-) -> (Double, @TailwindTokens.RgbaColor)? {
-  match border_sides {
-    Some(bs) => {
-      let w = bs.top_width
-        .max(bs.right_width)
-        .max(bs.bottom_width)
-        .max(bs.left_width)
-      if w > 0.0 {
-        let color_u32 = if bs.top_width > 0.0 {
-          bs.top_color
-        } else if bs.right_width > 0.0 {
-          bs.right_color
-        } else if bs.bottom_width > 0.0 {
-          bs.bottom_color
-        } else {
-          bs.left_color
+fn all_ca_corners() -> @Objc2Runtime.Bitflags[@QuartzCore.CACornerMask] {
+  @QuartzCore.CACornerMask::layer_min_x_min_y_corner() |
+  @QuartzCore.CACornerMask::layer_max_x_min_y_corner() |
+  @QuartzCore.CACornerMask::layer_min_x_max_y_corner() |
+  @QuartzCore.CACornerMask::layer_max_x_max_y_corner()
+}
+
+///|
+fn resolve_corner_radii_and_mask(
+  corner_radii : @TailwindTokens.CornerRadiiSpec?,
+  flipped : Bool,
+) -> (Double, @Objc2Runtime.Bitflags[@QuartzCore.CACornerMask]) {
+  let (tl, tr, br, bl) = match corner_radii {
+    Some(cr) if cr.curve != Square =>
+      (cr.tl.max(0.0), cr.tr.max(0.0), cr.br.max(0.0), cr.bl.max(0.0))
+    _ => (0.0, 0.0, 0.0, 0.0)
+  }
+  let rad = tl.max(tr).max(br).max(bl)
+  if rad <= 0.0 || (tl > 0.0 && tr > 0.0 && br > 0.0 && bl > 0.0) {
+    return (rad, all_ca_corners())
+  }
+  let mut mask : @Objc2Runtime.Bitflags[@QuartzCore.CACornerMask] = @Objc2Runtime.Bitflags::empty()
+  if flipped {
+    if tl > 0.0 {
+      mask = mask | @QuartzCore.CACornerMask::layer_min_x_min_y_corner()
+    }
+    if tr > 0.0 {
+      mask = mask | @QuartzCore.CACornerMask::layer_max_x_min_y_corner()
+    }
+    if br > 0.0 {
+      mask = mask | @QuartzCore.CACornerMask::layer_max_x_max_y_corner()
+    }
+    if bl > 0.0 {
+      mask = mask | @QuartzCore.CACornerMask::layer_min_x_max_y_corner()
+    }
+  } else {
+    if tl > 0.0 {
+      mask = mask | @QuartzCore.CACornerMask::layer_min_x_max_y_corner()
+    }
+    if tr > 0.0 {
+      mask = mask | @QuartzCore.CACornerMask::layer_max_x_max_y_corner()
+    }
+    if br > 0.0 {
+      mask = mask | @QuartzCore.CACornerMask::layer_max_x_min_y_corner()
+    }
+    if bl > 0.0 {
+      mask = mask | @QuartzCore.CACornerMask::layer_min_x_min_y_corner()
+    }
+  }
+  (rad, mask)
+}
+
+///|
+fn clear_appkit_border_layers(node : AppKitNode) -> Unit {
+  match node.border_layers {
+    Some(arr) => {
+      for i in 0..<4 {
+        match arr[i] {
+          Some(l) => {
+            l.remove_from_superlayer()
+            arr[i] = None
+          }
+          None => ()
         }
-        Some((w, @TailwindTokens.RgbaColor::from_u32(color_u32)))
+      }
+      node.border_layers = None
+    }
+    None => ()
+  }
+  node.border_sides_spec = None
+}
+
+///|
+fn sync_appkit_border_edge(
+  parent_layer : @QuartzCore.CALayer,
+  slots : FixedArray[@QuartzCore.CALayer?],
+  idx : Int,
+  width : Double,
+  color_u32 : UInt32,
+  x : Double,
+  y : Double,
+  w : Double,
+  h : Double,
+) -> Unit {
+  let visible = width > 0.0 && (color_u32 & 0xFFU) > 0U
+  if !visible {
+    match slots[idx] {
+      Some(old) => {
+        old.remove_from_superlayer()
+        slots[idx] = None
+      }
+      None => ()
+    }
+    return
+  }
+  let edge = match slots[idx] {
+    Some(existing) => {
+      if existing.superlayer() != Some(parent_layer) {
+        parent_layer.add_sublayer(existing)
+      }
+      existing
+    }
+    None => {
+      let l = @QuartzCore.CALayer::layer()
+      l.set_z_position(1.0)
+      parent_layer.add_sublayer(l)
+      slots[idx] = Some(l)
+      l
+    }
+  }
+  let c = @TailwindTokens.RgbaColor::from_u32(color_u32)
+  edge.set_frame_rect(x, y, w.max(0.0), h.max(0.0))
+  edge.set_background_rgba(
+    c.r().to_double() / 255.0,
+    c.g().to_double() / 255.0,
+    c.b().to_double() / 255.0,
+    c.a().to_double() / 255.0,
+  )
+}
+
+///|
+fn sync_appkit_border_layers(node : AppKitNode) -> Unit {
+  guard node.border_sides_spec is Some(bs) else { return }
+  let target = surface_target_view(node)
+  guard target.ensure_layer() is Some(parent_layer) else { return }
+  let slots = match node.border_layers {
+    Some(arr) => arr
+    None => {
+      let arr : FixedArray[@QuartzCore.CALayer?] = FixedArray::make(4, None)
+      node.border_layers = Some(arr)
+      arr
+    }
+  }
+  let (w, h) = if node.kind == Popover {
+    (node.popover_width.max(0.0), node.popover_height.max(0.0))
+  } else {
+    (node.last_frame.w.max(0.0), node.last_frame.h.max(0.0))
+  }
+  let flipped = target.is_flipped()
+  @QuartzCore.CATransaction::without_actions(fn() {
+    let top_y = if flipped { 0.0 } else { (h - bs.top_width).max(0.0) }
+    sync_appkit_border_edge(
+      parent_layer,
+      slots,
+      0,
+      bs.top_width,
+      bs.top_color,
+      0.0,
+      top_y,
+      w,
+      bs.top_width,
+    )
+    sync_appkit_border_edge(
+      parent_layer,
+      slots,
+      1,
+      bs.right_width,
+      bs.right_color,
+      (w - bs.right_width).max(0.0),
+      0.0,
+      bs.right_width,
+      h,
+    )
+    let bot_y = if flipped { (h - bs.bottom_width).max(0.0) } else { 0.0 }
+    sync_appkit_border_edge(
+      parent_layer,
+      slots,
+      2,
+      bs.bottom_width,
+      bs.bottom_color,
+      0.0,
+      bot_y,
+      w,
+      bs.bottom_width,
+    )
+    sync_appkit_border_edge(
+      parent_layer,
+      slots,
+      3,
+      bs.left_width,
+      bs.left_color,
+      0.0,
+      0.0,
+      bs.left_width,
+      h,
+    )
+  })
+}
+
+///|
+fn apply_appkit_border_sides(
+  node : AppKitNode,
+  border_sides : @TailwindTokens.BorderSides?,
+) -> Unit {
+  let target = surface_target_view(node)
+  match border_sides {
+    Some(bs) if bs.is_visible() => {
+      let uniform = bs.top_width > 0.0 &&
+        (bs.top_color & 0xFFU) > 0U &&
+        bs.top_width == bs.right_width &&
+        bs.top_width == bs.bottom_width &&
+        bs.top_width == bs.left_width &&
+        bs.top_color == bs.right_color &&
+        bs.top_color == bs.bottom_color &&
+        bs.top_color == bs.left_color
+      if uniform {
+        clear_appkit_border_layers(node)
+        node.has_border = true
+        let bc = @TailwindTokens.RgbaColor::from_u32(bs.top_color)
+        target.set_border_rgba(
+          bc.r().to_double() / 255.0,
+          bc.g().to_double() / 255.0,
+          bc.b().to_double() / 255.0,
+          bc.a().to_double() / 255.0,
+          width=bs.top_width,
+        )
       } else {
-        None
+        target.set_border_rgba(0.0, 0.0, 0.0, 0.0, width=0.0)
+        node.has_border = true
+        node.border_sides_spec = Some(bs.copy())
+        sync_appkit_border_layers(node)
       }
     }
-    None => None
+    _ => {
+      clear_appkit_border_layers(node)
+      node.has_border = false
+      target.set_border_rgba(0.0, 0.0, 0.0, 0.0, width=0.0)
+    }
   }
+}
+
+///|
+fn sync_node_alpha(node : AppKitNode) -> Unit {
+  let is_dimmed_disabled = node.disabled && node.kind == RowButton
+  let factor = if is_dimmed_disabled { 0.45 } else { 1.0 }
+  node.view.set_alpha_value(node.opacity * factor)
 }
 
 ///|
@@ -221,19 +436,21 @@ fn AppKitSurface::apply_visuals_on_node(
       visuals.view.opacity
     }
     node.opacity = op
-    node.view.set_alpha_value(op)
+    sync_node_alpha(node)
   }
   if full || !(patch.transform is Keep) {
     let tr = visuals.view.transform
     if node.translate_x != tr.tx ||
       node.translate_y != tr.ty ||
       node.scale_x != tr.sx ||
-      node.scale_y != tr.sy {
+      node.scale_y != tr.sy ||
+      node.rotate_deg != tr.rotate_deg {
       node.translate_x = tr.tx
       node.translate_y = tr.ty
       node.scale_x = tr.sx
       node.scale_y = tr.sy
-      apply_transformed_frame(node)
+      node.rotate_deg = tr.rotate_deg
+      apply_node_transform(node)
     }
   }
   match visuals.chrome_mode {
@@ -271,13 +488,21 @@ fn AppKitSurface::apply_visuals_on_node(
         )
       }
       if full || !(patch.corner_radii is Keep) || !(patch.clips is Keep) {
-        let rad = match visuals.view.corner_radii {
-          Some(cr) => cr.tl.max(0.0)
-          None => 0.0
-        }
-        let clips = rad > 0.0 || visuals.view.clips || node.kind == Image
+        let (rad, mask) = resolve_corner_radii_and_mask(
+          visuals.view.corner_radii,
+          target.is_flipped(),
+        )
+        let clips = rad > 0.0 ||
+          visuals.view.clips ||
+          node.kind == Image ||
+          node.image_fit == Cover
         node.corner_radius = rad
+        node.clips_to_bounds = visuals.view.clips
         target.set_corner_radius(rad, masks_to_bounds=clips)
+        match target.layer() {
+          Some(layer) => layer.set_masked_corners(mask)
+          None => ()
+        }
         target.set_clips_to_bounds(clips)
       }
       if full || !(patch.border_sides is Keep) {
@@ -288,22 +513,7 @@ fn AppKitSurface::apply_visuals_on_node(
           }
           None => ()
         }
-        match appkit_border_from_visuals(visuals.view.border_sides) {
-          Some((bw, bc)) => {
-            node.has_border = true
-            target.set_border_rgba(
-              bc.r().to_double() / 255.0,
-              bc.g().to_double() / 255.0,
-              bc.b().to_double() / 255.0,
-              bc.a().to_double() / 255.0,
-              width=bw,
-            )
-          }
-          None => {
-            node.has_border = false
-            target.set_border_rgba(0.0, 0.0, 0.0, 0.0, width=0.0)
-          }
-        }
+        apply_appkit_border_sides(node, visuals.view.border_sides)
       }
       let has_text_ctl = appkit_node_has_text_control(node)
       let font_dirty = full ||
@@ -373,7 +583,13 @@ fn AppKitSurface::apply_visuals_on_node(
         target.set_background_rgba(0.0, 0.0, 0.0, 0.0)
         node.corner_radius = 0.0
         node.has_border = false
+        node.clips_to_bounds = false
+        clear_appkit_border_layers(node)
         target.set_corner_radius(0.0, masks_to_bounds=false)
+        match target.layer() {
+          Some(layer) => layer.set_masked_corners(all_ca_corners())
+          None => ()
+        }
         target.set_clips_to_bounds(false)
         target.set_border_rgba(0.0, 0.0, 0.0, 0.0, width=0.0)
         match node.border_box {

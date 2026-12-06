@@ -772,12 +772,13 @@ test "AppKit v0.3.0 Image, opacity/transform, sticky section headers in NSScroll
     }),
   )
 
-  // Image view exists with opacity 0.75 and translate_x=12 applied to live NSView!
+  // Image view exists with opacity 0.75 and translate_x=12 applied via GPU CALayer transform!
   let img_id = surface.node_by_testid("ak-image").unwrap()
   let img_view = surface.view_of(img_id).unwrap()
   assert_true((img_view.alpha_value() - 0.75).abs() < 1.0e-3)
-  let img_frame = img_view.frame()
-  assert_true((img_frame.origin.x - 12.0).abs() < 1.0)
+  let img_layer = img_view.layer().unwrap()
+  assert_true((img_view.frame().origin.x - 0.0).abs() < 1.0)
+  assert_true((img_layer.frame().origin.x - 12.0).abs() < 1.0)
 
   // Sticky header pins to scroll offset y=90 inside live NSScrollView!
   assert_true(surface.scroll_testid("ak-sticky-scroll", 0.0, 90.0))
@@ -1032,7 +1033,8 @@ test "UI-P0-2, UI-P1-1 & UI-P1-4: AppKit dark:* sync, VisualPatch incremental up
   root.send(SetDimmed(true))
   root.flush()
   assert_true((card_view.alpha_value() - 0.5).abs() < 1.0e-3)
-  assert_true((card_view.frame().origin.x - (x_before + 16.0)).abs() < 1.0)
+  assert_true((card_view.frame().origin.x - x_before).abs() < 1.0)
+  assert_true((card_layer.frame().origin.x - (x_before + 16.0)).abs() < 1.0)
   assert_eq(card_layer.border_width(), 7.0)
   assert_eq(tf.as_nscontrol().font().unwrap().point_size(), 29.0)
 
@@ -1061,6 +1063,204 @@ test "UI-P0-2, UI-P1-1 & UI-P1-4: AppKit dark:* sync, VisualPatch incremental up
   assert_true(weak_custom.val.unwrap().get() is None)
 
   surface.set_appearance(None)
+  root.dispose()
+  surface.close()
+}
+
+///|
+let appkit_test_png_1x1 : Bytes = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\rIDATx\x9cc\xf8\xcf\xc0\xf0\x1f\x00\x05\x00\x01\xff\x89\x99=\x1d\x00\x00\x00\x00IEND\xaeB`\x82"
+
+///|
+priv struct AppKitR2Model {
+  transform_mode : Int
+  uniform_border : Bool
+  cover_fit : Bool
+  row_disabled : Bool
+}
+
+///|
+priv enum AppKitR2Msg {
+  SetTransformMode(Int)
+  SetUniformBorder(Bool)
+  SetCoverFit(Bool)
+  SetRowDisabled(Bool)
+}
+
+///|
+test "UI-R2-1..5: AppKit GPU CALayer transform (rotate_deg & scale=0), ImageFit::Cover, single-side border-b, maskedCorners, and Disabled+Opacity commutativity" {
+  let win = @UiAppKit.make_vibrant_window(
+    title="AppKit R2 Test",
+    width=480.0,
+    height=360.0,
+    chromeless=false,
+  )
+  let comp : @Ui.UiComp[Unit, AppKitR2Model, AppKitR2Msg, @Ui.NoEnv] = @Ui.UiComp::make(
+    "AppKitR2",
+    init=fn(ctx) {
+      ctx.set({
+        transform_mode: 0,
+        uniform_border: false,
+        cover_fit: true,
+        row_disabled: true,
+      })
+    },
+    update=fn(ctx, msg) {
+      let m = ctx.model()
+      match msg {
+        SetTransformMode(mode) => ctx.set({ ..m, transform_mode: mode, })
+        SetUniformBorder(u) => ctx.set({ ..m, uniform_border: u, })
+        SetCoverFit(c) => ctx.set({ ..m, cover_fit: c, })
+        SetRowDisabled(d) => ctx.set({ ..m, row_disabled: d, })
+      }
+    },
+    view=fn(_ctx, m) {
+      let tr_cls = match m.transform_mode {
+        0 => "w-24 h-16 bg-blue-500 translate-x-3 translate-y-2 scale-50 rotate-45"
+        1 => "w-24 h-16 bg-blue-500 scale-0"
+        _ => "w-24 h-16 bg-blue-500"
+      }
+      let border_cls = if m.uniform_border {
+        "w-40 h-12 bg-white border-2 border-blue-500 rounded-t-xl"
+      } else {
+        "w-40 h-12 bg-white border-b-2 border-blue-500 rounded-t-xl"
+      }
+      @UiNative.vstack(class="p-4 gap-2", [
+        @UiNative.box(class=tr_cls, testid="r2-tr-box", [
+          @UiNative.label("X", testid="r2-tr-lbl"),
+        ]),
+        @UiNative.box(class=border_cls, testid="r2-border-box", []),
+        @UiNative.with_class(
+          @UiNative.image(
+            RawBytes(appkit_test_png_1x1),
+            fit=if m.cover_fit { Cover } else { Contain },
+            width=60.0,
+            height=40.0,
+            testid="r2-cover-img",
+          ),
+          "rounded-t-lg",
+        ),
+        @UiNative.with_opacity(
+          @UiNative.row_button(
+            on_press=SetRowDisabled(false),
+            disabled=m.row_disabled,
+            class="p-2",
+            testid="r2-row-btn",
+            [@UiNative.label("Row")],
+          ),
+          0.5,
+        ),
+      ])
+    },
+  )
+  let (surface, root) = @UiAppKit.mount_window(win, comp, ())
+
+  // 1. [UI-R2-1] GPU CALayer::set_affine_transform with rotate_deg=45 & scale=0.5, keeping natural NSView.frame
+  let tr_id = surface.node_by_testid("r2-tr-box").unwrap()
+  let tr_view = surface.view_of(tr_id).unwrap()
+  assert_true((tr_view.frame().size.width - 96.0).abs() < 1.0)
+  assert_true((tr_view.frame().size.height - 64.0).abs() < 1.0)
+  let tr_layer = tr_view.layer().unwrap()
+  let mat = tr_layer.affine_transform()
+  let expected_diag = 0.5 * @math.cos(45.0 * @math.PI / 180.0)
+  let expected_off = 0.5 * @math.sin(45.0 * @math.PI / 180.0)
+  assert_true((mat.a - expected_diag).abs() < 1.0e-3)
+  assert_true((mat.b - expected_off).abs() < 1.0e-3)
+  assert_true((mat.c + expected_off).abs() < 1.0e-3)
+  assert_true((mat.d - expected_diag).abs() < 1.0e-3)
+
+  // scale-0 must collapse layer to 0x0 (not clamp back to 1.0) while preserving natural NSView.frame
+  root.send(SetTransformMode(1))
+  root.flush()
+  let mat0 = tr_layer.affine_transform()
+  assert_true(mat0.a.abs() < 1.0e-6 && mat0.b.abs() < 1.0e-6)
+  assert_true(mat0.c.abs() < 1.0e-6 && mat0.d.abs() < 1.0e-6)
+  assert_true(tr_layer.frame().size.width.abs() < 1.0e-3)
+  assert_true(tr_layer.frame().size.height.abs() < 1.0e-3)
+  assert_true((tr_view.frame().size.width - 96.0).abs() < 1.0)
+
+  // Resetting transform restores identity
+  root.send(SetTransformMode(2))
+  root.flush()
+  assert_eq(tr_layer.affine_transform(), @CoreFoundation.CGAffineTransform::identity())
+  assert_true((tr_layer.frame().size.width - 96.0).abs() < 1.0)
+
+  // 2. [UI-R2-2] ImageFit::Cover sets contentsGravity=resizeAspectFill + masksToBounds + cover_layer
+  let img_id = surface.node_by_testid("r2-cover-img").unwrap()
+  let img_view = surface.view_of(img_id).unwrap()
+  let img_layer = img_view.layer().unwrap()
+  assert_true(img_view.clips_to_bounds())
+  assert_true(img_layer.masks_to_bounds())
+  assert_eq(img_layer.contents_gravity(), "resizeAspectFill")
+  let cover_subs = img_layer.sublayer_list()
+  assert_eq(cover_subs.length(), 1)
+  assert_eq(cover_subs[0].contents_gravity(), "resizeAspectFill")
+
+  // Switching to Contain removes cover sublayer and switches gravity to resizeAspect
+  root.send(SetCoverFit(false))
+  root.flush()
+  assert_eq(img_layer.contents_gravity(), "resizeAspect")
+  assert_eq(img_layer.sublayer_list().length(), 0)
+
+  // 3. [UI-R2-4] Single-side border-b uses 1 bottom CALayer sublayer (not 4-sided borderWidth)
+  let box_id = surface.node_by_testid("r2-border-box").unwrap()
+  let box_view = surface.view_of(box_id).unwrap()
+  let box_layer = box_view.layer().unwrap()
+  assert_eq(box_layer.border_width(), 0.0)
+  let border_subs = box_layer.sublayer_list()
+  assert_eq(border_subs.length(), 1)
+  let bfr = border_subs[0].frame()
+  assert_true((bfr.origin.y - 46.0).abs() < 1.0)
+  assert_true((bfr.size.width - 160.0).abs() < 1.0)
+  assert_true((bfr.size.height - 2.0).abs() < 1.0)
+
+  // Switching to uniform border-2 clears edge sublayers and takes CALayer.borderWidth fast path
+  root.send(SetUniformBorder(true))
+  root.flush()
+  assert_eq(box_layer.border_width(), 2.0)
+  assert_eq(box_layer.sublayer_list().length(), 0)
+
+  // 4. [UI-R2-4] Independent 4-corner radii: flipped box vs unflipped NSImageView maskedCorners
+  assert_eq(box_layer.corner_radius(), 12.0)
+  assert_eq(
+    box_layer.masked_corners(),
+    @QuartzCore.CACornerMask::layer_min_x_min_y_corner() |
+    @QuartzCore.CACornerMask::layer_max_x_min_y_corner(),
+  )
+  assert_eq(img_layer.corner_radius(), 8.0)
+  assert_eq(
+    img_layer.masked_corners(),
+    @QuartzCore.CACornerMask::layer_min_x_max_y_corner() |
+    @QuartzCore.CACornerMask::layer_max_x_max_y_corner(),
+  )
+
+  // 5. [UI-R2-5] Disabled + Opacity commutativity on AppKit RowButton (including styled apply_visuals)
+  let row_id = surface.node_by_testid("r2-row-btn").unwrap()
+  let row_view = surface.view_of(row_id).unwrap()
+  assert_true((row_view.alpha_value() - 0.225).abs() < 1.0e-3)
+  root.send(SetRowDisabled(false))
+  root.flush()
+  assert_true((row_view.alpha_value() - 0.5).abs() < 1.0e-3)
+
+  // Direct HostOps order-independence check: Disabled->Opacity vs Opacity->Disabled
+  let ops = surface.host_ops()
+  let n_a = (ops.create_node)(RowButton)
+  (ops.set_prop)(n_a, Disabled(true))
+  (ops.set_prop)(n_a, Opacity(0.5))
+  let n_b = (ops.create_node)(RowButton)
+  (ops.set_prop)(n_b, Opacity(0.5))
+  (ops.set_prop)(n_b, Disabled(true))
+  let alpha_a = surface.view_of(n_a).unwrap().alpha_value()
+  let alpha_b = surface.view_of(n_b).unwrap().alpha_value()
+  assert_true((alpha_a - 0.225).abs() < 1.0e-3)
+  assert_true((alpha_b - 0.225).abs() < 1.0e-3)
+  assert_true((alpha_a - alpha_b).abs() < 1.0e-6)
+  (ops.set_prop)(n_a, Disabled(false))
+  (ops.set_prop)(n_b, Disabled(false))
+  assert_true((surface.view_of(n_a).unwrap().alpha_value() - 0.5).abs() < 1.0e-3)
+  assert_true((surface.view_of(n_b).unwrap().alpha_value() - 0.5).abs() < 1.0e-3)
+  (ops.destroy_node)(n_a)
+  (ops.destroy_node)(n_b)
+
   root.dispose()
   surface.close()
 }

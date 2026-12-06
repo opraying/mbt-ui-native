@@ -230,24 +230,53 @@ fn has_active_ime_marked_text(tf : @UIKit.UITextField) -> Bool {
 }
 
 ///|
+fn uikit_image_logical_size_from_metrics(
+  size_w : Double,
+  size_h : Double,
+  pixel_w : Double,
+  pixel_h : Double,
+  scale : Double,
+) -> (Double, Double) {
+  if size_w > 0.0 && size_h > 0.0 {
+    (size_w, size_h)
+  } else {
+    let s = if scale > 0.0 { scale } else { 1.0 }
+    (pixel_w / s, pixel_h / s)
+  }
+}
+
+///|
 fn apply_node_transform(node : UIKitNode) -> Unit {
   let view = node.view
   let f = node.last_frame
-  let sx = if node.scale_x > 0.0 { node.scale_x } else { 1.0 }
-  let sy = if node.scale_y > 0.0 { node.scale_y } else { 1.0 }
+  let sx = node.scale_x
+  let sy = node.scale_y
+  let rot = node.rotate_deg
   let has_transform = node.translate_x != 0.0 ||
     node.translate_y != 0.0 ||
     sx != 1.0 ||
-    sy != 1.0
+    sy != 1.0 ||
+    rot != 0.0
   view.set_transform(@CoreFoundation.CGAffineTransform::identity())
   view.set_frame(@CoreFoundation.CGRect::new(f.x, f.y, f.w, f.h))
   if has_transform {
-    let t = @CoreGraphics.cg_affine_transform_make_translation(
-      node.translate_x,
-      node.translate_y,
+    let rad = rot * (@math.PI / 180.0)
+    let cos_r = if rot == 0.0 { 1.0 } else { @math.cos(rad) }
+    let sin_r = if rot == 0.0 { 0.0 } else { @math.sin(rad) }
+    let a = sx * cos_r
+    let b = sx * sin_r
+    let c = -sy * sin_r
+    let d = sy * cos_r
+    view.set_transform(
+      @CoreGraphics.cg_affine_transform_make(
+        a,
+        b,
+        c,
+        d,
+        node.translate_x,
+        node.translate_y,
+      ),
     )
-    let s = @CoreGraphics.cg_affine_transform_make_scale(sx, sy)
-    view.set_transform(@CoreGraphics.cg_affine_transform_concat(s, t))
   }
 }
 

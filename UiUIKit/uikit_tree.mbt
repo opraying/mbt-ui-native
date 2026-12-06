@@ -173,9 +173,7 @@ fn UIKitSurface::create_node(
             if !n.applying.val && !n.disabled {
               n.is_pressed = true
               self.apply_node_chrome(n)
-              if n.pressed_opacity < 1.0 {
-                n.view.set_alpha(n.pressed_opacity)
-              }
+              sync_node_alpha(n)
               self.emit_event(id, PressIn)
             }
           }),
@@ -191,7 +189,7 @@ fn UIKitSurface::create_node(
               if !n.applying.val {
                 n.is_pressed = false
                 self.apply_node_chrome(n)
-                n.view.set_alpha(if n.disabled { 0.5 } else { n.opacity })
+                sync_node_alpha(n)
                 self.emit_event(id, PressOut)
               }
             },
@@ -428,15 +426,38 @@ fn remove_child_id(arr : Array[Int32], child_id : Int32) -> Unit {
 }
 
 ///|
+fn unbind_refresh_control(
+  sv : @UIKit.UIScrollView,
+  rc_opt : @UIKit.UIRefreshControl?,
+) -> Unit {
+  match rc_opt {
+    Some(rc) => if rc.is_refreshing() { rc.end_refreshing() }
+    None => ()
+  }
+  match (sv.refresh_control(), rc_opt) {
+    (Some(cur), Some(rc)) =>
+      if cur.as_object().raw_ptr() == rc.as_object().raw_ptr() {
+        sv.set_refresh_control(None)
+      }
+    (_, None) => sv.set_refresh_control(None)
+    _ => ()
+  }
+}
+
+///|
 fn UIKitSurface::detach_node(self : UIKitSurface, node_id : Int32) -> Unit {
   guard self.nodes.get(node_id) is Some(child) else { return }
+  let mut unbound_from_parent = false
   if child.parent_id >= 0 {
     match self.nodes.get(child.parent_id) {
       Some(parent) => {
         remove_child_id(parent.children, node_id)
         if child.kind == RefreshControl {
           match parent.scroll_view {
-            Some(sv) => sv.set_refresh_control(None)
+            Some(sv) => {
+              unbind_refresh_control(sv, child.refresh)
+              unbound_from_parent = true
+            }
             None => ()
           }
         }
@@ -444,6 +465,20 @@ fn UIKitSurface::detach_node(self : UIKitSurface, node_id : Int32) -> Unit {
       None => ()
     }
     child.parent_id = -1
+  }
+  if child.kind == RefreshControl && !unbound_from_parent {
+    match child.refresh {
+      Some(rc) => if rc.is_refreshing() { rc.end_refreshing() }
+      None => ()
+    }
+    match child.view.superview() {
+      Some(sup) =>
+        match @UIKit.UIScrollView::cast(sup) {
+          Some(sv) => unbind_refresh_control(sv, child.refresh)
+          None => ()
+        }
+      None => ()
+    }
   }
   child.view.remove_from_superview()
 }
@@ -519,8 +554,12 @@ fn UIKitSurface::destroy_node(self : UIKitSurface, node_id : Int32) -> Unit {
   if node.kind == Popover {
     self.close_popover_overlay(node)
   }
+  clear_uikit_border_layers(node)
   match node.scroll_view {
-    Some(sv) => sv.set_delegate(None)
+    Some(sv) => {
+      sv.set_refresh_control(None)
+      sv.set_delegate(None)
+    }
     None => ()
   }
   match node.pan_recognizer_sub {

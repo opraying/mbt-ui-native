@@ -186,15 +186,56 @@ fn measure_leaf_node(
 }
 
 ///|
-fn apply_transformed_frame(node : AppKitNode) -> Unit {
-  let f = node.last_frame
-  let sx = if node.scale_x > 0.0 { node.scale_x } else { 1.0 }
-  let sy = if node.scale_y > 0.0 { node.scale_y } else { 1.0 }
-  let w = f.w * sx
-  let h = f.h * sy
-  let x = f.x + node.translate_x + (f.w - w) * 0.5
-  let y = f.y + node.translate_y + (f.h - h) * 0.5
-  node.view.set_frame(@CoreFoundation.CGRect::new(x, y, w, h))
+fn appkit_node_has_transform(node : AppKitNode) -> Bool {
+  node.translate_x != 0.0 ||
+  node.translate_y != 0.0 ||
+  node.scale_x != 1.0 ||
+  node.scale_y != 1.0 ||
+  node.rotate_deg != 0.0
+}
+
+///|
+fn apply_node_transform(node : AppKitNode) -> Unit {
+  if !appkit_node_has_transform(node) {
+    match node.view.layer() {
+      Some(layer) =>
+        @QuartzCore.CATransaction::without_actions(fn() {
+          layer.set_affine_transform(@CoreFoundation.CGAffineTransform::identity())
+        })
+      None => ()
+    }
+    return
+  }
+  match node.view.superview() {
+    Some(sup) => sup.set_wants_layer(true)
+    None => ()
+  }
+  match node.view.ensure_layer() {
+    Some(layer) => {
+      let f = node.last_frame
+      let rad = node.rotate_deg * (@math.PI / 180.0)
+      let cos_r = if node.rotate_deg == 0.0 { 1.0 } else { @math.cos(rad) }
+      let sin_r = if node.rotate_deg == 0.0 { 0.0 } else { @math.sin(rad) }
+      let a = node.scale_x * cos_r
+      let b = node.scale_x * sin_r
+      let c = -node.scale_y * sin_r
+      let d = node.scale_y * cos_r
+      let cx = f.w * 0.5
+      let cy = f.h * 0.5
+      let mat : @CoreFoundation.CGAffineTransform = {
+        a,
+        b,
+        c,
+        d,
+        tx: cx + node.translate_x - cx * a - cy * c,
+        ty: cy + node.translate_y - cx * b - cy * d,
+      }
+      @QuartzCore.CATransaction::without_actions(fn() {
+        layer.set_affine_transform(mat)
+      })
+    }
+    None => ()
+  }
 }
 
 ///|
@@ -208,7 +249,15 @@ fn AppKitSurface::set_frame(
 ) -> Unit {
   guard self.nodes.get(node_id) is Some(node) else { return }
   node.last_frame = @Taffy.Rect::new(x~, y~, w~, h~)
-  apply_transformed_frame(node)
+  match node.view.layer() {
+    Some(layer) =>
+      @QuartzCore.CATransaction::without_actions(fn() {
+        layer.set_affine_transform(@CoreFoundation.CGAffineTransform::identity())
+      })
+    None => ()
+  }
+  node.view.set_frame(@CoreFoundation.CGRect::new(x, y, w, h))
+  apply_node_transform(node)
   if node.kind != Popover {
     match node.backdrop_view {
       Some(bv) => bv.set_frame(@CoreFoundation.CGRect::new(0.0, 0.0, w, h))
@@ -217,6 +266,16 @@ fn AppKitSurface::set_frame(
     match node.border_box {
       Some(bx) =>
         bx.as_nsview().set_frame(@CoreFoundation.CGRect::new(0.0, 0.0, w, h))
+      None => ()
+    }
+    if node.border_sides_spec is Some(_) {
+      sync_appkit_border_layers(node)
+    }
+    match node.cover_layer {
+      Some(cl) =>
+        @QuartzCore.CATransaction::without_actions(fn() {
+          cl.set_frame_rect(0.0, 0.0, w.max(0.0), h.max(0.0))
+        })
       None => ()
     }
   }
@@ -328,6 +387,9 @@ fn AppKitSurface::set_popover_frame(
     Some(bx) =>
       bx.as_nsview().set_frame(@CoreFoundation.CGRect::new(0.0, 0.0, w, h))
     None => ()
+  }
+  if node.border_sides_spec is Some(_) {
+    sync_appkit_border_layers(node)
   }
   match node.popover {
     Some(pop) => pop.set_content_size(@CoreFoundation.CGSize::new(w, h))

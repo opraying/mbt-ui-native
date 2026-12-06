@@ -436,14 +436,12 @@ fn UIKitSurface::set_prop(
         Some(tf) => tf.as_uicontrol().set_enabled(enabled)
         None => ()
       }
-      if node.kind == RowButton || node.kind == Button {
-        node.view.set_alpha(if d { 0.45 } else { node.opacity })
-      }
+      sync_node_alpha(node)
     }
     Opacity(op) => {
       let clamped = if op < 0.0 { 0.0 } else if op > 1.0 { 1.0 } else { op }
       node.opacity = clamped
-      node.view.set_alpha(if node.disabled { clamped * 0.45 } else { clamped })
+      sync_node_alpha(node)
     }
     TranslateX(tx) => {
       node.translate_x = tx
@@ -469,10 +467,15 @@ fn UIKitSurface::set_prop(
               if path.is_empty() {
                 None
               } else {
-                let url = @Foundation.NSURL::file_url_with_path(path)
-                match @Foundation.NSData::data_with_contents_of_url(url) {
-                  Some(data) => @UIKit.UIImage::from_data(data)
-                  None => None
+                match @UIKit.UIImage::image_with_contents_of_file(path) {
+                  Some(img) => Some(img)
+                  None => {
+                    let url = @Foundation.NSURL::file_url_with_path(path)
+                    match @Foundation.NSData::data_with_contents_of_url(url) {
+                      Some(data) => @UIKit.UIImage::from_data(data)
+                      None => None
+                    }
+                  }
                 }
               }
             RawBytes(data) =>
@@ -485,7 +488,19 @@ fn UIKitSurface::set_prop(
           }
           match loaded {
             Some(img) => {
-              let (iw, ih) = img.pixel_size()
+              let sz = img.size()
+              let (iw, ih) = if sz.width > 0.0 && sz.height > 0.0 {
+                (sz.width, sz.height)
+              } else {
+                let (pw, ph) = img.pixel_size()
+                uikit_image_logical_size_from_metrics(
+                  sz.width,
+                  sz.height,
+                  pw,
+                  ph,
+                  img.scale(),
+                )
+              }
               node.image_intrinsic_w = iw
               node.image_intrinsic_h = ih
               iv.set_image(Some(img))
