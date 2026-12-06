@@ -201,6 +201,9 @@ pub fn setup_standard_menus(
 ///|
 /// Mount a requirement-free `@Ui.UiComp` directly onto an `NSWindow`, returning
 /// the live `(AppKitSurface, MountedNativeRoot)` pair.
+///
+/// Pass `setup` to register custom views (`surface.define_view(...)`) or
+/// configure the surface before the initial component mount runs.
 pub fn[Props, Model, Msg] mount_window(
   window : @AppKit.NSWindow,
   comp : @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv],
@@ -208,8 +211,13 @@ pub fn[Props, Model, Msg] mount_window(
   initial_url~ : String = "/",
   hydrated_state? : @json.Json,
   graph? : @Ui.Graph,
+  setup? : (AppKitSurface) -> Unit,
 ) -> (AppKitSurface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg]) {
   let surface = AppKitSurface::new(window)
+  match setup {
+    Some(f) => f(surface)
+    None => ()
+  }
   let root = @UiNativeReconciler.mount_root(
     surface.host_ops(),
     comp,

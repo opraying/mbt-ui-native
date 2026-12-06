@@ -7,6 +7,127 @@
 let passthrough_box_decl : Ref[@Objc2Runtime.ClassDecl?] = { val: None, }
 
 ///|
+let interactive_view_decl : Ref[@Objc2Runtime.ClassDecl?] = { val: None, }
+
+///|
+let interactive_view_handlers : Map[
+  @Objc2Runtime.Object,
+  (@UiNativeReconciler.NativeEvent) -> Unit,
+] = Map([])
+
+///|
+fn dispatch_interactive_mouse(
+  view : @AppKit.NSView,
+  ev : @AppKit.NSEvent,
+  phase : Int32,
+) -> Bool {
+  let key = view.as_object()
+  guard interactive_view_handlers.get(key) is Some(handler) else { return false }
+  let pt = view.convert_point_from_view(ev.location_in_window())
+  let t = ev.timestamp()
+  match phase {
+    0 => handler(PointerDown(pt.x, pt.y, t))
+    1 => handler(PointerMove(pt.x, pt.y, t))
+    _ => {
+      handler(PointerUp(pt.x, pt.y, t))
+      let b = view.bounds()
+      if pt.x >= b.origin.x &&
+        pt.x <= b.origin.x + b.size.width &&
+        pt.y >= b.origin.y &&
+        pt.y <= b.origin.y + b.size.height {
+        handler(Press)
+      }
+    }
+  }
+  true
+}
+
+///|
+fn make_interactive_flipped_view(
+  on_event : (@UiNativeReconciler.NativeEvent) -> Unit,
+) -> (@AppKit.NSView, @Objc2Runtime.Subscription) {
+  let decl = match interactive_view_decl.val {
+    Some(d) => d
+    None => {
+      let d = @Objc2Runtime.ClassDecl::deriving(
+          "MbtUiAppKitInteractiveView_\{@Objc2Runtime.image_id()}",
+          @AppKit.NSView::static_class(),
+        )
+        |> @AppKit.NSView::on_is_flipped(fn(_v) { true })
+        |> @AppKit.NSView::on_mouse_down_can_move_window(fn(_v) { false })
+        |> @AppKit.NSView::on_accepts_first_mouse(fn(_v, _ev) { true })
+        |> @AppKit.NSResponder::on_mouse_down(fn(r, ev) {
+          if !dispatch_interactive_mouse(
+            @AppKit.NSView::from_object(r.as_object()),
+            ev,
+            0,
+          ) {
+            if interactive_view_decl.val is Some(cls) {
+              cls.call_super_void_id(
+                r.as_object(),
+                "mouseDown:",
+                Some(ev.as_object()),
+              )
+            }
+          }
+        })
+        |> @AppKit.NSResponder::on_mouse_dragged(fn(r, ev) {
+          if !dispatch_interactive_mouse(
+            @AppKit.NSView::from_object(r.as_object()),
+            ev,
+            1,
+          ) {
+            if interactive_view_decl.val is Some(cls) {
+              cls.call_super_void_id(
+                r.as_object(),
+                "mouseDragged:",
+                Some(ev.as_object()),
+              )
+            }
+          }
+        })
+        |> @AppKit.NSResponder::on_mouse_up(fn(r, ev) {
+          if !dispatch_interactive_mouse(
+            @AppKit.NSView::from_object(r.as_object()),
+            ev,
+            2,
+          ) {
+            if interactive_view_decl.val is Some(cls) {
+              cls.call_super_void_id(
+                r.as_object(),
+                "mouseUp:",
+                Some(ev.as_object()),
+              )
+            }
+          }
+        })
+      interactive_view_decl.val = Some(d)
+      d
+    }
+  }
+  let view = match decl.instance() {
+    Some(obj) => @AppKit.NSView::from_object(obj)
+    None => make_flipped_container_view()
+  }
+  view.set_translates_autoresizing_mask_into_constraints(true)
+  let key = view.as_object()
+  interactive_view_handlers[key] = on_event
+  let track_sub = view.on_mouse_tracking(
+    on_moved=fn(ev) {
+      let pt = view.convert_point_from_view(ev.location_in_window())
+      on_event(PointerMove(pt.x, pt.y, ev.timestamp()))
+    },
+    on_entered=fn(_) { on_event(Hover(true)) },
+    on_exited=fn(_) { on_event(Hover(false)) },
+  )
+  let sub = @Objc2Runtime.Subscription::new(fn() {
+    track_sub.cancel()
+    interactive_view_handlers.remove(key)
+  })
+  (view, sub)
+}
+
+///|
 fn make_flipped_container_view() -> @AppKit.NSView {
   let v = @AppKit.NSView::flipped_with_frame(
     @CoreFoundation.CGRect::new(0.0, 0.0, 0.0, 0.0),

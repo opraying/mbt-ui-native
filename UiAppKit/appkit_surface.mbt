@@ -212,6 +212,65 @@ pub fn AppKitSurface::define_view(
 }
 
 ///|
+/// Register an externally constructed `NSView` with `self` and return its host
+/// node id (for use inside `CustomViewSpec::create` with `define_view`).
+///
+/// The registered node uses kind `Custom("external")` and automatically wires
+/// `PointerMove` and `Hover` mouse-tracking events only (not `PointerDown`,
+/// `PointerUp`, or `Press`; use `create_custom_view` or `dispatch_event` if
+/// click/drag events are needed).
+pub fn AppKitSurface::register_view(
+  self : AppKitSurface,
+  view : @AppKit.NSView,
+) -> Int32 {
+  let id = self.next_node_id.val
+  self.next_node_id.val = id + 1
+  let node = make_base_node(id, Custom("external"), view)
+  let track_sub = view.on_mouse_tracking(
+    on_moved=fn(ev) {
+      let pt = view.convert_point_from_view(ev.location_in_window())
+      self.emit_event(id, PointerMove(pt.x, pt.y, ev.timestamp()))
+    },
+    on_entered=fn(_) { self.emit_event(id, Hover(true)) },
+    on_exited=fn(_) { self.emit_event(id, Hover(false)) },
+  )
+  node.subs.push(track_sub)
+  self.nodes[id] = node
+  id
+}
+
+///|
+/// Create and register a flipped, pointer-interactive `NSView` for use inside
+/// `CustomViewSpec::create`, automatically forwarding `PointerDown`,
+/// `PointerMove`, `PointerUp`, `Hover`, and `Press` events to the reconciler
+/// and `CustomViewSpec::on_event`.
+pub fn AppKitSurface::create_custom_view(
+  self : AppKitSurface,
+  name~ : String = "external",
+) -> (Int32, @AppKit.NSView) {
+  let id = self.next_node_id.val
+  self.next_node_id.val = id + 1
+  let (view, sub) = make_interactive_flipped_view(fn(ev) {
+    self.emit_event(id, ev)
+  })
+  let node = make_base_node(id, Custom(name), view)
+  node.subs.push(sub)
+  self.nodes[id] = node
+  (id, view)
+}
+
+///|
+/// Programmatically dispatch a `NativeEvent` on `node_id` (useful for custom
+/// `NSView` subclasses and headless pointer/interaction tests).
+pub fn AppKitSurface::dispatch_event(
+  self : AppKitSurface,
+  node_id : Int32,
+  event : @UiNativeReconciler.NativeEvent,
+) -> Unit {
+  self.emit_event(node_id, event)
+}
+
+///|
 /// Register an optional custom share callback (e.g. for headless tests instead of presenting `NSSharingServicePicker`).
 pub fn AppKitSurface::set_share_handler(
   self : AppKitSurface,
@@ -353,6 +412,7 @@ fn AppKitSurface::commit(self : AppKitSurface) -> Unit {
   }
 }
 
+///|
 fn AppKitSurface::attach_field_focus_notifications(
   self : AppKitSurface,
   id : Int32,

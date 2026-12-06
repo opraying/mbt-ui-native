@@ -14,7 +14,7 @@ import {
 // Values
 pub fn make_vibrant_window(title~ : String, width? : Double, height? : Double, min_width? : Double, min_height? : Double, chromeless? : Bool) -> @AppKit.NSWindow
 
-pub fn[Props, Model, Msg] mount_window(@AppKit.NSWindow, @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph) -> (AppKitSurface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg])
+pub fn[Props, Model, Msg] mount_window(@AppKit.NSWindow, @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, setup? : (AppKitSurface) -> Unit) -> (AppKitSurface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg])
 
 pub fn set_app_appearance(@AppKit.NSApplication, Bool?) -> Unit
 
@@ -29,8 +29,10 @@ pub struct AppKitSurface {
 pub fn AppKitSurface::capture_window_png(Self, String) -> Bool
 pub fn AppKitSurface::click_testid(Self, String) -> Bool
 pub fn AppKitSurface::close(Self) -> Unit
+pub fn AppKitSurface::create_custom_view(Self, name? : String) -> (Int32, @AppKit.NSView)
 pub fn AppKitSurface::define_view(Self, String, @UiNativeReconciler.CustomViewSpec[Int32]) -> Unit
 pub fn AppKitSurface::dismiss_testid(Self, String) -> Bool
+pub fn AppKitSurface::dispatch_event(Self, Int32, @UiNativeReconciler.NativeEvent) -> Unit
 pub fn AppKitSurface::edit_testid(Self, String, String) -> Bool
 pub fn AppKitSurface::frame_by_testid(Self, String) -> @Taffy.Rect?
 pub fn AppKitSurface::host_ops(Self) -> @UiNativeReconciler.HostOps[Int32]
@@ -38,6 +40,7 @@ pub fn AppKitSurface::last_shared(Self) -> String
 pub fn AppKitSurface::new(@AppKit.NSWindow) -> Self
 pub fn AppKitSurface::node_by_testid(Self, String) -> Int32?
 pub fn AppKitSurface::press_key_testid(Self, String, String) -> Bool
+pub fn AppKitSurface::register_view(Self, @AppKit.NSView) -> Int32
 pub fn AppKitSurface::scroll_testid(Self, String, Double, Double) -> Bool
 pub fn AppKitSurface::select_testid(Self, String, String) -> Bool
 pub fn AppKitSurface::set_num_testid(Self, String, Double) -> Bool

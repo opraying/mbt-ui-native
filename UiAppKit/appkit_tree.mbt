@@ -464,8 +464,12 @@ fn AppKitSurface::create_node(
       { ..base, progress: Some(prog), }
     }
     Custom(_) => {
-      let view = make_flipped_container_view()
-      make_base_node(id, kind, view)
+      let (view, sub) = make_interactive_flipped_view(fn(ev) {
+        self.emit_event(id, ev)
+      })
+      let base = make_base_node(id, kind, view)
+      base.subs.push(sub)
+      base
     }
   }
   self.nodes[id] = node

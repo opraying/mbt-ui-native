@@ -815,30 +815,26 @@ test "AppKitSurface apply_visuals handles single-side border, clips, and focus r
       }
     },
     view=fn(_ctx, _) {
-      @UiNative.vstack(
-        class="p-4 gap-2",
-        testid="vis-root",
-        [
-          @UiNative.box(
-            class="border-b-2 border-blue-500 overflow-hidden bg-slate-100 rounded-md p-2",
-            testid="vis-card",
-            [
-              @UiNative.label(
-                "Italic Mono",
-                class="italic font-mono text-center",
-                testid="vis-label",
-              ),
-            ],
-          ),
-          @UiNative.text_field(
-            value="hello",
-            on_edit=fn(_) { false },
-            ref_=input_ref,
-            class="bg-white border-b border-slate-300 focus:text-red-500 focus:border-green-500",
-            testid="vis-input",
-          ),
-        ],
-      )
+      @UiNative.vstack(class="p-4 gap-2", testid="vis-root", [
+        @UiNative.box(
+          class="border-b-2 border-blue-500 overflow-hidden bg-slate-100 rounded-md p-2",
+          testid="vis-card",
+          [
+            @UiNative.label(
+              "Italic Mono",
+              class="italic font-mono text-center",
+              testid="vis-label",
+            ),
+          ],
+        ),
+        @UiNative.text_field(
+          value="hello",
+          on_edit=fn(_) { false },
+          ref_=input_ref,
+          class="bg-white border-b border-slate-300 focus:text-red-500 focus:border-green-500",
+          testid="vis-input",
+        ),
+      ])
     },
   )
   let (surface, root) = @UiAppKit.mount_window(win, comp, ())
@@ -853,6 +849,79 @@ test "AppKitSurface apply_visuals handles single-side border, clips, and focus r
   root.flush()
   root.send(false)
   root.flush()
+
+  root.dispose()
+  surface.close()
+}
+
+///|
+test "CustomViewSpec: mount_window setup, register_view, set_frame, and pointer on_event" {
+  let win = @UiAppKit.make_vibrant_window(
+    title="CustomView Test",
+    width=400.0,
+    height=300.0,
+    chromeless=false,
+  )
+  let frames : Array[(Double, Double, Double, Double)] = []
+  let events : Array[@UiNativeReconciler.NativeEvent] = []
+  let custom_id : Ref[Int32] = { val: -1, }
+  let comp : @Ui.UiComp[Unit, Unit, Unit, @Ui.NoEnv] = @Ui.UiComp::make(
+    "CustomViewTest",
+    init=fn(ctx) { ctx.set(()) },
+    update=fn(ctx, _msg) { ctx.set(()) },
+    view=fn(_ctx, _) {
+      @UiNative.vstack(grow=true, [
+        @UiNative.custom_view(
+          "motion_canvas",
+          width=180.0,
+          height=90.0,
+          testid="custom-canvas",
+        ),
+      ])
+    },
+  )
+  let (surface, root) = @UiAppKit.mount_window(win, comp, (), setup=fn(s) {
+    s.define_view(
+      "motion_canvas",
+      @UiNativeReconciler.CustomViewSpec::make(
+        create=fn() {
+          let (id, _view) = s.create_custom_view(name="motion_canvas")
+          custom_id.val = id
+          id
+        },
+        measure_leaf=fn(_id, _w, _h) { (180.0, 90.0) },
+        set_frame=fn(_id, x, y, w, h) { frames.push((x, y, w, h)) },
+        on_event=fn(_id, ev) { events.push(ev) },
+      ),
+    )
+  })
+  assert_true(custom_id.val > 0)
+  assert_true(frames.length() > 0)
+  let last = frames[frames.length() - 1]
+  assert_eq(last.2, 180.0)
+  assert_eq(last.3, 90.0)
+
+  // Verify pointer and hover events reach CustomViewSpec::on_event
+  surface.dispatch_event(custom_id.val, Hover(true))
+  surface.dispatch_event(custom_id.val, PointerDown(10.0, 20.0, 1.0))
+  surface.dispatch_event(custom_id.val, PointerMove(15.0, 25.0, 1.1))
+  surface.dispatch_event(custom_id.val, PointerUp(15.0, 25.0, 1.2))
+  assert_eq(events.length(), 4)
+  assert_eq(events[0], Hover(true))
+  assert_eq(events[1], PointerDown(10.0, 20.0, 1.0))
+  assert_eq(events[2], PointerMove(15.0, 25.0, 1.1))
+  assert_eq(events[3], PointerUp(15.0, 25.0, 1.2))
+
+  // Also verify register_view works for externally constructed NSView
+  let ext_view = @AppKit.NSView::with_frame(
+    @CoreFoundation.CGRect::new(0.0, 0.0, 50.0, 50.0),
+  )
+  let ext_id = surface.register_view(ext_view)
+  assert_true(surface.view_of(ext_id) is Some(_))
+
+  let (mw, mh) = root.measure_content_size(max_width=400.0)
+  assert_eq(mw, 180.0)
+  assert_eq(mh, 90.0)
 
   root.dispose()
   surface.close()
