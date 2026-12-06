@@ -124,10 +124,15 @@ fn remove_attr_safe(el : @Dom.Element, name : String) -> Unit {
 }
 
 ///|
+fn set_style_prop(style : @JsRuntime.Any, prop : String, value : String) -> Unit {
+  style.set_prop(prop, @JsRuntime.any(value))
+}
+
+///|
 fn set_style(el : @Dom.Element, prop : String, value : String) -> Unit {
   let style = el.as_any().get_prop("style")
   if !@JsRuntime.is_nullish(style) {
-    style.set_prop(prop, @JsRuntime.any(value))
+    set_style_prop(style, prop, value)
   }
 }
 
@@ -185,7 +190,7 @@ fn ensure_theme_stylesheet(doc : @Dom.Document) -> Unit {
   }
   let style_el = doc.create_element("style") catch { _ => return }
   set_attr_safe(style_el, "id", DOM_STYLE_ELEMENT_ID)
-  style_el.set_text_content(DOM_THEME_CSS)
+  style_el.set_text_content(dom_theme_css())
   let head_any = doc.as_any().get_prop("head")
   if !@JsRuntime.is_nullish(head_any) {
     ignore(head_any.call("appendChild", [style_el.as_any()]))

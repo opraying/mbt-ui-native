@@ -94,48 +94,34 @@ fn dom_taffy_justify_css(j : @Taffy.AlignContent) -> String {
 }
 
 ///|
+let dom_layout_reset_props : ReadOnlyArray[String] = [
+  "flexDirection", "flexWrap", "flexGrow", "flexShrink", "flexBasis", "alignItems",
+  "alignSelf", "justifyContent", "rowGap", "columnGap", "paddingTop", "paddingRight",
+  "paddingBottom", "paddingLeft", "marginTop", "marginRight", "marginBottom", "marginLeft",
+  "width", "height", "minWidth", "maxWidth", "minHeight", "maxHeight", "position",
+  "top", "right", "bottom", "left",
+]
+
+///|
 fn DomNativeSurface::apply_layout(
   self : DomNativeSurface,
   id : Int32,
   layout_opt : @Taffy.LayoutStyle?,
 ) -> Unit {
   guard self.nodes.get(id) is Some(node) else { return }
-  let outer = node.outer_el()
+  let style = node.outer_el().as_any().get_prop("style")
+  if @JsRuntime.is_nullish(style) {
+    return
+  }
   match layout_opt {
     None => {
       node.layout_display = ""
       if !node.hidden {
-        set_style(outer, "display", "")
+        set_style_prop(style, "display", "")
       }
-      set_style(outer, "flexDirection", "")
-      set_style(outer, "flexWrap", "")
-      set_style(outer, "flexGrow", "")
-      set_style(outer, "flexShrink", "")
-      set_style(outer, "flexBasis", "")
-      set_style(outer, "alignItems", "")
-      set_style(outer, "alignSelf", "")
-      set_style(outer, "justifyContent", "")
-      set_style(outer, "rowGap", "")
-      set_style(outer, "columnGap", "")
-      set_style(outer, "paddingTop", "")
-      set_style(outer, "paddingRight", "")
-      set_style(outer, "paddingBottom", "")
-      set_style(outer, "paddingLeft", "")
-      set_style(outer, "marginTop", "")
-      set_style(outer, "marginRight", "")
-      set_style(outer, "marginBottom", "")
-      set_style(outer, "marginLeft", "")
-      set_style(outer, "width", "")
-      set_style(outer, "height", "")
-      set_style(outer, "minWidth", "")
-      set_style(outer, "maxWidth", "")
-      set_style(outer, "minHeight", "")
-      set_style(outer, "maxHeight", "")
-      set_style(outer, "position", "")
-      set_style(outer, "top", "")
-      set_style(outer, "right", "")
-      set_style(outer, "bottom", "")
-      set_style(outer, "left", "")
+      for prop in dom_layout_reset_props {
+        set_style_prop(style, prop, "")
+      }
     }
     Some(st) => {
       let disp = match st.display {
@@ -147,10 +133,10 @@ fn DomNativeSurface::apply_layout(
       }
       node.layout_display = disp
       if !node.hidden {
-        set_style(outer, "display", disp)
+        set_style_prop(style, "display", disp)
       }
-      set_style(
-        outer,
+      set_style_prop(
+        style,
         "flexDirection",
         match st.flex_direction {
           Row => "row"
@@ -159,8 +145,8 @@ fn DomNativeSurface::apply_layout(
           ColumnReverse => "column-reverse"
         },
       )
-      set_style(
-        outer,
+      set_style_prop(
+        style,
         "flexWrap",
         match st.flex_wrap {
           NoWrap => "nowrap"
@@ -169,8 +155,8 @@ fn DomNativeSurface::apply_layout(
           _ => "wrap"
         },
       )
-      set_style(
-        outer,
+      set_style_prop(
+        style,
         "flexGrow",
         if st.flex_grow > 0.0 {
           st.flex_grow.to_string()
@@ -178,8 +164,8 @@ fn DomNativeSurface::apply_layout(
           ""
         },
       )
-      set_style(
-        outer,
+      set_style_prop(
+        style,
         "flexShrink",
         if st.flex_shrink != 1.0 {
           st.flex_shrink.to_string()
@@ -187,27 +173,27 @@ fn DomNativeSurface::apply_layout(
           ""
         },
       )
-      set_style(outer, "flexBasis", dom_taffy_dim_css(st.flex_basis))
-      set_style(outer, "alignItems", dom_taffy_align_items_css(st.align_items))
-      set_style(
-        outer,
+      set_style_prop(style, "flexBasis", dom_taffy_dim_css(st.flex_basis))
+      set_style_prop(style, "alignItems", dom_taffy_align_items_css(st.align_items))
+      set_style_prop(
+        style,
         "alignSelf",
         match st.align_self {
           Some(a) => dom_taffy_align_items_css(a)
           None => ""
         },
       )
-      set_style(
-        outer,
+      set_style_prop(
+        style,
         "justifyContent",
         dom_taffy_justify_css(st.justify_content),
       )
       let rg = if st.row_gap > 0.0 { st.row_gap } else { st.gap }
       let cg = if st.column_gap > 0.0 { st.column_gap } else { st.gap }
-      set_style(outer, "rowGap", if rg > 0.0 { "\{rg}px" } else { "" })
-      set_style(outer, "columnGap", if cg > 0.0 { "\{cg}px" } else { "" })
-      set_style(
-        outer,
+      set_style_prop(style, "rowGap", if rg > 0.0 { "\{rg}px" } else { "" })
+      set_style_prop(style, "columnGap", if cg > 0.0 { "\{cg}px" } else { "" })
+      set_style_prop(
+        style,
         "paddingTop",
         if st.padding.top > 0.0 {
           "\{st.padding.top}px"
@@ -215,8 +201,8 @@ fn DomNativeSurface::apply_layout(
           ""
         },
       )
-      set_style(
-        outer,
+      set_style_prop(
+        style,
         "paddingRight",
         if st.padding.right > 0.0 {
           "\{st.padding.right}px"
@@ -224,8 +210,8 @@ fn DomNativeSurface::apply_layout(
           ""
         },
       )
-      set_style(
-        outer,
+      set_style_prop(
+        style,
         "paddingBottom",
         if st.padding.bottom > 0.0 {
           "\{st.padding.bottom}px"
@@ -233,8 +219,8 @@ fn DomNativeSurface::apply_layout(
           ""
         },
       )
-      set_style(
-        outer,
+      set_style_prop(
+        style,
         "paddingLeft",
         if st.padding.left > 0.0 {
           "\{st.padding.left}px"
@@ -242,8 +228,8 @@ fn DomNativeSurface::apply_layout(
           ""
         },
       )
-      set_style(
-        outer,
+      set_style_prop(
+        style,
         "marginTop",
         if st.margin.top != 0.0 {
           "\{st.margin.top}px"
@@ -251,8 +237,8 @@ fn DomNativeSurface::apply_layout(
           ""
         },
       )
-      set_style(
-        outer,
+      set_style_prop(
+        style,
         "marginRight",
         if st.margin.right != 0.0 {
           "\{st.margin.right}px"
@@ -260,8 +246,8 @@ fn DomNativeSurface::apply_layout(
           ""
         },
       )
-      set_style(
-        outer,
+      set_style_prop(
+        style,
         "marginBottom",
         if st.margin.bottom != 0.0 {
           "\{st.margin.bottom}px"
@@ -269,8 +255,8 @@ fn DomNativeSurface::apply_layout(
           ""
         },
       )
-      set_style(
-        outer,
+      set_style_prop(
+        style,
         "marginLeft",
         if st.margin.left != 0.0 {
           "\{st.margin.left}px"
@@ -278,14 +264,14 @@ fn DomNativeSurface::apply_layout(
           ""
         },
       )
-      set_style(outer, "width", dom_taffy_dim_css(st.width))
-      set_style(outer, "height", dom_taffy_dim_css(st.height))
-      set_style(outer, "minWidth", dom_taffy_dim_css(st.min_width))
-      set_style(outer, "maxWidth", dom_taffy_dim_css(st.max_width))
-      set_style(outer, "minHeight", dom_taffy_dim_css(st.min_height))
-      set_style(outer, "maxHeight", dom_taffy_dim_css(st.max_height))
-      set_style(
-        outer,
+      set_style_prop(style, "width", dom_taffy_dim_css(st.width))
+      set_style_prop(style, "height", dom_taffy_dim_css(st.height))
+      set_style_prop(style, "minWidth", dom_taffy_dim_css(st.min_width))
+      set_style_prop(style, "maxWidth", dom_taffy_dim_css(st.max_width))
+      set_style_prop(style, "minHeight", dom_taffy_dim_css(st.min_height))
+      set_style_prop(style, "maxHeight", dom_taffy_dim_css(st.max_height))
+      set_style_prop(
+        style,
         "position",
         match st.position {
           Absolute => "absolute"
@@ -294,10 +280,10 @@ fn DomNativeSurface::apply_layout(
           Relative | Static => ""
         },
       )
-      set_style(outer, "top", dom_taffy_dim_css(st.inset.top))
-      set_style(outer, "right", dom_taffy_dim_css(st.inset.right))
-      set_style(outer, "bottom", dom_taffy_dim_css(st.inset.bottom))
-      set_style(outer, "left", dom_taffy_dim_css(st.inset.left))
+      set_style_prop(style, "top", dom_taffy_dim_css(st.inset.top))
+      set_style_prop(style, "right", dom_taffy_dim_css(st.inset.right))
+      set_style_prop(style, "bottom", dom_taffy_dim_css(st.inset.bottom))
+      set_style_prop(style, "left", dom_taffy_dim_css(st.inset.left))
     }
   }
 }
@@ -469,7 +455,7 @@ pub fn[Props, Model, Msg] mount(
   @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg],
 ) {
   let surface = DomNativeSurface::new(doc, container)
-  let mounted = @UiNativeReconciler.mount_root(
+  let mounted = @UiNativeReconciler.mount_root_host_layout(
     surface.host_ops(),
     comp,
     props,

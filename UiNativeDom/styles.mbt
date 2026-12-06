@@ -1,63 +1,149 @@
 ///|
+/// Shortlex-sorted `(symbol_name, unicode_glyph)` table (matching MoonBit's
+/// `String::compare` order: length first, then UTF-16 code units) for O(log N)
+/// lookup with zero `moonbit_init` overhead. Verified by `styles_wbtest.mbt`.
+let dom_sf_symbol_glyphs : ReadOnlyArray[(String, String)] = [
+  ("doc", "📄"),
+  ("pin", "📌"),
+  ("tag", "🏷"),
+  ("bell", "🔔"),
+  ("bolt", "⚡"),
+  ("gear", "⚙"),
+  ("lock", "🔒"),
+  ("moon", "☾"),
+  ("plus", "+"),
+  ("star", "★"),
+  ("tray", "📥"),
+  ("clock", "◷"),
+  ("globe", "🌐"),
+  ("heart", "♥"),
+  ("house", "⌂"),
+  ("minus", "−"),
+  ("trash", "🗑"),
+  ("xmark", "✕"),
+  ("folder", "📁"),
+  ("pencil", "✎"),
+  ("person", "👤"),
+  ("sun.max", "☀"),
+  ("arrow.up", "⌃"),
+  ("bookmark", "🔖"),
+  ("calendar", "📅"),
+  ("doc.text", "📄"),
+  ("ellipsis", "⋯"),
+  ("envelope", "✉"),
+  ("pin.fill", "📌"),
+  ("sparkles", "✦"),
+  ("tag.fill", "🏷"),
+  ("terminal", ">_"),
+  ("bell.fill", "🔔"),
+  ("bolt.fill", "⚡"),
+  ("checklist", "≡"),
+  ("checkmark", "✓"),
+  ("gearshape", "⚙"),
+  ("lock.fill", "🔒"),
+  ("lock.open", "🔓"),
+  ("moon.fill", "☾"),
+  ("star.fill", "★"),
+  ("tray.fill", "📥"),
+  ("tray.full", "📥"),
+  ("arrow.down", "⌄"),
+  ("arrow.left", "‹"),
+  ("chevron.up", "⌃"),
+  ("clock.fill", "◷"),
+  ("doc.on.doc", "⧉"),
+  ("heart.fill", "♥"),
+  ("house.fill", "⌂"),
+  ("trash.fill", "🗑"),
+  ("arrow.right", "›"),
+  ("folder.fill", "📁"),
+  ("info.circle", "ⓘ"),
+  ("list.bullet", "≡"),
+  ("person.fill", "👤"),
+  ("plus.circle", "+"),
+  ("chevron.down", "⌄"),
+  ("chevron.left", "‹"),
+  ("minus.circle", "−"),
+  ("sidebar.left", "☰"),
+  ("sun.max.fill", "☀"),
+  ("xmark.circle", "✕"),
+  ("bookmark.fill", "🔖"),
+  ("chevron.right", "›"),
+  ("doc.text.fill", "📄"),
+  ("envelope.fill", "✉"),
+  ("person.circle", "👤"),
+  ("gearshape.fill", "⚙"),
+  ("go-up-symbolic", "⌃"),
+  ("lock.open.fill", "🔓"),
+  ("wand.and.stars", "✦"),
+  ("arrow.clockwise", "↻"),
+  ("ellipsis.circle", "⋯"),
+  ("folder-symbolic", "📁"),
+  ("magnifyingglass", "⌕"),
+  ("square.grid.2x2", "⊞"),
+  ("checkmark.circle", "✓"),
+  ("doc.on.clipboard", "⧉"),
+  ("go-down-symbolic", "⌄"),
+  ("go-next-symbolic", "›"),
+  ("info.circle.fill", "ⓘ"),
+  ("plus.circle.fill", "+"),
+  ("starred-symbolic", "★"),
+  ("line.3.horizontal", "☰"),
+  ("list-add-symbolic", "+"),
+  ("minus.circle.fill", "−"),
+  ("square.and.pencil", "✎"),
+  ("view-pin-symbolic", "📌"),
+  ("xmark.circle.fill", "✕"),
+  ("edit-copy-symbolic", "⧉"),
+  ("open-menu-symbolic", "☰"),
+  ("view-more-symbolic", "⋯"),
+  ("mail-inbox-symbolic", "📥"),
+  ("mail-label-symbolic", "🏷"),
+  ("questionmark.circle", "?"),
+  ("slider.horizontal.3", "☰"),
+  ("user-trash-symbolic", "🗑"),
+  ("go-previous-symbolic", "‹"),
+  ("list-remove-symbolic", "−"),
+  ("checkmark.circle.fill", "✓"),
+  ("view-refresh-symbolic", "↻"),
+  ("window-close-symbolic", "✕"),
+  ("document-edit-symbolic", "✎"),
+  ("emblem-system-symbolic", "⚙"),
+  ("exclamationmark.circle", "⊘"),
+  ("object-select-symbolic", "✓"),
+  ("system-search-symbolic", "⌕"),
+  ("exclamationmark.octagon", "⊘"),
+  ("text-x-generic-symbolic", "📄"),
+  ("user-bookmarks-symbolic", "🔖"),
+  ("emblem-favorite-symbolic", "♥"),
+  ("exclamationmark.triangle", "⚠"),
+  ("preferences-other-symbolic", "☰"),
+  ("arrow.triangle.2.circlepath", "↻"),
+  ("exclamationmark.triangle.fill", "⚠"),
+  ("chevron.left.forwardslash.chevron.right", ">_"),
+]
+
+///|
 /// Map an SF Symbol name (or freedesktop icon name) to a crisp Unicode glyph
 /// for zero-dependency semantic HTML5 rendering in Web browsers.
 pub fn sf_symbol_to_glyph(symbol : String) -> String {
-  match symbol {
-    "" => ""
-    "plus" | "plus.circle" | "plus.circle.fill" | "list-add-symbolic" => "+"
-    "minus" | "minus.circle" | "minus.circle.fill" | "list-remove-symbolic" =>
-      "−"
-    "xmark" | "xmark.circle" | "xmark.circle.fill" | "window-close-symbolic" =>
-      "✕"
-    "checkmark"
-    | "checkmark.circle"
-    | "checkmark.circle.fill"
-    | "object-select-symbolic" => "✓"
-    "chevron.left" | "arrow.left" | "go-previous-symbolic" => "‹"
-    "chevron.right" | "arrow.right" | "go-next-symbolic" => "›"
-    "chevron.up" | "arrow.up" | "go-up-symbolic" => "⌃"
-    "chevron.down" | "arrow.down" | "go-down-symbolic" => "⌄"
-    "arrow.clockwise"
-    | "arrow.triangle.2.circlepath"
-    | "view-refresh-symbolic" => "↻"
-    "magnifyingglass" | "system-search-symbolic" => "⌕"
-    "line.3.horizontal" | "sidebar.left" | "open-menu-symbolic" => "☰"
-    "ellipsis" | "ellipsis.circle" | "view-more-symbolic" => "⋯"
-    "slider.horizontal.3" | "preferences-other-symbolic" => "☰"
-    "gear" | "gearshape" | "gearshape.fill" | "emblem-system-symbolic" => "⚙"
-    "doc" | "doc.text" | "doc.text.fill" | "text-x-generic-symbolic" => "📄"
-    "doc.on.doc" | "doc.on.clipboard" | "edit-copy-symbolic" => "⧉"
-    "folder" | "folder.fill" | "folder-symbolic" => "📁"
-    "trash" | "trash.fill" | "user-trash-symbolic" => "🗑"
-    "pencil" | "square.and.pencil" | "document-edit-symbolic" => "✎"
-    "pin" | "pin.fill" | "view-pin-symbolic" => "📌"
-    "bookmark" | "bookmark.fill" | "user-bookmarks-symbolic" => "🔖"
-    "star" | "star.fill" | "starred-symbolic" => "★"
-    "heart" | "heart.fill" | "emblem-favorite-symbolic" => "♥"
-    "tag" | "tag.fill" | "mail-label-symbolic" => "🏷"
-    "tray" | "tray.fill" | "tray.full" | "mail-inbox-symbolic" => "📥"
-    "bell" | "bell.fill" => "🔔"
-    "envelope" | "envelope.fill" => "✉"
-    "person" | "person.fill" | "person.circle" => "👤"
-    "info.circle" | "info.circle.fill" => "ⓘ"
-    "exclamationmark.triangle" | "exclamationmark.triangle.fill" => "⚠"
-    "exclamationmark.circle" | "exclamationmark.octagon" => "⊘"
-    "questionmark.circle" => "?"
-    "lock" | "lock.fill" => "🔒"
-    "lock.open" | "lock.open.fill" => "🔓"
-    "sun.max" | "sun.max.fill" => "☀"
-    "moon" | "moon.fill" => "☾"
-    "sparkles" | "wand.and.stars" => "✦"
-    "bolt" | "bolt.fill" => "⚡"
-    "clock" | "clock.fill" => "◷"
-    "calendar" => "📅"
-    "globe" => "🌐"
-    "house" | "house.fill" => "⌂"
-    "terminal" | "chevron.left.forwardslash.chevron.right" => ">_"
-    "list.bullet" | "checklist" => "≡"
-    "square.grid.2x2" => "⊞"
-    _ => "•"
+  if symbol.is_empty() {
+    return ""
   }
+  let mut lo = 0
+  let mut hi = dom_sf_symbol_glyphs.length()
+  while lo < hi {
+    let mid = lo + (hi - lo) / 2
+    let (k, v) = dom_sf_symbol_glyphs[mid]
+    let cmp = symbol.compare(k)
+    if cmp == 0 {
+      return v
+    } else if cmp < 0 {
+      hi = mid
+    } else {
+      lo = mid + 1
+    }
+  }
+  "•"
 }
 
 ///|
@@ -66,7 +152,34 @@ const DOM_STYLE_ELEMENT_ID : String = "opraying-ui-native-dom-styles"
 ///|
 /// Default responsive light/dark CSS theme variables and accessible styles for
 /// `DomNativeSurface`.
-const DOM_THEME_CSS : String =
+const DOM_DARK_THEME_VARS : String =
+  #|  --uin-bg-window: #1c1c1e;
+  #|  --uin-bg-sidebar: rgba(36, 36, 38, 0.92);
+  #|  --uin-bg-toolbar: rgba(44, 44, 46, 0.86);
+  #|  --uin-bg-card: #2c2c2e;
+  #|  --uin-bg-subtle: rgba(255, 255, 255, 0.06);
+  #|  --uin-bg-selected: rgba(10, 132, 255, 0.24);
+  #|  --uin-bg-banner: rgba(10, 132, 255, 0.18);
+  #|  --uin-bg-popover: #2c2c2e;
+  #|  --uin-fg-primary: #f5f5f7;
+  #|  --uin-fg-secondary: #aeaeb2;
+  #|  --uin-fg-tertiary: #8e8e93;
+  #|  --uin-accent: #0a84ff;
+  #|  --uin-blue: #0a84ff;
+  #|  --uin-green: #30d158;
+  #|  --uin-orange: #ff9f0a;
+  #|  --uin-teal: #40c8e0;
+  #|  --uin-purple: #bf5af2;
+  #|  --uin-pink: #ff375f;
+  #|  --uin-danger: #ff453a;
+  #|  --uin-border: rgba(255, 255, 255, 0.14);
+  #|  --uin-control-bg: #3a3a3c;
+  #|  --uin-control-hover: rgba(255, 255, 255, 0.08);
+  #|  --uin-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.35);
+  #|  --uin-shadow-popover: 0 12px 32px rgba(0, 0, 0, 0.50), 0 1px 4px rgba(0, 0, 0, 0.30);
+
+///|
+const DOM_THEME_CSS_HEAD : String =
   #|:root {
   #|  --uin-font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
   #|  --uin-font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -95,60 +208,9 @@ const DOM_THEME_CSS : String =
   #|  --uin-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.06);
   #|  --uin-shadow-popover: 0 10px 30px rgba(0, 0, 0, 0.16), 0 1px 4px rgba(0, 0, 0, 0.08);
   #|}
-  #|@media (prefers-color-scheme: dark) {
-  #|  :root:not([data-uin-theme="light"]) {
-  #|    --uin-bg-window: #1c1c1e;
-  #|    --uin-bg-sidebar: rgba(36, 36, 38, 0.92);
-  #|    --uin-bg-toolbar: rgba(44, 44, 46, 0.86);
-  #|    --uin-bg-card: #2c2c2e;
-  #|    --uin-bg-subtle: rgba(255, 255, 255, 0.06);
-  #|    --uin-bg-selected: rgba(10, 132, 255, 0.24);
-  #|    --uin-bg-banner: rgba(10, 132, 255, 0.18);
-  #|    --uin-bg-popover: #2c2c2e;
-  #|    --uin-fg-primary: #f5f5f7;
-  #|    --uin-fg-secondary: #aeaeb2;
-  #|    --uin-fg-tertiary: #8e8e93;
-  #|    --uin-accent: #0a84ff;
-  #|    --uin-blue: #0a84ff;
-  #|    --uin-green: #30d158;
-  #|    --uin-orange: #ff9f0a;
-  #|    --uin-teal: #40c8e0;
-  #|    --uin-purple: #bf5af2;
-  #|    --uin-pink: #ff375f;
-  #|    --uin-danger: #ff453a;
-  #|    --uin-border: rgba(255, 255, 255, 0.14);
-  #|    --uin-control-bg: #3a3a3c;
-  #|    --uin-control-hover: rgba(255, 255, 255, 0.08);
-  #|    --uin-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.35);
-  #|    --uin-shadow-popover: 0 12px 32px rgba(0, 0, 0, 0.50), 0 1px 4px rgba(0, 0, 0, 0.30);
-  #|  }
-  #|}
-  #|[data-uin-theme="dark"] {
-  #|  --uin-bg-window: #1c1c1e;
-  #|  --uin-bg-sidebar: rgba(36, 36, 38, 0.92);
-  #|  --uin-bg-toolbar: rgba(44, 44, 46, 0.86);
-  #|  --uin-bg-card: #2c2c2e;
-  #|  --uin-bg-subtle: rgba(255, 255, 255, 0.06);
-  #|  --uin-bg-selected: rgba(10, 132, 255, 0.24);
-  #|  --uin-bg-banner: rgba(10, 132, 255, 0.18);
-  #|  --uin-bg-popover: #2c2c2e;
-  #|  --uin-fg-primary: #f5f5f7;
-  #|  --uin-fg-secondary: #aeaeb2;
-  #|  --uin-fg-tertiary: #8e8e93;
-  #|  --uin-accent: #0a84ff;
-  #|  --uin-blue: #0a84ff;
-  #|  --uin-green: #30d158;
-  #|  --uin-orange: #ff9f0a;
-  #|  --uin-teal: #40c8e0;
-  #|  --uin-purple: #bf5af2;
-  #|  --uin-pink: #ff375f;
-  #|  --uin-danger: #ff453a;
-  #|  --uin-border: rgba(255, 255, 255, 0.14);
-  #|  --uin-control-bg: #3a3a3c;
-  #|  --uin-control-hover: rgba(255, 255, 255, 0.08);
-  #|  --uin-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.35);
-  #|  --uin-shadow-popover: 0 12px 32px rgba(0, 0, 0, 0.50), 0 1px 4px rgba(0, 0, 0, 0.30);
-  #|}
+
+///|
+const DOM_THEME_CSS_BODY : String =
   #|.uin-root {
   #|  font-family: var(--uin-font-sans);
   #|  font-size: 13px;
@@ -226,3 +288,14 @@ const DOM_THEME_CSS : String =
   #|.uin-slider { accent-color: var(--uin-accent); cursor: pointer; }
   #|.uin-progress { accent-color: var(--uin-accent); height: 8px; border-radius: 4px; }
   #|
+
+///|
+fn dom_theme_css() -> String {
+  DOM_THEME_CSS_HEAD +
+  "\n@media (prefers-color-scheme: dark) {\n  :root:not([data-uin-theme=\"light\"]) {\n" +
+  DOM_DARK_THEME_VARS +
+  "\n  }\n}\n[data-uin-theme=\"dark\"] {\n" +
+  DOM_DARK_THEME_VARS +
+  "\n}\n" +
+  DOM_THEME_CSS_BODY
+}
