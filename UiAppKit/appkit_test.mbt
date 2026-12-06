@@ -1072,7 +1072,7 @@ let appkit_test_png_1x1 : Bytes = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\
 
 ///|
 priv struct AppKitR2Model {
-  transform_mode : Int
+  transform_mode : Int32
   uniform_border : Bool
   cover_fit : Bool
   row_disabled : Bool
@@ -1080,7 +1080,7 @@ priv struct AppKitR2Model {
 
 ///|
 priv enum AppKitR2Msg {
-  SetTransformMode(Int)
+  SetTransformMode(Int32)
   SetUniformBorder(Bool)
   SetCoverFit(Bool)
   SetRowDisabled(Bool)
@@ -1115,7 +1115,8 @@ test "UI-R2-1..5: AppKit GPU CALayer transform (rotate_deg & scale=0), ImageFit:
     },
     view=fn(_ctx, m) {
       let tr_cls = match m.transform_mode {
-        0 => "w-24 h-16 bg-blue-500 translate-x-3 translate-y-2 scale-50 rotate-45"
+        0 =>
+          "w-24 h-16 bg-blue-500 translate-x-3 translate-y-2 scale-50 rotate-45"
         1 => "w-24 h-16 bg-blue-500 scale-0"
         _ => "w-24 h-16 bg-blue-500"
       }
@@ -1181,7 +1182,10 @@ test "UI-R2-1..5: AppKit GPU CALayer transform (rotate_deg & scale=0), ImageFit:
   // Resetting transform restores identity
   root.send(SetTransformMode(2))
   root.flush()
-  assert_eq(tr_layer.affine_transform(), @CoreFoundation.CGAffineTransform::identity())
+  assert_eq(
+    tr_layer.affine_transform(),
+    @CoreFoundation.CGAffineTransform::identity(),
+  )
   assert_true((tr_layer.frame().size.width - 96.0).abs() < 1.0)
 
   // 2. [UI-R2-2] ImageFit::Cover sets contentsGravity=resizeAspectFill + masksToBounds + cover_layer
@@ -1256,11 +1260,60 @@ test "UI-R2-1..5: AppKit GPU CALayer transform (rotate_deg & scale=0), ImageFit:
   assert_true((alpha_a - alpha_b).abs() < 1.0e-6)
   (ops.set_prop)(n_a, Disabled(false))
   (ops.set_prop)(n_b, Disabled(false))
-  assert_true((surface.view_of(n_a).unwrap().alpha_value() - 0.5).abs() < 1.0e-3)
-  assert_true((surface.view_of(n_b).unwrap().alpha_value() - 0.5).abs() < 1.0e-3)
+  assert_true(
+    (surface.view_of(n_a).unwrap().alpha_value() - 0.5).abs() < 1.0e-3,
+  )
+  assert_true(
+    (surface.view_of(n_b).unwrap().alpha_value() - 0.5).abs() < 1.0e-3,
+  )
   (ops.destroy_node)(n_a)
   (ops.destroy_node)(n_b)
 
+  root.dispose()
+  surface.close()
+}
+
+///|
+test "AppKit horizontal scroll locks off-axis elasticity and content height" {
+  let win = @UiAppKit.make_vibrant_window(
+    title="HScroll Test",
+    width=300.0,
+    height=200.0,
+    chromeless=false,
+  )
+  let comp : @Ui.UiComp[Unit, Unit, Unit, @Ui.NoEnv] = @Ui.UiComp::make(
+    "HScrollTest",
+    init=fn(ctx) { ctx.set(()) },
+    update=fn(ctx, _msg) { ctx.set(()) },
+    view=fn(_ctx, _m) {
+      @UiNative.scroll(
+        horizontal=true,
+        spacing=8.0,
+        height=90.0,
+        testid="hscroll",
+        [
+          @UiNative.vstack(width=120.0, height=60.0, []),
+          @UiNative.vstack(width=120.0, height=60.0, []),
+          @UiNative.vstack(width=120.0, height=60.0, []),
+          @UiNative.vstack(width=120.0, height=60.0, []),
+        ],
+      )
+    },
+  )
+  let (surface, root) = @UiAppKit.mount_window(win, comp, ())
+  let id = surface.node_by_testid("hscroll").unwrap()
+  let sv = @AppKit.NSScrollView::cast(surface.view_of(id).unwrap()).unwrap()
+  assert_true(sv.has_horizontal_scroller())
+  assert_true(!sv.has_vertical_scroller())
+  assert_eq(sv.vertical_scroll_elasticity(), @AppKit.NSScrollElasticity::none())
+  assert_eq(
+    sv.horizontal_scroll_elasticity(),
+    @AppKit.NSScrollElasticity::automatic(),
+  )
+  let clip_h = sv.content_view().as_nsview().frame().size.height
+  let doc_sz = sv.document_view().unwrap().frame().size
+  assert_true(doc_sz.width > 400.0)
+  assert_true(doc_sz.height <= clip_h + 0.5)
   root.dispose()
   surface.close()
 }

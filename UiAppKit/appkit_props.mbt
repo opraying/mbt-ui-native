@@ -266,6 +266,20 @@ fn AppKitSurface::set_prop_on_node(
           Some(sv) => {
             sv.set_has_horizontal_scroller(h)
             sv.set_has_vertical_scroller(!h)
+            sv.set_vertical_scroll_elasticity(
+              if h {
+                @AppKit.NSScrollElasticity::none()
+              } else {
+                @AppKit.NSScrollElasticity::automatic()
+              },
+            )
+            sv.set_horizontal_scroll_elasticity(
+              if h {
+                @AppKit.NSScrollElasticity::automatic()
+              } else {
+                @AppKit.NSScrollElasticity::none()
+              },
+            )
           }
           None => ()
         }

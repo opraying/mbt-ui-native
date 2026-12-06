@@ -112,6 +112,7 @@ fn AppKitSurface::create_node(
       let sv = @AppKit.NSScrollView::new()
       sv.set_has_vertical_scroller(true)
       sv.set_has_horizontal_scroller(false)
+      sv.set_horizontal_scroll_elasticity(@AppKit.NSScrollElasticity::none())
       sv.set_autohides_scrollers(true)
       sv.set_draws_background(false)
       let clip = make_flipped_clip_view()
