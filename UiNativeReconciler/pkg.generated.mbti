@@ -21,6 +21,8 @@ pub const TRACKED_STATE_PRESSED : UInt32 = 1
 
 pub fn[Node, Props, Model, Msg] mount_root(HostOps[Node], @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, auto_flush? : Bool, device? : @UiNative.DeviceHub, design? : @TailwindTokens.DesignSystemSpec) -> MountedNativeRoot[Node, Model, Msg]
 
+pub fn[Node, Props, Model, Msg] mount_root_host_layout(HostOps[Node], @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, auto_flush? : Bool, device? : @UiNative.DeviceHub, design? : @TailwindTokens.DesignSystemSpec) -> MountedNativeRoot[Node, Model, Msg]
+
 // Errors
 
 // Types and methods

@@ -287,52 +287,6 @@ fn[Node] flatten_root_spec(
 }
 
 ///|
-fn[Node] mark_layout_prop_dirty(
-  layout_engine : LayoutEngine[Node]?,
-  live : LiveNode[Node],
-  k : String,
-) -> Unit {
-  match layout_engine {
-    Some(eng) => {
-      if is_layout_style_prop(k) {
-        live.style_dirty = true
-        eng.needs_layout = true
-      }
-      if is_layout_content_prop(k) {
-        live.content_dirty = true
-        eng.needs_layout = true
-      }
-    }
-    None => ()
-  }
-}
-
-///|
-fn[Node] sync_all_layout_children(
-  eng : LayoutEngine[Node],
-  root_live : LiveNode[Node],
-) -> Unit {
-  sync_layout_children(eng, eng.root_id, root_live.children)
-  fn walk(nodes : Array[LiveNode[Node]]) {
-    for live in nodes {
-      if live.kind.is_container() {
-        let parent_lid = if live.kind == Scroll || live.kind == Popover {
-          live.sub_layout_id
-        } else {
-          live.layout_id
-        }
-        match parent_lid {
-          Some(pid) => sync_layout_children(eng, pid, live.children)
-          None => ()
-        }
-        walk(live.children)
-      }
-    }
-  }
-  walk(root_live.children)
-}
-
-///|
 fn build_pan_config(props : Map[String, NativeProp]) -> @UiNative.PanConfig {
   let threshold = match props.get("pan_threshold") {
     Some(PanThreshold(v)) => v
@@ -389,6 +343,7 @@ fn[Node] ensure_node_listener(
   live : LiveNode[Node],
   flush_if_dirty : () -> Unit,
   on_state_change : (LiveNode[Node]) -> Unit,
+  on_scroll_sticky : (LiveNode[Node]) -> Unit,
 ) -> Unit {
   let has_pan = live.pan_recognizer is Some(_)
   let has_custom_on_event = match live.kind {
@@ -767,7 +722,7 @@ fn[Node] ensure_node_listener(
         Scroll(x, y) => {
           live.scroll_offset_x = x
           live.scroll_offset_y = y
-          apply_scroll_sticky_headers(host, live, 1.0)
+          on_scroll_sticky(live)
           cancel_active_pan()
           if y <= -40.0 {
             for child in live.children {
@@ -1035,6 +990,68 @@ pub fn[Node, Props, Model, Msg] mount_root(
   device? : @UiNative.DeviceHub,
   design? : @TailwindTokens.DesignSystemSpec,
 ) -> MountedNativeRoot[Node, Model, Msg] {
+  let layout_driver : LayoutDriver[Node]? = if host.engine_layout {
+    Some(make_taffy_layout_driver(host))
+  } else {
+    None
+  }
+  mount_root_with_driver(
+    host,
+    comp,
+    props,
+    layout_driver,
+    initial_url~,
+    hydrated_state?,
+    graph?,
+    auto_flush?,
+    device?,
+    design?,
+  )
+}
+
+///|
+/// Mount a requirement-free `@Ui.UiComp` onto a host that owns layout natively
+/// (for example browser DOM / CSS via `UiNativeDom`). Unlike `mount_root`, this
+/// entrypoint never instantiates the embedded `@Taffy` layout solver, letting
+/// dead-code elimination exclude the solver from host-layout bundles.
+pub fn[Node, Props, Model, Msg] mount_root_host_layout(
+  host : HostOps[Node],
+  comp : @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv],
+  props : Props,
+  initial_url~ : String = "/",
+  hydrated_state? : Json,
+  graph? : @Reactive.Graph,
+  auto_flush? : Bool,
+  device? : @UiNative.DeviceHub,
+  design? : @TailwindTokens.DesignSystemSpec,
+) -> MountedNativeRoot[Node, Model, Msg] {
+  mount_root_with_driver(
+    host,
+    comp,
+    props,
+    None,
+    initial_url~,
+    hydrated_state?,
+    graph?,
+    auto_flush?,
+    device?,
+    design?,
+  )
+}
+
+///|
+fn[Node, Props, Model, Msg] mount_root_with_driver(
+  host : HostOps[Node],
+  comp : @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv],
+  props : Props,
+  layout_driver : LayoutDriver[Node]?,
+  initial_url~ : String = "/",
+  hydrated_state? : Json,
+  graph? : @Reactive.Graph,
+  auto_flush? : Bool,
+  device? : @UiNative.DeviceHub,
+  design? : @TailwindTokens.DesignSystemSpec,
+) -> MountedNativeRoot[Node, Model, Msg] {
   let dyn_graph = graph.unwrap_or(@Reactive.Graph::default_graph())
   let effective_auto_flush = auto_flush.unwrap_or(true)
   let initial_design = match (design, device) {
@@ -1100,10 +1117,9 @@ pub fn[Node, Props, Model, Msg] mount_root(
     resolved_layout: None,
     committed_visuals: None,
   }
-  let layout_engine : LayoutEngine[Node]? = if host.engine_layout {
-    Some(LayoutEngine::new(host))
-  } else {
-    None
+  let mark_needs_layout : (() -> Unit)? = match layout_driver {
+    Some(d) => Some(d.mark_needs_layout)
+    None => None
   }
   let dirty : Ref[Bool] = Ref(false)
   let in_send : Ref[Bool] = Ref(false)
@@ -1130,8 +1146,8 @@ pub fn[Node, Props, Model, Msg] mount_root(
     if @UiNative.has_active_animations() || style_state.transitions.has_active() {
       return true
     }
-    match layout_engine {
-      Some(eng) => !eng.active_frame_anims.is_empty()
+    match layout_driver {
+      Some(d) => (d.has_active_anims)()
       None => false
     }
   }
@@ -1143,9 +1159,9 @@ pub fn[Node, Props, Model, Msg] mount_root(
     if step_style_transitions(host, style_state, nodes_by_id, dt_ms) {
       still_running = true
     }
-    match layout_engine {
-      Some(eng) =>
-        if step_frame_animations(host, eng, dt_ms) {
+    match layout_driver {
+      Some(d) =>
+        if (d.step_frame_anims)(dt_ms) {
           still_running = true
         }
       None => ()
@@ -1179,9 +1195,9 @@ pub fn[Node, Props, Model, Msg] mount_root(
     if disposed.val {
       return
     }
-    match layout_engine {
-      Some(eng) => {
-        if run_layout_pass(host, eng, root_live.children, force=true) {
+    match layout_driver {
+      Some(d) => {
+        if (d.run_relayout)(root_live) {
           schedule_anim_tick()
         }
         (host.commit)()
@@ -1203,18 +1219,16 @@ pub fn[Node, Props, Model, Msg] mount_root(
     let layout_changed = run_style_pass(
       host,
       style_state,
-      layout_engine,
+      mark_needs_layout,
       fn(n) { (ensure_listener_ref.val)(n) },
       root_live.children,
     )
     if layout_changed {
-      match layout_engine {
-        Some(eng) => {
-          sync_all_layout_children(eng, root_live)
-          if run_layout_pass(host, eng, root_live.children) {
+      match layout_driver {
+        Some(d) =>
+          if (d.sync_and_layout)(root_live) {
             schedule_anim_tick()
           }
-        }
         None => ()
       }
     }
@@ -1232,6 +1246,12 @@ pub fn[Node, Props, Model, Msg] mount_root(
     }
     false
   }
+  fn apply_sticky(live : LiveNode[Node]) -> Unit {
+    match layout_driver {
+      Some(d) => (d.apply_sticky_headers)(live)
+      None => ()
+    }
+  }
   fn ensure_live_listener(live : LiveNode[Node]) -> Unit {
     ensure_node_listener(
       host,
@@ -1244,6 +1264,7 @@ pub fn[Node, Props, Model, Msg] mount_root(
       live,
       flush_if_dirty,
       fn(_changed) { restyle_and_commit() },
+      apply_sticky,
     )
   }
   ensure_listener_ref.val = ensure_live_listener
@@ -1302,8 +1323,8 @@ pub fn[Node, Props, Model, Msg] mount_root(
         committed_visuals: None,
       }
       nodes_by_id[id] = live
-      match layout_engine {
-        Some(eng) => attach_layout_node(eng, live)
+      match layout_driver {
+        Some(d) => (d.attach_node)(live)
         None => ()
       }
       match nkind {
@@ -1384,8 +1405,8 @@ pub fn[Node, Props, Model, Msg] mount_root(
         live.listening = false
         (host.set_listener)(live.node, None)
       }
-      match layout_engine {
-        Some(eng) => detach_layout_node(eng, live)
+      match layout_driver {
+        Some(d) => (d.detach_node)(live)
         None => ()
       }
       match live.kind {
@@ -1441,11 +1462,7 @@ pub fn[Node, Props, Model, Msg] mount_root(
             live.scroll_offset_x,
             live.scroll_offset_y,
           )
-          let sc = match layout_engine {
-            Some(eng) => eng.last_scale
-            None => 1.0
-          }
-          apply_scroll_sticky_headers(host, live, sc)
+          apply_sticky(live)
         }
       }
       (host.set_prop)(live.node, prop)
@@ -1457,7 +1474,10 @@ pub fn[Node, Props, Model, Msg] mount_root(
           }
         _ => ()
       }
-      mark_layout_prop_dirty(layout_engine, live, key)
+      match layout_driver {
+        Some(d) => (d.mark_prop_dirty)(live, key)
+        None => ()
+      }
     },
     remove_prop=fn(live, key) {
       live.props.remove(key)
@@ -1493,9 +1513,16 @@ pub fn[Node, Props, Model, Msg] mount_root(
               }
             _ => ()
           }
-          mark_layout_prop_dirty(layout_engine, live, key)
+          match layout_driver {
+            Some(d) => (d.mark_prop_dirty)(live, key)
+            None => ()
+          }
         }
-        None => mark_layout_prop_dirty(layout_engine, live, key)
+        None =>
+          match layout_driver {
+            Some(d) => (d.mark_prop_dirty)(live, key)
+            None => ()
+          }
       }
     },
     set_events=fn(live, events) {
@@ -1522,7 +1549,7 @@ pub fn[Node, Props, Model, Msg] mount_root(
           run_style_pass(
             host,
             style_state,
-            layout_engine,
+            mark_needs_layout,
             ensure_live_listener,
             root_live.children,
           ),
@@ -1530,13 +1557,11 @@ pub fn[Node, Props, Model, Msg] mount_root(
         if style_state.transitions.has_active() {
           schedule_anim_tick()
         }
-        match layout_engine {
-          Some(eng) => {
-            sync_all_layout_children(eng, root_live)
-            if run_layout_pass(host, eng, root_live.children) {
+        match layout_driver {
+          Some(d) =>
+            if (d.sync_and_layout)(root_live) {
               schedule_anim_tick()
             }
-          }
           None => ()
         }
       }
@@ -1586,10 +1611,9 @@ pub fn[Node, Props, Model, Msg] mount_root(
                 ),
               )
           }
-          match (layout_engine, live_tree_ref.val) {
-            (Some(eng), Some(lt)) if !eng.pending_layout_reports.is_empty() => {
-              let reports = eng.pending_layout_reports.copy()
-              eng.pending_layout_reports.clear()
+          match (layout_driver, live_tree_ref.val) {
+            (Some(d), Some(lt)) => {
+              let reports = (d.drain_layout_reports)()
               for item in reports {
                 let (target_live, rect) = item
                 if !target_live.disposed {
@@ -1634,9 +1658,9 @@ pub fn[Node, Props, Model, Msg] mount_root(
           "ok"
         }
         "layout_animation" =>
-          match (layout_engine, @UiNative.LayoutAnimationConfig::decode(arg)) {
-            (Some(eng), Some(cfg)) => {
-              eng.pending_layout_anim = Some(cfg)
+          match (layout_driver, @UiNative.LayoutAnimationConfig::decode(arg)) {
+            (Some(d), Some(cfg)) => {
+              (d.set_pending_anim)(cfg)
               "ok"
             }
             _ => "false"
@@ -1841,22 +1865,15 @@ pub fn[Node, Props, Model, Msg] mount_root(
         return (0.0, 0.0)
       }
       do_flush()
-      match layout_engine {
-        Some(eng) =>
-          measure_content_size(
-            host,
-            eng,
-            root_live.children,
-            max_width,
-            max_height,
-          )
+      match layout_driver {
+        Some(d) => (d.measure_content)(root_live.children, max_width, max_height)
         None => (max_width, max_height.unwrap_or(0.0))
       }
     },
     advance_frame_fn: do_advance_frame,
     configure_layout_anim_fn: fn(cfg) {
-      match layout_engine {
-        Some(eng) => eng.pending_layout_anim = Some(cfg)
+      match layout_driver {
+        Some(d) => (d.set_pending_anim)(cfg)
         None => ()
       }
     },
@@ -1928,12 +1945,8 @@ pub fn[Node, Props, Model, Msg] mount_root(
         None => ()
       }
       root_live.children.clear()
-      match layout_engine {
-        Some(eng) => {
-          eng.active_frame_anims.clear()
-          eng.node_by_layout.clear()
-          eng.tree.remove(eng.root_id)
-        }
+      match layout_driver {
+        Some(d) => (d.dispose)()
         None => ()
       }
       tree_box.val.dispose()

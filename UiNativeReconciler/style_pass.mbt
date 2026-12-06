@@ -352,7 +352,7 @@ fn inherited_has_text_overrides(
 fn[Node] resolve_style_subtree(
   host : HostOps[Node],
   style_state : StyleState,
-  layout_engine : LayoutEngine[Node]?,
+  mark_needs_layout : (() -> Unit)?,
   ensure_listener : (LiveNode[Node]) -> Unit,
   nodes : Array[LiveNode[Node]],
   inherited : @FabricStyle.InheritedContext,
@@ -401,8 +401,8 @@ fn[Node] resolve_style_subtree(
         }
         live.style_dirty = true
         layout_changed = true
-        match layout_engine {
-          Some(eng) => eng.needs_layout = true
+        match mark_needs_layout {
+          Some(f) => f()
           None => ()
         }
       }
@@ -415,7 +415,7 @@ fn[Node] resolve_style_subtree(
         if resolve_style_subtree(
             host,
             style_state,
-            layout_engine,
+            mark_needs_layout,
             ensure_listener,
             live.children,
             inherited,
@@ -485,8 +485,8 @@ fn[Node] resolve_style_subtree(
       (host.apply_layout)(live.node, next_layout)
       live.style_dirty = true
       layout_changed = true
-      match layout_engine {
-        Some(eng) => eng.needs_layout = true
+      match mark_needs_layout {
+        Some(f) => f()
         None => ()
       }
     }
@@ -494,7 +494,7 @@ fn[Node] resolve_style_subtree(
       if resolve_style_subtree(
           host,
           style_state,
-          layout_engine,
+          mark_needs_layout,
           ensure_listener,
           live.children,
           resolved.child_inherited,
@@ -512,7 +512,7 @@ fn[Node] resolve_style_subtree(
 fn[Node] run_style_pass(
   host : HostOps[Node],
   style_state : StyleState,
-  layout_engine : LayoutEngine[Node]?,
+  mark_needs_layout : (() -> Unit)?,
   ensure_listener : (LiveNode[Node]) -> Unit,
   root_children : Array[LiveNode[Node]],
 ) -> Bool {
@@ -534,7 +534,7 @@ fn[Node] run_style_pass(
   let focus_within_ids : Map[Int32, Bool] = Map([])
   ignore(collect_focus_within(root_children, focus_within_ids))
   resolve_style_subtree(
-    host, style_state, layout_engine, ensure_listener, root_children, base_inherited,
+    host, style_state, mark_needs_layout, ensure_listener, root_children, base_inherited,
     false, focus_within_ids,
   )
 }

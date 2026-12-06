@@ -1911,3 +1911,99 @@ fn[Node] measure_content_size(
   engine.needs_layout = true
   (box_.width.ceil(), box_.height.ceil())
 }
+
+///|
+/// Layout-engine abstraction injected into `mount_root_with_driver`.
+/// Hosts using browser/host-native layout (e.g., `UiNativeDom` via
+/// `mount_root_host_layout`) pass `None`, allowing dead-code elimination to
+/// omit `LayoutEngine` and the `@Taffy` layout solvers entirely.
+priv struct LayoutDriver[Node] {
+  has_active_anims : () -> Bool
+  step_frame_anims : (Double) -> Bool
+  mark_needs_layout : () -> Unit
+  mark_prop_dirty : (LiveNode[Node], String) -> Unit
+  attach_node : (LiveNode[Node]) -> Unit
+  detach_node : (LiveNode[Node]) -> Unit
+  apply_sticky_headers : (LiveNode[Node]) -> Unit
+  run_relayout : (LiveNode[Node]) -> Bool
+  sync_and_layout : (LiveNode[Node]) -> Bool
+  drain_layout_reports : () -> Array[(LiveNode[Node], @Taffy.Rect)]
+  set_pending_anim : (@UiNative.LayoutAnimationConfig) -> Unit
+  measure_content : (Array[LiveNode[Node]], Double, Double?) -> (Double, Double)
+  dispose : () -> Unit
+}
+
+///|
+fn[Node] sync_all_layout_children(
+  eng : LayoutEngine[Node],
+  root_live : LiveNode[Node],
+) -> Unit {
+  sync_layout_children(eng, eng.root_id, root_live.children)
+  fn walk(nodes : Array[LiveNode[Node]]) {
+    for live in nodes {
+      if live.kind.is_container() {
+        let parent_lid = if live.kind == Scroll || live.kind == Popover {
+          live.sub_layout_id
+        } else {
+          live.layout_id
+        }
+        match parent_lid {
+          Some(pid) => sync_layout_children(eng, pid, live.children)
+          None => ()
+        }
+        walk(live.children)
+      }
+    }
+  }
+  walk(root_live.children)
+}
+
+///|
+fn[Node] make_taffy_layout_driver(host : HostOps[Node]) -> LayoutDriver[Node] {
+  let eng = LayoutEngine::new(host)
+  {
+    has_active_anims: fn() { !eng.active_frame_anims.is_empty() },
+    step_frame_anims: fn(dt_ms) { step_frame_animations(host, eng, dt_ms) },
+    mark_needs_layout: fn() { eng.needs_layout = true },
+    mark_prop_dirty: fn(live, k) {
+      if is_layout_style_prop(k) {
+        live.style_dirty = true
+        eng.needs_layout = true
+      }
+      if is_layout_content_prop(k) {
+        live.content_dirty = true
+        eng.needs_layout = true
+      }
+    },
+    attach_node: fn(live) { attach_layout_node(eng, live) },
+    detach_node: fn(live) { detach_layout_node(eng, live) },
+    apply_sticky_headers: fn(live) {
+      apply_scroll_sticky_headers(host, live, eng.last_scale)
+    },
+    run_relayout: fn(root_live) {
+      run_layout_pass(host, eng, root_live.children, force=true)
+    },
+    sync_and_layout: fn(root_live) {
+      sync_all_layout_children(eng, root_live)
+      run_layout_pass(host, eng, root_live.children)
+    },
+    drain_layout_reports: fn() {
+      if eng.pending_layout_reports.is_empty() {
+        []
+      } else {
+        let reports = eng.pending_layout_reports.copy()
+        eng.pending_layout_reports.clear()
+        reports
+      }
+    },
+    set_pending_anim: fn(cfg) { eng.pending_layout_anim = Some(cfg) },
+    measure_content: fn(children, max_width, max_height) {
+      measure_content_size(host, eng, children, max_width, max_height)
+    },
+    dispose: fn() {
+      eng.active_frame_anims.clear()
+      eng.node_by_layout.clear()
+      eng.tree.remove(eng.root_id)
+    },
+  }
+}
