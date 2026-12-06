@@ -200,12 +200,32 @@ EOF
   fi
 
   echo "==> [build-android] linking ${so_out}"
+  local exports_map="${jni_cc_dir}/../android-exports.map"
+  local export_flags=("-Wl,--export-dynamic")
+  if [[ -f "${exports_map}" ]]; then
+    export_flags=("-Wl,--version-script=${exports_map}")
+  fi
   ANDROID_ABI="${abi}" \
     ANDROID_MIN_API="${min_api}" \
     JNI_ANDROID_ENV="${ndk_target_dir}/android-env.sh" \
     "${jni_cc_dir}/cc" -shared -o "${so_out}" \
     -Wl,--whole-archive "${archive}" -Wl,--no-whole-archive \
-    -Wl,--wrap=moonbit_panic -Wl,--export-dynamic -Wl,--no-undefined -llog -landroid -lm -ldl
+    -Wl,--wrap=moonbit_panic "${export_flags[@]}" -Wl,--no-undefined -llog -landroid -lm -ldl
+
+  local unstripped_out="${ndk_target_dir}/libmbt_notebook.${abi}.unstripped.so"
+  cp "${so_out}" "${unstripped_out}"
+  if [[ "${JNI_STRIP:-1}" == "1" ]]; then
+    local strip_bin=""
+    if [[ -n "${ANDROID_NDK_PREBUILT:-}" && -x "${ANDROID_NDK_PREBUILT}/bin/llvm-strip" ]]; then
+      strip_bin="${ANDROID_NDK_PREBUILT}/bin/llvm-strip"
+    else
+      # shellcheck disable=SC1090
+      strip_bin="$(source "${ndk_target_dir}/android-env.sh" >/dev/null 2>&1 && echo "${ANDROID_NDK_PREBUILT:-}/bin/llvm-strip")"
+    fi
+    if [[ -n "${strip_bin}" && -x "${strip_bin}" ]]; then
+      "${strip_bin}" --strip-unneeded "${so_out}"
+    fi
+  fi
 
   local file_out
   file_out="$(file "${so_out}")"
