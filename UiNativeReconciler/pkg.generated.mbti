@@ -28,9 +28,11 @@ pub struct CustomViewSpec[Node] {
   create : () -> Node
   set_prop : (Node, NativeProp) -> Unit
   measure_leaf : (Node, Double?, Double?) -> (Double, Double)
+  set_frame : (Node, Double, Double, Double, Double) -> Unit
+  on_event : ((Node, NativeEvent) -> Unit)?
   destroy : (Node) -> Unit
 }
-pub fn[Node] CustomViewSpec::make(create~ : () -> Node, set_prop? : (Node, NativeProp) -> Unit, measure_leaf? : (Node, Double?, Double?) -> (Double, Double), destroy? : (Node) -> Unit) -> Self[Node]
+pub fn[Node] CustomViewSpec::make(create~ : () -> Node, set_prop? : (Node, NativeProp) -> Unit, measure_leaf? : (Node, Double?, Double?) -> (Double, Double), set_frame? : (Node, Double, Double, Double, Double) -> Unit, on_event? : (Node, NativeEvent) -> Unit, destroy? : (Node) -> Unit) -> Self[Node]
 
 pub struct HostOps[Node] {
   root_node : () -> Node
@@ -72,6 +74,7 @@ pub fn[Node, Model, Msg] MountedNativeRoot::export_state_json(Self[Node, Model, 
 pub fn[Node, Model, Msg] MountedNativeRoot::flush(Self[Node, Model, Msg]) -> Unit
 pub fn[Node : Eq, Model, Msg] MountedNativeRoot::frame_of(Self[Node, Model, Msg], Node) -> @Taffy.Rect?
 pub fn[Node, Model, Msg] MountedNativeRoot::has_active_animations(Self[Node, Model, Msg]) -> Bool
+pub fn[Node, Model, Msg] MountedNativeRoot::measure_content_size(Self[Node, Model, Msg], max_width~ : Double, max_height? : Double) -> (Double, Double)
 pub fn[Node, Model, Msg] MountedNativeRoot::model(Self[Node, Model, Msg]) -> Model
 pub fn[Node, Model, Msg, N] MountedNativeRoot::node_by_ref(Self[Node, Model, Msg], @Ui.ElemRef[N]) -> Node?
 pub fn[Node, Model, Msg] MountedNativeRoot::relayout(Self[Node, Model, Msg]) -> Unit

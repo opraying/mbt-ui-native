@@ -55,6 +55,26 @@ fn[Node] LayoutEngine::new(host : HostOps[Node]) -> LayoutEngine[Node] {
 }
 
 ///|
+fn[Node] apply_node_frame(
+  host : HostOps[Node],
+  live : LiveNode[Node],
+  x : Double,
+  y : Double,
+  w : Double,
+  h : Double,
+) -> Unit {
+  (host.set_frame)(live.node, x, y, w, h)
+  match live.kind {
+    Custom(name) =>
+      match host.custom_views.get(name) {
+        Some(spec) => (spec.set_frame)(live.node, x, y, w, h)
+        None => ()
+      }
+    _ => ()
+  }
+}
+
+///|
 fn[Node] step_frame_animations(
   host : HostOps[Node],
   engine : LayoutEngine[Node],
@@ -72,8 +92,9 @@ fn[Node] step_frame_animations(
     }
     anim.elapsed_ms += dt_ms
     if anim.duration_ms <= 0.0 || anim.elapsed_ms >= anim.duration_ms {
-      (host.set_frame)(
-        anim.live.node,
+      apply_node_frame(
+        host,
+        anim.live,
         anim.to.x,
         anim.to.y,
         anim.to.w,
@@ -98,7 +119,7 @@ fn[Node] step_frame_animations(
         anim.from.h + (anim.to.h - anim.from.h) * t,
         scale,
       )
-      (host.set_frame)(anim.live.node, x, y, w, h)
+      apply_node_frame(host, anim.live, x, y, w, h)
     }
   }
   for id in done_ids {
@@ -1164,8 +1185,9 @@ fn[Node] apply_rounded_frames(
                   }
                 _ => {
                   engine.active_frame_anims.remove(live.id)
-                  (host.set_frame)(
-                    live.node,
+                  apply_node_frame(
+                    host,
+                    live,
                     next_frame.x,
                     next_frame.y,
                     next_frame.w,
@@ -1283,8 +1305,9 @@ fn[Node] apply_scroll_sticky_headers(
       let is_pinned = desired_x > nat.x
       if child.last_frame != Some(next_rect) {
         child.last_frame = Some(next_rect)
-        (host.set_frame)(
-          child.node,
+        apply_node_frame(
+          host,
+          child,
           next_rect.x,
           next_rect.y,
           next_rect.w,
@@ -1308,8 +1331,9 @@ fn[Node] apply_scroll_sticky_headers(
       let is_pinned = desired_y > nat.y
       if child.last_frame != Some(next_rect) {
         child.last_frame = Some(next_rect)
-        (host.set_frame)(
-          child.node,
+        apply_node_frame(
+          host,
+          child,
           next_rect.x,
           next_rect.y,
           next_rect.w,
@@ -1374,16 +1398,32 @@ fn[Node] layout_scroll_subpass(
           }
           {
             ..rl,
-            display: if rl.display == DisplayNone { Flex } else { rl.display },
+            display: if rl.display == DisplayNone {
+              Flex
+            } else {
+              rl.display
+            },
             flex_direction: if horizontal {
-              if rl.flex_direction == RowReverse { RowReverse } else { Row }
+              if rl.flex_direction == RowReverse {
+                RowReverse
+              } else {
+                Row
+              }
             } else if rl.flex_direction == ColumnReverse {
               ColumnReverse
             } else {
               Column
             },
-            width: if horizontal { Auto } else { Length(inner_w) },
-            height: if horizontal { Length(inner_h) } else { Auto },
+            width: if horizontal {
+              Auto
+            } else {
+              Length(inner_w)
+            },
+            height: if horizontal {
+              Length(inner_h)
+            } else {
+              Auto
+            },
             padding: pad,
             margin: @Taffy.Edges::zero(),
             position: Relative,
@@ -1535,7 +1575,11 @@ fn[Node] layout_popover_subpass(
         Some(rl) =>
           {
             ..rl,
-            display: if rl.display == DisplayNone { Flex } else { rl.display },
+            display: if rl.display == DisplayNone {
+              Flex
+            } else {
+              rl.display
+            },
             width: match explicit_w {
               Some(w) => Length(w)
               None => Auto
@@ -1724,4 +1768,72 @@ fn[Node] run_layout_pass(
     measure_fn,
   )
   !engine.active_frame_anims.is_empty()
+}
+
+///|
+fn[Node] measure_content_size(
+  host : HostOps[Node],
+  engine : LayoutEngine[Node],
+  live_children : Array[LiveNode[Node]],
+  max_width : Double,
+  max_height : Double?,
+) -> (Double, Double) {
+  let safe_insets = (host.titlebar_safe_insets)()
+  let safe_changed = safe_insets != engine.last_safe_insets
+  let root_style : @Taffy.LayoutStyle = {
+    ..@Taffy.LayoutStyle::default(),
+    display: Flex,
+    flex_direction: Column,
+    align_items: Stretch,
+    width: Auto,
+    max_width: Length(max_width),
+    height: Auto,
+    max_height: match max_height {
+      Some(mh) => Length(mh)
+      None => Auto
+    },
+  }
+  engine.tree.set_style(engine.root_id, root_style)
+  engine.tree.cache_clear(engine.root_id)
+  for lid, live in engine.node_by_layout {
+    if live.kind.is_container() {
+      engine.tree.cache_clear(lid)
+      match live.sub_layout_id {
+        Some(sid) => engine.tree.cache_clear(sid)
+        None => ()
+      }
+    }
+  }
+  sync_styles_tree(
+    engine,
+    live_children,
+    Root,
+    false,
+    Stretch,
+    @Taffy.Edges::zero(),
+    true,
+    false,
+    safe_insets,
+    safe_changed,
+    true,
+  )
+  let measure_fn = make_measure_fn(host, engine)
+  let avail : @Taffy.SizeSpace = {
+    width: MaxContent,
+    height: match max_height {
+      Some(mh) => Definite(mh)
+      None => MaxContent
+    },
+  }
+  let box_ = engine.tree.compute_layout_with_measure(
+    engine.root_id,
+    avail,
+    measure_fn,
+  )
+  post_adjust_tree(engine, live_children, measure_fn)
+  for _lid, live in engine.node_by_layout {
+    live.style_dirty = true
+  }
+  engine.needs_layout = true
+  (box_.width.ceil(), box_.height.ceil())
 }

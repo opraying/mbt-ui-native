@@ -836,6 +836,8 @@ pub struct CustomViewSpec[Node] {
   create : () -> Node
   set_prop : (Node, NativeProp) -> Unit
   measure_leaf : (Node, Double?, Double?) -> (Double, Double)
+  set_frame : (Node, Double, Double, Double, Double) -> Unit
+  on_event : ((Node, NativeEvent) -> Unit)?
   destroy : (Node) -> Unit
 }
 
@@ -845,12 +847,16 @@ pub fn[Node] CustomViewSpec::make(
   create~ : () -> Node,
   set_prop? : (Node, NativeProp) -> Unit,
   measure_leaf? : (Node, Double?, Double?) -> (Double, Double),
+  set_frame? : (Node, Double, Double, Double, Double) -> Unit,
+  on_event? : (Node, NativeEvent) -> Unit,
   destroy? : (Node) -> Unit,
 ) -> CustomViewSpec[Node] {
   {
     create,
     set_prop: set_prop.unwrap_or(fn(_n, _p) { () }),
     measure_leaf: measure_leaf.unwrap_or(fn(_n, _w, _h) { (0.0, 0.0) }),
+    set_frame: set_frame.unwrap_or(fn(_n, _x, _y, _w, _h) { () }),
+    on_event,
     destroy: destroy.unwrap_or(fn(_n) { () }),
   }
 }

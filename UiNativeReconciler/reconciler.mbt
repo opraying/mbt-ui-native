@@ -391,8 +391,17 @@ fn[Node] ensure_node_listener(
   on_state_change : (LiveNode[Node]) -> Unit,
 ) -> Unit {
   let has_pan = live.pan_recognizer is Some(_)
+  let has_custom_on_event = match live.kind {
+    Custom(name) =>
+      match host.custom_views.get(name) {
+        Some(spec) => spec.on_event is Some(_)
+        None => false
+      }
+    _ => false
+  }
   let need_listener = live.has_events ||
     has_pan ||
+    has_custom_on_event ||
     live.tracked_states != 0U ||
     (live.kind.is_controlled() && live.has_controlled_prop) ||
     live.kind == Scroll
@@ -511,6 +520,18 @@ fn[Node] ensure_node_listener(
             )
           }
         }
+      }
+      match live.kind {
+        Custom(name) =>
+          match host.custom_views.get(name) {
+            Some(spec) =>
+              match spec.on_event {
+                Some(f) => f(live.node, ev)
+                None => ()
+              }
+            None => ()
+          }
+        _ => ()
       }
       match ev {
         Press => {
@@ -786,6 +807,7 @@ pub struct MountedNativeRoot[Node, Model, Msg] {
   priv send_fn : (Msg) -> Unit
   priv flush_fn : () -> Unit
   priv relayout_fn : () -> Unit
+  priv measure_content_size_fn : (Double, Double?) -> (Double, Double)
   priv advance_frame_fn : (Double) -> Bool
   priv configure_layout_anim_fn : (@UiNative.LayoutAnimationConfig) -> Unit
   priv has_active_anims_fn : () -> Bool
@@ -830,6 +852,19 @@ pub fn[Node, Model, Msg] MountedNativeRoot::relayout(
   self : MountedNativeRoot[Node, Model, Msg],
 ) -> Unit {
   (self.relayout_fn)()
+}
+
+///|
+/// Measure the intrinsic `(width, height)` of the mounted tree at `max_width`
+/// (and optional `max_height`) using `@Taffy.LayoutTree`, without mutating any
+/// native view frames. Useful for content-driven floating panels and popovers
+/// that resize their window to fit their content.
+pub fn[Node, Model, Msg] MountedNativeRoot::measure_content_size(
+  self : MountedNativeRoot[Node, Model, Msg],
+  max_width~ : Double,
+  max_height? : Double,
+) -> (Double, Double) {
+  (self.measure_content_size_fn)(max_width, max_height)
 }
 
 ///|
@@ -1271,8 +1306,13 @@ pub fn[Node, Props, Model, Msg] mount_root(
         Some(eng) => attach_layout_node(eng, live)
         None => ()
       }
-      if nkind == Scroll {
-        ensure_live_listener(live)
+      match nkind {
+        Scroll => ensure_live_listener(live)
+        Custom(name) =>
+          if host.custom_views.get(name) is Some(_) {
+            ensure_live_listener(live)
+          }
+        _ => ()
       }
       live
     },
@@ -1796,6 +1836,23 @@ pub fn[Node, Props, Model, Msg] mount_root(
     },
     flush_fn: do_flush,
     relayout_fn: do_relayout,
+    measure_content_size_fn: fn(max_width, max_height) {
+      if disposed.val {
+        return (0.0, 0.0)
+      }
+      do_flush()
+      match layout_engine {
+        Some(eng) =>
+          measure_content_size(
+            host,
+            eng,
+            root_live.children,
+            max_width,
+            max_height,
+          )
+        None => (max_width, max_height.unwrap_or(0.0))
+      }
+    },
     advance_frame_fn: do_advance_frame,
     configure_layout_anim_fn: fn(cfg) {
       match layout_engine {
