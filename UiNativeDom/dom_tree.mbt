@@ -265,12 +265,8 @@ fn DomNativeSurface::create_node(
           node.emit(Edit(v))
         }),
       )
-      node.subs.push(
-        inp.on("focus", fn(_ev) { node.emit(Focus(true)) }),
-      )
-      node.subs.push(
-        inp.on("blur", fn(_ev) { node.emit(Focus(false)) }),
-      )
+      node.subs.push(inp.on("focus", fn(_ev) { node.emit(Focus(true)) }))
+      node.subs.push(inp.on("blur", fn(_ev) { node.emit(Focus(false)) }))
       node.subs.push(
         inp.on("keydown", fn(ev) {
           let k_any = @JsRuntime.any(ev).get_prop("key")

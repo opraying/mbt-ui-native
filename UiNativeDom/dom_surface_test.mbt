@@ -434,29 +434,25 @@ test "DomNativeSurface apply_visuals renders per-side borders, shadow, typograph
     init=fn(ctx) { ctx.set(()) },
     update=fn(ctx, _msg) { ctx.set(()) },
     view=fn(_ctx, _) {
-      @UiNative.vstack(
-        class="p-2 gap-2",
-        testid="vroot",
-        [
-          @UiNative.box(
-            class="border-b-2 border-red-500 shadow-md overflow-hidden italic underline bg-white",
-            testid="vcard",
-            [@UiNative.label("styled")],
-          ),
-          @UiNative.text_field(
-            value="",
-            on_edit=fn(_) { () },
-            class="bg-white border border-slate-300 focus:text-blue-600 focus:border-green-500",
-            testid="vinput",
-          ),
-          @UiNativeSystem.button(
-            "Native",
-            on_press=(),
-            tint=@UiNative.ColorToken::Blue,
-            testid="vsys",
-          ),
-        ],
-      )
+      @UiNative.vstack(class="p-2 gap-2", testid="vroot", [
+        @UiNative.box(
+          class="border-b-2 border-red-500 shadow-md overflow-hidden italic underline bg-white",
+          testid="vcard",
+          [@UiNative.label("styled")],
+        ),
+        @UiNative.text_field(
+          value="",
+          on_edit=fn(_) { () },
+          class="bg-white border border-slate-300 focus:text-blue-600 focus:border-green-500",
+          testid="vinput",
+        ),
+        @UiNativeSystem.button(
+          "Native",
+          on_press=(),
+          tint=@UiNative.ColorToken::Blue,
+          testid="vsys",
+        ),
+      ])
     },
   )
   let (surface, mounted) = @UiNativeDom.mount(doc, container, comp, ())
@@ -530,21 +526,29 @@ test "P0-3: DomNativeSurface applies Tailwind layout, resets on class removal, a
     },
   )
   let (surface, mounted) = @UiNativeDom.mount(doc, container, comp, ())
-  let row_el = surface.element_of(surface.node_by_testid("tw-row").unwrap()).unwrap()
+  let row_el = surface
+    .element_of(surface.node_by_testid("tw-row").unwrap())
+    .unwrap()
   let row_style = row_el.as_any().get_prop("style")
   assert_eq(row_style.get_prop("display").to_string(), "flex")
   assert_eq(row_style.get_prop("flexDirection").to_string(), "row")
   assert_eq(row_style.get_prop("paddingTop").to_string(), "16px")
   assert_eq(row_style.get_prop("columnGap").to_string(), "12px")
 
-  let item_el = surface.element_of(surface.node_by_testid("tw-item").unwrap()).unwrap()
+  let item_el = surface
+    .element_of(surface.node_by_testid("tw-item").unwrap())
+    .unwrap()
   let item_style = item_el.as_any().get_prop("style")
   assert_eq(item_style.get_prop("flexGrow").to_string(), "1")
   let base_bg = item_style.get_prop("backgroundColor").to_string()
-  let ev_enter = @JsRuntime.from_entries([("type", @JsRuntime.any("pointerenter"))])
+  let ev_enter = @JsRuntime.from_entries([
+    ("type", @JsRuntime.any("pointerenter")),
+  ])
   ignore(item_el.as_any().call("dispatchEvent", [ev_enter]))
   assert_true(item_style.get_prop("backgroundColor").to_string() != base_bg)
-  let ev_leave = @JsRuntime.from_entries([("type", @JsRuntime.any("pointerleave"))])
+  let ev_leave = @JsRuntime.from_entries([
+    ("type", @JsRuntime.any("pointerleave")),
+  ])
   ignore(item_el.as_any().call("dispatchEvent", [ev_leave]))
   assert_eq(item_style.get_prop("backgroundColor").to_string(), base_bg)
 

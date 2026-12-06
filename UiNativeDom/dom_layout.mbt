@@ -57,6 +57,7 @@ fn DomNativeSurface::run_host_effect(
   }
 }
 
+///|
 fn dom_taffy_dim_css(d : @Taffy.Dimension) -> String {
   match d {
     Length(v) => "\{v}px"
@@ -171,12 +172,20 @@ fn DomNativeSurface::apply_layout(
       set_style(
         outer,
         "flexGrow",
-        if st.flex_grow > 0.0 { st.flex_grow.to_string() } else { "" },
+        if st.flex_grow > 0.0 {
+          st.flex_grow.to_string()
+        } else {
+          ""
+        },
       )
       set_style(
         outer,
         "flexShrink",
-        if st.flex_shrink != 1.0 { st.flex_shrink.to_string() } else { "" },
+        if st.flex_shrink != 1.0 {
+          st.flex_shrink.to_string()
+        } else {
+          ""
+        },
       )
       set_style(outer, "flexBasis", dom_taffy_dim_css(st.flex_basis))
       set_style(outer, "alignItems", dom_taffy_align_items_css(st.align_items))
@@ -188,19 +197,87 @@ fn DomNativeSurface::apply_layout(
           None => ""
         },
       )
-      set_style(outer, "justifyContent", dom_taffy_justify_css(st.justify_content))
+      set_style(
+        outer,
+        "justifyContent",
+        dom_taffy_justify_css(st.justify_content),
+      )
       let rg = if st.row_gap > 0.0 { st.row_gap } else { st.gap }
       let cg = if st.column_gap > 0.0 { st.column_gap } else { st.gap }
       set_style(outer, "rowGap", if rg > 0.0 { "\{rg}px" } else { "" })
       set_style(outer, "columnGap", if cg > 0.0 { "\{cg}px" } else { "" })
-      set_style(outer, "paddingTop", if st.padding.top > 0.0 { "\{st.padding.top}px" } else { "" })
-      set_style(outer, "paddingRight", if st.padding.right > 0.0 { "\{st.padding.right}px" } else { "" })
-      set_style(outer, "paddingBottom", if st.padding.bottom > 0.0 { "\{st.padding.bottom}px" } else { "" })
-      set_style(outer, "paddingLeft", if st.padding.left > 0.0 { "\{st.padding.left}px" } else { "" })
-      set_style(outer, "marginTop", if st.margin.top != 0.0 { "\{st.margin.top}px" } else { "" })
-      set_style(outer, "marginRight", if st.margin.right != 0.0 { "\{st.margin.right}px" } else { "" })
-      set_style(outer, "marginBottom", if st.margin.bottom != 0.0 { "\{st.margin.bottom}px" } else { "" })
-      set_style(outer, "marginLeft", if st.margin.left != 0.0 { "\{st.margin.left}px" } else { "" })
+      set_style(
+        outer,
+        "paddingTop",
+        if st.padding.top > 0.0 {
+          "\{st.padding.top}px"
+        } else {
+          ""
+        },
+      )
+      set_style(
+        outer,
+        "paddingRight",
+        if st.padding.right > 0.0 {
+          "\{st.padding.right}px"
+        } else {
+          ""
+        },
+      )
+      set_style(
+        outer,
+        "paddingBottom",
+        if st.padding.bottom > 0.0 {
+          "\{st.padding.bottom}px"
+        } else {
+          ""
+        },
+      )
+      set_style(
+        outer,
+        "paddingLeft",
+        if st.padding.left > 0.0 {
+          "\{st.padding.left}px"
+        } else {
+          ""
+        },
+      )
+      set_style(
+        outer,
+        "marginTop",
+        if st.margin.top != 0.0 {
+          "\{st.margin.top}px"
+        } else {
+          ""
+        },
+      )
+      set_style(
+        outer,
+        "marginRight",
+        if st.margin.right != 0.0 {
+          "\{st.margin.right}px"
+        } else {
+          ""
+        },
+      )
+      set_style(
+        outer,
+        "marginBottom",
+        if st.margin.bottom != 0.0 {
+          "\{st.margin.bottom}px"
+        } else {
+          ""
+        },
+      )
+      set_style(
+        outer,
+        "marginLeft",
+        if st.margin.left != 0.0 {
+          "\{st.margin.left}px"
+        } else {
+          ""
+        },
+      )
       set_style(outer, "width", dom_taffy_dim_css(st.width))
       set_style(outer, "height", dom_taffy_dim_css(st.height))
       set_style(outer, "minWidth", dom_taffy_dim_css(st.min_width))
@@ -242,11 +319,13 @@ fn DomNativeSurface::sync_tracked_listeners(
   let want_hover = node.hover_enabled ||
     (node.tracked_states & @UiNativeReconciler.TRACKED_STATE_HOVERED) != 0U
   let want_press = (
-    node.tracked_states & @UiNativeReconciler.TRACKED_STATE_PRESSED
-  ) != 0U
+      node.tracked_states & @UiNativeReconciler.TRACKED_STATE_PRESSED
+    ) !=
+    0U
   let want_focus = (
-    node.tracked_states & @UiNativeReconciler.TRACKED_STATE_FOCUSED
-  ) != 0U
+      node.tracked_states & @UiNativeReconciler.TRACKED_STATE_FOCUSED
+    ) !=
+    0U
   if want_hover {
     node.tracked_subs.push(
       el.on("pointerenter", fn(_ev) { node.emit(Hover(true)) }),
@@ -256,12 +335,8 @@ fn DomNativeSurface::sync_tracked_listeners(
     )
   }
   if want_press {
-    node.tracked_subs.push(
-      el.on("pointerdown", fn(_ev) { node.emit(PressIn) }),
-    )
-    node.tracked_subs.push(
-      el.on("pointerup", fn(_ev) { node.emit(PressOut) }),
-    )
+    node.tracked_subs.push(el.on("pointerdown", fn(_ev) { node.emit(PressIn) }))
+    node.tracked_subs.push(el.on("pointerup", fn(_ev) { node.emit(PressOut) }))
     node.tracked_subs.push(
       el.on("pointercancel", fn(_ev) { node.emit(PressOut) }),
     )
@@ -306,13 +381,21 @@ fn DomNativeSurface::viewport_size(
     1280.0
   } else {
     let v : Double = @JsRuntime.from_any(cw_any)
-    if v > 0.0 { v } else { 1280.0 }
+    if v > 0.0 {
+      v
+    } else {
+      1280.0
+    }
   }
   let h : Double = if @JsRuntime.is_nullish(ch_any) {
     820.0
   } else {
     let v : Double = @JsRuntime.from_any(ch_any)
-    if v > 0.0 { v } else { 820.0 }
+    if v > 0.0 {
+      v
+    } else {
+      820.0
+    }
   }
   (w, h, 1.0)
 }
