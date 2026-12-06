@@ -1,80 +1,151 @@
 ///|
+/// Shortlex-sorted `(symbol_name, freedesktop_icon_name)` table matching
+/// MoonBit's `String::compare` order. Verified by `icons_wbtest.mbt`.
+let gtk_sf_symbol_icons : ReadOnlyArray[(String, String)] = [
+  ("cpu", "computer-symbolic"),
+  ("doc", "text-x-generic-symbolic"),
+  ("eye", "view-reveal-symbolic"),
+  ("pin", "view-pin-symbolic"),
+  ("tag", "mail-label-symbolic"),
+  ("bell", "preferences-system-notifications-symbolic"),
+  ("bolt", "battery-full-charging-symbolic"),
+  ("gear", "emblem-system-symbolic"),
+  ("link", "insert-link-symbolic"),
+  ("lock", "changes-prevent-symbolic"),
+  ("moon", "weather-clear-night-symbolic"),
+  ("play", "media-playback-start-symbolic"),
+  ("plus", "list-add-symbolic"),
+  ("star", "starred-symbolic"),
+  ("stop", "media-playback-stop-symbolic"),
+  ("tray", "mail-inbox-symbolic"),
+  ("wifi", "network-wireless-symbolic"),
+  ("clock", "preferences-system-time-symbolic"),
+  ("globe", "network-workgroup-symbolic"),
+  ("heart", "emblem-favorite-symbolic"),
+  ("house", "go-home-symbolic"),
+  ("minus", "list-remove-symbolic"),
+  ("pause", "media-playback-pause-symbolic"),
+  ("trash", "user-trash-symbolic"),
+  ("xmark", "window-close-symbolic"),
+  ("folder", "folder-symbolic"),
+  ("pencil", "document-edit-symbolic"),
+  ("person", "avatar-default-symbolic"),
+  ("message", "user-available-symbolic"),
+  ("sun.max", "weather-clear-symbolic"),
+  ("arrow.up", "go-up-symbolic"),
+  ("bookmark", "user-bookmarks-symbolic"),
+  ("calendar", "x-office-calendar-symbolic"),
+  ("doc.text", "text-x-generic-symbolic"),
+  ("ellipsis", "view-more-symbolic"),
+  ("envelope", "mail-unread-symbolic"),
+  ("eye.fill", "view-reveal-symbolic"),
+  ("person.2", "system-users-symbolic"),
+  ("pin.fill", "view-pin-symbolic"),
+  ("sparkles", "emblem-default-symbolic"),
+  ("tag.fill", "mail-label-symbolic"),
+  ("terminal", "utilities-terminal-symbolic"),
+  ("bell.fill", "preferences-system-notifications-symbolic"),
+  ("bolt.fill", "battery-full-charging-symbolic"),
+  ("chart.bar", "utilities-system-monitor-symbolic"),
+  ("checklist", "view-list-symbolic"),
+  ("checkmark", "object-select-symbolic"),
+  ("eye.slash", "view-conceal-symbolic"),
+  ("gearshape", "emblem-system-symbolic"),
+  ("lock.fill", "changes-prevent-symbolic"),
+  ("lock.open", "changes-allow-symbolic"),
+  ("moon.fill", "weather-clear-night-symbolic"),
+  ("paperclip", "mail-attachment-symbolic"),
+  ("play.fill", "media-playback-start-symbolic"),
+  ("star.fill", "starred-symbolic"),
+  ("stop.fill", "media-playback-stop-symbolic"),
+  ("tray.fill", "mail-inbox-symbolic"),
+  ("tray.full", "mail-inbox-symbolic"),
+  ("arrow.down", "go-down-symbolic"),
+  ("arrow.left", "go-previous-symbolic"),
+  ("chevron.up", "go-up-symbolic"),
+  ("clock.fill", "preferences-system-time-symbolic"),
+  ("doc.on.doc", "edit-copy-symbolic"),
+  ("heart.fill", "emblem-favorite-symbolic"),
+  ("house.fill", "go-home-symbolic"),
+  ("memorychip", "computer-symbolic"),
+  ("pause.fill", "media-playback-pause-symbolic"),
+  ("trash.fill", "user-trash-symbolic"),
+  ("arrow.right", "go-next-symbolic"),
+  ("bubble.left", "user-available-symbolic"),
+  ("folder.fill", "folder-symbolic"),
+  ("info.circle", "dialog-information-symbolic"),
+  ("list.bullet", "view-list-symbolic"),
+  ("person.fill", "avatar-default-symbolic"),
+  ("plus.circle", "list-add-symbolic"),
+  ("chevron.down", "go-down-symbolic"),
+  ("chevron.left", "go-previous-symbolic"),
+  ("message.fill", "user-available-symbolic"),
+  ("minus.circle", "list-remove-symbolic"),
+  ("sidebar.left", "open-menu-symbolic"),
+  ("sun.max.fill", "weather-clear-symbolic"),
+  ("xmark.circle", "window-close-symbolic"),
+  ("bookmark.fill", "user-bookmarks-symbolic"),
+  ("chevron.right", "go-next-symbolic"),
+  ("doc.text.fill", "text-x-generic-symbolic"),
+  ("envelope.fill", "mail-unread-symbolic"),
+  ("person.2.fill", "system-users-symbolic"),
+  ("person.circle", "avatar-default-symbolic"),
+  ("speaker.slash", "audio-volume-muted-symbolic"),
+  ("chart.bar.fill", "utilities-system-monitor-symbolic"),
+  ("eye.slash.fill", "view-conceal-symbolic"),
+  ("gearshape.fill", "emblem-system-symbolic"),
+  ("lock.open.fill", "changes-allow-symbolic"),
+  ("speaker.wave.2", "audio-volume-high-symbolic"),
+  ("speaker.wave.3", "audio-volume-high-symbolic"),
+  ("wand.and.stars", "emblem-default-symbolic"),
+  ("arrow.clockwise", "view-refresh-symbolic"),
+  ("ellipsis.circle", "view-more-symbolic"),
+  ("magnifyingglass", "system-search-symbolic"),
+  ("square.grid.2x2", "view-grid-symbolic"),
+  ("checkmark.circle", "object-select-symbolic"),
+  ("doc.on.clipboard", "edit-copy-symbolic"),
+  ("info.circle.fill", "dialog-information-symbolic"),
+  ("plus.circle.fill", "list-add-symbolic"),
+  ("line.3.horizontal", "open-menu-symbolic"),
+  ("minus.circle.fill", "list-remove-symbolic"),
+  ("square.and.pencil", "document-edit-symbolic"),
+  ("xmark.circle.fill", "window-close-symbolic"),
+  ("questionmark.circle", "dialog-question-symbolic"),
+  ("slider.horizontal.3", "preferences-other-symbolic"),
+  ("square.and.arrow.up", "document-send-symbolic"),
+  ("tray.and.arrow.down", "document-save-symbolic"),
+  ("checkmark.circle.fill", "object-select-symbolic"),
+  ("square.and.arrow.down", "document-save-symbolic"),
+  ("exclamationmark.circle", "dialog-error-symbolic"),
+  ("exclamationmark.octagon", "dialog-error-symbolic"),
+  ("exclamationmark.triangle", "dialog-warning-symbolic"),
+  ("arrow.triangle.2.circlepath", "view-refresh-symbolic"),
+  ("exclamationmark.triangle.fill", "dialog-warning-symbolic"),
+  ("chevron.left.forwardslash.chevron.right", "utilities-terminal-symbolic"),
+]
+
+///|
 /// Map an SF Symbol name (or freedesktop icon name) to a GTK4 / Freedesktop
 /// icon theme name (`*-symbolic`). Already-freedesktop names are returned as-is.
 pub fn sf_symbol_to_icon_name(symbol : String) -> String {
-  match symbol {
-    "" => ""
-    // Navigation & actions
-    "plus" | "plus.circle" | "plus.circle.fill" => "list-add-symbolic"
-    "minus" | "minus.circle" | "minus.circle.fill" => "list-remove-symbolic"
-    "xmark" | "xmark.circle" | "xmark.circle.fill" => "window-close-symbolic"
-    "checkmark" | "checkmark.circle" | "checkmark.circle.fill" =>
-      "object-select-symbolic"
-    "chevron.left" | "arrow.left" => "go-previous-symbolic"
-    "chevron.right" | "arrow.right" => "go-next-symbolic"
-    "chevron.up" | "arrow.up" => "go-up-symbolic"
-    "chevron.down" | "arrow.down" => "go-down-symbolic"
-    "arrow.clockwise" | "arrow.triangle.2.circlepath" => "view-refresh-symbolic"
-    "magnifyingglass" => "system-search-symbolic"
-    "line.3.horizontal" | "sidebar.left" => "open-menu-symbolic"
-    "ellipsis" | "ellipsis.circle" => "view-more-symbolic"
-    "slider.horizontal.3" => "preferences-other-symbolic"
-    "gear" | "gearshape" | "gearshape.fill" => "emblem-system-symbolic"
-    // Documents, folders & editing
-    "doc" | "doc.text" | "doc.text.fill" => "text-x-generic-symbolic"
-    "doc.on.doc" | "doc.on.clipboard" => "edit-copy-symbolic"
-    "folder" | "folder.fill" => "folder-symbolic"
-    "trash" | "trash.fill" => "user-trash-symbolic"
-    "pencil" | "square.and.pencil" => "document-edit-symbolic"
-    "square.and.arrow.down" | "tray.and.arrow.down" => "document-save-symbolic"
-    "square.and.arrow.up" => "document-send-symbolic"
-    "paperclip" => "mail-attachment-symbolic"
-    "link" => "insert-link-symbolic"
-    "pin" | "pin.fill" => "view-pin-symbolic"
-    "bookmark" | "bookmark.fill" => "user-bookmarks-symbolic"
-    "star" | "star.fill" => "starred-symbolic"
-    "heart" | "heart.fill" => "emblem-favorite-symbolic"
-    "tag" | "tag.fill" => "mail-label-symbolic"
-    "tray" | "tray.fill" | "tray.full" => "mail-inbox-symbolic"
-    // Communication & status
-    "bell" | "bell.fill" => "preferences-system-notifications-symbolic"
-    "envelope" | "envelope.fill" => "mail-unread-symbolic"
-    "bubble.left" | "message" | "message.fill" => "user-available-symbolic"
-    "person" | "person.fill" | "person.circle" => "avatar-default-symbolic"
-    "person.2" | "person.2.fill" => "system-users-symbolic"
-    "info.circle" | "info.circle.fill" => "dialog-information-symbolic"
-    "exclamationmark.triangle" | "exclamationmark.triangle.fill" =>
-      "dialog-warning-symbolic"
-    "exclamationmark.circle" | "exclamationmark.octagon" =>
-      "dialog-error-symbolic"
-    "questionmark.circle" => "dialog-question-symbolic"
-    "lock" | "lock.fill" => "changes-prevent-symbolic"
-    "lock.open" | "lock.open.fill" => "changes-allow-symbolic"
-    "eye" | "eye.fill" => "view-reveal-symbolic"
-    "eye.slash" | "eye.slash.fill" => "view-conceal-symbolic"
-    // Media & controls
-    "play" | "play.fill" => "media-playback-start-symbolic"
-    "pause" | "pause.fill" => "media-playback-pause-symbolic"
-    "stop" | "stop.fill" => "media-playback-stop-symbolic"
-    "speaker.wave.2" | "speaker.wave.3" => "audio-volume-high-symbolic"
-    "speaker.slash" => "audio-volume-muted-symbolic"
-    "sun.max" | "sun.max.fill" => "weather-clear-symbolic"
-    "moon" | "moon.fill" => "weather-clear-night-symbolic"
-    "sparkles" | "wand.and.stars" => "emblem-default-symbolic"
-    "bolt" | "bolt.fill" => "battery-full-charging-symbolic"
-    "clock" | "clock.fill" => "preferences-system-time-symbolic"
-    "calendar" => "x-office-calendar-symbolic"
-    "globe" => "network-workgroup-symbolic"
-    "wifi" => "network-wireless-symbolic"
-    "house" | "house.fill" => "go-home-symbolic"
-    "terminal" | "chevron.left.forwardslash.chevron.right" =>
-      "utilities-terminal-symbolic"
-    "cpu" | "memorychip" => "computer-symbolic"
-    "chart.bar" | "chart.bar.fill" => "utilities-system-monitor-symbolic"
-    "list.bullet" | "checklist" => "view-list-symbolic"
-    "square.grid.2x2" => "view-grid-symbolic"
-    other => other
+  if symbol.is_empty() {
+    return ""
   }
+  let mut lo = 0
+  let mut hi = gtk_sf_symbol_icons.length()
+  while lo < hi {
+    let mid = lo + (hi - lo) / 2
+    let (k, v) = gtk_sf_symbol_icons[mid]
+    let cmp = symbol.compare(k)
+    if cmp == 0 {
+      return v
+    } else if cmp < 0 {
+      hi = mid
+    } else {
+      lo = mid + 1
+    }
+  }
+  symbol
 }
 
 ///|

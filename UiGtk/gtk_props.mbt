@@ -74,10 +74,18 @@ fn GtkSurface::set_prop(
   id : Int32,
   prop : @UiNativeReconciler.NativeProp,
 ) -> Unit {
-  let node = match self.nodes.get(id) {
-    Some(n) => n
-    None => return
-  }
+  guard self.nodes.get(id) is Some(node) else { return }
+  self.apply_prop_to_node(id, node, prop)
+}
+
+///|
+#inline(never)
+fn GtkSurface::apply_prop_to_node(
+  self : GtkSurface,
+  id : Int32,
+  node : GtkNode,
+  prop : @UiNativeReconciler.NativeProp,
+) -> Unit {
   let outer = node.outer_widget()
   match prop {
     Padding(insets) =>
@@ -624,6 +632,17 @@ fn GtkSurface::apply_visuals(
   _patch : @FabricStyle.VisualPatch,
 ) -> Unit {
   guard self.nodes.get(id) is Some(node) else { return }
+  self.apply_visuals_to_node(id, node, visuals)
+}
+
+///|
+#inline(never)
+fn GtkSurface::apply_visuals_to_node(
+  self : GtkSurface,
+  id : Int32,
+  node : GtkNode,
+  visuals : @FabricStyle.NodeVisuals,
+) -> Unit {
   let w = node.outer_widget()
   w.set_visible(!visuals.view.hidden)
   let op = if visuals.view.opacity < 0.0 {

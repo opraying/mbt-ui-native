@@ -202,24 +202,54 @@ fn new_gtk_node(widget : GtkWidgetKind) -> GtkNode {
 }
 
 ///|
+let gtk_gdk_key_names : ReadOnlyArray[(String, String)] = [
+  ("Up", "ArrowUp"),
+  ("End", "End"),
+  ("Tab", "Tab"),
+  ("Down", "ArrowDown"),
+  ("Home", "Home"),
+  ("Left", "ArrowLeft"),
+  ("KP_Up", "ArrowUp"),
+  ("Right", "ArrowRight"),
+  ("space", " "),
+  ("Delete", "Delete"),
+  ("Escape", "Escape"),
+  ("KP_End", "End"),
+  ("Return", "Enter"),
+  ("KP_Down", "ArrowDown"),
+  ("KP_Home", "Home"),
+  ("KP_Left", "ArrowLeft"),
+  ("Page_Up", "PageUp"),
+  ("KP_Enter", "Enter"),
+  ("KP_Right", "ArrowRight"),
+  ("BackSpace", "Backspace"),
+  ("ISO_Enter", "Enter"),
+  ("KP_Delete", "Delete"),
+  ("Page_Down", "PageDown"),
+  ("ISO_Left_Tab", "Tab"),
+]
+
+///|
 fn normalize_gdk_key_name(keyval : UInt32) -> String {
   match @Gdk.keyval_name(keyval) {
-    Some("Return") | Some("KP_Enter") | Some("ISO_Enter") => "Enter"
-    Some("Escape") => "Escape"
-    Some("Tab") | Some("ISO_Left_Tab") => "Tab"
-    Some("BackSpace") => "Backspace"
-    Some("Delete") | Some("KP_Delete") => "Delete"
-    Some("Up") | Some("KP_Up") => "ArrowUp"
-    Some("Down") | Some("KP_Down") => "ArrowDown"
-    Some("Left") | Some("KP_Left") => "ArrowLeft"
-    Some("Right") | Some("KP_Right") => "ArrowRight"
-    Some("Home") | Some("KP_Home") => "Home"
-    Some("End") | Some("KP_End") => "End"
-    Some("Page_Up") => "PageUp"
-    Some("Page_Down") => "PageDown"
-    Some("space") => " "
-    Some(name) => name
     None => ""
+    Some(name) => {
+      let mut lo = 0
+      let mut hi = gtk_gdk_key_names.length()
+      while lo < hi {
+        let mid = lo + (hi - lo) / 2
+        let (k, v) = gtk_gdk_key_names[mid]
+        let cmp = name.compare(k)
+        if cmp == 0 {
+          return v
+        } else if cmp < 0 {
+          hi = mid
+        } else {
+          lo = mid + 1
+        }
+      }
+      name
+    }
   }
 }
 
