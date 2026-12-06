@@ -10,6 +10,71 @@ fn Win32Surface::set_window_title(self : Win32Surface, title : String) -> Unit {
 }
 
 ///|
+#inline(never)
+fn Win32Surface::effect_focus_node(
+  self : Win32Surface,
+  id : Int32,
+  node : Win32Node,
+) -> String {
+  match node.widget {
+    WTextField(c) | WSearchField(c) | WButton(c) | WMenuButton(c) =>
+      c.set_focus()
+    _ => win32_focus_hwnd(node.outer_hwnd())
+  }
+  self.focused_node = Some(id)
+  "true"
+}
+
+///|
+#inline(never)
+fn win32_effect_set_selection(node : Win32Node, arg : String) -> String {
+  let parts : Array[StringView] = []
+  for p in arg.split(",") {
+    parts.push(p)
+  }
+  if parts.length() != 2 {
+    return "false"
+  }
+  match
+    (
+      @UiNative.parse_double_wire(parts[0]),
+      @UiNative.parse_double_wire(parts[1]),
+    ) {
+    (Some(s), Some(e)) => {
+      let start = s.to_int().max(0)
+      let end = e.to_int().max(start)
+      match node.widget {
+        WTextField(c) | WSearchField(c) => {
+          c.set_selection(start, end)
+          "true"
+        }
+        _ => "false"
+      }
+    }
+    _ => "false"
+  }
+}
+
+///|
+#inline(never)
+fn win32_effect_clear_text(node : Win32Node) -> String {
+  match node.widget {
+    WTextField(c) | WSearchField(c) => {
+      let prev = node.syncing
+      node.syncing = true
+      node.text = ""
+      c.set_text("") catch {
+        _ => ()
+      }
+      node.syncing = prev
+      node.emit(Edit(""))
+      "true"
+    }
+    _ => "false"
+  }
+}
+
+///|
 fn Win32Surface::run_host_effect(
   self : Win32Surface,
   kind : String,
@@ -71,15 +136,8 @@ fn Win32Surface::run_host_effect(
       match target {
         Some(id) =>
           match self.nodes.get(id) {
-            Some(node) if !node.disposed => {
-              match node.widget {
-                WTextField(c) | WSearchField(c) | WButton(c) | WMenuButton(c) =>
-                  c.set_focus()
-                _ => win32_focus_hwnd(node.outer_hwnd())
-              }
-              self.focused_node = Some(id)
-              "true"
-            }
+            Some(node) if !node.disposed =>
+              self.effect_focus_node(id, node)
             _ => "false"
           }
         None => "false"
@@ -93,34 +151,8 @@ fn Win32Surface::run_host_effect(
       match target {
         Some(id) =>
           match self.nodes.get(id) {
-            Some(node) if !node.disposed => {
-              let parts : Array[StringView] = []
-              for p in arg.split(",") {
-                parts.push(p)
-              }
-              if parts.length() == 2 {
-                match
-                  (
-                    @UiNative.parse_double_wire(parts[0]),
-                    @UiNative.parse_double_wire(parts[1]),
-                  ) {
-                  (Some(s), Some(e)) => {
-                    let start = s.to_int().max(0)
-                    let end = e.to_int().max(start)
-                    match node.widget {
-                      WTextField(c) | WSearchField(c) => {
-                        c.set_selection(start, end)
-                        "true"
-                      }
-                      _ => "false"
-                    }
-                  }
-                  _ => "false"
-                }
-              } else {
-                "false"
-              }
-            }
+            Some(node) if !node.disposed =>
+              win32_effect_set_selection(node, arg)
             _ => "false"
           }
         None => "false"
@@ -129,21 +161,7 @@ fn Win32Surface::run_host_effect(
       match target {
         Some(id) =>
           match self.nodes.get(id) {
-            Some(node) if !node.disposed =>
-              match node.widget {
-                WTextField(c) | WSearchField(c) => {
-                  let prev = node.syncing
-                  node.syncing = true
-                  node.text = ""
-                  c.set_text("") catch {
-                    _ => ()
-                  }
-                  node.syncing = prev
-                  node.emit(Edit(""))
-                  "true"
-                }
-                _ => "false"
-              }
+            Some(node) if !node.disposed => win32_effect_clear_text(node)
             _ => "false"
           }
         None => "false"

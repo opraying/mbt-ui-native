@@ -3,6 +3,23 @@
 // ---------------------------------------------------------------------------
 
 ///|
+#inline(never)
+fn win32_node_visible_text(node : Win32Node) -> String {
+  match node.widget {
+    WLabel(_) | WParagraph(_) | WTextField(_) | WSearchField(_) => node.text
+    WIcon(_) => sf_symbol_to_unicode_fallback(node.symbol)
+    WButton(_) | WMenuButton(_) | WPopover(_, _) => node.title
+    WCheckbox(_, _) | WSwitch(_, _) =>
+      if !node.title.is_empty() {
+        node.title
+      } else {
+        node.text
+      }
+    _ => node.text
+  }
+}
+
+///|
 /// Return the visible text or title of the widget matching `testid`.
 pub fn Win32Surface::text_by_testid(
   self : Win32Surface,
@@ -11,16 +28,7 @@ pub fn Win32Surface::text_by_testid(
   match self.testids.get(testid) {
     Some(id) =>
       match self.nodes.get(id) {
-        Some(node) if !node.disposed =>
-          match node.widget {
-            WLabel(_) | WParagraph(_) | WTextField(_) | WSearchField(_) =>
-              Some(node.text)
-            WIcon(_) => Some(sf_symbol_to_unicode_fallback(node.symbol))
-            WButton(_) | WMenuButton(_) | WPopover(_, _) => Some(node.title)
-            WCheckbox(_, _) | WSwitch(_, _) =>
-              Some(if !node.title.is_empty() { node.title } else { node.text })
-            _ => Some(node.text)
-          }
+        Some(node) if !node.disposed => Some(win32_node_visible_text(node))
         _ => None
       }
     None => None

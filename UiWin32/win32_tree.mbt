@@ -223,7 +223,7 @@ fn Win32Surface::create_node(
         None => WPanel(0UL)
       }
     }
-    TextField => {
+    TextField | SearchField => {
       let edit_opt : @Winuser.Control? = Some(
         self.window.add_edit(
           text="",
@@ -258,46 +258,12 @@ fn Win32Surface::create_node(
         _ => None
       }
       match edit_opt {
-        Some(ed) => WTextField(ed)
-        None => WPanel(0UL)
-      }
-    }
-    SearchField => {
-      let edit_opt : @Winuser.Control? = Some(
-        self.window.add_edit(
-          text="",
-          on_change=fn(s) {
-            match self.nodes.get(id) {
-              Some(n) if !n.syncing => {
-                n.text = s
-                n.emit(Edit(s))
-              }
-              _ => ()
-            }
-          },
-          on_submit=fn() {
-            match self.nodes.get(id) {
-              Some(n) => n.emit(KeyDown("Enter"))
-              None => ()
-            }
-          },
-          on_focus_change=fn(focused) {
-            if focused {
-              self.focused_node = Some(id)
-            } else if self.focused_node == Some(id) {
-              self.focused_node = None
-            }
-            match self.nodes.get(id) {
-              Some(n) => n.emit(Focus(focused))
-              None => ()
-            }
-          },
-        ),
-      ) catch {
-        _ => None
-      }
-      match edit_opt {
-        Some(ed) => WSearchField(ed)
+        Some(ed) =>
+          if kind == SearchField {
+            WSearchField(ed)
+          } else {
+            WTextField(ed)
+          }
         None => WPanel(0UL)
       }
     }

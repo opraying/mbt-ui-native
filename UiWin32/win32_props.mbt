@@ -189,10 +189,18 @@ fn Win32Surface::set_prop(
   id : Int32,
   prop : @UiNativeReconciler.NativeProp,
 ) -> Unit {
-  let node = match self.nodes.get(id) {
-    Some(n) if !n.disposed => n
-    _ => return
-  }
+  guard self.nodes.get(id) is Some(node) && !node.disposed else { return }
+  self.apply_prop_to_node(id, node, prop)
+}
+
+///|
+#inline(never)
+fn Win32Surface::apply_prop_to_node(
+  self : Win32Surface,
+  id : Int32,
+  node : Win32Node,
+  prop : @UiNativeReconciler.NativeProp,
+) -> Unit {
   match node.widget {
     WCustom(name, custom_id) =>
       match self.custom_views.get(name) {
@@ -623,6 +631,16 @@ fn Win32Surface::apply_visuals(
   _patch : @FabricStyle.VisualPatch,
 ) -> Unit {
   guard self.nodes.get(id) is Some(node) else { return }
+  self.apply_visuals_to_node(node, visuals)
+}
+
+///|
+#inline(never)
+fn Win32Surface::apply_visuals_to_node(
+  self : Win32Surface,
+  node : Win32Node,
+  visuals : @FabricStyle.NodeVisuals,
+) -> Unit {
   node.chrome_mode = visuals.chrome_mode
   node.hidden = visuals.view.hidden
   let op = clamp_double(visuals.view.opacity, 0.0, 1.0)
