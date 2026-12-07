@@ -87,6 +87,7 @@ pub fn[Node, Model, Msg] MountedNativeRoot::set_dark_mode(Self[Node, Model, Msg]
 pub fn[Node, Model, Msg] MountedNativeRoot::set_design_system(Self[Node, Model, Msg], @TailwindTokens.DesignSystemSpec) -> Unit
 pub fn[Node, Model, Msg] MountedNativeRoot::set_reduce_motion(Self[Node, Model, Msg], Bool) -> Unit
 pub fn[Node, Model, Msg] MountedNativeRoot::set_rtl(Self[Node, Model, Msg], Bool) -> Unit
+pub fn[Node, Model, Msg] MountedNativeRoot::set_safe_area(Self[Node, Model, Msg], @UiNative.Insets) -> Unit
 pub fn[Node, Model, Msg] MountedNativeRoot::set_window_active(Self[Node, Model, Msg], Bool) -> Unit
 pub async fn[Node, Model, Msg] MountedNativeRoot::settle(Self[Node, Model, Msg], budget? : Int32) -> Unit
 

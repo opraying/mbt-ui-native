@@ -418,6 +418,20 @@ test "live UIKitSurface E2E across all NativeKinds, effects, DeviceHub, and Reti
     Some(data) => assert_true(data.length() > 100UL)
     None => abort("expected PNG data at /tmp/uikit_surface_unit_test.png")
   }
+  match
+    @UIKit.UIImage::image_with_contents_of_file(
+      "/tmp/uikit_surface_unit_test.png",
+    ) {
+    Some(captured_img) =>
+      match captured_img.to_rgba_bytes() {
+        Some((pw, ph, rgba)) => {
+          assert_true(pw > 0 && ph > 0)
+          assert_eq(rgba.length(), (pw * ph * 4).to_int())
+        }
+        None => abort("expected RGBA bytes from UIImage::to_rgba_bytes")
+      }
+    None => abort("expected UIImage from /tmp/uikit_surface_unit_test.png")
+  }
 
   root.dispose()
   surface.close()
@@ -469,6 +483,9 @@ test "UI-P0-2, UI-P1-1 & UI-P1-3: UIKit dark:* sync, VisualPatch incremental upd
       @UiNative.vstack(class="p-4", [
         @UiNative.box(class=card_cls, testid="uk-vp-card", [
           @UiNative.label("Italic Mono", class=lbl_cls, testid="uk-vp-lbl"),
+        ]),
+        @UiNative.box(class="pt-safe pb-safe px-safe", testid="uk-safe-box", [
+          @UiNative.box(class="h-6 w-20", testid="uk-safe-inner", []),
         ]),
       ])
     },
@@ -568,6 +585,30 @@ test "UI-P0-2, UI-P1-1 & UI-P1-3: UIKit dark:* sync, VisualPatch incremental upd
   )
   assert_false(hub.state().keyboard.visible)
   assert_eq(hub.state().keyboard.height, 0.0)
+
+  // 5. Live UIView::on_safe_area_change syncs DeviceHub -> FabricStyle (pt-safe/pb-safe/px-safe)
+  //    and exercises UIColor::with_cg_color & UITraitSnapshot without Perceus UAF
+  @UIKit.UIColor::separator_color().with_cg_color(fn(cg) {
+    card_layer.set_border_color(Some(cg))
+  })
+  let trait_snap = card_view.trait_snapshot()
+  assert_true(trait_snap.display_scale > 0.0)
+  match win.root_view_controller() {
+    Some(vc) => {
+      vc.set_additional_safe_area_insets(
+        @UIKit.UIEdgeInsets::new(47.0, 12.0, 34.0, 16.0),
+      )
+      win.as_uiview().layout_if_needed()
+      assert_true(hub.state().safe_area.top >= 47.0)
+      assert_true(hub.state().safe_area.left >= 12.0)
+      assert_true(hub.state().safe_area.bottom >= 34.0)
+      assert_true(hub.state().safe_area.right >= 16.0)
+      let safe_inner_fr = surface.frame_by_testid("uk-safe-inner").unwrap()
+      assert_true(safe_inner_fr.x >= 12.0)
+      assert_true(safe_inner_fr.y >= 47.0)
+    }
+    None => abort("expected root_view_controller on UIWindow")
+  }
 
   surface.set_appearance(None)
   root.dispose()

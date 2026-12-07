@@ -227,13 +227,15 @@ fn UIKitSurface::set_prop(
       }
     Value(v) =>
       match node.field {
-        Some(tf) if node.kind == TextField || node.kind == SearchField =>
-          if !has_active_ime_marked_text(tf) && tf.text().unwrap_or("") != v {
-            node.applying.val = true
+        Some(tf) if node.kind == TextField || node.kind == SearchField => {
+          node.applying.val = true
+          if tf.set_text_unless_composing(v) {
             node.last_text_value = v
-            tf.set_text(Some(@Foundation.NSString::of(v)))
-            node.applying.val = false
+          } else if !is_uikit_available() {
+            node.last_text_value = v
           }
+          node.applying.val = false
+        }
         _ => ()
       }
     NumValue(v) => {

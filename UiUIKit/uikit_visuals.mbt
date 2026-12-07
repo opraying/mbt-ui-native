@@ -79,15 +79,12 @@ fn UIKitSurface::apply_node_chrome(
   clear_uikit_border_layers(node)
   let want_border = node.has_border || node.kind == Popover
   if want_border {
-    let (sr, sg, sb, sa) = if self.is_dark_mode() {
-      (84.0 / 255.0, 84.0 / 255.0, 88.0 / 255.0, 0.60)
-    } else {
-      (60.0 / 255.0, 60.0 / 255.0, 67.0 / 255.0, 0.29)
-    }
     layer.set_border_width(1.0)
-    match @CoreGraphics.cg_color_srgb(sr, sg, sb, sa) {
-      Some(cg) => cg.with_raw(fn(raw) { layer.set_border_color(Some(raw)) })
-      None => layer.set_border_color(None)
+    if is_uikit_available() {
+      let sep = @UIKit.UIColor::separator_color().resolved_color_with_trait_collection(
+        self.root_view.as_uitraitenvironment().trait_collection(),
+      )
+      sep.with_cg_color(fn(cg) { layer.set_border_color(Some(cg)) })
     }
   } else {
     layer.set_border_width(0.0)

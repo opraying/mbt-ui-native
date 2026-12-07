@@ -224,12 +224,6 @@ fn is_filled_button_variant(variant : String) -> Bool {
 }
 
 ///|
-fn has_active_ime_marked_text(tf : @UIKit.UITextField) -> Bool {
-  guard is_uikit_available() else { return false }
-  tf.as_uitextinput().marked_text_range() is Some(_)
-}
-
-///|
 fn uikit_image_logical_size_from_metrics(
   size_w : Double,
   size_h : Double,

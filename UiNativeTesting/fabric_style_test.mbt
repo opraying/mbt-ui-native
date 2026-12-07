@@ -422,10 +422,9 @@ test "UI-P0-1: variable dt_ms frame pacing handles 120Hz ProMotion, clamping, an
     init=fn(ctx) { ctx.set(()) },
     update=fn(ctx, _msg) { ctx.set(()) },
     view=fn(_ctx, _m) {
-      @UiNative.bind_anim_style(
-        @UiNative.box(testid="dt-box", []),
-        translate_x=fn() { av.get() },
-      )
+      @UiNative.bind_anim_style(@UiNative.box(testid="dt-box", []), translate_x=fn() {
+        av.get()
+      })
     },
   )
   let root = @UiNativeReconciler.mount_root(
@@ -485,5 +484,107 @@ test "UI-P0-1: variable dt_ms frame pacing handles 120Hz ProMotion, clamping, an
   cb_b2(5000.0)
   assert_true((200.0 - av.get() - 16.6666667).abs() < 1.0e-3)
   av.stop()
+  root.dispose()
+}
+
+///|
+test "FabricStyle safe-area padding utilities (p-safe/pt-safe/pb-safe/px-safe/ps-safe/pe-safe) sync via DeviceHub and MountedNativeRoot" {
+  let init_safe = @UiNative.Insets::make(
+    top=59.0,
+    right=0.0,
+    bottom=34.0,
+    left=0.0,
+  )
+  let hub = @UiNative.DeviceHub::new(initial={
+    ..@UiNative.DeviceState::default(),
+    safe_area: init_safe,
+  })
+  let observed_safe : Array[@UiNative.Insets] = []
+  let comp : @Ui.UiComp[Unit, Unit, @UiNative.Insets, @Ui.NoEnv] = @Ui.UiComp::make(
+    "FabricSafeArea",
+    init=fn(ctx) { ctx.set(()) },
+    update=fn(ctx, ins) {
+      observed_safe.push(ins)
+      ctx.set(())
+    },
+    subscriptions=fn(_m, _p) { [hub.safe_area_sub(fn(ins) { ins })] },
+    view=fn(_ctx, _m) {
+      @UiNative.vstack(class="items-start", [
+        @UiNative.box(class="px-4 py-3 pt-safe", testid="sa-hdr", [
+          @UiNative.box(class="h-6 w-20", testid="sa-hdr-child", []),
+        ]),
+        @UiNative.box(class="p-2 p-safe", testid="sa-all", [
+          @UiNative.box(class="h-6 w-20", testid="sa-all-child", []),
+        ]),
+        @UiNative.box(class="ps-safe", testid="sa-start", [
+          @UiNative.box(class="h-6 w-20", testid="sa-start-child", []),
+        ]),
+        @UiNative.box(class="pe-safe", testid="sa-end", [
+          @UiNative.box(class="h-6 w-20", testid="sa-end-child", []),
+        ]),
+      ])
+    },
+  )
+  let host = @UiNativeTesting.MockNativeHost::new()
+  let root = @UiNativeReconciler.mount_root(
+    host.host_ops(),
+    comp,
+    (),
+    device=hub,
+  )
+  let hdr_id = host.node_by_testid("sa-hdr").unwrap()
+  let hdr_child_id = host.node_by_testid("sa-hdr-child").unwrap()
+  let all_id = host.node_by_testid("sa-all").unwrap()
+  let all_child_id = host.node_by_testid("sa-all-child").unwrap()
+  let start_id = host.node_by_testid("sa-start").unwrap()
+  let start_child_id = host.node_by_testid("sa-start-child").unwrap()
+  let end_id = host.node_by_testid("sa-end").unwrap()
+  let end_child_id = host.node_by_testid("sa-end-child").unwrap()
+
+  // Initial portrait safe area (top=59, bottom=34)
+  let hdr_f0 = root.frame_of(hdr_id).unwrap()
+  let hdr_c0 = root.frame_of(hdr_child_id).unwrap()
+  assert_eq(hdr_c0.x, 16.0)
+  assert_eq(hdr_c0.y, 71.0)
+  assert_eq(hdr_f0.h, 107.0)
+  let all_f0 = root.frame_of(all_id).unwrap()
+  let all_c0 = root.frame_of(all_child_id).unwrap()
+  assert_eq(all_c0.x, 8.0)
+  assert_eq(all_c0.y, 67.0)
+  assert_eq(all_f0.h, 133.0)
+
+  // Rotate to landscape Dynamic Island on left (top=0, right=12, bottom=21, left=59)
+  let landscape = @UiNative.Insets::make(
+    top=0.0,
+    right=12.0,
+    bottom=21.0,
+    left=59.0,
+  )
+  hub.set_safe_area(landscape)
+  assert_eq(observed_safe.length(), 1)
+  assert_eq(observed_safe[0], landscape)
+  let hdr_c1 = root.frame_of(hdr_child_id).unwrap()
+  assert_eq(hdr_c1.y, 12.0)
+  let all_c1 = root.frame_of(all_child_id).unwrap()
+  assert_eq(all_c1.x, 67.0)
+  assert_eq(all_c1.y, 8.0)
+  assert_eq(root.frame_of(start_id).unwrap().w, 139.0)
+  assert_eq(root.frame_of(start_child_id).unwrap().x, 59.0)
+  assert_eq(root.frame_of(end_id).unwrap().w, 92.0)
+  assert_eq(root.frame_of(end_child_id).unwrap().x, 0.0)
+
+  // Switch to RTL: ps-safe moves to right (12pt), pe-safe moves to left (59pt)
+  hub.set_layout_direction(Rtl)
+  assert_eq(root.frame_of(start_id).unwrap().w, 92.0)
+  assert_eq(root.frame_of(end_id).unwrap().w, 139.0)
+
+  // Direct MountedNativeRoot::set_safe_area override (negative values clamped to 0)
+  root.set_safe_area(
+    @UiNative.Insets::make(top=24.0, right=-5.0, bottom=10.0, left=0.0),
+  )
+  assert_eq(root.frame_of(hdr_child_id).unwrap().y, 36.0)
+  assert_eq(root.frame_of(all_child_id).unwrap().x, 8.0)
+  assert_eq(root.frame_of(all_child_id).unwrap().y, 32.0)
+
   root.dispose()
 }

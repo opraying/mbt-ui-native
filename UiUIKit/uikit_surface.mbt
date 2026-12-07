@@ -122,7 +122,7 @@ pub struct UIKitSurface {
   priv custom_views : Map[String, @UiNativeReconciler.CustomViewSpec[Int32]]
   priv mut share_handler : ((String) -> Bool)?
   priv mut device_hub : @UiNative.DeviceHub?
-  priv env_listeners : Array[(Bool, Bool) -> Unit]
+  priv env_listeners : Array[(Bool, Bool, Bool, @UiNative.Insets) -> Unit]
   priv mut style_sub_attached : Bool
   priv window_subs : Array[@Objc2Runtime.Subscription]
   priv mut closed : Bool
@@ -369,10 +369,17 @@ fn UIKitSurface::notify_env_change(self : UIKitSurface) -> Unit {
   if self.closed {
     return
   }
-  let dark = self.is_dark_mode()
+  let snap = self.root_view.trait_snapshot()
+  let dark = match self.appearance_override {
+    Some(d) => d
+    None => snap.is_dark
+  }
   let reduce = @UIKit.is_reduce_motion_enabled()
+  let safe = insets_from_ui_edge_insets(
+    self.root_view.safe_area_insets_or_zero(),
+  )
   for cb in self.env_listeners {
-    cb(dark, reduce)
+    cb(dark, reduce, snap.is_rtl, safe)
   }
 }
 
@@ -382,14 +389,23 @@ fn UIKitSurface::ensure_env_observers(self : UIKitSurface) -> Unit {
     return
   }
   self.style_sub_attached = true
-  let style_sub = self.root_view.on_user_interface_style_change(fn(_v) {
-    if !self.closed {
-      self.refresh_all_chrome()
-      self.sync_device_hub()
-      self.notify_env_change()
-    }
-  })
-  self.window_subs.push(style_sub)
+  self.window_subs.push(
+    self.root_view.on_trait_changes(fn(_v, _snap) {
+      if !self.closed {
+        self.refresh_all_chrome()
+        self.sync_device_hub()
+        self.notify_env_change()
+      }
+    }),
+  )
+  self.window_subs.push(
+    self.root_view.on_safe_area_change(fn(_edge) {
+      if !self.closed {
+        self.sync_device_hub()
+        self.notify_env_change()
+      }
+    }),
+  )
   let center = @Foundation.NSNotificationCenter::default_center()
   self.window_subs.push(
     center.on_notification(
@@ -457,16 +473,7 @@ pub fn UIKitSurface::attach_device_hub(
 fn UIKitSurface::is_dark_mode(self : UIKitSurface) -> Bool {
   match self.appearance_override {
     Some(d) => d
-    None =>
-      if is_uikit_available() {
-        self.root_view
-        .as_uitraitenvironment()
-        .trait_collection()
-        .user_interface_style() ==
-        @UIKit.UIUserInterfaceStyle::dark()
-      } else {
-        false
-      }
+    None => self.root_view.trait_snapshot().is_dark
   }
 }
 
@@ -474,15 +481,18 @@ fn UIKitSurface::is_dark_mode(self : UIKitSurface) -> Bool {
 fn UIKitSurface::sync_device_hub(self : UIKitSurface) -> Unit {
   guard self.device_hub is Some(hub) else { return }
   let (w, h, scale) = self.viewport_size()
+  let snap = self.root_view.trait_snapshot()
   hub.set_dimensions({ width: w, height: h, scale, })
   hub.set_safe_area(
     insets_from_ui_edge_insets(self.root_view.safe_area_insets_or_zero()),
   )
   hub.set_color_scheme(if self.is_dark_mode() { Dark } else { Light })
+  hub.set_layout_direction(if snap.is_rtl { Rtl } else { Ltr })
   hub.set_status_bar_style(self.status_bar_style)
   hub.set_accessibility({
     ..hub.state().accessibility,
     reduce_motion: @UIKit.is_reduce_motion_enabled(),
+    high_contrast: snap.high_contrast,
   })
 }
 

@@ -449,11 +449,8 @@ pub fn UIKitSurface::capture_window_png(
   let scale = if win_scale > 1.0 {
     win_scale
   } else {
-    let trait_scale = self.root_view
-      .as_uitraitenvironment()
-      .trait_collection()
-      .display_scale()
-    if trait_scale > 0.0 {
+    let trait_scale = self.root_view.trait_snapshot().display_scale
+    if trait_scale > 1.0 {
       trait_scale
     } else {
       2.0
@@ -470,11 +467,9 @@ pub fn UIKitSurface::capture_window_png(
       after_screen_updates=true,
     )
     if !ok {
-      let renderer_ctx = ctx.as_uigraphicsrenderercontext()
-      let cg = renderer_ctx.cg_context()
-      self.root_view.layer().render_in_context(cg)
-      @Objc2Runtime.keep_alive(renderer_ctx)
-      @Objc2Runtime.keep_alive(ctx)
+      ctx
+      .as_uigraphicsrenderercontext()
+      .with_cg_context(fn(cg) { self.root_view.layer().render_in_context(cg) })
     }
   })
   png_data.write_to_file(path, atomically=true)
@@ -506,12 +501,25 @@ pub fn[Props, Model, Msg] mount_window(
     graph?,
     device?=device_hub,
   )
+  let snap = surface.root_view.trait_snapshot()
+  let init_safe = insets_from_ui_edge_insets(
+    surface.root_view.safe_area_insets_or_zero(),
+  )
   root.set_dark_mode(surface.is_dark_mode())
   root.set_reduce_motion(@UIKit.is_reduce_motion_enabled())
-  surface.env_listeners.push(fn(dark, reduce) {
+  root.set_rtl(snap.is_rtl)
+  root.set_safe_area(init_safe)
+  let last_safe_ref = Ref(init_safe)
+  surface.env_listeners.push(fn(dark, reduce, rtl, safe) {
     if !surface.closed {
       root.set_dark_mode(dark)
       root.set_reduce_motion(reduce)
+      root.set_rtl(rtl)
+      root.set_safe_area(safe)
+      if last_safe_ref.val != safe {
+        last_safe_ref.val = safe
+        root.relayout()
+      }
     }
   })
   (surface, root)

@@ -276,6 +276,7 @@ pub struct DeviceHub {
   priv keyboard_subs : Map[Int32, (KeyboardState) -> Unit]
   priv accessibility_subs : Map[Int32, (AccessibilityState) -> Unit]
   priv direction_subs : Map[Int32, (LayoutDirection) -> Unit]
+  priv safe_area_subs : Map[Int32, (Insets) -> Unit]
   priv window_active_subs : Map[Int32, (Bool) -> Unit]
   priv design_system_subs : Map[Int32, (DesignSystemSpec) -> Unit]
   priv back_handlers : Array[(Int32, Bool, () -> Bool)]
@@ -299,6 +300,7 @@ pub fn DeviceHub::new(
     keyboard_subs: Map([]),
     accessibility_subs: Map([]),
     direction_subs: Map([]),
+    safe_area_subs: Map([]),
     window_active_subs: Map([]),
     design_system_subs: Map([]),
     back_handlers: [],
@@ -447,9 +449,19 @@ pub fn DeviceHub::set_status_bar_style(
 }
 
 ///|
-/// Update the recorded safe-area `Insets` on `self`.
+/// Update the recorded safe-area `Insets` on `self` and notify all `safe_area_sub` listeners.
 pub fn DeviceHub::set_safe_area(self : DeviceHub, insets : Insets) -> Unit {
+  if self.state.safe_area == insets {
+    return
+  }
   self.state = { ..self.state, safe_area: insets, }
+  let snap : Array[(Insets) -> Unit] = []
+  for _, cb in self.safe_area_subs {
+    snap.push(cb)
+  }
+  for cb in snap {
+    cb(insets)
+  }
 }
 
 ///|
@@ -698,6 +710,17 @@ pub fn DeviceHub::on_direction(
 }
 
 ///|
+/// Register a low-level listener for safe-area `Insets` changes. Returns an unsubscribe closure.
+pub fn DeviceHub::on_safe_area(
+  self : DeviceHub,
+  cb : (Insets) -> Unit,
+) -> () -> Unit {
+  let id = @Ui.alloc_id()
+  self.safe_area_subs[id] = cb
+  () => self.safe_area_subs.remove(id)
+}
+
+///|
 /// Subscribe to host window active/key changes on `hub`.
 pub fn[Msg, R] DeviceHub::window_active_sub(
   self : DeviceHub,
@@ -732,6 +755,18 @@ pub fn[Msg, R] DeviceHub::direction_sub(
     let id = @Ui.alloc_id()
     self.direction_subs[id] = fn(dir) { emit(to_msg(dir)) }
     () => self.direction_subs.remove(id)
+  })
+}
+
+///|
+/// Subscribe to safe-area `Insets` changes on `hub`.
+pub fn[Msg, R] DeviceHub::safe_area_sub(
+  self : DeviceHub,
+  to_msg : (Insets) -> Msg,
+  key~ : String = "device:safe_area",
+) -> @Ui.SubItem[Msg, R] {
+  @Ui.SubItem::make_sync(key, fn(emit) {
+    self.on_safe_area(fn(ins) { emit(to_msg(ins)) })
   })
 }
 

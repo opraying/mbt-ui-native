@@ -329,9 +329,11 @@ pub fn DeviceHub::on_accessibility(Self, (AccessibilityState) -> Unit) -> () -> 
 pub fn DeviceHub::on_color_scheme(Self, (ColorScheme) -> Unit) -> () -> Unit
 pub fn DeviceHub::on_design_system(Self, (@TailwindTokens.DesignSystemSpec) -> Unit) -> () -> Unit
 pub fn DeviceHub::on_direction(Self, (LayoutDirection) -> Unit) -> () -> Unit
+pub fn DeviceHub::on_safe_area(Self, (Insets) -> Unit) -> () -> Unit
 pub fn DeviceHub::on_window_active(Self, (Bool) -> Unit) -> () -> Unit
 pub fn DeviceHub::register_back_handler(Self, () -> Bool, bottom? : Bool) -> () -> Unit
 pub fn DeviceHub::resolve_color(Self, PlatformColor) -> ColorToken
+pub fn[Msg, R] DeviceHub::safe_area_sub(Self, (Insets) -> Msg, key? : String) -> @Ui.SubItem[Msg, R]
 pub fn DeviceHub::set_accessibility(Self, AccessibilityState) -> Unit
 pub fn DeviceHub::set_app_state(Self, AppLifecycleState) -> Unit
 pub fn DeviceHub::set_color_scheme(Self, ColorScheme) -> Unit

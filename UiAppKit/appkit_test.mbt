@@ -1007,22 +1007,43 @@ test "UI-P0-2, UI-P1-1 & UI-P1-4: AppKit dark:* sync, VisualPatch incremental up
   )
 
   // 3. Appearance switching updates dark:* styles via NSView::on_effective_appearance_change
-  let light_bg = @AppKit.NSColor::color_with_cg_color(
-    card_layer.background_color(),
-  ).unwrap()
+  let light_bg = card_layer
+    .with_background_color(fn(cg) {
+      cg.bind(@AppKit.NSColor::color_with_cg_color)
+    })
+    .unwrap()
   assert_true(light_bg.red_component() > 0.9)
+  light_bg.with_cg_color(cg => {
+    assert_true(@AppKit.NSColor::color_with_cg_color(cg) is Some(_))
+  })
   surface.set_appearance(Some(true))
   assert_true(surface.is_dark_mode())
-  let dark_bg = @AppKit.NSColor::color_with_cg_color(
-    card_layer.background_color(),
-  ).unwrap()
+  let dark_bg = card_layer
+    .with_background_color(fn(cg) {
+      cg.bind(@AppKit.NSColor::color_with_cg_color)
+    })
+    .unwrap()
   assert_true(dark_bg.red_component() < 0.2)
   surface.set_appearance(Some(false))
   assert_false(surface.is_dark_mode())
-  let back_light = @AppKit.NSColor::color_with_cg_color(
-    card_layer.background_color(),
-  ).unwrap()
+  let back_light = card_layer
+    .with_background_color(fn(cg) {
+      cg.bind(@AppKit.NSColor::color_with_cg_color)
+    })
+    .unwrap()
   assert_true(back_light.red_component() > 0.9)
+  match @AppKit.NSImage::from_bytes(appkit_test_png_1x1) {
+    Some(ns_img) =>
+      match ns_img.to_rgba_bytes() {
+        Some((w, h, rgba)) => {
+          assert_eq(w, 1)
+          assert_eq(h, 1)
+          assert_eq(rgba.length(), 4)
+        }
+        None => fail("Expected RGBA bytes from NSImage::to_rgba_bytes")
+      }
+    None => fail("Expected NSImage::from_bytes")
+  }
 
   // 4. VisualPatch incremental update: opacity/transform change must NOT reset border or font!
   let x_before = card_view.frame().origin.x

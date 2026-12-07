@@ -120,7 +120,12 @@ fn sync_appkit_image_presentation(node : AppKitNode) -> Unit {
                 node.last_frame.w.max(0.0),
                 node.last_frame.h.max(0.0),
               )
-              cl.set_contents(Some(img.as_nsobject()))
+              img.with_cg_image(fn(cg_opt) {
+                match cg_opt {
+                  Some(_) => cl.set_contents_cgimage(cg_opt)
+                  None => cl.set_contents(Some(img.as_nsobject()))
+                }
+              })
             })
           }
           None =>
@@ -263,24 +268,7 @@ fn AppKitSurface::set_prop_on_node(
     Horizontal(h) =>
       if node.kind == Scroll {
         match node.scroll_view {
-          Some(sv) => {
-            sv.set_has_horizontal_scroller(h)
-            sv.set_has_vertical_scroller(!h)
-            sv.set_vertical_scroll_elasticity(
-              if h {
-                @AppKit.NSScrollElasticity::none()
-              } else {
-                @AppKit.NSScrollElasticity::automatic()
-              },
-            )
-            sv.set_horizontal_scroll_elasticity(
-              if h {
-                @AppKit.NSScrollElasticity::automatic()
-              } else {
-                @AppKit.NSScrollElasticity::none()
-              },
-            )
-          }
+          Some(sv) => sv.set_scroll_axes(horizontal=h, vertical=!h)
           None => ()
         }
       }
@@ -419,13 +407,13 @@ fn AppKitSurface::set_prop_on_node(
       }
     Value(v) =>
       match node.field {
-        Some(tf) if node.kind == TextField || node.kind == SearchField =>
-          if !has_active_ime_marked_text(tf) && tf.text() != v {
-            node.applying.val = true
+        Some(tf) if node.kind == TextField || node.kind == SearchField => {
+          node.applying.val = true
+          if tf.set_text_unless_composing(v) {
             node.last_text_value = v
-            tf.set_text(v)
-            node.applying.val = false
           }
+          node.applying.val = false
+        }
         Some(tf) => if tf.text() != v { tf.set_text(v) }
         None => ()
       }

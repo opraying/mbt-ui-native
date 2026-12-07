@@ -251,18 +251,6 @@ fn resolve_text_alignment(align : @UiNative.Align) -> @AppKit.NSTextAlignment {
 }
 
 ///|
-fn has_active_ime_marked_text(tf : @AppKit.NSTextField) -> Bool {
-  match tf.as_nscontrol().current_editor() {
-    Some(ed) =>
-      match @AppKit.NSTextView::cast(ed) {
-        Some(tv) => tv.as_nstextinputclient().has_marked_text()
-        None => false
-      }
-    None => false
-  }
-}
-
-///|
 fn is_filled_button_variant(variant : String) -> Bool {
   match variant {
     "accent" | "primary" | "danger" | "destructive" => true

@@ -332,7 +332,7 @@ fn UIKitSurface::create_node(
       let base = make_base_node(id, kind, tf.as_uiview())
       let n : UIKitNode = { ..base, field: Some(tf), }
       n.subs.push(
-        tf.on_text_changed(fn(_f, text) {
+        tf.on_committed_text_changed(fn(_f, text) {
           if !n.applying.val && text != n.last_text_value {
             n.last_text_value = text
             self.emit_event(id, Edit(text))

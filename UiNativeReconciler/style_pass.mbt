@@ -1,6 +1,34 @@
 /// - **Overlay**: c-procedural — Fabric dual-mode style cascade, Tailwind v4 layout/visual resolution, transition tracking, and visual patch emission for `UiNativeReconciler`.
 
 ///|
+fn clamp_safe_area_insets(
+  insets : @UiNative.Insets,
+) -> (Double, Double, Double, Double) {
+  (
+    if insets.top > 0.0 {
+      insets.top
+    } else {
+      0.0
+    },
+    if insets.right > 0.0 {
+      insets.right
+    } else {
+      0.0
+    },
+    if insets.bottom > 0.0 {
+      insets.bottom
+    } else {
+      0.0
+    },
+    if insets.left > 0.0 {
+      insets.left
+    } else {
+      0.0
+    },
+  )
+}
+
+///|
 priv struct StyleState {
   engine : @FabricStyle.StyleEngine
   transitions : @FabricStyle.TransitionTracker
@@ -8,6 +36,7 @@ priv struct StyleState {
   mut window_active : Bool
   mut reduce_motion : Bool
   mut rtl : Bool
+  mut safe_area : (Double, Double, Double, Double)
   mut dirty : Bool
 }
 
@@ -18,6 +47,7 @@ fn StyleState::new(
   window_active~ : Bool = true,
   reduce_motion~ : Bool = false,
   rtl~ : Bool = false,
+  safe_area~ : (Double, Double, Double, Double) = (0.0, 0.0, 0.0, 0.0),
 ) -> StyleState {
   {
     engine: @FabricStyle.StyleEngine::new(design?),
@@ -26,6 +56,7 @@ fn StyleState::new(
     window_active,
     reduce_motion,
     rtl,
+    safe_area,
     dirty: false,
   }
 }
@@ -530,6 +561,7 @@ fn[Node] run_style_pass(
     viewport_w: vw,
     viewport_h: vh,
     container_w: vw,
+    safe_area: style_state.safe_area,
   }
   let focus_within_ids : Map[Int32, Bool] = Map([])
   ignore(collect_focus_within(root_children, focus_within_ids))

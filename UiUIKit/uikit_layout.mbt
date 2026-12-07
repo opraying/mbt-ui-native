@@ -11,7 +11,7 @@ fn UIKitSurface::viewport_size(self : UIKitSurface) -> (Double, Double, Double) 
 
 ///|
 fn UIKitSurface::titlebar_safe_insets(self : UIKitSurface) -> @UiNative.Insets {
-  insets_from_ui_edge_insets(self.window.as_uiview().safe_area_insets_or_zero())
+  insets_from_ui_edge_insets(self.root_view.safe_area_insets_or_zero())
 }
 
 ///|
@@ -359,30 +359,15 @@ fn UIKitSurface::set_window_title(self : UIKitSurface, title : String) -> Unit {
 
 ///|
 fn perform_uikit_haptic(arg : String) -> Unit {
-  guard is_uikit_available() else { return }
-  match arg {
-    "selection" | "alignment" => {
-      let gen = @UIKit.UISelectionFeedbackGenerator::new()
-      gen.selection_changed()
-    }
-    "impact" => {
-      let gen = @UIKit.UIImpactFeedbackGenerator::new_with_style(
-        @UIKit.UIImpactFeedbackStyle::medium(),
-      )
-      gen.impact_occurred()
-    }
-    "level_change" => {
-      let gen = @UIKit.UIImpactFeedbackGenerator::new_with_style(
-        @UIKit.UIImpactFeedbackStyle::light(),
-      )
-      gen.impact_occurred()
-    }
-    _ => {
-      let gen = @UIKit.UIImpactFeedbackGenerator::new_with_style(
-        @UIKit.UIImpactFeedbackStyle::soft(),
-      )
-      gen.impact_occurred()
-    }
+  let pattern = match arg {
+    "alignment" => "selection"
+    "impact" => "medium"
+    "level" | "level_change" => "light"
+    "generic" | "" => "soft"
+    other => other
+  }
+  if !@UIKit.perform_haptic(pattern) {
+    ignore(@UIKit.perform_haptic("soft"))
   }
 }
 
@@ -496,7 +481,7 @@ fn UIKitSurface::run_host_effect(
         None => "false"
       }
     "dismiss_keyboard" => {
-      ignore(self.window.as_uiview().end_editing(true))
+      ignore(self.window.as_uiview().dismiss_keyboard())
       self.focused_node = None
       "true"
     }

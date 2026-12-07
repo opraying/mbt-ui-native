@@ -110,9 +110,6 @@ fn AppKitSurface::create_node(
     }
     Scroll => {
       let sv = @AppKit.NSScrollView::new()
-      sv.set_has_vertical_scroller(true)
-      sv.set_has_horizontal_scroller(false)
-      sv.set_horizontal_scroll_elasticity(@AppKit.NSScrollElasticity::none())
       sv.set_autohides_scrollers(true)
       sv.set_draws_background(false)
       let clip = make_flipped_clip_view()
@@ -120,25 +117,18 @@ fn AppKitSurface::create_node(
       sv.set_content_view(clip)
       let doc_view = make_flipped_container_view()
       sv.set_document_view(Some(doc_view))
+      sv.set_scroll_axes(horizontal=false, vertical=true)
       clip.as_nsview().set_wants_layer(true)
       doc_view.set_wants_layer(true)
-      clip.as_nsview().set_posts_bounds_changed_notifications(true)
       let base = make_base_node(id, kind, sv.as_nsview(), content_view=doc_view)
       let applying = base.applying
-      let bounds_name = @AppKit.ns_view_bounds_did_change_notification().unwrap_or(
-        "NSViewBoundsDidChangeNotification",
-      )
       base.subs.push(
-        @Foundation.NSNotificationCenter::default_center().on_notification(
-          bounds_name,
-          object=clip.as_nsobject(),
-          fn(_) {
-            if !applying.val {
-              let b = clip.as_nsview().bounds()
-              self.emit_event(id, Scroll(b.origin.x, b.origin.y))
-            }
-          },
-        ),
+        sv.on_did_scroll(fn(s) {
+          if !applying.val {
+            let b = s.content_view().as_nsview().bounds()
+            self.emit_event(id, Scroll(b.origin.x, b.origin.y))
+          }
+        }),
       )
       base.scroll_view = Some(sv)
       base.clip_view = Some(clip)
@@ -342,7 +332,7 @@ fn AppKitSurface::create_node(
       let base = make_base_node(id, kind, tf.as_nsview())
       let applying = base.applying
       base.subs.push(
-        tf.on_change(fn(_, txt) {
+        tf.on_committed_change(fn(_, txt) {
           if !applying.val {
             match self.nodes.get(id) {
               Some(n) => n.last_text_value = txt
@@ -383,7 +373,7 @@ fn AppKitSurface::create_node(
       let base = make_base_node(id, kind, tf.as_nsview())
       let applying = base.applying
       base.subs.push(
-        tf.on_change(fn(_, txt) {
+        tf.on_committed_change(fn(_, txt) {
           if !applying.val {
             match self.nodes.get(id) {
               Some(n) => n.last_text_value = txt

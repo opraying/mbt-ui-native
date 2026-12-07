@@ -307,30 +307,12 @@ fn AppKitSurface::set_scroll_content_size(
   if node.kind != Scroll {
     return
   }
-  node.content_view.set_frame(
-    @CoreFoundation.CGRect::new(0.0, 0.0, doc_w, doc_h),
-  )
-  if node.scroll_view is Some(sv) && node.clip_view is Some(clip) {
-    // Re-tile so legacy scrollbars update the clip view's inner size, then
-    // lock the non-scrolling axis to the clip view so nested horizontal
-    // scroll views never capture vertical wheel/trackpad events.
-    sv.tile()
-    let clip_sz = clip.as_nsview().frame().size
-    let eff_w = if !sv.has_horizontal_scroller() && clip_sz.width > 0.0 {
-      doc_w.min(clip_sz.width)
-    } else {
-      doc_w
-    }
-    let eff_h = if !sv.has_vertical_scroller() && clip_sz.height > 0.0 {
-      doc_h.min(clip_sz.height)
-    } else {
-      doc_h
-    }
-    if eff_w != doc_w || eff_h != doc_h {
+  match node.scroll_view {
+    Some(sv) => sv.set_locked_content_size(doc_w, doc_h)
+    None =>
       node.content_view.set_frame(
-        @CoreFoundation.CGRect::new(0.0, 0.0, eff_w, eff_h),
+        @CoreFoundation.CGRect::new(0.0, 0.0, doc_w.max(0.0), doc_h.max(0.0)),
       )
-    }
   }
 }
 
@@ -551,18 +533,8 @@ fn AppKitSurface::run_host_effect(
                             Some(focusable_responder(node)),
                           ),
                         )
-                        match tf.as_nscontrol().current_editor() {
-                          Some(editor) => {
-                            editor.set_selected_range(
-                              @Foundation.NSRange::new(
-                                start.to_uint64(),
-                                (end - start).to_uint64(),
-                              ),
-                            )
-                            "true"
-                          }
-                          None => "true"
-                        }
+                        tf.set_selection_range(start, end - start)
+                        "true"
                       }
                       _ => "false"
                     }

@@ -771,6 +771,7 @@ pub struct MountedNativeRoot[Node, Model, Msg] {
   priv set_window_active_fn : (Bool) -> Unit
   priv set_reduce_motion_fn : (Bool) -> Unit
   priv set_rtl_fn : (Bool) -> Unit
+  priv set_safe_area_fn : (@UiNative.Insets) -> Unit
   priv reload_fn : (Json) -> Unit
   priv dispose_fn : () -> Unit
 }
@@ -892,6 +893,15 @@ pub fn[Node, Model, Msg] MountedNativeRoot::set_rtl(
   rtl : Bool,
 ) -> Unit {
   (self.set_rtl_fn)(rtl)
+}
+
+///|
+/// Update safe-area insets for Fabric Tailwind `*-safe` utilities (`p-safe`, `pt-safe`, `pb-safe`, etc.) and restyle immediately.
+pub fn[Node, Model, Msg] MountedNativeRoot::set_safe_area(
+  self : MountedNativeRoot[Node, Model, Msg],
+  insets : @UiNative.Insets,
+) -> Unit {
+  (self.set_safe_area_fn)(insets)
 }
 
 ///|
@@ -1075,12 +1085,17 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
     Some(hub) => hub.is_rtl()
     None => false
   }
+  let initial_safe_area = match device {
+    Some(hub) => clamp_safe_area_insets(hub.state().safe_area)
+    None => (0.0, 0.0, 0.0, 0.0)
+  }
   let style_state = StyleState::new(
     design?=initial_design,
     dark=initial_dark,
     window_active=initial_window_active,
     reduce_motion=initial_reduce_motion,
     rtl=initial_rtl,
+    safe_area=initial_safe_area,
   )
   let nodes_by_id : Map[Int32, LiveNode[Node]] = Map([])
   let next_live_id : Ref[Int32] = Ref(1)
@@ -1847,6 +1862,15 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
           }
         }),
       )
+      device_unsubs.push(
+        hub.on_safe_area(fn(ins) {
+          let next = clamp_safe_area_insets(ins)
+          if style_state.safe_area != next {
+            style_state.safe_area = next
+            restyle_and_commit()
+          }
+        }),
+      )
     }
     None => ()
   }
@@ -1923,6 +1947,13 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
     set_rtl_fn: fn(rtl) {
       if style_state.rtl != rtl {
         style_state.rtl = rtl
+        restyle_and_commit()
+      }
+    },
+    set_safe_area_fn: fn(ins) {
+      let next = clamp_safe_area_insets(ins)
+      if style_state.safe_area != next {
+        style_state.safe_area = next
         restyle_and_commit()
       }
     },
