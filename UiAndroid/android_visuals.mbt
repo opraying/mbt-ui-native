@@ -260,28 +260,36 @@ fn AndroidSurface::apply_visuals_to_node(
   match visuals.chrome_mode {
     Styled => {
       let bg = visuals.view.background
-      let argb = android_rgba_to_argb(bg)
+      let argb = if bg.a() > 0 {
+        android_rgba_to_argb(bg)
+      } else {
+        surface_argb(node.surface, dark=self.dark_mode)
+      }
       let rad = match visuals.view.corner_radii {
         Some(cr) => cr.tl.max(0.0)
-        None => 0.0
+        None => node.corner_radius
       }
       node.corner_radius = rad
       let border_info = android_border_from_visuals(visuals.view.border_sides)
-      node.has_border = border_info is Some(_)
-      let gd = @AndroidGraphicsDrawable.GradientDrawable::new()
-      gd.set_shape(@AndroidGraphicsDrawable.GradientDrawable_RECTANGLE)
-      gd.set_color(argb)
-      if rad > 0.0 {
-        gd.set_corner_radius(Float::from_double(rad * self.density))
+      if border_info is Some(_) {
+        node.has_border = true
       }
-      match border_info {
-        Some((bw, bc)) => {
-          let stroke_px = self.px(bw).max(1)
-          gd.set_stroke(stroke_px, android_rgba_to_argb(bc))
+      if bg.a() > 0 || node.surface != None || border_info is Some(_) || rad > 0.0 {
+        let gd = @AndroidGraphicsDrawable.GradientDrawable::new()
+        gd.set_shape(@AndroidGraphicsDrawable.GradientDrawable_RECTANGLE)
+        gd.set_color(argb)
+        if rad > 0.0 {
+          gd.set_corner_radius(Float::from_double(rad * self.density))
         }
-        None => ()
+        match border_info {
+          Some((bw, bc)) => {
+            let stroke_px = self.px(bw).max(1)
+            gd.set_stroke(stroke_px, android_rgba_to_argb(bc))
+          }
+          None => ()
+        }
+        v.set_background(gd.as_drawable())
       }
-      v.set_background(gd.as_drawable())
       let is_scroll = match node.widget {
         AScroll(_, _, _, _, _) => true
         _ => false
@@ -298,8 +306,7 @@ fn AndroidSurface::apply_visuals_to_node(
           fl.as_view_group().set_clip_children(clips)
         _ => ()
       }
-      let text_col : @TailwindTokens.RgbaColor? = if visuals.text.color_explicit ||
-        visuals.text.color.a() > 0 {
+      let text_col : @TailwindTokens.RgbaColor? = if visuals.text.color_explicit {
         Some(visuals.text.color)
       } else {
         None
