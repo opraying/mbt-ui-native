@@ -10,10 +10,29 @@ let passthrough_box_decl : Ref[@Objc2Runtime.ClassDecl?] = { val: None, }
 let interactive_view_decl : Ref[@Objc2Runtime.ClassDecl?] = { val: None, }
 
 ///|
-let interactive_view_handlers : Map[
-  Int64,
-  (@UiNativeReconciler.NativeEvent) -> Unit,
-] = Map([])
+priv struct InteractiveMouseState {
+  handler : (@UiNativeReconciler.NativeEvent) -> Unit
+  mut down_xy : (Double, Double)?
+  mut dragged : Bool
+  mut cancelled : Bool
+}
+
+///|
+let interactive_view_handlers : Map[Int64, InteractiveMouseState] = Map([])
+
+///|
+fn cancel_all_interactive_presses() -> Unit {
+  for _, st in interactive_view_handlers {
+    if st.down_xy is Some(_) && !st.cancelled {
+      st.cancelled = true
+      st.down_xy = None
+      if !st.dragged {
+        (st.handler)(PressOut)
+      }
+      (st.handler)(PointerCancel)
+    }
+  }
+}
 
 ///|
 fn dispatch_interactive_mouse(
@@ -22,22 +41,46 @@ fn dispatch_interactive_mouse(
   phase : Int32,
 ) -> Bool {
   let key = view.as_object().raw_ptr().addr()
-  guard interactive_view_handlers.get(key) is Some(handler) else {
-    return false
-  }
+  guard interactive_view_handlers.get(key) is Some(st) else { return false }
   let pt = view.convert_point_from_view(ev.location_in_window())
   let t = ev.timestamp()
   match phase {
-    0 => handler(PointerDown(pt.x, pt.y, t))
-    1 => handler(PointerMove(pt.x, pt.y, t))
+    0 => {
+      st.down_xy = Some((pt.x, pt.y))
+      st.dragged = false
+      st.cancelled = false
+      (st.handler)(PressIn)
+      (st.handler)(PointerDown(pt.x, pt.y, t))
+    }
+    1 => {
+      match st.down_xy {
+        Some((dx0, dy0)) =>
+          if !st.dragged &&
+            ((pt.x - dx0).abs() > 8.0 || (pt.y - dy0).abs() > 8.0) {
+            st.dragged = true
+            (st.handler)(PressOut)
+          }
+        None => ()
+      }
+      (st.handler)(PointerMove(pt.x, pt.y, t))
+    }
     _ => {
-      handler(PointerUp(pt.x, pt.y, t))
-      let b = view.bounds()
-      if pt.x >= b.origin.x &&
-        pt.x <= b.origin.x + b.size.width &&
-        pt.y >= b.origin.y &&
-        pt.y <= b.origin.y + b.size.height {
-        handler(Press)
+      let had_down = st.down_xy is Some(_)
+      let was_dragged = st.dragged
+      let was_cancelled = st.cancelled
+      st.down_xy = None
+      st.dragged = false
+      st.cancelled = false
+      (st.handler)(PointerUp(pt.x, pt.y, t))
+      if had_down && !was_dragged && !was_cancelled {
+        (st.handler)(PressOut)
+        let b = view.bounds()
+        if pt.x >= b.origin.x &&
+          pt.x <= b.origin.x + b.size.width &&
+          pt.y >= b.origin.y &&
+          pt.y <= b.origin.y + b.size.height {
+          (st.handler)(Press)
+        }
       }
     }
   }
@@ -113,7 +156,12 @@ fn make_interactive_flipped_view(
   }
   view.set_translates_autoresizing_mask_into_constraints(true)
   let key = view.as_object().raw_ptr().addr()
-  interactive_view_handlers[key] = on_event
+  interactive_view_handlers[key] = {
+    handler: on_event,
+    down_xy: None,
+    dragged: false,
+    cancelled: false,
+  }
   let weak_view = @Objc2Runtime.WeakRef::new(view)
   let track_sub = view.on_mouse_tracking(
     on_moved=fn(ev) {

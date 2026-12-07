@@ -118,13 +118,17 @@ fn AppKitSurface::create_node(
       let doc_view = make_flipped_container_view()
       sv.set_document_view(Some(doc_view))
       sv.set_scroll_axes(horizontal=false, vertical=true)
+      sv.as_nsview().set_wants_layer(true)
+      sv.as_nsview().set_clips_to_bounds(true)
       clip.as_nsview().set_wants_layer(true)
+      clip.as_nsview().set_clips_to_bounds(true)
       doc_view.set_wants_layer(true)
       let base = make_base_node(id, kind, sv.as_nsview(), content_view=doc_view)
       let applying = base.applying
       base.subs.push(
         sv.on_did_scroll(fn(s) {
           if !applying.val {
+            cancel_all_interactive_presses()
             let b = s.content_view().as_nsview().bounds()
             self.emit_event(id, Scroll(b.origin.x, b.origin.y))
           }

@@ -135,3 +135,24 @@ test "Non-JVM macOS/host guard reports Android runtime unavailable cleanly" {
   // must return false without crashing or touching JNIEnv.
   assert_false(@UiAndroid.is_android_runtime())
 }
+
+///|
+test "Android PanRecognizer cancel zeroes velocity and WindowInsets dp conversion is exact" {
+  let rec = @UiNative.PanRecognizer::new(
+    config=@UiNative.PanConfig::make(threshold=8.0),
+  )
+  ignore(rec.on_down(0.0, 0.0, 0.0))
+  let moved = rec.on_move(0.0, 40.0, 10.0)
+  assert_true(moved is Some(_))
+  assert_true(rec.is_claimed())
+  match rec.cancel() {
+    Some((Cancel, g)) => {
+      assert_eq(g.vx, 0.0)
+      assert_eq(g.vy, 0.0)
+    }
+    _ => fail("Expected Cancel with zero velocity")
+  }
+  // 2.75x density status bar (110px -> 40dp) & navigation bar (66px -> 24dp)
+  assert_eq(@UiAndroid.px_to_dp(110, 2.75), 40.0)
+  assert_eq(@UiAndroid.px_to_dp(66, 2.75), 24.0)
+}

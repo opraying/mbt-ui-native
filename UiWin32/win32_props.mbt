@@ -682,6 +682,9 @@ fn Win32Surface::apply_visuals_to_node(
         None => 0.0
       }
       node.corner_radius = rad
+      node.clips_to_bounds = node.kind == Scroll ||
+        visuals.view.clips ||
+        rad > 0.0
       match win32_border_from_visuals(visuals.view.border_sides) {
         Some((bw, _bc)) if bw > 0.0 => {
           node.border = true
@@ -720,6 +723,7 @@ fn Win32Surface::apply_visuals_to_node(
       node.visual_bg = None
       node.border = false
       node.corner_radius = 0.0
+      node.clips_to_bounds = node.kind == Scroll || node.kind == Image
       win32_set_border_style(hwnd, false)
       match visuals.system {
         Some(sys) => {

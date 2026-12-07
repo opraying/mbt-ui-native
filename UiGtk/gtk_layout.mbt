@@ -239,6 +239,7 @@ fn GtkSurface::attach_resize_relayout(
     @GLib.MainContext::default().invoke_full(@GLib.PRIORITY_DEFAULT_IDLE, fn() {
       pending.val = false
       if !self.closed {
+        self.sync_device_hub()
         relayout()
       }
       false

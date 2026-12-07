@@ -37,6 +37,9 @@ pub struct MockNativeHost {
   priv mut prop_writes : Int32
   priv mut commits : Int32
   priv mut visual_patches : Int32
+  priv mut measure_calls : Int32
+  priv mut set_frame_calls : Int32
+  priv frame_updates_by_node : Map[Int32, Int32]
   priv visuals : Map[Int32, @FabricStyle.NodeVisuals]
   priv tracked_states : Map[Int32, UInt32]
   priv echo_controlled : Bool
@@ -92,6 +95,9 @@ pub fn MockNativeHost::new(
     prop_writes: 0,
     commits: 0,
     visual_patches: 0,
+    measure_calls: 0,
+    set_frame_calls: 0,
+    frame_updates_by_node: Map([]),
     visuals: Map([]),
     tracked_states: Map([]),
     echo_controlled,
@@ -488,9 +494,13 @@ pub fn MockNativeHost::host_ops_with(
       @UiNative.Insets::make(left=self.titlebar_safe_left)
     },
     measure_leaf=fn(node_id, avail_w, avail_h) {
+      self.measure_calls += 1
       self.measure_mock_leaf(node_id, avail_w, avail_h)
     },
     set_frame=fn(node_id, x, y, w, h) {
+      self.set_frame_calls += 1
+      let prev = self.frame_updates_by_node.get(node_id).unwrap_or(0)
+      self.frame_updates_by_node[node_id] = prev + 1
       match self.nodes.get(node_id) {
         Some(n) => n.frame = Some(@Taffy.Rect::new(x~, y~, w~, h~))
         None => ()
@@ -860,13 +870,38 @@ pub fn MockNativeHost::commit_count(self : MockNativeHost) -> Int32 {
 }
 
 ///|
-/// Reset instrumentation counters (`created`, `destroyed`, `inserts`, `prop_writes`, `commits`) to `0`.
+/// Total number of `measure_leaf` calls recorded since construction (or last `reset_counters`).
+pub fn MockNativeHost::measure_count(self : MockNativeHost) -> Int32 {
+  self.measure_calls
+}
+
+///|
+/// Total number of `set_frame` calls recorded since construction (or last `reset_counters`).
+pub fn MockNativeHost::set_frame_count(self : MockNativeHost) -> Int32 {
+  self.set_frame_calls
+}
+
+///|
+/// Number of `set_frame` updates delivered specifically to `node_id` since construction (or last `reset_counters`).
+pub fn MockNativeHost::frame_updates_of(
+  self : MockNativeHost,
+  node_id : Int32,
+) -> Int32 {
+  self.frame_updates_by_node.get(node_id).unwrap_or(0)
+}
+
+///|
+/// Reset instrumentation counters (`created`, `destroyed`, `inserts`, `prop_writes`, `commits`, `visual_patches`, `measure_calls`, `set_frame_calls`, and per-node frame counts) to `0`.
 pub fn MockNativeHost::reset_counters(self : MockNativeHost) -> Unit {
   self.created = 0
   self.destroyed = 0
   self.inserts = 0
   self.prop_writes = 0
   self.commits = 0
+  self.visual_patches = 0
+  self.measure_calls = 0
+  self.set_frame_calls = 0
+  self.frame_updates_by_node.clear()
 }
 
 ///|

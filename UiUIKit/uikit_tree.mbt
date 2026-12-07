@@ -155,8 +155,7 @@ fn UIKitSurface::create_node(
           .as_uicontrol()
           .on_event(
             @UIKit.UIControlEvents::touch_up_inside() |
-            @UIKit.UIControlEvents::touch_up_outside() |
-            @UIKit.UIControlEvents::touch_cancel(),
+            @UIKit.UIControlEvents::touch_up_outside(),
             fn(_) {
               if !n.applying.val {
                 n.is_pressed = false
@@ -169,6 +168,21 @@ fn UIKitSurface::create_node(
               }
             },
           ),
+        )
+        n.subs.push(
+          btn
+          .as_uicontrol()
+          .on_event(@UIKit.UIControlEvents::touch_cancel(), fn(_) {
+            if !n.applying.val {
+              n.is_pressed = false
+              if !n.visuals_active &&
+                !is_filled_button_variant(n.button_variant) {
+                self.apply_node_chrome(n)
+              }
+              sync_node_alpha(n)
+              self.emit_event(id, PointerCancel)
+            }
+          }),
         )
       }
       configure_uibutton_style(self, n, btn)
@@ -209,8 +223,7 @@ fn UIKitSurface::create_node(
           .as_uicontrol()
           .on_event(
             @UIKit.UIControlEvents::touch_up_inside() |
-            @UIKit.UIControlEvents::touch_up_outside() |
-            @UIKit.UIControlEvents::touch_cancel(),
+            @UIKit.UIControlEvents::touch_up_outside(),
             fn(_) {
               if !n.applying.val {
                 n.is_pressed = false
@@ -222,6 +235,20 @@ fn UIKitSurface::create_node(
               }
             },
           ),
+        )
+        n.subs.push(
+          hit
+          .as_uicontrol()
+          .on_event(@UIKit.UIControlEvents::touch_cancel(), fn(_) {
+            if !n.applying.val {
+              n.is_pressed = false
+              if !n.visuals_active {
+                self.apply_node_chrome(n)
+              }
+              sync_node_alpha(n)
+              self.emit_event(id, PointerCancel)
+            }
+          }),
         )
       }
       n

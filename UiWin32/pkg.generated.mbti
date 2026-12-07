@@ -62,6 +62,7 @@ pub fn Win32Surface::last_clipboard(Self) -> String
 pub fn Win32Surface::last_shared(Self) -> String
 pub fn Win32Surface::new(@Winuser.Window, device_hub? : @UiNative.DeviceHub) -> Self
 pub fn Win32Surface::node_by_testid(Self, String) -> Int32?
+pub fn Win32Surface::node_clips_to_bounds(Self, Int32) -> Bool
 pub fn Win32Surface::root_id(Self) -> Int32
 pub fn Win32Surface::scroll_testid(Self, String, Double, Double) -> Bool
 pub fn Win32Surface::select_testid(Self, String, String) -> Bool

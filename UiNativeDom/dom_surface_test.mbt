@@ -561,3 +561,125 @@ test "P0-3: DomNativeSurface applies Tailwind layout, resets on class removal, a
   mounted.dispose()
   surface.close()
 }
+
+///|
+test "DomNativeSurface preserves Scroll clipping, wires DeviceHub safe-area, and suppresses click on pointercancel/pan" {
+  let env = make_fake_dom_js()
+  let doc : @Dom.Document = @JsRuntime.from_any(env.get_prop("doc"))
+  let container : @Dom.Element = @JsRuntime.from_any(env.get_prop("root"))
+  let hub = @UiNative.DeviceHub::new()
+  let presses = Ref(0)
+  let cancel_vels : Array[(Double, Double)] = []
+  let comp : @Ui.UiComp[Unit, Unit, String, @Ui.NoEnv] = @Ui.UiComp::make(
+    "DomSprint1Invariants",
+    init=fn(ctx) { ctx.set(()) },
+    update=fn(ctx, msg) {
+      if msg == "press" {
+        presses.val += 1
+      }
+      ctx.set(())
+    },
+    view=fn(_ctx, _m) {
+      @UiNative.vstack(class="pt-safe px-safe pb-safe", testid="dom-safe-box", [
+        @UiNative.scroll(class="bg-white", testid="dom-scroll-styled", [
+          @UiNative.pan(
+            @UiNative.row_button(
+              on_press="press",
+              class="bg-gray-100 active:bg-blue-500",
+              testid="dom-pan-row",
+              [@UiNative.label("Row")],
+            ),
+            threshold=8.0,
+            on_cancel=fn(g) {
+              cancel_vels.push((g.vx, g.vy))
+              "cancel"
+            },
+          ),
+        ]),
+        @UiNative.scroll(class="appearance-auto", testid="dom-scroll-sys", [
+          @UiNative.label("System Scroll"),
+        ]),
+      ])
+    },
+  )
+  let (surface, mounted) = @UiNativeDom.mount(
+    doc,
+    container,
+    comp,
+    (),
+    device_hub=hub,
+  )
+  // 1. Scroll retains .uin-scroll clipping and never writes overflow: visible
+  let styled_scroll = surface
+    .element_of(surface.node_by_testid("dom-scroll-styled").unwrap())
+    .unwrap()
+  let sys_scroll = surface
+    .element_of(surface.node_by_testid("dom-scroll-sys").unwrap())
+    .unwrap()
+  assert_true(
+    styled_scroll
+    .as_any()
+    .get_prop("className")
+    .to_string()
+    .contains("uin-scroll"),
+  )
+  assert_true(
+    sys_scroll.as_any().get_prop("className").to_string().contains("uin-scroll"),
+  )
+  assert_true(
+    styled_scroll.as_any().get_prop("style").get_prop("overflow").to_string() !=
+    "visible",
+  )
+  assert_true(
+    sys_scroll.as_any().get_prop("style").get_prop("overflow").to_string() !=
+    "visible",
+  )
+
+  // 2. DeviceHub safe-area updates CSS padding on pt-safe / px-safe / pb-safe
+  let safe_el = surface
+    .element_of(surface.node_by_testid("dom-safe-box").unwrap())
+    .unwrap()
+  let safe_style = safe_el.as_any().get_prop("style")
+  hub.set_safe_area(
+    @UiNative.Insets::make(top=47.0, right=12.0, bottom=34.0, left=16.0),
+  )
+  assert_eq(safe_style.get_prop("paddingTop").to_string(), "47px")
+  assert_eq(safe_style.get_prop("paddingRight").to_string(), "12px")
+  assert_eq(safe_style.get_prop("paddingBottom").to_string(), "34px")
+  assert_eq(safe_style.get_prop("paddingLeft").to_string(), "16px")
+
+  // 3. Pan + pointercancel zeroes velocity and suppresses trailing click
+  let row_el = surface
+    .element_of(surface.node_by_testid("dom-pan-row").unwrap())
+    .unwrap()
+  let ev_down = @JsRuntime.from_entries([
+    ("type", @JsRuntime.any("pointerdown")),
+    ("clientX", @JsRuntime.any(10.0)),
+    ("clientY", @JsRuntime.any(10.0)),
+    ("timeStamp", @JsRuntime.any(0.0)),
+  ])
+  let ev_move = @JsRuntime.from_entries([
+    ("type", @JsRuntime.any("pointermove")),
+    ("clientX", @JsRuntime.any(10.0)),
+    ("clientY", @JsRuntime.any(40.0)),
+    ("timeStamp", @JsRuntime.any(10.0)),
+  ])
+  let ev_cancel = @JsRuntime.from_entries([
+    ("type", @JsRuntime.any("pointercancel")),
+  ])
+  let ev_click = @JsRuntime.from_entries([("type", @JsRuntime.any("click"))])
+  ignore(row_el.as_any().call("dispatchEvent", [ev_down]))
+  ignore(row_el.as_any().call("dispatchEvent", [ev_move]))
+  ignore(row_el.as_any().call("dispatchEvent", [ev_cancel]))
+  ignore(row_el.as_any().call("dispatchEvent", [ev_click]))
+  assert_eq(presses.val, 0)
+  assert_eq(cancel_vels.length(), 1)
+  assert_eq(cancel_vels[0], (0.0, 0.0))
+
+  // Subsequent clean click still works
+  ignore(row_el.as_any().call("dispatchEvent", [ev_click]))
+  assert_eq(presses.val, 1)
+
+  mounted.dispose()
+  surface.close()
+}

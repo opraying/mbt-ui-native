@@ -30,6 +30,12 @@ priv struct DomNode {
   mut hidden : Bool
   mut layout_display : String
   mut hover_enabled : Bool
+  mut pan_enabled : Bool
+  mut pan_threshold : Double
+  mut pointer_down_active : Bool
+  mut down_x : Double
+  mut down_y : Double
+  mut suppress_next_click : Bool
   mut tracked_states : UInt32
   mut title : String
   mut symbol : String
@@ -58,6 +64,8 @@ pub struct DomNativeSurface {
   priv mut next_id : Int32
   priv nodes : Map[Int32, DomNode]
   priv testids : Map[String, Int32]
+  priv mut device_hub : @UiNative.DeviceHub?
+  priv env_unsubs : Array[() -> Unit]
   priv mut closed : Bool
 }
 
@@ -224,6 +232,12 @@ fn new_dom_node(kind : @UiNative.NativeKind, widget : DomWidgetKind) -> DomNode 
     hidden: false,
     layout_display: "",
     hover_enabled: false,
+    pan_enabled: false,
+    pan_threshold: 10.0,
+    pointer_down_active: false,
+    down_x: 0.0,
+    down_y: 0.0,
+    suppress_next_click: false,
     tracked_states: 0U,
     title: "",
     symbol: "",
@@ -459,7 +473,119 @@ pub fn DomNativeSurface::new(
   )
   let nodes : Map[Int32, DomNode] = Map([])
   nodes[0] = root_node
-  { doc, container, next_id: 1, nodes, testids: Map([]), closed: false, }
+  {
+    doc,
+    container,
+    next_id: 1,
+    nodes,
+    testids: Map([]),
+    device_hub: None,
+    env_unsubs: [],
+    closed: false,
+  }
+}
+
+///|
+extern "js" fn probe_browser_safe_area_js(
+  doc : @JsRuntime.Any,
+) -> @JsRuntime.Any =
+  #|(doc) => {
+  #|  if (typeof globalThis.getComputedStyle !== "function" || !doc || !doc.body || typeof doc.createElement !== "function") {
+  #|    return null;
+  #|  }
+  #|  try {
+  #|    let probe = typeof doc.getElementById === "function" ? doc.getElementById("mbt-ui-native-safe-probe") : null;
+  #|    if (!probe) {
+  #|      probe = doc.createElement("div");
+  #|      probe.setAttribute("id", "mbt-ui-native-safe-probe");
+  #|      probe.className = "uin-safe-probe";
+  #|      doc.body.appendChild(probe);
+  #|    }
+  #|    const cs = globalThis.getComputedStyle(probe);
+  #|    if (!cs) return null;
+  #|    const t = parseFloat(cs.paddingTop);
+  #|    const r = parseFloat(cs.paddingRight);
+  #|    const b = parseFloat(cs.paddingBottom);
+  #|    const l = parseFloat(cs.paddingLeft);
+  #|    if (!Number.isFinite(t) || !Number.isFinite(r) || !Number.isFinite(b) || !Number.isFinite(l)) {
+  #|      return null;
+  #|    }
+  #|    return [Math.max(0, t), Math.max(0, r), Math.max(0, b), Math.max(0, l)];
+  #|  } catch (_e) {
+  #|    return null;
+  #|  }
+  #|}
+
+///|
+extern "js" fn subscribe_window_env_js(cb : () -> Unit) -> () -> Unit =
+  #|(cb) => {
+  #|  if (typeof globalThis.addEventListener !== "function") {
+  #|    return () => {};
+  #|  }
+  #|  const handler = () => cb();
+  #|  globalThis.addEventListener("resize", handler);
+  #|  globalThis.addEventListener("orientationchange", handler);
+  #|  return () => {
+  #|    if (typeof globalThis.removeEventListener === "function") {
+  #|      globalThis.removeEventListener("resize", handler);
+  #|      globalThis.removeEventListener("orientationchange", handler);
+  #|    }
+  #|  };
+  #|}
+
+///|
+extern "js" fn dom_pointer_event_coords_raw_js(
+  ev : @JsRuntime.Any,
+) -> @JsRuntime.Any =
+  #|(ev) => {
+  #|  const x = ev && typeof ev.clientX === "number" && Number.isFinite(ev.clientX) ? ev.clientX : 0;
+  #|  const y = ev && typeof ev.clientY === "number" && Number.isFinite(ev.clientY) ? ev.clientY : 0;
+  #|  const t = ev && typeof ev.timeStamp === "number" && Number.isFinite(ev.timeStamp) ? ev.timeStamp : 0;
+  #|  return [x, y, t];
+  #|}
+
+///|
+fn dom_pointer_event_coords_js(ev : @JsRuntime.Any) -> (Double, Double, Double) {
+  let raw = dom_pointer_event_coords_raw_js(ev)
+  let x : Double = @JsRuntime.from_any(raw.get_prop("0"))
+  let y : Double = @JsRuntime.from_any(raw.get_prop("1"))
+  let t : Double = @JsRuntime.from_any(raw.get_prop("2"))
+  (x, y, t)
+}
+
+///|
+/// Attach a `@UiNative.DeviceHub` to this DOM surface so viewport dimensions
+/// and browser CSS `env(safe-area-inset-*)` values stay synchronized.
+pub fn DomNativeSurface::attach_device_hub(
+  self : DomNativeSurface,
+  hub : @UiNative.DeviceHub,
+) -> Unit {
+  self.device_hub = Some(hub)
+  self.sync_device_hub()
+  if self.env_unsubs.is_empty() {
+    self.env_unsubs.push(
+      subscribe_window_env_js(fn() {
+        if !self.closed {
+          self.sync_device_hub()
+        }
+      }),
+    )
+  }
+}
+
+///|
+fn DomNativeSurface::sync_device_hub(self : DomNativeSurface) -> Unit {
+  guard self.device_hub is Some(hub) else { return }
+  let (w, h, scale) = self.viewport_size()
+  hub.set_dimensions({ width: w, height: h, scale, })
+  let probed = probe_browser_safe_area_js(self.doc.as_any())
+  if !@JsRuntime.is_nullish(probed) {
+    let top : Double = @JsRuntime.from_any(probed.get_prop("0"))
+    let right : Double = @JsRuntime.from_any(probed.get_prop("1"))
+    let bottom : Double = @JsRuntime.from_any(probed.get_prop("2"))
+    let left : Double = @JsRuntime.from_any(probed.get_prop("3"))
+    hub.set_safe_area(@UiNative.Insets::make(top~, right~, bottom~, left~))
+  }
 }
 
 ///|
@@ -507,6 +633,10 @@ pub fn DomNativeSurface::close(self : DomNativeSurface) -> Unit {
     return
   }
   self.closed = true
+  for unsub in self.env_unsubs {
+    unsub()
+  }
+  self.env_unsubs.clear()
   for _, node in self.nodes {
     node.disposed = true
     node.listener = None

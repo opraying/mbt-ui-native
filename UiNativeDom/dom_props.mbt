@@ -525,9 +525,13 @@ fn DomNativeSurface::set_prop(
       node.hover_enabled = en
       self.sync_tracked_listeners(node)
     }
-    PanEnabled(_)
-    | PanThreshold(_)
-    | PanAxis(_)
+    PanEnabled(en) => {
+      node.pan_enabled = en
+      set_style(outer, "touchAction", if en { "none" } else { "" })
+      self.sync_tracked_listeners(node)
+    }
+    PanThreshold(th) => node.pan_threshold = th
+    PanAxis(_)
     | PanCapture(_)
     | PanCancelable(_)
     | PressedSurface(_)

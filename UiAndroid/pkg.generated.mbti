@@ -52,6 +52,7 @@ pub fn surface_argb(@UiNative.SurfaceToken, dark? : Bool) -> Int32
 pub struct AndroidSurface {
   // private fields
 }
+pub fn AndroidSurface::attach_device_hub(Self, @UiNative.DeviceHub) -> Unit
 pub fn AndroidSurface::close(Self) -> Unit
 pub fn AndroidSurface::define_view(Self, String, @UiNativeReconciler.CustomViewSpec[Int32]) -> Unit
 pub fn AndroidSurface::density(Self) -> Double

@@ -19,10 +19,13 @@ fn AndroidSurface::create_node(
       }
       Scroll => {
         let outer = @AndroidWidget.FrameLayout::new(act)
+        outer.as_view_group().set_clip_children(true)
         let sv = @AndroidWidget.ScrollView::new(act)
         sv.set_fill_viewport(true)
+        sv.as_view_group().set_clip_children(true)
         let hsv = @AndroidWidget.HorizontalScrollView::new(act)
         hsv.set_fill_viewport(true)
+        hsv.as_view_group().set_clip_children(true)
         let inner = @AndroidWidget.FrameLayout::new(act)
         let inner_lp = @AndroidWidget.FrameLayout_LayoutParams::new(
           @AndroidView.ViewGroup_LayoutParams_MATCH_PARENT,

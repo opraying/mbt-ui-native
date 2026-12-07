@@ -1335,6 +1335,88 @@ test "AppKit horizontal scroll locks off-axis elasticity and content height" {
   let doc_sz = sv.document_view().unwrap().frame().size
   assert_true(doc_sz.width > 400.0)
   assert_true(doc_sz.height <= clip_h + 0.5)
+  // Scroll must keep clipping enabled even with corner_radius == 0 and no overflow-hidden
+  assert_true(sv.as_nsview().clips_to_bounds())
+  assert_true(sv.content_view().as_nsview().clips_to_bounds())
+  root.dispose()
+  surface.close()
+}
+
+///|
+test "AppKit Scroll clipping, DeviceHub zero safe-area, and cancel gesture invariants" {
+  let win = @UiAppKit.make_vibrant_window(
+    title="Sprint1 AppKit Invariants",
+    width=400.0,
+    height=300.0,
+    chromeless=false,
+  )
+  let hub = @UiNative.DeviceHub::new(initial={
+    ..@UiNative.DeviceState::default(),
+    safe_area: @UiNative.Insets::make(
+      top=59.0,
+      right=0.0,
+      bottom=34.0,
+      left=0.0,
+    ),
+  })
+  let press_count = Ref(0)
+  let cancel_vels : Array[(Double, Double)] = []
+  let comp : @Ui.UiComp[Unit, Unit, String, @Ui.NoEnv] = @Ui.UiComp::make(
+    "AppKitInvariants",
+    init=fn(ctx) { ctx.set(()) },
+    update=fn(ctx, msg) {
+      if msg == "press" {
+        press_count.val += 1
+      }
+      ctx.set(())
+    },
+    view=fn(_ctx, _m) {
+      @UiNative.vstack(class="pt-safe", testid="ak-safe-root", [
+        @UiNative.scroll(class="h-24 bg-white", testid="ak-scroll-styled", [
+          @UiNative.pan(
+            @UiNative.row_button(
+              on_press="press",
+              class="h-12 bg-gray-100 active:bg-blue-500",
+              testid="ak-pan-row",
+              [@UiNative.label("Row")],
+            ),
+            threshold=5.0,
+            on_cancel=fn(g) {
+              cancel_vels.push((g.vx, g.vy))
+              "cancel"
+            },
+          ),
+        ]),
+        @UiNative.scroll(
+          class="appearance-auto",
+          height=80.0,
+          testid="ak-scroll-system",
+          [@UiNative.label("System Scroll")],
+        ),
+      ])
+    },
+  )
+  let (surface, root) = @UiAppKit.mount_window(win, comp, (), device_hub=hub)
+  // Desktop AppKit normalizes safe_area to Insets::zero()
+  assert_eq(hub.state().safe_area, @UiNative.Insets::zero())
+  // Scroll preserves clipping in both Styled (corner_radius=0) and System chrome
+  let styled_scroll = surface
+    .view_of(surface.node_by_testid("ak-scroll-styled").unwrap())
+    .unwrap()
+  let sys_scroll = surface
+    .view_of(surface.node_by_testid("ak-scroll-system").unwrap())
+    .unwrap()
+  assert_true(styled_scroll.clips_to_bounds())
+  assert_true(sys_scroll.clips_to_bounds())
+  // PointerCancel zeroes pan velocity and does not misfire Press
+  let row_id = surface.node_by_testid("ak-pan-row").unwrap()
+  surface.dispatch_event(row_id, PressIn)
+  surface.dispatch_event(row_id, PointerDown(10.0, 10.0, 0.0))
+  surface.dispatch_event(row_id, PointerMove(10.0, 30.0, 10.0))
+  surface.dispatch_event(row_id, PointerCancel)
+  assert_eq(press_count.val, 0)
+  assert_eq(cancel_vels.length(), 1)
+  assert_eq(cancel_vels[0], (0.0, 0.0))
   root.dispose()
   surface.close()
 }

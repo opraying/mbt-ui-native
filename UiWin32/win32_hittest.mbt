@@ -132,11 +132,64 @@ fn Win32Surface::handle_mouse_wheel(
             )
           }
           if node.scroll_x != prev_x || node.scroll_y != prev_y {
+            self.cancel_active_pointer()
             self.reposition_scroll_children(node)
             node.emit(Scroll(node.scroll_x, node.scroll_y))
           }
         }
         None => ()
+      }
+    None => ()
+  }
+}
+
+///|
+
+///|
+fn Win32Surface::cancel_active_pointer(self : Win32Surface) -> Unit {
+  let prev_pressed = self.pressed_node
+  let prev_pan = self.active_pan_node
+  self.pressed_node = None
+  self.active_pan_node = None
+  match prev_pressed {
+    Some(pid) =>
+      match self.nodes.get(pid) {
+        Some(node) if !node.disposed => {
+          let was_pressed = node.pressed
+          node.pressed = false
+          if node.pressed_surface != None {
+            win32_invalidate_hwnd(node.outer_hwnd())
+          }
+          if was_pressed {
+            node.emit(PressOut)
+          }
+          node.emit(PointerCancel)
+        }
+        _ => ()
+      }
+    None => ()
+  }
+  match prev_pan {
+    Some(pid) =>
+      match self.nodes.get(pid) {
+        Some(node) if !node.disposed => {
+          node.pressed = false
+          if node.pressed_surface != None {
+            win32_invalidate_hwnd(node.outer_hwnd())
+          }
+          if prev_pressed != Some(pid) {
+            node.emit(PointerCancel)
+          }
+          match node.pan_recognizer {
+            Some(rec) =>
+              match rec.cancel() {
+                Some((phase, g)) => node.emit(Pan(phase, g))
+                None => ()
+              }
+            None => ()
+          }
+        }
+        _ => ()
       }
     None => ()
   }
@@ -161,6 +214,7 @@ fn Win32Surface::handle_pointer_down(
       match self.nodes.get(target_id) {
         Some(node) => {
           node.pressed = true
+          self.pressed_node = Some(target_id)
           if node.pressed_surface != None {
             win32_invalidate_hwnd(node.outer_hwnd())
           }
@@ -214,7 +268,21 @@ fn Win32Surface::handle_pointer_move(
           match node.pan_recognizer {
             Some(rec) =>
               match rec.on_move(dp_x, dp_y, ts) {
-                Some((phase, g)) => node.emit(Pan(phase, g))
+                Some((phase, g)) => {
+                  if phase == Start {
+                    if self.pressed_node == Some(pid) {
+                      self.pressed_node = None
+                    }
+                    if node.pressed {
+                      node.pressed = false
+                      if node.pressed_surface != None {
+                        win32_invalidate_hwnd(node.outer_hwnd())
+                      }
+                      node.emit(PressOut)
+                    }
+                  }
+                  node.emit(Pan(phase, g))
+                }
                 None => ()
               }
             None => ()
@@ -269,14 +337,20 @@ fn Win32Surface::handle_pointer_up(
   dp_y : Double,
   ts : Double,
 ) -> Bool {
+  let prev_pressed = self.pressed_node
+  self.pressed_node = None
   match self.active_pan_node {
     Some(pid) => {
       self.active_pan_node = None
       match self.nodes.get(pid) {
         Some(node) if !node.disposed => {
+          let was_pressed = node.pressed
           node.pressed = false
           if node.pressed_surface != None {
             win32_invalidate_hwnd(node.outer_hwnd())
+          }
+          if was_pressed {
+            node.emit(PressOut)
           }
           node.emit(PointerUp(dp_x, dp_y, ts))
           match node.pan_recognizer {
@@ -292,7 +366,26 @@ fn Win32Surface::handle_pointer_up(
         _ => return false
       }
     }
-    None => false
+    None =>
+      match prev_pressed {
+        Some(pid) =>
+          match self.nodes.get(pid) {
+            Some(node) if !node.disposed => {
+              let was_pressed = node.pressed
+              node.pressed = false
+              if node.pressed_surface != None {
+                win32_invalidate_hwnd(node.outer_hwnd())
+              }
+              if was_pressed {
+                node.emit(PressOut)
+              }
+              node.emit(PointerUp(dp_x, dp_y, ts))
+              true
+            }
+            _ => false
+          }
+        None => false
+      }
   }
 }
 

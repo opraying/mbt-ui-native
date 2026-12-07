@@ -350,7 +350,18 @@ pub fn[Props, Model, Msg] AndroidSurface::mount_activity(
     initial_url~,
     hydrated_state?,
     graph?,
+    device?=device_hub,
   )
+  mounted.set_dark_mode(surface.dark_mode)
+  mounted.set_rtl(surface.is_rtl)
+  mounted.set_safe_area(surface.safe_insets)
+  surface.env_listeners.push(fn(dark, rtl, safe) {
+    if !surface.closed {
+      mounted.set_dark_mode(dark)
+      mounted.set_rtl(rtl)
+      mounted.set_safe_area(safe)
+    }
+  })
   surface.relayout_cb = Some(fn() { mounted.relayout() })
   (surface, mounted)
 }

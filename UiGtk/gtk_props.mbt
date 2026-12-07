@@ -462,10 +462,13 @@ fn GtkSurface::apply_prop_to_node(
       node.hover_enabled = en
       sync_gtk_tracked_controllers(node)
     }
-    PanEnabled(_)
-    | PanThreshold(_)
-    | PanAxis(_)
-    | PanCapture(_)
+    PanEnabled(en) => {
+      node.pan_enabled = en
+      sync_gtk_tracked_controllers(node)
+    }
+    PanThreshold(th) => node.pan_threshold = th
+    PanCapture(cap) => node.pan_capture = cap
+    PanAxis(_)
     | PanCancelable(_)
     | PressedSurface(_)
     | HoverSurface(_)
@@ -567,6 +570,129 @@ fn sync_gtk_tracked_controllers(node : GtkNode) -> Unit {
   if (node.tracked_states & @UiNativeReconciler.TRACKED_STATE_FOCUSED) != 0U {
     ensure_gtk_focus_controller(node, w)
   }
+  let want_press = (
+      node.tracked_states & @UiNativeReconciler.TRACKED_STATE_PRESSED
+    ) !=
+    0U
+  if want_press {
+    if node.click_ctrl is None {
+      let ctrl = @Gtk.GestureClick::new()
+      let s_press = ctrl
+        .connect_pressed(fn(_g, _n, _x, _y) {
+          node.press_cancelled = false
+          node.emit(PressIn)
+        })
+        .to_subscription(ctrl)
+      let s_rel = ctrl
+        .connect_released(fn(_g, _n, _x, _y) { node.emit(PressOut) })
+        .to_subscription(ctrl)
+      let s_cancel = ctrl
+        .connect_cancel(fn(_g, _seq) {
+          node.press_cancelled = true
+          node.emit(PointerCancel)
+        })
+        .to_subscription(ctrl)
+      let s_stop = ctrl
+        .connect_stopped(fn(_g) { node.emit(PressOut) })
+        .to_subscription(ctrl)
+      let s_unpaired = ctrl
+        .connect_unpaired_release(fn(_g, _x, _y, _btn, _seq) {
+          node.emit(PressOut)
+        })
+        .to_subscription(ctrl)
+      node.click_subs.push(s_press)
+      node.click_subs.push(s_rel)
+      node.click_subs.push(s_cancel)
+      node.click_subs.push(s_stop)
+      node.click_subs.push(s_unpaired)
+      w.add_controller(ctrl)
+      node.click_ctrl = Some(ctrl)
+    }
+  } else {
+    for sub in node.click_subs {
+      sub.cancel()
+    }
+    node.click_subs.clear()
+    match node.click_ctrl {
+      Some(ctrl) => {
+        w.remove_controller(ctrl)
+        node.click_ctrl = None
+      }
+      None => ()
+    }
+  }
+  if node.pan_enabled {
+    if node.drag_ctrl is None {
+      let drag = @Gtk.GestureDrag::new()
+      let start_x = Ref(0.0)
+      let start_y = Ref(0.0)
+      let s_begin = drag
+        .connect_drag_begin(fn(g, sx, sy) {
+          start_x.val = sx
+          start_y.val = sy
+          node.press_cancelled = false
+          node.emit(PointerDown(sx, sy, g.current_event_time().to_double()))
+        })
+        .to_subscription(drag)
+      let s_update = drag
+        .connect_drag_update(fn(g, ox, oy) {
+          let threshold = if node.pan_threshold > 0.0 {
+            node.pan_threshold
+          } else {
+            10.0
+          }
+          if ox.abs() >= threshold || oy.abs() >= threshold {
+            node.press_cancelled = true
+            ignore(g.set_state(@Gtk.EventSequenceState::Claimed))
+          } else if node.pan_capture {
+            ignore(g.set_state(@Gtk.EventSequenceState::Claimed))
+          }
+          node.emit(
+            PointerMove(
+              start_x.val + ox,
+              start_y.val + oy,
+              g.current_event_time().to_double(),
+            ),
+          )
+        })
+        .to_subscription(drag)
+      let s_end = drag
+        .connect_drag_end(fn(g, ox, oy) {
+          node.emit(
+            PointerUp(
+              start_x.val + ox,
+              start_y.val + oy,
+              g.current_event_time().to_double(),
+            ),
+          )
+        })
+        .to_subscription(drag)
+      let s_cancel = drag
+        .connect_cancel(fn(_g, _seq) {
+          node.press_cancelled = true
+          node.emit(PointerCancel)
+        })
+        .to_subscription(drag)
+      node.drag_subs.push(s_begin)
+      node.drag_subs.push(s_update)
+      node.drag_subs.push(s_end)
+      node.drag_subs.push(s_cancel)
+      w.add_controller(drag)
+      node.drag_ctrl = Some(drag)
+    }
+  } else {
+    for sub in node.drag_subs {
+      sub.cancel()
+    }
+    node.drag_subs.clear()
+    match node.drag_ctrl {
+      Some(drag) => {
+        w.remove_controller(drag)
+        node.drag_ctrl = None
+      }
+      None => ()
+    }
+  }
 }
 
 ///|
@@ -591,6 +717,28 @@ fn cleanup_gtk_node_tracked_and_css(node : GtkNode) -> Unit {
     Some(ctrl) => {
       w.remove_controller(ctrl)
       node.focus_ctrl = None
+    }
+    None => ()
+  }
+  for sub in node.click_subs {
+    sub.cancel()
+  }
+  node.click_subs.clear()
+  match node.click_ctrl {
+    Some(ctrl) => {
+      w.remove_controller(ctrl)
+      node.click_ctrl = None
+    }
+    None => ()
+  }
+  for sub in node.drag_subs {
+    sub.cancel()
+  }
+  node.drag_subs.clear()
+  match node.drag_ctrl {
+    Some(drag) => {
+      w.remove_controller(drag)
+      node.drag_ctrl = None
     }
     None => ()
   }
@@ -692,6 +840,7 @@ fn GtkSurface::apply_visuals_to_node(
         }
       }
       match node.widget {
+        WScroll(sw, _) => sw.as_gtk_widget().set_overflow(@Gtk.Overflow::Hidden)
         WFixed(_) | WRowButton(_, _) =>
           target.set_overflow(
             if rad > 0.0 || visuals.view.clips {
@@ -720,7 +869,13 @@ fn GtkSurface::apply_visuals_to_node(
         decls.write_string("font-style: italic; ")
       }
     }
-    System(_) =>
+    System(_) => {
+      match node.widget {
+        WScroll(sw, _) => sw.as_gtk_widget().set_overflow(@Gtk.Overflow::Hidden)
+        WFixed(_) | WRowButton(_, _) =>
+          target.set_overflow(@Gtk.Overflow::Visible)
+        _ => ()
+      }
       // Preserve native GTK4/libadwaita system chrome without double-boxing.
       match visuals.system {
         Some(sys) => {
@@ -741,6 +896,7 @@ fn GtkSurface::apply_visuals_to_node(
         }
         None => ()
       }
+    }
   }
   let body = decls.to_string()
   let rule = if body.is_empty() { "" } else { ".\{cls} { \{body} }" }

@@ -7,6 +7,7 @@ import {
   "opraying/objc2/Objc2Runtime",
   "opraying/reactive/Reactive",
   "opraying/taffy/Taffy",
+  "opraying/ui-native/UiNative",
   "opraying/ui-native/UiNativeReconciler",
   "opraying/ui/Ui",
 }
@@ -14,7 +15,7 @@ import {
 // Values
 pub fn make_vibrant_window(title~ : String, width? : Double, height? : Double, min_width? : Double, min_height? : Double, chromeless? : Bool) -> @AppKit.NSWindow
 
-pub fn[Props, Model, Msg] mount_window(@AppKit.NSWindow, @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, setup? : (AppKitSurface) -> Unit) -> (AppKitSurface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg])
+pub fn[Props, Model, Msg] mount_window(@AppKit.NSWindow, @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, device_hub? : @UiNative.DeviceHub, setup? : (AppKitSurface) -> Unit) -> (AppKitSurface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg])
 
 pub fn set_app_appearance(@AppKit.NSApplication, Bool?) -> Unit
 
@@ -26,6 +27,7 @@ pub fn setup_standard_menus(@AppKit.NSApplication, app_name? : String, on_reload
 pub struct AppKitSurface {
   // private fields
 }
+pub fn AppKitSurface::attach_device_hub(Self, @UiNative.DeviceHub) -> Unit
 pub fn AppKitSurface::capture_window_png(Self, String) -> Bool
 pub fn AppKitSurface::click_testid(Self, String) -> Bool
 pub fn AppKitSurface::close(Self) -> Unit

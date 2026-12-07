@@ -124,8 +124,10 @@ pub struct AndroidSurface {
   priv custom_views : Map[String, @UiNativeReconciler.CustomViewSpec[Int32]]
   priv mut density : Double
   priv mut dark_mode : Bool
+  priv mut is_rtl : Bool
   priv mut safe_insets : @UiNative.Insets
-  priv device_hub : @UiNative.DeviceHub?
+  priv mut device_hub : @UiNative.DeviceHub?
+  priv env_listeners : Array[(Bool, Bool, @UiNative.Insets) -> Unit]
   priv mut share_handler : ((String) -> Bool)?
   priv mut relayout_cb : (() -> Unit)?
   priv mut back_callback : @AndroidWindow.OnBackInvokedCallback?
@@ -334,8 +336,10 @@ pub fn AndroidSurface::new(
       custom_views: Map([]),
       density,
       dark_mode,
+      is_rtl: direction == Rtl,
       safe_insets: @UiNative.Insets::zero(),
       device_hub,
+      env_listeners: [],
       share_handler: None,
       relayout_cb: None,
       back_callback: None,
@@ -346,6 +350,7 @@ pub fn AndroidSurface::new(
         hub.set_color_scheme(if dark_mode { Dark } else { Light })
         hub.set_layout_direction(direction)
         hub.set_dimensions({ width: vw, height: vh, scale: density, })
+        hub.set_safe_area(surface.safe_insets)
         hub.set_accessibility(read_accessibility_state(activity))
         hub.set_app_state(Active)
       }
@@ -354,6 +359,32 @@ pub fn AndroidSurface::new(
     surface.attach_system_listeners()
     surface
   })
+}
+
+///|
+/// Attach a `@UiNative.DeviceHub` to this Android surface so viewport metrics,
+/// `WindowInsets` safe-area insets, dark mode, RTL direction, and accessibility
+/// stay synchronized.
+pub fn AndroidSurface::attach_device_hub(
+  self : AndroidSurface,
+  hub : @UiNative.DeviceHub,
+) -> Unit {
+  self.device_hub = Some(hub)
+  let (vw, vh, scale) = self.viewport_size()
+  hub.set_color_scheme(if self.dark_mode { Dark } else { Light })
+  hub.set_layout_direction(if self.is_rtl { Rtl } else { Ltr })
+  hub.set_dimensions({ width: vw, height: vh, scale, })
+  hub.set_safe_area(self.safe_insets)
+}
+
+///|
+fn AndroidSurface::notify_env_change(self : AndroidSurface) -> Unit {
+  if self.closed {
+    return
+  }
+  for cb in self.env_listeners {
+    cb(self.dark_mode, self.is_rtl, self.safe_insets)
+  }
 }
 
 ///|
@@ -411,14 +442,17 @@ fn AndroidSurface::attach_system_listeners(self : AndroidSurface) -> Unit {
         let kb_px = if ime_b > in_b { ime_b - in_b } else { 0 }
         let kb_dp = px_to_dp(kb_px, d)
         match self.device_hub {
-          Some(hub) =>
+          Some(hub) => {
+            hub.set_safe_area(self.safe_insets)
             hub.set_keyboard({
               visible: kb_dp > 0.0,
               height: kb_dp,
               animation_duration_ms: 250.0,
             })
+          }
           None => ()
         }
+        self.notify_env_change()
         match self.relayout_cb {
           Some(cb) => cb()
           None => ()
@@ -594,16 +628,19 @@ pub fn AndroidSurface::on_resume(self : AndroidSurface) -> Unit {
     )
     self.density = density
     self.dark_mode = dark
+    self.is_rtl = dir == Rtl
     match self.device_hub {
       Some(hub) => {
         hub.set_color_scheme(if dark { Dark } else { Light })
         hub.set_layout_direction(dir)
         hub.set_dimensions({ width: vw, height: vh, scale: density, })
+        hub.set_safe_area(self.safe_insets)
         hub.set_accessibility(read_accessibility_state(self.activity))
         hub.set_app_state(Active)
       }
       None => ()
     }
+    self.notify_env_change()
   })
 }
 
@@ -633,6 +670,7 @@ pub fn AndroidSurface::close(self : AndroidSurface) -> Unit {
   }
   self.closed = true
   self.relayout_cb = None
+  self.env_listeners.clear()
   with_jni_frame(fn() {
     for _id, node in self.nodes {
       node.disposed.val = true

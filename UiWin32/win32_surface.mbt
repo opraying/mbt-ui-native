@@ -29,9 +29,11 @@ pub struct Win32Surface {
   priv mut dpi_scale : Double
   priv mut dark_mode : Bool
   priv mut focused_node : Int32?
+  priv mut pressed_node : Int32?
   priv mut active_pan_node : Int32?
   priv mut hovered_node : Int32?
   priv mut device_hub : @UiNative.DeviceHub?
+  priv env_listeners : Array[(Bool, Bool) -> Unit]
   priv mut share_handler : ((String) -> Bool)?
   priv mut relayout_cb : (() -> Unit)?
   priv mut last_clipboard : String
@@ -94,9 +96,11 @@ pub fn Win32Surface::new(
     },
     dark_mode: dark,
     focused_node: None,
+    pressed_node: None,
     active_pan_node: None,
     hovered_node: None,
     device_hub,
+    env_listeners: [],
     share_handler: None,
     relayout_cb: None,
     last_clipboard: "",
@@ -141,10 +145,35 @@ pub fn Win32Surface::set_dark_mode(self : Win32Surface, dark : Bool) -> Bool {
     Some(hub) => hub.set_color_scheme(if dark { Dark } else { Light })
     None => ()
   }
+  self.notify_env_change()
   self.window.invalidate(erase=true) catch {
     _ => ()
   }
   ok
+}
+
+///|
+fn Win32Surface::notify_env_change(self : Win32Surface) -> Unit {
+  if self.closed {
+    return
+  }
+  let reduce = @Winuser.is_reduce_motion_enabled()
+  for cb in self.env_listeners {
+    cb(self.dark_mode, reduce)
+  }
+}
+
+///|
+/// Return whether `id` currently clips child visuals to its viewport bounds
+/// (`Scroll` nodes always return `true` under both `Styled` and `System` chrome).
+pub fn Win32Surface::node_clips_to_bounds(
+  self : Win32Surface,
+  id : Int32,
+) -> Bool {
+  match self.nodes.get(id) {
+    Some(node) => node.clips_to_bounds
+    None => false
+  }
 }
 
 ///|
@@ -228,8 +257,10 @@ pub fn Win32Surface::close(self : Win32Surface) -> Unit {
   if self.closed {
     return
   }
+  self.cancel_active_pointer()
   self.closed = true
   self.relayout_cb = None
+  self.env_listeners.clear()
   if self.frame_timer_active {
     self.frame_timer_active = false
     self.window.kill_timer(W32_FRAME_TIMER_ID) catch {
@@ -280,6 +311,7 @@ fn Win32Surface::sync_device_hub(
   let (vw, vh, scale) = self.viewport_size()
   hub.set_color_scheme(if self.dark_mode { Dark } else { Light })
   hub.set_dimensions({ width: vw, height: vh, scale, })
+  hub.set_safe_area(@UiNative.Insets::zero())
   hub.set_accessibility({
     ..@UiNative.AccessibilityState::default(),
     reduce_motion: @Winuser.is_reduce_motion_enabled(),
@@ -557,16 +589,27 @@ fn Win32Surface::install_window_hooks(self : Win32Surface) -> Unit {
         Some(hub) => self.sync_device_hub(hub)
         None => ()
       }
+      self.notify_env_change()
     }),
   )
-  // 7. WM_ACTIVATE -> AppLifecycleState sync
+  // 7. WM_ACTIVATE -> AppLifecycleState sync & cancel active pointer on deactivate
   self.subs.push(
     self.window.on_message(@Winuser.WM_ACTIVATE, fn(wp, _lp) {
       let active = (wp & 0xFFFFUL) != 0UL
+      if !active {
+        self.cancel_active_pointer()
+      }
       match self.device_hub {
         Some(hub) => hub.set_app_state(if active { Active } else { Inactive })
         None => ()
       }
+      None
+    }),
+  )
+  // 7b. WM_CANCELMODE (0x001F) -> cancel active press & pan gesture
+  self.subs.push(
+    self.window.on_message(0x001FU, fn(_wp, _lp) {
+      self.cancel_active_pointer()
       None
     }),
   )

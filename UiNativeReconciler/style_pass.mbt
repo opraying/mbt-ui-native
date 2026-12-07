@@ -380,6 +380,24 @@ fn inherited_has_text_overrides(
 }
 
 ///|
+fn strip_visual_stacking_fields(s : @Taffy.LayoutStyle) -> @Taffy.LayoutStyle {
+  { ..s, opacity: 1.0, has_transform: false, has_filter: false, z_index: 0, }
+}
+
+///|
+fn taffy_geometry_equal(
+  a : @Taffy.LayoutStyle?,
+  b : @Taffy.LayoutStyle?,
+) -> Bool {
+  match (a, b) {
+    (None, None) => true
+    (Some(sa), Some(sb)) =>
+      strip_visual_stacking_fields(sa) == strip_visual_stacking_fields(sb)
+    _ => false
+  }
+}
+
+///|
 fn[Node] resolve_style_subtree(
   host : HostOps[Node],
   style_state : StyleState,
@@ -512,13 +530,21 @@ fn[Node] resolve_style_subtree(
       None
     }
     if live.resolved_layout != next_layout {
+      let geom_changed = !taffy_geometry_equal(
+        live.resolved_layout,
+        next_layout,
+      )
       live.resolved_layout = next_layout
-      (host.apply_layout)(live.node, next_layout)
-      live.style_dirty = true
-      layout_changed = true
-      match mark_needs_layout {
-        Some(f) => f()
-        None => ()
+      if geom_changed || !host.engine_layout {
+        (host.apply_layout)(live.node, next_layout)
+      }
+      if geom_changed {
+        live.style_dirty = true
+        layout_changed = true
+        match mark_needs_layout {
+          Some(f) => f()
+          None => ()
+        }
       }
     }
     if !live.children.is_empty() {

@@ -75,6 +75,7 @@ priv struct Win32Node {
   mut pressed_opacity : Double
   mut border : Bool
   mut corner_radius : Double
+  mut clips_to_bounds : Bool
   mut chrome_mode : @FabricStyle.ChromeMode
   mut hidden : Bool
   mut visual_bg : @TailwindTokens.RgbaColor?
@@ -214,6 +215,7 @@ fn new_win32_node(
     pressed_opacity: 1.0,
     border: false,
     corner_radius: 0.0,
+    clips_to_bounds: kind == Scroll,
     chrome_mode: Styled,
     hidden: false,
     visual_bg: None,

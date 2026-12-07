@@ -197,9 +197,18 @@ test "graceful host skip when Win32 HWND unavailable on non-Windows host" {
   let mut mounted_ok = false
   let mut skipped_unavailable = false
   @Winuser.run_app("UiWin32Test", on_create=win => {
-    let hub = @UiNative.DeviceHub::new()
+    let hub = @UiNative.DeviceHub::new(initial={
+      ..@UiNative.DeviceState::default(),
+      safe_area: @UiNative.Insets::make(
+        top=59.0,
+        right=0.0,
+        bottom=34.0,
+        left=0.0,
+      ),
+    })
     let surface = @UiWin32.Win32Surface::new(win, device_hub=hub)
-    mounted_ok = surface.root_id() == 0
+    mounted_ok = surface.root_id() == 0 &&
+      hub.state().safe_area == @UiNative.Insets::zero()
     surface.close()
     win.close()
   }) catch {

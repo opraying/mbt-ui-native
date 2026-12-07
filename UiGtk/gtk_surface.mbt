@@ -60,11 +60,19 @@ priv struct GtkNode {
   mut node_css_provider : @Gtk.CssProvider?
   mut last_visual_css : String
   mut hover_enabled : Bool
+  mut pan_enabled : Bool
+  mut pan_threshold : Double
+  mut pan_capture : Bool
+  mut press_cancelled : Bool
   mut tracked_states : UInt32
   mut motion_ctrl : @Gtk.EventControllerMotion?
   motion_subs : Array[@LinuxRuntime.Subscription]
   mut focus_ctrl : @Gtk.EventControllerFocus?
   focus_subs : Array[@LinuxRuntime.Subscription]
+  mut click_ctrl : @Gtk.GestureClick?
+  click_subs : Array[@LinuxRuntime.Subscription]
+  mut drag_ctrl : @Gtk.GestureDrag?
+  drag_subs : Array[@LinuxRuntime.Subscription]
   variant_classes : Array[String]
   mut testid : String
 }
@@ -86,6 +94,7 @@ pub struct GtkSurface {
   priv testids : Map[String, Int32]
   priv custom_views : Map[String, @UiNativeReconciler.CustomViewSpec[Int32]]
   priv mut share_handler : ((String) -> Bool)?
+  priv mut device_hub : @UiNative.DeviceHub?
   priv resize_subs : Array[@LinuxRuntime.Subscription]
   priv mut closed : Bool
 }
@@ -191,11 +200,19 @@ fn new_gtk_node(widget : GtkWidgetKind) -> GtkNode {
     node_css_provider: None,
     last_visual_css: "",
     hover_enabled: false,
+    pan_enabled: false,
+    pan_threshold: 10.0,
+    pan_capture: false,
+    press_cancelled: false,
     tracked_states: 0U,
     motion_ctrl: None,
     motion_subs: [],
     focus_ctrl: None,
     focus_subs: [],
+    click_ctrl: None,
+    click_subs: [],
+    drag_ctrl: None,
+    drag_subs: [],
     variant_classes: [],
     testid: "",
   }
@@ -549,9 +566,29 @@ pub fn GtkSurface::new(
     testids: Map([]),
     custom_views: Map([]),
     share_handler: None,
+    device_hub: None,
     resize_subs: [],
     closed: false,
   }
+}
+
+///|
+/// Attach a `@UiNative.DeviceHub` to this GTK4 surface so viewport dimensions
+/// and desktop safe-area insets (`Insets::zero()`) stay synchronized.
+pub fn GtkSurface::attach_device_hub(
+  self : GtkSurface,
+  hub : @UiNative.DeviceHub,
+) -> Unit {
+  self.device_hub = Some(hub)
+  self.sync_device_hub()
+}
+
+///|
+fn GtkSurface::sync_device_hub(self : GtkSurface) -> Unit {
+  guard self.device_hub is Some(hub) else { return }
+  let (w, h, scale) = self.viewport_size()
+  hub.set_dimensions({ width: w, height: h, scale, })
+  hub.set_safe_area(@UiNative.Insets::zero())
 }
 
 ///|

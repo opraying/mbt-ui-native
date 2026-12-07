@@ -285,11 +285,14 @@ pub fn PanRecognizer::on_up(
 
 ///|
 /// Cancel an active or pending pan gesture (e.g. when a parent scroll view or capture pan takes over).
+/// Zeroes `(vx, vy)` before snapshotting so cancelled gestures never commit a momentum fling.
 pub fn PanRecognizer::cancel(self : PanRecognizer) -> (PanPhase, PanGesture)? {
   if !self.tracking {
     return Option::None
   }
   let was_claimed = self.claimed
+  self.vx = 0.0
+  self.vy = 0.0
   self.active_touches = 0
   self.tracking = false
   self.claimed = false

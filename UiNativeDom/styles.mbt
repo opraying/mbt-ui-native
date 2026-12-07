@@ -207,6 +207,10 @@ const DOM_THEME_CSS_HEAD : String =
   #|  --uin-control-hover: rgba(0, 0, 0, 0.05);
   #|  --uin-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.06);
   #|  --uin-shadow-popover: 0 10px 30px rgba(0, 0, 0, 0.16), 0 1px 4px rgba(0, 0, 0, 0.08);
+  #|  --uin-safe-top: env(safe-area-inset-top, 0px);
+  #|  --uin-safe-right: env(safe-area-inset-right, 0px);
+  #|  --uin-safe-bottom: env(safe-area-inset-bottom, 0px);
+  #|  --uin-safe-left: env(safe-area-inset-left, 0px);
   #|}
 
 ///|
@@ -222,6 +226,7 @@ const DOM_THEME_CSS_BODY : String =
   #|  flex-direction: column;
   #|}
   #|.uin-root *, .uin-root *::before, .uin-root *::after { box-sizing: border-box; }
+  #|.uin-safe-probe { position: fixed; top: 0; left: 0; width: 0; height: 0; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); pointer-events: none; visibility: hidden; }
   #|.uin-vstack { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   #|.uin-hstack { display: flex; flex-direction: row; align-items: center; min-width: 0; min-height: 0; }
   #|.uin-zstack { position: relative; display: grid; min-width: 0; min-height: 0; }

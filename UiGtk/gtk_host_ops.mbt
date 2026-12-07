@@ -209,15 +209,22 @@ pub fn[Props, Model, Msg] mount_box(
   window? : @Gtk.Window,
   initial_url~ : String = "/",
   hydrated_state? : Json,
+  device_hub? : @UiNative.DeviceHub,
 ) -> (GtkSurface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg]) {
   let surface = GtkSurface::new(root_box, window?)
+  match device_hub {
+    Some(hub) => surface.attach_device_hub(hub)
+    None => ()
+  }
   let mounted = @UiNativeReconciler.mount_root(
     surface.host_ops(),
     comp,
     props,
     initial_url~,
     hydrated_state?,
+    device?=device_hub,
   )
+  mounted.set_safe_area(@UiNative.Insets::zero())
   surface.attach_resize_relayout(fn() { mounted.relayout() })
   (surface, mounted)
 }
@@ -230,10 +237,19 @@ pub fn[Props, Model, Msg] mount_window(
   props : Props,
   initial_url~ : String = "/",
   hydrated_state? : Json,
+  device_hub? : @UiNative.DeviceHub,
 ) -> (GtkSurface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg]) {
   let root_box = @Gtk.Box::new(@Gtk.Orientation::Vertical, 0)
   root_box.set_hexpand(true)
   root_box.set_vexpand(true)
   window.set_child(Some(root_box))
-  mount_box(root_box, comp, props, window~, initial_url~, hydrated_state?)
+  mount_box(
+    root_box,
+    comp,
+    props,
+    window~,
+    initial_url~,
+    hydrated_state?,
+    device_hub?,
+  )
 }

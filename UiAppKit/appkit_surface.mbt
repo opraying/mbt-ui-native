@@ -102,6 +102,7 @@ pub struct AppKitSurface {
   priv font_cache : Map[AppKitFontKey, @AppKit.NSFont]
   priv custom_views : Map[String, @UiNativeReconciler.CustomViewSpec[Int32]]
   priv mut share_handler : ((String) -> Bool)?
+  priv mut device_hub : @UiNative.DeviceHub?
   priv window_subs : Array[@Objc2Runtime.Subscription]
   priv mut closed : Bool
 }
@@ -233,6 +234,7 @@ pub fn AppKitSurface::new(window : @AppKit.NSWindow) -> AppKitSurface {
     font_cache: Map([]),
     custom_views: Map([]),
     share_handler: None,
+    device_hub: None,
     window_subs: [],
     closed: false,
   }
@@ -404,6 +406,33 @@ pub fn AppKitSurface::set_appearance(
   self.window.as_nsappearancecustomization().set_appearance(ap)
   self.root_view.set_needs_display(true)
   self.window.display_if_needed()
+  self.sync_device_hub()
+}
+
+///|
+/// Attach a `@UiNative.DeviceHub` to this AppKit surface so viewport dimensions,
+/// desktop safe-area insets (`Insets::zero()`), appearance, window-active state,
+/// and reduce-motion accessibility stay synchronized.
+pub fn AppKitSurface::attach_device_hub(
+  self : AppKitSurface,
+  hub : @UiNative.DeviceHub,
+) -> Unit {
+  self.device_hub = Some(hub)
+  self.sync_device_hub()
+}
+
+///|
+fn AppKitSurface::sync_device_hub(self : AppKitSurface) -> Unit {
+  guard self.device_hub is Some(hub) else { return }
+  let (w, h, scale) = self.viewport_size()
+  hub.set_dimensions({ width: w, height: h, scale, })
+  hub.set_safe_area(@UiNative.Insets::zero())
+  hub.set_color_scheme(if self.is_dark_mode() { Dark } else { Light })
+  hub.set_window_active(self.window.is_key_window())
+  hub.set_accessibility({
+    ..hub.state().accessibility,
+    reduce_motion: @AppKit.is_reduce_motion_enabled(),
+  })
 }
 
 ///|

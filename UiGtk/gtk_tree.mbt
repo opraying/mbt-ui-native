@@ -11,6 +11,7 @@ fn GtkSurface::create_node(
     Scroll => {
       let sw = @Gtk.ScrolledWindow::new()
       sw.set_policy(@Gtk.PolicyType::Never, @Gtk.PolicyType::Automatic)
+      sw.as_gtk_widget().set_overflow(@Gtk.Overflow::Hidden)
       let inner = @Gtk.Fixed::new()
       sw.set_child(Some(inner))
       WScroll(sw, inner)
@@ -119,13 +120,25 @@ fn GtkSurface::create_node(
     }
     WButton(btn) | WRowButton(btn, _) => {
       let sub = btn
-        .connect_clicked(fn(_b) { node.emit(Press) })
+        .connect_clicked(fn(_b) {
+          if node.press_cancelled {
+            node.press_cancelled = false
+          } else {
+            node.emit(Press)
+          }
+        })
         .to_subscription(btn)
       node.subs.push(sub)
     }
     WPopover(btn, pop, _) => {
       let sub_click = btn
-        .connect_clicked(fn(_b) { node.emit(Press) })
+        .connect_clicked(fn(_b) {
+          if node.press_cancelled {
+            node.press_cancelled = false
+          } else {
+            node.emit(Press)
+          }
+        })
         .to_subscription(btn)
       let sub_closed = pop
         .connect_closed(fn(_p) { node.emit(Dismiss) })

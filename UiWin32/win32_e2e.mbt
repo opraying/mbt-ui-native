@@ -364,7 +364,17 @@ pub fn[Props, Model, Msg] mount_window(
     initial_url~,
     hydrated_state?,
     graph?,
+    device?=device_hub,
   )
+  mounted.set_dark_mode(surface.is_dark_mode())
+  mounted.set_reduce_motion(@Winuser.is_reduce_motion_enabled())
+  mounted.set_safe_area(@UiNative.Insets::zero())
+  surface.env_listeners.push(fn(dark, reduce) {
+    if !surface.closed {
+      mounted.set_dark_mode(dark)
+      mounted.set_reduce_motion(reduce)
+    }
+  })
   surface.relayout_cb = Some(fn() { mounted.relayout() })
   (surface, mounted)
 }

@@ -211,9 +211,14 @@ pub fn[Props, Model, Msg] mount_window(
   initial_url~ : String = "/",
   hydrated_state? : @json.Json,
   graph? : @Ui.Graph,
+  device_hub? : @UiNative.DeviceHub,
   setup? : (AppKitSurface) -> Unit,
 ) -> (AppKitSurface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg]) {
   let surface = AppKitSurface::new(window)
+  match device_hub {
+    Some(hub) => surface.attach_device_hub(hub)
+    None => ()
+  }
   match setup {
     Some(f) => f(surface)
     None => ()
@@ -225,12 +230,15 @@ pub fn[Props, Model, Msg] mount_window(
     initial_url~,
     hydrated_state?,
     graph?,
+    device?=device_hub,
   )
   root.set_dark_mode(surface.is_dark_mode())
   root.set_reduce_motion(@AppKit.is_reduce_motion_enabled())
+  root.set_safe_area(@UiNative.Insets::zero())
   surface.add_window_sub(
     surface.root_view.on_effective_appearance_change(fn(_v, is_dark) {
       if !surface.closed {
+        surface.sync_device_hub()
         root.set_dark_mode(is_dark)
         root.set_reduce_motion(@AppKit.is_reduce_motion_enabled())
       }
@@ -243,6 +251,7 @@ pub fn[Props, Model, Msg] mount_window(
       "NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification",
       fn(_) {
         if !surface.closed {
+          surface.sync_device_hub()
           root.set_reduce_motion(@AppKit.is_reduce_motion_enabled())
           root.set_dark_mode(surface.is_dark_mode())
         }
@@ -259,6 +268,7 @@ pub fn[Props, Model, Msg] mount_window(
       fn(_) {
         if !surface.closed {
           surface.sync_root_frame()
+          surface.sync_device_hub()
           root.relayout()
         }
       },
@@ -268,14 +278,25 @@ pub fn[Props, Model, Msg] mount_window(
     @Foundation.NSNotificationCenter::default_center().on_notification(
       "NSWindowDidBecomeKeyNotification",
       object=window.as_nsobject(),
-      fn(_) { if !surface.closed { root.set_window_active(true) } },
+      fn(_) {
+        if !surface.closed {
+          surface.sync_device_hub()
+          root.set_window_active(true)
+        }
+      },
     ),
   )
   surface.add_window_sub(
     @Foundation.NSNotificationCenter::default_center().on_notification(
       "NSWindowDidResignKeyNotification",
       object=window.as_nsobject(),
-      fn(_) { if !surface.closed { root.set_window_active(false) } },
+      fn(_) {
+        if !surface.closed {
+          cancel_all_interactive_presses()
+          surface.sync_device_hub()
+          root.set_window_active(false)
+        }
+      },
     ),
   )
   (surface, root)

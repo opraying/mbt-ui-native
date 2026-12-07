@@ -60,7 +60,13 @@ fn apply_surface_and_chrome(node : AppKitNode) -> Unit {
         node.backdrop_view = Some(vev)
       }
   }
-  target.set_corner_radius(node.corner_radius)
+  let chrome_clips = node.corner_radius > 0.0 ||
+    node.clips_to_bounds ||
+    node.kind == Image ||
+    node.kind == Scroll ||
+    node.image_fit == Cover
+  target.set_corner_radius(node.corner_radius, masks_to_bounds=chrome_clips)
+  target.set_clips_to_bounds(chrome_clips)
   match target.layer() {
     Some(layer) => layer.set_masked_corners(all_ca_corners())
     None => ()
@@ -495,6 +501,7 @@ fn AppKitSurface::apply_visuals_on_node(
         let clips = rad > 0.0 ||
           visuals.view.clips ||
           node.kind == Image ||
+          node.kind == Scroll ||
           node.image_fit == Cover
         node.corner_radius = rad
         node.clips_to_bounds = visuals.view.clips
@@ -585,12 +592,13 @@ fn AppKitSurface::apply_visuals_on_node(
         node.has_border = false
         node.clips_to_bounds = false
         clear_appkit_border_layers(node)
-        target.set_corner_radius(0.0, masks_to_bounds=false)
+        let sys_clips = node.kind == Image || node.kind == Scroll
+        target.set_corner_radius(0.0, masks_to_bounds=sys_clips)
         match target.layer() {
           Some(layer) => layer.set_masked_corners(all_ca_corners())
           None => ()
         }
-        target.set_clips_to_bounds(false)
+        target.set_clips_to_bounds(sys_clips)
         target.set_border_rgba(0.0, 0.0, 0.0, 0.0, width=0.0)
         match node.border_box {
           Some(bx) => {

@@ -284,6 +284,7 @@ fn AppKitSurface::set_prop_on_node(
         let clip = node.corner_radius > 0.0 ||
           node.clips_to_bounds ||
           node.kind == Image ||
+          node.kind == Scroll ||
           node.image_fit == Cover
         target.set_corner_radius(node.corner_radius, masks_to_bounds=clip)
         match target.layer() {

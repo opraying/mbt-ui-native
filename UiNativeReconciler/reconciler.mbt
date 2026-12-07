@@ -423,6 +423,12 @@ fn[Node] ensure_node_listener(
         match active_pressed.val {
           Some(pressed_node) if !pressed_node.disposed => {
             active_pressed.val = None
+            let was_pressed = pressed_node.pressed
+            pressed_node.pressed = false
+            if was_pressed &&
+              (pressed_node.tracked_states & @Tailwind.TW_STATE_PRESSED) != 0U {
+              on_state_change(pressed_node)
+            }
             dispatch_on(
               pressed_node,
               ["press_out"],
@@ -627,6 +633,23 @@ fn[Node] ensure_node_listener(
           finish_dispatch()
         }
         PointerCancel => {
+          let was_pressed = live.pressed
+          live.pressed = false
+          let mut was_active_pressed = false
+          match active_pressed.val {
+            Some(cur) if cur.id == live.id => {
+              active_pressed.val = None
+              was_active_pressed = true
+            }
+            _ => ()
+          }
+          if was_pressed &&
+            (live.tracked_states & @Tailwind.TW_STATE_PRESSED) != 0U {
+            on_state_change(live)
+          }
+          if was_pressed || was_active_pressed {
+            dispatch_any(["press_out"], @Ui.DomEventPayload::make())
+          }
           match live.pan_recognizer {
             Some(rec) =>
               match rec.cancel() {
@@ -723,6 +746,7 @@ fn[Node] ensure_node_listener(
           live.scroll_offset_x = x
           live.scroll_offset_y = y
           on_scroll_sticky(live)
+          cancel_active_press()
           cancel_active_pan()
           if y <= -40.0 {
             for child in live.children {
@@ -772,6 +796,7 @@ pub struct MountedNativeRoot[Node, Model, Msg] {
   priv set_reduce_motion_fn : (Bool) -> Unit
   priv set_rtl_fn : (Bool) -> Unit
   priv set_safe_area_fn : (@UiNative.Insets) -> Unit
+  priv layout_pass_count_fn : () -> Int32
   priv reload_fn : (Json) -> Unit
   priv dispose_fn : () -> Unit
 }
@@ -902,6 +927,14 @@ pub fn[Node, Model, Msg] MountedNativeRoot::set_safe_area(
   insets : @UiNative.Insets,
 ) -> Unit {
   (self.set_safe_area_fn)(insets)
+}
+
+///|
+/// Return the number of full Taffy layout passes executed since mount (`0` when `engine_layout == false`).
+pub fn[Node, Model, Msg] MountedNativeRoot::layout_pass_count(
+  self : MountedNativeRoot[Node, Model, Msg],
+) -> Int32 {
+  (self.layout_pass_count_fn)()
 }
 
 ///|
@@ -1955,6 +1988,12 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
       if style_state.safe_area != next {
         style_state.safe_area = next
         restyle_and_commit()
+      }
+    },
+    layout_pass_count_fn: fn() {
+      match layout_driver {
+        Some(d) => (d.layout_pass_count)()
+        None => 0
       }
     },
     reload_fn: fn(state : Json) {

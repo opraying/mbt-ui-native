@@ -218,9 +218,25 @@ fn DomNativeSurface::create_node(
         )
       }
     DButton(btn) | DRowButton(btn) =>
-      node.subs.push(btn.on("click", fn(_ev) { node.emit(Press) }))
+      node.subs.push(
+        btn.on("click", fn(_ev) {
+          if node.suppress_next_click {
+            node.suppress_next_click = false
+          } else {
+            node.emit(Press)
+          }
+        }),
+      )
     DPopover(_, btn, _) =>
-      node.subs.push(btn.on("click", fn(_ev) { node.emit(Press) }))
+      node.subs.push(
+        btn.on("click", fn(_ev) {
+          if node.suppress_next_click {
+            node.suppress_next_click = false
+          } else {
+            node.emit(Press)
+          }
+        }),
+      )
     DCheckbox(_, inp, _) | DSwitch(_, inp, _) =>
       node.subs.push(
         inp.on("change", fn(_ev) {

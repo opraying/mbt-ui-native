@@ -282,6 +282,22 @@ fn AndroidSurface::apply_visuals_to_node(
         None => ()
       }
       v.set_background(gd.as_drawable())
+      let is_scroll = match node.widget {
+        AScroll(_, _, _, _, _) => true
+        _ => false
+      }
+      let clips = rad > 0.0 || visuals.view.clips || is_scroll
+      v.set_clip_to_outline(rad > 0.0 && clips)
+      match node.widget {
+        AScroll(outer, sv, hsv, _, _) => {
+          outer.as_view_group().set_clip_children(true)
+          sv.as_view_group().set_clip_children(true)
+          hsv.as_view_group().set_clip_children(true)
+        }
+        AFrame(fl) | ARowButton(fl) =>
+          fl.as_view_group().set_clip_children(clips)
+        _ => ()
+      }
       let text_col : @TailwindTokens.RgbaColor? = if visuals.text.color_explicit ||
         visuals.text.color.a() > 0 {
         Some(visuals.text.color)
@@ -301,9 +317,18 @@ fn AndroidSurface::apply_visuals_to_node(
       // Suppress conflicting styled container box fills/borders so native Material controls retain OS chrome.
       node.corner_radius = 0.0
       node.has_border = false
+      v.set_clip_to_outline(false)
       match node.widget {
-        AFrame(_) | ARowButton(_) | AScroll(_, _, _, _, _) =>
+        AFrame(fl) | ARowButton(fl) => {
           v.set_background_color(0x00000000)
+          fl.as_view_group().set_clip_children(false)
+        }
+        AScroll(outer, sv, hsv, _, _) => {
+          v.set_background_color(0x00000000)
+          outer.as_view_group().set_clip_children(true)
+          sv.as_view_group().set_clip_children(true)
+          hsv.as_view_group().set_clip_children(true)
+        }
         _ => ()
       }
       match visuals.system {

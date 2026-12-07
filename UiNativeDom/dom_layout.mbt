@@ -324,11 +324,60 @@ fn DomNativeSurface::sync_tracked_listeners(
       el.on("pointerleave", fn(_ev) { node.emit(Hover(false)) }),
     )
   }
-  if want_press {
-    node.tracked_subs.push(el.on("pointerdown", fn(_ev) { node.emit(PressIn) }))
-    node.tracked_subs.push(el.on("pointerup", fn(_ev) { node.emit(PressOut) }))
+  if want_press || node.pan_enabled {
     node.tracked_subs.push(
-      el.on("pointercancel", fn(_ev) { node.emit(PressOut) }),
+      el.on("pointerdown", fn(ev) {
+        let (x, y, t) = dom_pointer_event_coords_js(@JsRuntime.any(ev))
+        node.pointer_down_active = true
+        node.down_x = x
+        node.down_y = y
+        node.suppress_next_click = false
+        if want_press {
+          node.emit(PressIn)
+        }
+        if node.pan_enabled {
+          node.emit(PointerDown(x, y, t))
+        }
+      }),
+    )
+    if node.pan_enabled {
+      node.tracked_subs.push(
+        el.on("pointermove", fn(ev) {
+          if !node.pointer_down_active {
+            return
+          }
+          let (x, y, t) = dom_pointer_event_coords_js(@JsRuntime.any(ev))
+          let threshold = if node.pan_threshold > 0.0 {
+            node.pan_threshold
+          } else {
+            10.0
+          }
+          if (x - node.down_x).abs() >= threshold ||
+            (y - node.down_y).abs() >= threshold {
+            node.suppress_next_click = true
+          }
+          node.emit(PointerMove(x, y, t))
+        }),
+      )
+    }
+    node.tracked_subs.push(
+      el.on("pointerup", fn(ev) {
+        let (x, y, t) = dom_pointer_event_coords_js(@JsRuntime.any(ev))
+        node.pointer_down_active = false
+        if want_press {
+          node.emit(PressOut)
+        }
+        if node.pan_enabled {
+          node.emit(PointerUp(x, y, t))
+        }
+      }),
+    )
+    node.tracked_subs.push(
+      el.on("pointercancel", fn(_ev) {
+        node.pointer_down_active = false
+        node.suppress_next_click = true
+        node.emit(PointerCancel)
+      }),
     )
   }
   if want_focus {
@@ -454,17 +503,23 @@ pub fn[Props, Model, Msg] mount(
   props : Props,
   initial_url~ : String = "/",
   hydrated_state? : Json,
+  device_hub? : @UiNative.DeviceHub,
 ) -> (
   DomNativeSurface,
   @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg],
 ) {
   let surface = DomNativeSurface::new(doc, container)
+  match device_hub {
+    Some(hub) => surface.attach_device_hub(hub)
+    None => ()
+  }
   let mounted = @UiNativeReconciler.mount_root_host_layout(
     surface.host_ops(),
     comp,
     props,
     initial_url~,
     hydrated_state?,
+    device?=device_hub,
   )
   (surface, mounted)
 }

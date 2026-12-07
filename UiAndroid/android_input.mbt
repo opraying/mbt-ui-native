@@ -63,6 +63,7 @@ fn AndroidSurface::ensure_touch_listener(
             AButton(_) | ARowButton(_) => true
             _ => n.pressed_surface is Some(_) || n.pressed_opacity is Some(_)
           }
+          let mut consume_touch = false
           if action == @AndroidView.MotionEvent_ACTION_DOWN {
             if is_pressable {
               n.pressed = true
@@ -113,17 +114,37 @@ fn AndroidSurface::ensure_touch_listener(
               PointerMove(x_dp, y_dp, t_ms),
             )
             match n.pan_recognizer {
-              Some(rec) =>
+              Some(rec) => {
+                let was_claimed = rec.is_claimed()
                 match rec.on_move(x_dp, y_dp, t_ms) {
-                  Some((phase, g)) =>
+                  Some((phase, g)) => {
+                    if !was_claimed && rec.is_claimed() {
+                      if is_pressable && n.pressed {
+                        n.pressed = false
+                        self.apply_background(n)
+                        AndroidSurface::apply_opacity(n)
+                        emit_node_event(
+                          n.disposed,
+                          n.syncing,
+                          n.listener,
+                          PressOut,
+                        )
+                      }
+                      outer.set_pressed(false)
+                    }
                     emit_node_event(
                       n.disposed,
                       n.syncing,
                       n.listener,
                       Pan(phase, g),
                     )
+                  }
                   None => ()
                 }
+                if n.pan_capture && rec.is_claimed() {
+                  consume_touch = true
+                }
+              }
               None => ()
             }
             match (n.widget, n.pull_start_y) {
@@ -164,8 +185,10 @@ fn AndroidSurface::ensure_touch_listener(
               n.listener,
               PointerUp(x_dp, y_dp, t_ms),
             )
+            let mut pan_was_claimed = false
             match n.pan_recognizer {
               Some(rec) => {
+                pan_was_claimed = rec.is_claimed()
                 match rec.on_up(x_dp, y_dp, t_ms) {
                   Some((phase, g)) =>
                     emit_node_event(
@@ -180,6 +203,10 @@ fn AndroidSurface::ensure_touch_listener(
               }
               None => ()
             }
+            if pan_was_claimed {
+              outer.set_pressed(false)
+              consume_touch = true
+            }
             n.pull_start_y = None
             n.pull_triggered = false
           } else if action == @AndroidView.MotionEvent_ACTION_CANCEL {
@@ -189,6 +216,7 @@ fn AndroidSurface::ensure_touch_listener(
               AndroidSurface::apply_opacity(n)
               emit_node_event(n.disposed, n.syncing, n.listener, PressOut)
             }
+            outer.set_pressed(false)
             emit_node_event(n.disposed, n.syncing, n.listener, PointerCancel)
             match n.pan_recognizer {
               Some(rec) => {
@@ -210,11 +238,8 @@ fn AndroidSurface::ensure_touch_listener(
             n.pull_triggered = false
           }
           // Return false so Android click/scroll/focus handling still proceeds
-          // unless pan explicitly captured the gesture.
-          match n.pan_recognizer {
-            Some(rec) => n.pan_capture && rec.is_claimed()
-            None => false
-          }
+          // unless pan explicitly captured or claimed the gesture (suppressing click).
+          consume_touch
         }
         _ => false
       }

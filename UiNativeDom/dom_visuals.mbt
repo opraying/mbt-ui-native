@@ -172,6 +172,8 @@ fn DomNativeSurface::apply_visuals(
             ""
           },
         )
+      } else {
+        set_style_prop(style, "overflow", "")
       }
       set_style_prop(
         style,
@@ -268,6 +270,9 @@ fn DomNativeSurface::apply_visuals(
       set_style_prop(style, "boxShadow", "")
       set_style_prop(style, "outline", "")
       set_style_prop(style, "outlineOffset", "")
+      if node.kind != Scroll {
+        set_style_prop(style, "overflow", "")
+      }
       match visuals.system {
         Some(sys) => {
           match sys.tint_color {

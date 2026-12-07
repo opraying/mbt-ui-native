@@ -23,6 +23,7 @@ priv struct LayoutEngine[Node] {
   mut pending_layout_anim : @UiNative.LayoutAnimationConfig?
   active_frame_anims : Map[Int32, FrameAnim[Node]]
   pending_layout_reports : Array[(LiveNode[Node], @Taffy.Rect)]
+  mut layout_pass_count : Int32
 }
 
 ///|
@@ -51,6 +52,7 @@ fn[Node] LayoutEngine::new(host : HostOps[Node]) -> LayoutEngine[Node] {
     pending_layout_anim: None,
     active_frame_anims: Map([]),
     pending_layout_reports: [],
+    layout_pass_count: 0,
   }
 }
 
@@ -1829,6 +1831,7 @@ fn[Node] run_layout_pass(
   if !force && !engine.needs_layout && !viewport_changed && !safe_changed {
     return false
   }
+  engine.layout_pass_count += 1
   engine.last_vw = vw
   engine.last_vh = vh
   engine.last_scale = scale
@@ -1971,6 +1974,7 @@ priv struct LayoutDriver[Node] {
   drain_layout_reports : () -> Array[(LiveNode[Node], @Taffy.Rect)]
   set_pending_anim : (@UiNative.LayoutAnimationConfig) -> Unit
   measure_content : (Array[LiveNode[Node]], Double, Double?) -> (Double, Double)
+  layout_pass_count : () -> Int32
   dispose : () -> Unit
 }
 
@@ -2041,6 +2045,7 @@ fn[Node] make_taffy_layout_driver(host : HostOps[Node]) -> LayoutDriver[Node] {
     measure_content: fn(children, max_width, max_height) {
       measure_content_size(host, eng, children, max_width, max_height)
     },
+    layout_pass_count: fn() { eng.layout_pass_count },
     dispose: fn() {
       eng.active_frame_anims.clear()
       eng.node_by_layout.clear()
