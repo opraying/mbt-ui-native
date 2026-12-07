@@ -4,6 +4,7 @@ package "opraying/ui-native/UiNativeReconciler"
 import {
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
+  "opraying/fabric/Fabric",
   "opraying/fabric/FabricStyle",
   "opraying/reactive/Reactive",
   "opraying/taffy/Taffy",
@@ -19,9 +20,9 @@ pub const TRACKED_STATE_HOVERED : UInt32 = 2
 
 pub const TRACKED_STATE_PRESSED : UInt32 = 1
 
-pub fn[Node, Props, Model, Msg] mount_root(HostOps[Node], @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, auto_flush? : Bool, device? : @UiNative.DeviceHub, design? : @TailwindTokens.DesignSystemSpec) -> MountedNativeRoot[Node, Model, Msg]
+pub fn[Node, Props, Model, Msg] mount_root(HostOps[Node], @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, auto_flush? : Bool, device? : @UiNative.DeviceHub, design? : @TailwindTokens.DesignSystemSpec, profiler? : @Fabric.FrameProfiler, clock_us? : () -> Int64) -> MountedNativeRoot[Node, Model, Msg]
 
-pub fn[Node, Props, Model, Msg] mount_root_host_layout(HostOps[Node], @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, auto_flush? : Bool, device? : @UiNative.DeviceHub, design? : @TailwindTokens.DesignSystemSpec) -> MountedNativeRoot[Node, Model, Msg]
+pub fn[Node, Props, Model, Msg] mount_root_host_layout(HostOps[Node], @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, auto_flush? : Bool, device? : @UiNative.DeviceHub, design? : @TailwindTokens.DesignSystemSpec, profiler? : @Fabric.FrameProfiler, clock_us? : () -> Int64) -> MountedNativeRoot[Node, Model, Msg]
 
 // Errors
 
@@ -75,6 +76,7 @@ pub fn[Node, Model, Msg] MountedNativeRoot::dispose(Self[Node, Model, Msg]) -> U
 pub fn[Node, Model, Msg] MountedNativeRoot::export_state_json(Self[Node, Model, Msg]) -> @json.Json
 pub fn[Node, Model, Msg] MountedNativeRoot::flush(Self[Node, Model, Msg]) -> Unit
 pub fn[Node : Eq, Model, Msg] MountedNativeRoot::frame_of(Self[Node, Model, Msg], Node) -> @Taffy.Rect?
+pub fn[Node, Model, Msg] MountedNativeRoot::frame_profiler(Self[Node, Model, Msg]) -> @Fabric.FrameProfiler
 pub fn[Node, Model, Msg] MountedNativeRoot::has_active_animations(Self[Node, Model, Msg]) -> Bool
 pub fn[Node, Model, Msg] MountedNativeRoot::layout_pass_count(Self[Node, Model, Msg]) -> Int32
 pub fn[Node, Model, Msg] MountedNativeRoot::measure_content_size(Self[Node, Model, Msg], max_width~ : Double, max_height? : Double) -> (Double, Double)

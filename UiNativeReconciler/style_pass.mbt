@@ -38,6 +38,7 @@ priv struct StyleState {
   mut rtl : Bool
   mut safe_area : (Double, Double, Double, Double)
   mut dirty : Bool
+  mut patches_applied : Int32
 }
 
 ///|
@@ -58,6 +59,7 @@ fn StyleState::new(
     rtl,
     safe_area,
     dirty: false,
+    patches_applied: 0,
   }
 }
 
@@ -380,19 +382,13 @@ fn inherited_has_text_overrides(
 }
 
 ///|
-fn strip_visual_stacking_fields(s : @Taffy.LayoutStyle) -> @Taffy.LayoutStyle {
-  { ..s, opacity: 1.0, has_transform: false, has_filter: false, z_index: 0, }
-}
-
-///|
 fn taffy_geometry_equal(
   a : @Taffy.LayoutStyle?,
   b : @Taffy.LayoutStyle?,
 ) -> Bool {
   match (a, b) {
     (None, None) => true
-    (Some(sa), Some(sb)) =>
-      strip_visual_stacking_fields(sa) == strip_visual_stacking_fields(sb)
+    (Some(sa), Some(sb)) => @FabricStyle.layout_geometry_equal(sa, sb)
     _ => false
   }
 }
@@ -423,6 +419,7 @@ fn[Node] resolve_style_subtree(
       has_inherited_text &&
       (live.kind == Label || live.kind == Paragraph)
     if !self_styled && !apply_inherited_label {
+      let mut reset_affects_layout = false
       if live.committed_visuals is Some(prev_vis) {
         style_state.transitions.remove_node(live.id)
         let reset_vis : @FabricStyle.NodeVisuals = {
@@ -434,6 +431,8 @@ fn[Node] resolve_style_subtree(
           reset_vis,
         )
         if vchanged {
+          reset_affects_layout = !vpatch.is_visual_only_from(Some(prev_vis))
+          style_state.patches_applied += 1
           (host.apply_visuals)(live.node, reset_vis, vpatch)
         }
         live.committed_visuals = None
@@ -449,6 +448,17 @@ fn[Node] resolve_style_subtree(
           }
         }
         live.style_dirty = true
+        if reset_affects_layout {
+          live.content_dirty = true
+        }
+        layout_changed = true
+        match mark_needs_layout {
+          Some(f) => f()
+          None => ()
+        }
+      } else if reset_affects_layout {
+        live.style_dirty = true
+        live.content_dirty = true
         layout_changed = true
         match mark_needs_layout {
           Some(f) => f()
@@ -510,41 +520,63 @@ fn[Node] resolve_style_subtree(
       (host.set_tracked_states)(live.node, resolved.tracked_states)
       ensure_listener(live)
     }
+    let prev_visuals = live.committed_visuals
     let effective_visuals = style_state.transitions.sync_target(
       live.id,
-      live.committed_visuals,
+      prev_visuals,
       resolved.visuals,
       reduce_motion=style_state.reduce_motion,
     )
     let (vpatch, vchanged) = @FabricStyle.diff_visuals(
-      live.committed_visuals,
-      effective_visuals,
+      prev_visuals, effective_visuals,
     )
     if vchanged {
       live.committed_visuals = Some(effective_visuals)
+      style_state.patches_applied += 1
       (host.apply_visuals)(live.node, effective_visuals, vpatch)
+    }
+    let visual_only = if !vchanged {
+      true
+    } else {
+      match prev_visuals {
+        Some(_) => vpatch.is_visual_only_from(prev_visuals)
+        None => {
+          let baseline : @FabricStyle.NodeVisuals = {
+            ..@FabricStyle.NodeVisuals::default(),
+            chrome_mode: default_chrome_for_kind(live.kind, live.props),
+          }
+          let (init_patch, init_changed) = @FabricStyle.diff_visuals(
+            Some(baseline),
+            effective_visuals,
+          )
+          !init_changed || init_patch.is_visual_only_from(Some(baseline))
+        }
+      }
     }
     let next_layout : @Taffy.LayoutStyle? = if self_styled {
       Some(resolved.layout)
     } else {
       None
     }
-    if live.resolved_layout != next_layout {
-      let geom_changed = !taffy_geometry_equal(
-        live.resolved_layout,
-        next_layout,
-      )
+    let geom_changed = if live.resolved_layout != next_layout {
+      let gc = !taffy_geometry_equal(live.resolved_layout, next_layout)
       live.resolved_layout = next_layout
-      if geom_changed || !host.engine_layout {
+      if gc || !host.engine_layout {
         (host.apply_layout)(live.node, next_layout)
       }
-      if geom_changed {
-        live.style_dirty = true
-        layout_changed = true
-        match mark_needs_layout {
-          Some(f) => f()
-          None => ()
-        }
+      gc
+    } else {
+      false
+    }
+    if geom_changed || !visual_only {
+      live.style_dirty = true
+      if !visual_only {
+        live.content_dirty = true
+      }
+      layout_changed = true
+      match mark_needs_layout {
+        Some(f) => f()
+        None => ()
       }
     }
     if !live.children.is_empty() {
@@ -618,6 +650,7 @@ fn[Node] step_style_transitions(
         )
         if changed {
           live.committed_visuals = Some(next_vis)
+          style_state.patches_applied += 1
           (host.apply_visuals)(live.node, next_vis, patch)
         }
       }

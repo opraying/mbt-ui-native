@@ -238,6 +238,7 @@ test "Visual-only fast path (bind_opacity, bind_translate_x, bind_scale, hover) 
   let op_sig = g.signal(1.0)
   let tx_sig = g.signal(0.0)
   let sc_sig = g.signal(1.0)
+  let cls_sig = g.signal(false)
   let view_renders : Ref[Int32] = Ref(0)
   let comp : @Ui.UiComp[Unit, Unit, Unit, @Ui.NoEnv] = @Ui.UiComp::make(
     "VisualFastPathRegression",
@@ -245,11 +246,16 @@ test "Visual-only fast path (bind_opacity, bind_translate_x, bind_scale, hover) 
     update=fn(ctx, _msg) { ctx.set(()) },
     view=fn(_ctx, _m) {
       view_renders.val += 1
-      let anim_card = @UiNative.vstack(
-          class="w-40 h-20 p-3 bg-white",
-          testid="fp-anim-card",
-          [@UiNative.label("Animated Card", testid="fp-anim-lbl")],
-        )
+      let anim_card = @UiNative.vstack(testid="fp-anim-card", [
+          @UiNative.label("Animated Card", testid="fp-anim-lbl"),
+        ])
+        |> @UiNative.bind_class(fn() {
+          if cls_sig.get() {
+            "w-40 h-20 p-3 bg-blue-500 border border-blue-500 shadow-md"
+          } else {
+            "w-40 h-20 p-3 bg-white border border-gray-200"
+          }
+        })
         |> @UiNative.bind_opacity(fn() { op_sig.get() })
         |> @UiNative.bind_translate_x(fn() { tx_sig.get() })
         |> @UiNative.bind_scale(fn() { sc_sig.get() })
@@ -276,9 +282,12 @@ test "Visual-only fast path (bind_opacity, bind_translate_x, bind_scale, hover) 
   assert_eq(initial_layout_passes, 1)
 
   let hover_base_bg = host.visuals_of(hover_id).unwrap().view.background
+  let prof = root.frame_profiler()
+  assert_eq(prof.latest().unwrap().layout_skipped, false)
+  prof.reset()
   host.reset_counters()
 
-  // Drive 60 frames of continuous opacity, translate_x, and scale updates
+  // Drive 60 frames of continuous opacity, translate_x, scale, and visual-only bind_class updates
   // via the zero-VDOM reactive fast path (no root.flush / VDOM reconcile needed)
   for frame in 1..<=60 {
     let t = frame.to_double() / 60.0
@@ -286,6 +295,7 @@ test "Visual-only fast path (bind_opacity, bind_translate_x, bind_scale, hover) 
       ignore(op_sig.set(1.0 - 0.75 * t))
       ignore(tx_sig.set(120.0 * t))
       ignore(sc_sig.set(1.0 - 0.15 * t))
+      ignore(cls_sig.set(frame % 2 == 1))
     })
   }
   assert_true((host.opacity_of(anim_id) - 0.25).abs() < 1.0e-6)
@@ -313,6 +323,110 @@ test "Visual-only fast path (bind_opacity, bind_translate_x, bind_scale, hover) 
   assert_eq(root.layout_pass_count(), initial_layout_passes)
   assert_eq(host.measure_count(), 0)
   assert_eq(host.set_frame_count(), 0)
+  assert_eq(prof.len(), @Fabric.DEFAULT_FRAME_PROFILE_CAPACITY)
+  assert_true(prof.total_frames() >= 62L)
+  assert_eq(prof.latest().unwrap().layout_skipped, true)
+  let summary = prof.summary()
+  assert_eq(summary.sample_count, prof.len())
+  assert_eq(summary.layout_skipped_frames, summary.sample_count)
+  assert_eq(summary.layout_skip_rate, 1.0)
+  assert_true(summary.budget_120hz_rate >= 0.95)
+  assert_eq(summary.avg_layout_us, 0.0)
+
+  root.dispose()
+}
+
+///|
+test "FrameProfiler and VisualPatch::is_visual_only_from track layout_skipped and exact budget_120hz_rate" {
+  let g = @Reactive.Graph::new()
+  let cls_sig = g.signal("w-40 h-20 bg-white border border-gray-200 text-sm")
+  let clock : Ref[Int64] = Ref(0L)
+  let step_us : Ref[Int64] = Ref(100L)
+  let comp : @Ui.UiComp[Unit, Unit, Unit, @Ui.NoEnv] = @Ui.UiComp::make(
+    "FrameProfilerTelemetryRegression",
+    init=fn(ctx) { ctx.set(()) },
+    update=fn(ctx, _msg) { ctx.set(()) },
+    view=fn(_ctx, _m) {
+      @UiNative.vstack(class="p-4 gap-3", [
+        @UiNative.box(testid="prof-card", [
+          @UiNative.label("Card", testid="prof-lbl"),
+        ])
+        |> @UiNative.bind_class(fn() { cls_sig.get() }),
+        @UiNative.box(
+          class="w-40 h-12 bg-white hover:bg-blue-500 dark:bg-slate-900",
+          testid="prof-hover",
+          [],
+        ),
+      ])
+    },
+  )
+  let host = @UiNativeTesting.MockNativeHost::new(
+    viewport_w=800.0,
+    viewport_h=600.0,
+  )
+  let custom_prof = @Fabric.FrameProfiler::new(capacity=32)
+  let root = @UiNativeReconciler.mount_root(
+    host.host_ops(),
+    comp,
+    (),
+    graph=g,
+    profiler=custom_prof,
+    clock_us=fn() {
+      clock.val += step_us.val
+      clock.val
+    },
+  )
+  let hover_id = host.node_by_testid("prof-hover").unwrap()
+  let prof = root.frame_profiler()
+  assert_eq(prof.capacity(), 32)
+  assert_eq(root.layout_pass_count(), 1)
+  assert_eq(prof.latest().unwrap().layout_skipped, false)
+
+  prof.reset()
+  host.reset_counters()
+
+  // 4 visual-only frames within 120Hz budget (<= 4000us)
+  step_us.val = 100L
+  ignore(
+    cls_sig.set(
+      "w-40 h-20 bg-blue-500 border border-blue-500 text-blue-500 text-sm rounded-xl opacity-80",
+    ),
+  )
+  root.set_dark_mode(true)
+  root.set_window_active(false)
+  host.hover(hover_id, true)
+
+  assert_eq(root.layout_pass_count(), 1)
+  assert_eq(host.measure_count(), 0)
+  assert_eq(host.set_frame_count(), 0)
+  assert_eq(prof.len(), 4)
+  let latest_vis = prof.latest().unwrap()
+  assert_eq(latest_vis.layout_skipped, true)
+  assert_eq(latest_vis.layout_us, 0L)
+  let sum_vis = prof.summary()
+  assert_eq(sum_vis.layout_skipped_frames, 4)
+  assert_eq(sum_vis.layout_skip_rate, 1.0)
+  assert_eq(sum_vis.budget_120hz_rate, 1.0)
+
+  // 1 layout-affecting typography update (text-sm -> text-xl: VisualPatch::is_visual_only_from == false)
+  // simulated at 6000us (> 4000us 120Hz budget, <= 8000us 60Hz budget)
+  step_us.val = 1500L
+  ignore(
+    cls_sig.set(
+      "w-40 h-20 bg-blue-500 border border-blue-500 text-blue-500 text-xl rounded-xl opacity-80",
+    ),
+  )
+
+  assert_eq(root.layout_pass_count(), 2)
+  let latest_lay = prof.latest().unwrap()
+  assert_eq(latest_lay.layout_skipped, false)
+  assert_eq(latest_lay.total_us, 6000L)
+  let sum_all = prof.summary()
+  assert_eq(sum_all.sample_count, 5)
+  assert_eq(sum_all.layout_skipped_frames, 4)
+  assert_eq(sum_all.layout_skip_rate, 0.8)
+  assert_eq(sum_all.budget_120hz_rate, 0.8)
+  assert_eq(sum_all.budget_60hz_rate, 1.0)
 
   root.dispose()
 }

@@ -7,6 +7,7 @@ import {
 }
 
 import {
+  "opraying/fabric/Fabric",
   "opraying/tailwind/Tailwind",
   "opraying/reactive/Reactive",
   "opraying/ui-native/UiNativeSystem",

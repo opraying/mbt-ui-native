@@ -344,6 +344,8 @@ fn[Node] ensure_node_listener(
   flush_if_dirty : () -> Unit,
   on_state_change : (LiveNode[Node]) -> Unit,
   on_scroll_sticky : (LiveNode[Node]) -> Unit,
+  ev_input_start_us : Ref[Int64?],
+  now_us : () -> Int64,
 ) -> Unit {
   let has_pan = live.pan_recognizer is Some(_)
   let has_custom_on_event = match live.kind {
@@ -377,10 +379,14 @@ fn[Node] ensure_node_listener(
       guard live_tree_ref.val is Some(lt) else { return }
       let prev_in_send = in_send.val
       in_send.val = true
+      if !prev_in_send {
+        ev_input_start_us.val = Some(now_us())
+      }
       fn finish_dispatch() -> Unit {
         in_send.val = prev_in_send
         if !prev_in_send {
           flush_if_dirty()
+          ev_input_start_us.val = None
         }
       }
       fn dispatch_on(
@@ -766,6 +772,9 @@ fn[Node] ensure_node_listener(
         }
       }
       in_send.val = prev_in_send
+      if !prev_in_send {
+        ev_input_start_us.val = None
+      }
     }),
   )
 }
@@ -797,6 +806,7 @@ pub struct MountedNativeRoot[Node, Model, Msg] {
   priv set_rtl_fn : (Bool) -> Unit
   priv set_safe_area_fn : (@UiNative.Insets) -> Unit
   priv layout_pass_count_fn : () -> Int32
+  priv frame_profiler : @Fabric.FrameProfiler
   priv reload_fn : (Json) -> Unit
   priv dispose_fn : () -> Unit
 }
@@ -938,6 +948,14 @@ pub fn[Node, Model, Msg] MountedNativeRoot::layout_pass_count(
 }
 
 ///|
+/// Access the rolling-window `@Fabric.FrameProfiler` recording per-frame stage timings and `layout_skipped` telemetry.
+pub fn[Node, Model, Msg] MountedNativeRoot::frame_profiler(
+  self : MountedNativeRoot[Node, Model, Msg],
+) -> @Fabric.FrameProfiler {
+  self.frame_profiler
+}
+
+///|
 fn[Node : Eq] find_live_frame(
   nodes : Array[LiveNode[Node]],
   target : Node,
@@ -1032,6 +1050,8 @@ pub fn[Node, Props, Model, Msg] mount_root(
   auto_flush? : Bool,
   device? : @UiNative.DeviceHub,
   design? : @TailwindTokens.DesignSystemSpec,
+  profiler? : @Fabric.FrameProfiler,
+  clock_us? : () -> Int64,
 ) -> MountedNativeRoot[Node, Model, Msg] {
   let layout_driver : LayoutDriver[Node]? = if host.engine_layout {
     Some(make_taffy_layout_driver(host))
@@ -1049,6 +1069,8 @@ pub fn[Node, Props, Model, Msg] mount_root(
     auto_flush?,
     device?,
     design?,
+    profiler?,
+    clock_us?,
   )
 }
 
@@ -1067,6 +1089,8 @@ pub fn[Node, Props, Model, Msg] mount_root_host_layout(
   auto_flush? : Bool,
   device? : @UiNative.DeviceHub,
   design? : @TailwindTokens.DesignSystemSpec,
+  profiler? : @Fabric.FrameProfiler,
+  clock_us? : () -> Int64,
 ) -> MountedNativeRoot[Node, Model, Msg] {
   mount_root_with_driver(
     host,
@@ -1079,6 +1103,8 @@ pub fn[Node, Props, Model, Msg] mount_root_host_layout(
     auto_flush?,
     device?,
     design?,
+    profiler?,
+    clock_us?,
   )
 }
 
@@ -1094,9 +1120,15 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
   auto_flush? : Bool,
   device? : @UiNative.DeviceHub,
   design? : @TailwindTokens.DesignSystemSpec,
+  profiler? : @Fabric.FrameProfiler,
+  clock_us? : () -> Int64,
 ) -> MountedNativeRoot[Node, Model, Msg] {
   let dyn_graph = graph.unwrap_or(@Reactive.Graph::default_graph())
   let effective_auto_flush = auto_flush.unwrap_or(true)
+  let frame_profiler = profiler.unwrap_or(@Fabric.FrameProfiler::new())
+  let now_us : () -> Int64 = clock_us.unwrap_or(fn() {
+    @env.now().reinterpret_as_int64() * 1000L
+  })
   let initial_design = match (design, device) {
     (Some(d), _) => Some(d)
     (None, Some(hub)) => Some(hub.design_system())
@@ -1191,6 +1223,40 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
   ] = Ref(None)
   let flush_ref : Ref[() -> Unit] = Ref(fn() { () })
   let schedule_anim_tick_ref : Ref[() -> Unit] = Ref(fn() { () })
+  let ev_input_start_us : Ref[Int64?] = Ref(None)
+  let flush_start_us : Ref[Int64?] = Ref(None)
+  let batch_start_us : Ref[Int64] = Ref(0L)
+  let batch_nodes_created : Ref[Int32] = Ref(0)
+  let batch_nodes_patched : Ref[Int32] = Ref(0)
+  let in_advance_frame : Ref[Bool] = Ref(false)
+  let adv_reconcile_us : Ref[Int64] = Ref(0L)
+  let adv_style_us : Ref[Int64] = Ref(0L)
+  let adv_layout_us : Ref[Int64] = Ref(0L)
+  let adv_layout_ran : Ref[Bool] = Ref(false)
+  let adv_patched : Ref[Int32] = Ref(0)
+  let adv_created : Ref[Int32] = Ref(0)
+  fn current_layout_passes() -> Int32 {
+    match layout_driver {
+      Some(d) => (d.layout_pass_count)()
+      None => 0
+    }
+  }
+  fn elapsed_us(start : Int64, end : Int64) -> Int64 {
+    if end > start {
+      end - start
+    } else {
+      0L
+    }
+  }
+  fn take_input_us() -> Int64 {
+    match ev_input_start_us.val {
+      Some(t0) => {
+        ev_input_start_us.val = None
+        elapsed_us(t0, now_us())
+      }
+      None => 0L
+    }
+  }
   fn has_active_anims() -> Bool {
     if @UiNative.has_active_animations() || style_state.transitions.has_active() {
       return true
@@ -1204,15 +1270,51 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
     if disposed.val {
       return false
     }
+    in_advance_frame.val = true
+    adv_reconcile_us.val = 0L
+    adv_style_us.val = 0L
+    adv_layout_us.val = 0L
+    adv_layout_ran.val = false
+    adv_patched.val = 0
+    adv_created.val = 0
+    let t0 = now_us()
     let mut still_running = @UiNative.advance_animations_ms(dt_ms)
+    style_state.patches_applied = 0
+    let t_sty0 = now_us()
     if step_style_transitions(host, style_state, nodes_by_id, dt_ms) {
       still_running = true
     }
+    let t_sty1 = now_us()
+    adv_style_us.val += elapsed_us(t_sty0, t_sty1)
+    adv_patched.val += style_state.patches_applied
+    style_state.patches_applied = 0
+    let prev_passes = current_layout_passes()
     match layout_driver {
       Some(d) => if (d.step_frame_anims)(dt_ms) { still_running = true }
       None => ()
     }
+    let layout_ran = current_layout_passes() != prev_passes
+    let t_lay1 = if layout_ran {
+      adv_layout_ran.val = true
+      let t = now_us()
+      adv_layout_us.val += elapsed_us(t_sty1, t)
+      t
+    } else {
+      t_sty1
+    }
     (host.commit)()
+    let t_com1 = now_us()
+    in_advance_frame.val = false
+    frame_profiler.record(
+      reconcile_us=adv_reconcile_us.val,
+      style_us=adv_style_us.val,
+      layout_us=adv_layout_us.val,
+      commit_us=elapsed_us(t_lay1, t_com1),
+      total_us=elapsed_us(t0, t_com1),
+      layout_skipped=!adv_layout_ran.val,
+      nodes_patched=adv_patched.val,
+      nodes_created=adv_created.val,
+    )
     still_running
   }
   fn schedule_anim_tick() -> Unit {
@@ -1270,10 +1372,21 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
     }
     match layout_driver {
       Some(d) => {
+        let prev_passes = (d.layout_pass_count)()
+        let t_lay0 = now_us()
         if (d.run_relayout)(root_live) {
           schedule_anim_tick()
         }
+        let layout_ran = (d.layout_pass_count)() != prev_passes
+        let t_lay1 = if layout_ran { now_us() } else { t_lay0 }
         (host.commit)()
+        let t_com1 = now_us()
+        frame_profiler.record(
+          layout_us=elapsed_us(t_lay0, t_lay1),
+          commit_us=elapsed_us(t_lay1, t_com1),
+          total_us=elapsed_us(t_lay0, t_com1),
+          layout_skipped=!layout_ran,
+        )
       }
       None => ()
     }
@@ -1288,7 +1401,10 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
     if disposed.val {
       return
     }
+    let inp_us = take_input_us()
+    style_state.patches_applied = 0
     style_state.dirty = true
+    let t_sty0 = now_us()
     let layout_changed = run_style_pass(
       host,
       style_state,
@@ -1296,16 +1412,32 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
       fn(n) { (ensure_listener_ref.val)(n) },
       root_live.children,
     )
+    let t_sty1 = now_us()
+    let prev_passes = current_layout_passes()
     if layout_changed {
       match layout_driver {
         Some(d) => if (d.sync_and_layout)(root_live) { schedule_anim_tick() }
         None => ()
       }
     }
+    let layout_ran = current_layout_passes() != prev_passes
+    let t_lay1 = if layout_ran { now_us() } else { t_sty1 }
     if style_state.transitions.has_active() {
       schedule_anim_tick()
     }
     (host.commit)()
+    let t_com1 = now_us()
+    let patched = style_state.patches_applied
+    style_state.patches_applied = 0
+    frame_profiler.record(
+      input_us=inp_us,
+      style_us=elapsed_us(t_sty0, t_sty1),
+      layout_us=elapsed_us(t_sty1, t_lay1),
+      commit_us=elapsed_us(t_lay1, t_com1),
+      total_us=inp_us + elapsed_us(t_sty0, t_com1),
+      layout_skipped=!layout_ran,
+      nodes_patched=patched,
+    )
   }
   fn has_focus_within_tracked() -> Bool {
     for _id, n in nodes_by_id {
@@ -1335,6 +1467,8 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
       flush_if_dirty,
       fn(_changed) { restyle_and_commit() },
       apply_sticky,
+      ev_input_start_us,
+      now_us,
     )
   }
   ensure_listener_ref.val = ensure_live_listener
@@ -1344,7 +1478,13 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
     NativeProp,
     @Ui.DomEventPayload,
   ] = @Reconciler.ReconcilerHost::make(
+    begin_commit=fn() {
+      if flush_start_us.val is None {
+        batch_start_us.val = now_us()
+      }
+    },
     create=fn(kind) {
+      batch_nodes_created.val += 1
       let nkind = match kind {
         Root => @UiNative.NativeKind::VStack
         Widget(k) => k
@@ -1435,6 +1575,10 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
         child.node,
         anchor.map(fn(a) { a.node }),
       )
+      match layout_driver {
+        Some(d) => (d.mark_children_dirty)()
+        None => ()
+      }
     },
     remove=fn(parent, child) {
       for i = 0; i < parent.children.length(); i = i + 1 {
@@ -1444,6 +1588,10 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
         }
       }
       (host.detach_node)(child.node)
+      match layout_driver {
+        Some(d) => (d.mark_children_dirty)()
+        None => ()
+      }
     },
     destroy=fn(live) {
       live.disposed = true
@@ -1492,6 +1640,7 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
       }
     },
     set_prop=fn(live, key, prop) {
+      batch_nodes_patched.val += 1
       live.props[key] = prop
       match prop {
         ClassName(s) => {
@@ -1550,6 +1699,7 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
       }
     },
     remove_prop=fn(live, key) {
+      batch_nodes_patched.val += 1
       live.props.remove(key)
       if key == "class" {
         live.class_name = ""
@@ -1615,6 +1765,17 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
     },
     end_commit=fn() {
       if !disposed.val {
+        let inp_us = if in_advance_frame.val { 0L } else { take_input_us() }
+        let start_us = match flush_start_us.val {
+          Some(t) => {
+            flush_start_us.val = None
+            t
+          }
+          None => batch_start_us.val
+        }
+        let t_rec1 = now_us()
+        let rec_us = elapsed_us(start_us, t_rec1)
+        style_state.patches_applied = 0
         ignore(
           run_style_pass(
             host,
@@ -1624,15 +1785,53 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
             root_live.children,
           ),
         )
+        let t_sty1 = now_us()
         if style_state.transitions.has_active() {
           schedule_anim_tick()
         }
+        let prev_passes = current_layout_passes()
         match layout_driver {
           Some(d) => if (d.sync_and_layout)(root_live) { schedule_anim_tick() }
           None => ()
         }
+        let layout_ran = current_layout_passes() != prev_passes
+        let t_lay1 = if layout_ran { now_us() } else { t_sty1 }
+        let patched = batch_nodes_patched.val + style_state.patches_applied
+        let created = batch_nodes_created.val
+        batch_nodes_patched.val = 0
+        batch_nodes_created.val = 0
+        style_state.patches_applied = 0
+        (host.commit)()
+        let t_com1 = now_us()
+        if in_advance_frame.val {
+          adv_reconcile_us.val += rec_us
+          adv_style_us.val += elapsed_us(t_rec1, t_sty1)
+          adv_layout_us.val += elapsed_us(t_sty1, t_lay1)
+          if layout_ran {
+            adv_layout_ran.val = true
+          }
+          adv_patched.val += patched
+          adv_created.val += created
+        } else {
+          frame_profiler.record(
+            input_us=inp_us,
+            reconcile_us=rec_us,
+            style_us=elapsed_us(t_rec1, t_sty1),
+            layout_us=elapsed_us(t_sty1, t_lay1),
+            commit_us=elapsed_us(t_lay1, t_com1),
+            total_us=inp_us + elapsed_us(start_us, t_com1),
+            layout_skipped=!layout_ran,
+            nodes_patched=patched,
+            nodes_created=created,
+          )
+        }
+      } else {
+        flush_start_us.val = None
+        batch_nodes_patched.val = 0
+        batch_nodes_created.val = 0
+        style_state.patches_applied = 0
+        (host.commit)()
       }
-      (host.commit)()
     },
     is_controlled_prop=fn(kind, key) {
       match kind {
@@ -1658,6 +1857,7 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
       dirty.val = false
       match tree_ref.val {
         Some(tree) => {
+          flush_start_us.val = Some(now_us())
           let rendered = tree.render()
           let spec = flatten_root_spec(rendered)
           match live_tree_ref.val {
@@ -1990,12 +2190,8 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
         restyle_and_commit()
       }
     },
-    layout_pass_count_fn: fn() {
-      match layout_driver {
-        Some(d) => (d.layout_pass_count)()
-        None => 0
-      }
-    },
+    layout_pass_count_fn: current_layout_passes,
+    frame_profiler,
     reload_fn: fn(state : Json) {
       if disposed.val {
         return

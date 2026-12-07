@@ -16,6 +16,7 @@ priv struct LayoutEngine[Node] {
   root_id : @Taffy.NodeId
   node_by_layout : Map[@Taffy.NodeId, LiveNode[Node]]
   mut needs_layout : Bool
+  mut children_dirty : Bool
   mut last_vw : Double
   mut last_vh : Double
   mut last_scale : Double
@@ -45,6 +46,7 @@ fn[Node] LayoutEngine::new(host : HostOps[Node]) -> LayoutEngine[Node] {
     root_id,
     node_by_layout: Map([]),
     needs_layout: true,
+    children_dirty: true,
     last_vw: vw,
     last_vh: vh,
     last_scale: scale,
@@ -187,7 +189,6 @@ fn is_layout_style_prop(key : String) -> Bool {
     | "titlebar_safe_area"
     | "anchor_width"
     | "open"
-    | "class"
     | "chrome" => true
     _ => false
   }
@@ -285,6 +286,7 @@ fn[Node] detach_layout_node(
   live.last_frame = None
   live.last_scroll_size = None
   live.last_popover_size = None
+  engine.children_dirty = true
   engine.needs_layout = true
 }
 
@@ -1965,6 +1967,7 @@ priv struct LayoutDriver[Node] {
   has_active_anims : () -> Bool
   step_frame_anims : (Double) -> Bool
   mark_needs_layout : () -> Unit
+  mark_children_dirty : () -> Unit
   mark_prop_dirty : (LiveNode[Node], String) -> Unit
   attach_node : (LiveNode[Node]) -> Unit
   detach_node : (LiveNode[Node]) -> Unit
@@ -2010,6 +2013,7 @@ fn[Node] make_taffy_layout_driver(host : HostOps[Node]) -> LayoutDriver[Node] {
     has_active_anims: fn() { !eng.active_frame_anims.is_empty() },
     step_frame_anims: fn(dt_ms) { step_frame_animations(host, eng, dt_ms) },
     mark_needs_layout: fn() { eng.needs_layout = true },
+    mark_children_dirty: fn() { eng.children_dirty = true },
     mark_prop_dirty: fn(live, k) {
       if is_layout_style_prop(k) {
         live.style_dirty = true
@@ -2029,7 +2033,10 @@ fn[Node] make_taffy_layout_driver(host : HostOps[Node]) -> LayoutDriver[Node] {
       run_layout_pass(host, eng, root_live.children, force=true)
     },
     sync_and_layout: fn(root_live) {
-      sync_all_layout_children(eng, root_live)
+      if eng.children_dirty {
+        eng.children_dirty = false
+        sync_all_layout_children(eng, root_live)
+      }
       run_layout_pass(host, eng, root_live.children)
     },
     drain_layout_reports: fn() {
