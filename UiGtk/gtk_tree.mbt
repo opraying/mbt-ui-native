@@ -79,6 +79,7 @@ fn GtkSurface::create_node(
     }
     MenuButton => {
       let mb = @Gtk.MenuButton::new()
+      mb.add_css_class("uin-menu-button")
       let pop = @Gtk.Popover::new()
       let inner = @Gtk.Box::new(@Gtk.Orientation::Vertical, 2)
       pop.set_child(Some(inner))

@@ -824,9 +824,11 @@ fn GtkSurface::apply_visuals_to_node(
   let decls = StringBuilder()
   match visuals.chrome_mode {
     Styled => {
-      decls.write_string("background-image: none; background-color: ")
-      decls.write_string(gtk_rgba_css(visuals.view.background))
-      decls.write_string("; ")
+      if visuals.view.background.a() > 0 {
+        decls.write_string("background-image: none; background-color: ")
+        decls.write_string(gtk_rgba_css(visuals.view.background))
+        decls.write_string("; ")
+      }
       let rad = match visuals.view.corner_radii {
         Some(cr) => {
           decls.write_string(
@@ -834,10 +836,7 @@ fn GtkSurface::apply_visuals_to_node(
           )
           cr.tl.max(cr.tr).max(cr.br).max(cr.bl)
         }
-        None => {
-          decls.write_string("border-radius: 0px; ")
-          0.0
-        }
+        None => 0.0
       }
       match node.widget {
         WScroll(sw, _) => sw.as_gtk_widget().set_overflow(@Gtk.Overflow::Hidden)
@@ -854,9 +853,9 @@ fn GtkSurface::apply_visuals_to_node(
       match gtk_border_from_visuals(visuals.view.border_sides) {
         Some((bw, bc)) =>
           decls.write_string("border: \{bw}px solid \{gtk_rgba_css(bc)}; ")
-        None => decls.write_string("border: none; ")
+        None => ()
       }
-      if visuals.text.color_explicit || visuals.text.color.a() > 0 {
+      if visuals.text.color_explicit {
         decls.write_string("color: \{gtk_rgba_css(visuals.text.color)}; ")
       }
       if visuals.text.font_size > 0.0 {

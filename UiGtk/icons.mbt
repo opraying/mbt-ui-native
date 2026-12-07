@@ -194,8 +194,8 @@ const GTK_THEME_CSS : String =
   #|.uin-color-primary { color: @theme_fg_color; }
   #|.uin-color-secondary { opacity: 0.72; }
   #|.uin-color-tertiary { opacity: 0.50; }
-  #|.uin-color-accent { color: @theme_selected_bg_color; }
-  #|.uin-color-blue { color: #3584e4; }
+  #|.uin-color-accent { color: mix(@theme_selected_bg_color, @theme_fg_color, 0.22); }
+  #|.uin-color-blue { color: mix(#3584e4, @theme_fg_color, 0.18); }
   #|.uin-color-green { color: #26a269; }
   #|.uin-color-orange { color: #e66100; }
   #|.uin-color-teal { color: #2190a4; }
@@ -205,4 +205,7 @@ const GTK_THEME_CSS : String =
   #|.uin-row-button { padding: 0; min-width: 0; min-height: 0; border-radius: 7px; }
   #|.uin-row-button:hover { background-color: alpha(@theme_fg_color, 0.06); }
   #|.uin-row-button-selected { background-color: alpha(@theme_selected_bg_color, 0.16); }
+  #|.linked > togglebutton:checked { background-color: @theme_selected_bg_color; color: @theme_selected_fg_color; }
+  #|menubutton.uin-menu-button > button { padding: 2px 5px; min-width: 0; min-height: 0; }
+  #|menubutton.uin-menu-button > button > box { border-spacing: 2px; }
   #|
