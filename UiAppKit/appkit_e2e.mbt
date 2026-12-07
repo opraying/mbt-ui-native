@@ -40,6 +40,7 @@ pub fn AppKitSurface::host_ops(
     apply_visuals=fn(id, vis, patch) { self.apply_visuals(id, vis, patch) },
     set_tracked_states=fn(id, mask) { self.set_tracked_states(id, mask) },
     custom_views=self.custom_views,
+    motion?=self.motion_ops,
   )
 }
 

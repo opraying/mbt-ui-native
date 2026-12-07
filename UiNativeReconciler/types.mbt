@@ -498,6 +498,7 @@ fn decode_native_prop(name : String, val : @Ui.PropValue) -> NativeProp? {
     ("disabled", Bool(b)) => Some(Disabled(b))
     ("testid", Str(s)) => Some(TestId(s))
     ("tooltip", Str(s)) => Some(Tooltip(s))
+    (k, v) if k.has_prefix("__") => Some(CustomProp(k, v))
     _ => None
   }
 }
@@ -712,6 +713,76 @@ pub const TRACKED_STATE_FOCUSED : UInt32 = @Tailwind.TW_STATE_FOCUSED |
   @Tailwind.TW_STATE_FOCUS_WITHIN
 
 ///|
+/// Optional compositor/render-server motion capability table (`MotionOps[Node]`).
+///
+/// When a host supplies `motion` on `HostOps` (for example macOS AppKit backed by
+/// Core Animation via `opraying/motion`), `UiNativeReconciler` writes terminal
+/// model values immediately and delegates smooth interpolation, velocity-continuous
+/// additive residuals, enter/exit retire lifecycles, and shared-element geometry
+/// transitions directly to the render server — skipping per-frame main-thread
+/// stepping in `advance_frame_ms`.
+pub struct MotionOps[Node] {
+  animate_frame : (Node, @Taffy.Rect, @Taffy.Rect, @UiNative.AnimTransition) -> Unit
+  animate_visuals : (
+    Node,
+    @FabricStyle.NodeVisuals,
+    @FabricStyle.NodeVisuals,
+    @FabricStyle.VisualPatch,
+    @UiNative.AnimTransition,
+  ) -> Unit
+  animate_presence_enter : (
+    Node,
+    @UiNative.PresenceEffect,
+    @UiNative.AnimTransition,
+  ) -> Unit
+  retire_node : (
+    Node,
+    @UiNative.PresenceEffect,
+    @UiNative.AnimTransition,
+    () -> Unit,
+  ) -> Bool
+  presentation_frame : (Node) -> @Taffy.Rect?
+  cancel_node : (Node) -> Unit
+}
+
+///|
+/// Construct a `MotionOps[Node]` capability table with sensible defaults for optional hooks.
+pub fn[Node] MotionOps::make(
+  animate_frame~ : (Node, @Taffy.Rect, @Taffy.Rect, @UiNative.AnimTransition) -> Unit,
+  animate_visuals~ : (
+    Node,
+    @FabricStyle.NodeVisuals,
+    @FabricStyle.NodeVisuals,
+    @FabricStyle.VisualPatch,
+    @UiNative.AnimTransition,
+  ) -> Unit,
+  animate_presence_enter? : (
+    Node,
+    @UiNative.PresenceEffect,
+    @UiNative.AnimTransition,
+  ) -> Unit,
+  retire_node? : (
+    Node,
+    @UiNative.PresenceEffect,
+    @UiNative.AnimTransition,
+    () -> Unit,
+  ) -> Bool,
+  presentation_frame? : (Node) -> @Taffy.Rect?,
+  cancel_node? : (Node) -> Unit,
+) -> MotionOps[Node] {
+  {
+    animate_frame,
+    animate_visuals,
+    animate_presence_enter: animate_presence_enter.unwrap_or(fn(_n, _fx, _tr) {
+      ()
+    }),
+    retire_node: retire_node.unwrap_or(fn(_n, _fx, _tr, _done) { false }),
+    presentation_frame: presentation_frame.unwrap_or(fn(_n) { None }),
+    cancel_node: cancel_node.unwrap_or(fn(_n) { () }),
+  }
+}
+
+///|
 /// Backend-agnostic capability table implemented by macOS AppKit, Linux GTK4, JS/Web, or MockNativeHost.
 pub struct HostOps[Node] {
   root_node : () -> Node
@@ -739,6 +810,7 @@ pub struct HostOps[Node] {
   apply_layout : (Node, @Taffy.LayoutStyle?) -> Unit
   set_tracked_states : (Node, UInt32) -> Unit
   custom_views : Map[String, CustomViewSpec[Node]]
+  motion : MotionOps[Node]?
 }
 
 ///|
@@ -769,6 +841,7 @@ pub fn[Node] HostOps::make(
   apply_layout? : (Node, @Taffy.LayoutStyle?) -> Unit,
   set_tracked_states? : (Node, UInt32) -> Unit,
   custom_views? : Map[String, CustomViewSpec[Node]],
+  motion? : MotionOps[Node],
 ) -> HostOps[Node] {
   {
     root_node,
@@ -804,6 +877,7 @@ pub fn[Node] HostOps::make(
     apply_layout: apply_layout.unwrap_or(fn(_node, _layout) { () }),
     set_tracked_states: set_tracked_states.unwrap_or(fn(_node, _mask) { () }),
     custom_views: custom_views.unwrap_or(Map([])),
+    motion,
   }
 }
 

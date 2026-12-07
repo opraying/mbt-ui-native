@@ -101,6 +101,7 @@ pub struct AppKitSurface {
   priv mut frame_sub : @Objc2Runtime.Subscription?
   priv font_cache : Map[AppKitFontKey, @AppKit.NSFont]
   priv custom_views : Map[String, @UiNativeReconciler.CustomViewSpec[Int32]]
+  priv mut motion_ops : @UiNativeReconciler.MotionOps[Int32]?
   priv mut share_handler : ((String) -> Bool)?
   priv mut device_hub : @UiNative.DeviceHub?
   priv window_subs : Array[@Objc2Runtime.Subscription]
@@ -233,10 +234,40 @@ pub fn AppKitSurface::new(window : @AppKit.NSWindow) -> AppKitSurface {
     frame_sub: None,
     font_cache: Map([]),
     custom_views: Map([]),
+    motion_ops: None,
     share_handler: None,
     device_hub: None,
     window_subs: [],
     closed: false,
+  }
+}
+
+///|
+/// Attach an optional compositor/Core Animation `MotionOps[Int32]` backend to `self`
+/// (call inside `mount_window(..., setup=fn(surface) { ... })` before root mount).
+pub fn AppKitSurface::set_motion_ops(
+  self : AppKitSurface,
+  motion : @UiNativeReconciler.MotionOps[Int32]?,
+) -> Unit {
+  self.motion_ops = motion
+}
+
+///|
+/// Return the root flipped `NSView` container hosting all top-level nodes on `self`.
+pub fn AppKitSurface::root_nsview(self : AppKitSurface) -> @AppKit.NSView {
+  self.root_view
+}
+
+///|
+/// Return the surface target `NSView` (where background, corner radius, and border
+/// visuals are applied) for `node_id`, if it exists.
+pub fn AppKitSurface::surface_view_of(
+  self : AppKitSurface,
+  node_id : Int32,
+) -> @AppKit.NSView? {
+  match self.nodes.get(node_id) {
+    Some(n) => Some(surface_target_view(n))
+    None => None
   }
 }
 

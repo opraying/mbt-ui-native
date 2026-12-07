@@ -22,6 +22,10 @@ priv struct LayoutEngine[Node] {
   mut last_scale : Double
   mut last_safe_insets : @UiNative.Insets
   mut pending_layout_anim : @UiNative.LayoutAnimationConfig?
+  mut pending_tx_anim : @UiNative.AnimTransition?
+  mut reduce_motion : Bool
+  mut active_pan_id : Int32?
+  matched_exits : Map[String, @Taffy.Rect]
   active_frame_anims : Map[Int32, FrameAnim[Node]]
   pending_layout_reports : Array[(LiveNode[Node], @Taffy.Rect)]
   mut layout_pass_count : Int32
@@ -52,9 +56,39 @@ fn[Node] LayoutEngine::new(host : HostOps[Node]) -> LayoutEngine[Node] {
     last_scale: scale,
     last_safe_insets: safe,
     pending_layout_anim: None,
+    pending_tx_anim: None,
+    reduce_motion: false,
+    active_pan_id: None,
+    matched_exits: Map([]),
     active_frame_anims: Map([]),
     pending_layout_reports: [],
     layout_pass_count: 0,
+  }
+}
+
+///|
+fn[Node] resolve_node_frame_transition(
+  engine : LayoutEngine[Node],
+  live : LiveNode[Node],
+  layout_anim : @UiNative.LayoutAnimationConfig?,
+) -> @UiNative.AnimTransition? {
+  if engine.reduce_motion || engine.active_pan_id == Some(live.id) {
+    return None
+  }
+  let (view_tr, view_layout) = node_view_motion_transition(live.props)
+  match view_tr {
+    Some(Immediate) => None
+    Some(tr) if view_layout => Some(tr)
+    _ =>
+      match engine.pending_tx_anim {
+        Some(Immediate) => None
+        Some(tr) => Some(tr)
+        None =>
+          match layout_anim {
+            Some(cfg) if cfg.duration_ms > 0.0 => Some(cfg.to_transition())
+            _ => None
+          }
+      }
   }
 }
 
@@ -1278,29 +1312,94 @@ fn[Node] apply_rounded_frames(
               engine.pending_layout_reports.push((live, next_frame))
             }
             if live.last_frame != Some(next_frame) {
-              let prev_frame = match engine.active_frame_anims.get(live.id) {
+              let is_first_frame = live.last_frame is None
+              let mut prev_frame = match
+                engine.active_frame_anims.get(live.id) {
                 Some(existing) => Some(sample_frame_anim(existing, scale))
                 None => live.last_frame
+              }
+              let mut matched_tr : @UiNative.AnimTransition? = None
+              if is_first_frame && !engine.reduce_motion {
+                match node_matched_geometry_spec(live.props) {
+                  Some((gid, mtr_opt)) =>
+                    match engine.matched_exits.get(gid) {
+                      Some(root_rect) => {
+                        engine.matched_exits.remove(gid)
+                        prev_frame = Some(
+                          @Taffy.Rect::new(
+                            x=root_rect.x - parent_abs_x,
+                            y=root_rect.y - parent_abs_y,
+                            w=root_rect.w,
+                            h=root_rect.h,
+                          ),
+                        )
+                        let fallback_tr = resolve_node_frame_transition(
+                          engine, live, layout_anim,
+                        ).unwrap_or(
+                          @UiNative.anim_timing(
+                            duration_ms=200.0,
+                            easing=EaseOut,
+                          ),
+                        )
+                        matched_tr = Some(mtr_opt.unwrap_or(fallback_tr))
+                      }
+                      None => ()
+                    }
+                  None => ()
+                }
               }
               live.last_frame = Some(next_frame)
               let is_tiny_delta = match prev_frame {
                 Some(from) =>
-                  (next_frame.x - from.x).abs() <= 4.0 &&
-                  (next_frame.y - from.y).abs() <= 4.0 &&
-                  next_frame.w == from.w &&
-                  next_frame.h == from.h
+                  if matched_tr is Some(_) {
+                    from == next_frame
+                  } else {
+                    (next_frame.x - from.x).abs() <= 4.0 &&
+                    (next_frame.y - from.y).abs() <= 4.0 &&
+                    next_frame.w == from.w &&
+                    next_frame.h == from.h
+                  }
                 None => true
               }
-              match (layout_anim, prev_frame) {
-                (Some(cfg), Some(from)) if cfg.duration_ms > 0.0 &&
-                  !is_tiny_delta =>
-                  engine.active_frame_anims[live.id] = {
+              let eff_tr = match matched_tr {
+                Some(tr) => Some(tr)
+                None => resolve_node_frame_transition(engine, live, layout_anim)
+              }
+              match (host.motion, eff_tr, prev_frame) {
+                (Some(m), Some(tr), Some(from)) if !is_tiny_delta => {
+                  engine.active_frame_anims.remove(live.id)
+                  apply_node_frame(
+                    host,
                     live,
-                    from,
-                    to: next_frame,
-                    elapsed_ms: 0.0,
-                    duration_ms: cfg.duration_ms,
-                    easing: cfg.easing,
+                    next_frame.x,
+                    next_frame.y,
+                    next_frame.w,
+                    next_frame.h,
+                  )
+                  (m.animate_frame)(live.node, from, next_frame, tr)
+                }
+                (None, Some(tr), Some(from)) if !is_tiny_delta =>
+                  match tr.to_layout_config() {
+                    Some(cfg) if cfg.duration_ms > 0.0 =>
+                      engine.active_frame_anims[live.id] = {
+                        live,
+                        from,
+                        to: next_frame,
+                        elapsed_ms: 0.0,
+                        duration_ms: cfg.duration_ms,
+                        easing: cfg.easing,
+                      }
+                    _ => {
+                      engine.active_frame_anims.remove(live.id)
+                      apply_node_frame(
+                        host,
+                        live,
+                        next_frame.x,
+                        next_frame.y,
+                        next_frame.w,
+                        next_frame.h,
+                      )
+                    }
                   }
                 _ => {
                   engine.active_frame_anims.remove(live.id)
@@ -1312,6 +1411,26 @@ fn[Node] apply_rounded_frames(
                     next_frame.w,
                     next_frame.h,
                   )
+                  if is_first_frame &&
+                    matched_tr is None &&
+                    !engine.reduce_motion {
+                    match (host.motion, node_presence_enter_spec(live.props)) {
+                      (Some(m), Some((fx, ptr_opt))) => {
+                        let enter_tr = ptr_opt.unwrap_or(
+                          resolve_node_frame_transition(
+                            engine, live, layout_anim,
+                          ).unwrap_or(
+                            @UiNative.anim_timing(
+                              duration_ms=200.0,
+                              easing=EaseOut,
+                            ),
+                          ),
+                        )
+                        (m.animate_presence_enter)(live.node, fx, enter_tr)
+                      }
+                      _ => ()
+                    }
+                  }
                 }
               }
             }
@@ -1887,6 +2006,8 @@ fn[Node] run_layout_pass(
     host, engine, live_children, rounded, 0.0, 0.0, vw, vh, scale, safe_insets, layout_anim,
     measure_fn,
   )
+  engine.pending_tx_anim = None
+  engine.matched_exits.clear()
   !engine.active_frame_anims.is_empty()
 }
 
@@ -1976,6 +2097,9 @@ priv struct LayoutDriver[Node] {
   sync_and_layout : (LiveNode[Node]) -> Bool
   drain_layout_reports : () -> Array[(LiveNode[Node], @Taffy.Rect)]
   set_pending_anim : (@UiNative.LayoutAnimationConfig) -> Unit
+  set_pending_tx_anim : (@UiNative.AnimTransition?) -> Unit
+  set_motion_context : (Bool, Int32?) -> Unit
+  record_matched_exit : (String, @Taffy.Rect) -> Unit
   measure_content : (Array[LiveNode[Node]], Double, Double?) -> (Double, Double)
   layout_pass_count : () -> Int32
   dispose : () -> Unit
@@ -2049,6 +2173,12 @@ fn[Node] make_taffy_layout_driver(host : HostOps[Node]) -> LayoutDriver[Node] {
       }
     },
     set_pending_anim: fn(cfg) { eng.pending_layout_anim = Some(cfg) },
+    set_pending_tx_anim: fn(tr) { eng.pending_tx_anim = tr },
+    set_motion_context: fn(rm, pan_id) {
+      eng.reduce_motion = rm
+      eng.active_pan_id = pan_id
+    },
+    record_matched_exit: fn(gid, rect) { eng.matched_exits[gid] = rect },
     measure_content: fn(children, max_width, max_height) {
       measure_content_size(host, eng, children, max_width, max_height)
     },

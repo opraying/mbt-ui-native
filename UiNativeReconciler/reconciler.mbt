@@ -798,6 +798,7 @@ pub struct MountedNativeRoot[Node, Model, Msg] {
   priv measure_content_size_fn : (Double, Double?) -> (Double, Double)
   priv advance_frame_fn : (Double) -> Bool
   priv configure_layout_anim_fn : (@UiNative.LayoutAnimationConfig) -> Unit
+  priv configure_tx_anim_fn : (@UiNative.AnimTransition) -> Unit
   priv has_active_anims_fn : () -> Bool
   priv set_design_system_fn : (@TailwindTokens.DesignSystemSpec) -> Unit
   priv set_dark_mode_fn : (Bool) -> Unit
@@ -875,6 +876,16 @@ pub fn[Node, Model, Msg] MountedNativeRoot::configure_next_layout_animation(
   config : @UiNative.LayoutAnimationConfig,
 ) -> Unit {
   (self.configure_layout_anim_fn)(config)
+}
+
+///|
+/// Arm a transaction-level `AnimTransition` so the next commit pass animates
+/// both layout frames and visual updates (unless overridden by a node's own transition).
+pub fn[Node, Model, Msg] MountedNativeRoot::configure_next_animation(
+  self : MountedNativeRoot[Node, Model, Msg],
+  transition : @UiNative.AnimTransition,
+) -> Unit {
+  (self.configure_tx_anim_fn)(transition)
 }
 
 ///|
@@ -1212,6 +1223,17 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
   let active_pan_owner : Ref[LiveNode[Node]?] = Ref(None)
   let active_pressed : Ref[LiveNode[Node]?] = Ref(None)
   let active_focused : Ref[LiveNode[Node]?] = Ref(None)
+  let pending_tx_anim : Ref[@UiNative.AnimTransition?] = Ref(None)
+  // (child_id, parent_id, child_live, retire_spec)
+  let pending_unmount_removes : Array[
+    (
+      Int32,
+      Int32,
+      LiveNode[Node],
+      (@UiNative.PresenceEffect, @UiNative.AnimTransition)?,
+    ),
+  ] = []
+  let pending_unmount_destroys : Map[Int32, () -> Unit] = Map([])
   let tree_ref : Ref[@Ui.MountedTree[Model, Msg]?] = Ref(None)
   let live_tree_ref : Ref[
     @Reconciler.LiveTree[
@@ -1587,7 +1609,36 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
           break
         }
       }
-      (host.detach_node)(child.node)
+      if !style_state.reduce_motion {
+        match
+          (host.motion, layout_driver, node_matched_geometry_spec(child.props)) {
+          (Some(m), Some(d), Some((gid, _))) =>
+            match (m.presentation_frame)(child.node) {
+              Some(rect) => (d.record_matched_exit)(gid, rect)
+              None => ()
+            }
+          _ => ()
+        }
+      }
+      if host.motion is Some(_) && !style_state.reduce_motion {
+        let retire_spec = match node_presence_exit_spec(child.props) {
+          Some((fx, ptr_opt)) => {
+            let (vtr, _) = node_view_motion_transition(child.props)
+            let exit_tr = ptr_opt.unwrap_or(
+              vtr.unwrap_or(
+                pending_tx_anim.val.unwrap_or(
+                  @UiNative.anim_timing(duration_ms=200.0, easing=EaseOut),
+                ),
+              ),
+            )
+            Some((fx, exit_tr))
+          }
+          None => None
+        }
+        pending_unmount_removes.push((child.id, parent.id, child, retire_spec))
+      } else {
+        (host.detach_node)(child.node)
+      }
       match layout_driver {
         Some(d) => (d.mark_children_dirty)()
         None => ()
@@ -1627,16 +1678,27 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
         Some(d) => (d.detach_node)(live)
         None => ()
       }
-      match live.kind {
-        Custom(name) =>
-          match host.custom_views.get(name) {
-            Some(spec) => {
-              (spec.destroy)(live.node)
-              (host.destroy_node)(live.node)
+      let phys_destroy = fn() {
+        match host.motion {
+          Some(m) => (m.cancel_node)(live.node)
+          None => ()
+        }
+        match live.kind {
+          Custom(name) =>
+            match host.custom_views.get(name) {
+              Some(spec) => {
+                (spec.destroy)(live.node)
+                (host.destroy_node)(live.node)
+              }
+              None => (host.destroy_node)(live.node)
             }
-            None => (host.destroy_node)(live.node)
-          }
-        _ => (host.destroy_node)(live.node)
+          _ => (host.destroy_node)(live.node)
+        }
+      }
+      if host.motion is Some(_) && !style_state.reduce_motion {
+        pending_unmount_destroys[live.id] = phys_destroy
+      } else {
+        phys_destroy()
       }
     },
     set_prop=fn(live, key, prop) {
@@ -1651,6 +1713,10 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
           live.chrome_override = Some(m)
           style_state.dirty = true
         }
+        CustomProp(ck, _) =>
+          if ck.has_prefix("__motion") {
+            style_state.dirty = true
+          }
         _ => if is_style_trigger_prop(key) { style_state.dirty = true }
       }
       if is_controlled_prop_key(live.kind, key) {
@@ -1775,6 +1841,118 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
         }
         let t_rec1 = now_us()
         let rec_us = elapsed_us(start_us, t_rec1)
+        if !pending_unmount_removes.is_empty() ||
+          !pending_unmount_destroys.is_empty() {
+          let parent_of : Map[Int32, Int32] = Map([])
+          let retire_candidates : Map[
+            Int32,
+            (LiveNode[Node], @UiNative.PresenceEffect, @UiNative.AnimTransition),
+          ] = Map([])
+          for item in pending_unmount_removes {
+            let (cid, pid, clive, rspec) = item
+            parent_of[cid] = pid
+            match rspec {
+              Some((fx, tr)) => retire_candidates[cid] = (clive, fx, tr)
+              None => ()
+            }
+          }
+          // Outermost retiring ancestor wins if nested presence nodes unmount together.
+          fn outermost_retire_ancestor(cid : Int32) -> Int32? {
+            let mut cur = cid
+            let mut found : Int32? = if retire_candidates.contains(cur) {
+              Some(cur)
+            } else {
+              None
+            }
+            let mut guard_steps = 0
+            while guard_steps < 256 {
+              guard_steps += 1
+              match parent_of.get(cur) {
+                Some(pid) => {
+                  if retire_candidates.contains(pid) {
+                    found = Some(pid)
+                  }
+                  cur = pid
+                }
+                None => break
+              }
+            }
+            found
+          }
+          let grouped_kids : Map[Int32, Array[Int32]] = Map([])
+          let immediate_ids : Array[(Int32, LiveNode[Node])] = []
+          for item in pending_unmount_removes {
+            let (cid, _pid, clive, _rspec) = item
+            match outermost_retire_ancestor(cid) {
+              Some(rid) =>
+                match grouped_kids.get(rid) {
+                  Some(arr) => arr.push(cid)
+                  None => grouped_kids[rid] = [cid]
+                }
+              None => immediate_ids.push((cid, clive))
+            }
+          }
+          for pair in immediate_ids {
+            let (cid, clive) = pair
+            (host.detach_node)(clive.node)
+            match pending_unmount_destroys.get(cid) {
+              Some(dfn) => {
+                pending_unmount_destroys.remove(cid)
+                dfn()
+              }
+              None => ()
+            }
+          }
+          match host.motion {
+            Some(m) =>
+              for rid, sub_ids in grouped_kids {
+                match retire_candidates.get(rid) {
+                  Some((rlive, fx, exit_tr)) => {
+                    let cleanup_fns : Array[() -> Unit] = []
+                    for sid in sub_ids {
+                      match pending_unmount_destroys.get(sid) {
+                        Some(dfn) => {
+                          pending_unmount_destroys.remove(sid)
+                          cleanup_fns.push(dfn)
+                        }
+                        None => ()
+                      }
+                    }
+                    let root_node = rlive.node
+                    let finalize = fn() {
+                      (host.detach_node)(root_node)
+                      for f in cleanup_fns {
+                        f()
+                      }
+                    }
+                    if !(m.retire_node)(root_node, fx, exit_tr, finalize) {
+                      finalize()
+                    }
+                  }
+                  None => ()
+                }
+              }
+            None => ()
+          }
+          // Any remaining destroys (e.g. root dispose without remove) run immediately.
+          for _, dfn in pending_unmount_destroys {
+            dfn()
+          }
+          pending_unmount_removes.clear()
+          pending_unmount_destroys.clear()
+        }
+        match @UiNative.take_pending_animation() {
+          Some(tr) => pending_tx_anim.val = Some(tr)
+          None => ()
+        }
+        let tx_for_commit = pending_tx_anim.val
+        pending_tx_anim.val = None
+        let pan_id = active_pan_owner.val.map(fn(p) { p.id })
+        style_state.pending_tx_anim = tx_for_commit
+        style_state.active_pan_id = pan_id
+        if tx_for_commit is Some(_) {
+          style_state.dirty = true
+        }
         style_state.patches_applied = 0
         ignore(
           run_style_pass(
@@ -1785,13 +1963,22 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
             root_live.children,
           ),
         )
+        style_state.pending_tx_anim = None
         let t_sty1 = now_us()
         if style_state.transitions.has_active() {
           schedule_anim_tick()
         }
         let prev_passes = current_layout_passes()
         match layout_driver {
-          Some(d) => if (d.sync_and_layout)(root_live) { schedule_anim_tick() }
+          Some(d) => {
+            (d.set_motion_context)(style_state.reduce_motion, pan_id)
+            if tx_for_commit is Some(_) {
+              (d.set_pending_tx_anim)(tx_for_commit)
+            }
+            if (d.sync_and_layout)(root_live) {
+              schedule_anim_tick()
+            }
+          }
           None => ()
         }
         let layout_ran = current_layout_passes() != prev_passes
@@ -1931,6 +2118,14 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
               "ok"
             }
             _ => "false"
+          }
+        "motion_transaction" =>
+          match @UiNative.AnimTransition::decode(arg) {
+            Some(tr) => {
+              pending_tx_anim.val = Some(tr)
+              "ok"
+            }
+            None => "false"
           }
         "native_focus" =>
           match lookup_ref_live(target) {
@@ -2154,6 +2349,7 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
         None => ()
       }
     },
+    configure_tx_anim_fn: fn(tr) { pending_tx_anim.val = Some(tr) },
     has_active_anims_fn: has_active_anims,
     set_design_system_fn: fn(d) {
       style_state.engine.set_design(d)

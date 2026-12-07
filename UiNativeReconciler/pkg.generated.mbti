@@ -63,14 +63,26 @@ pub struct HostOps[Node] {
   apply_layout : (Node, @Taffy.LayoutStyle?) -> Unit
   set_tracked_states : (Node, UInt32) -> Unit
   custom_views : Map[String, CustomViewSpec[Node]]
+  motion : MotionOps[Node]?
 }
 pub fn[Node] HostOps::define_view(Self[Node], String, CustomViewSpec[Node]) -> Unit
-pub fn[Node] HostOps::make(root_node~ : () -> Node, create_node~ : (@UiNative.NativeKind) -> Node, insert_before~ : (Node, Node, Node?) -> Unit, detach_node~ : (Node) -> Unit, destroy_node~ : (Node) -> Unit, set_prop~ : (Node, NativeProp) -> Unit, set_listener~ : (Node, ((NativeEvent) -> Unit)?) -> Unit, run_host_effect? : (String, Node?, String) -> String, set_window_title? : (String) -> Unit, schedule_flush? : (() -> Unit) -> Unit, schedule_frame? : ((Double) -> Unit) -> Unit, commit? : () -> Unit, engine_layout? : Bool, viewport_size? : () -> (Double, Double, Double), titlebar_safe_insets? : () -> @UiNative.Insets, measure_leaf? : (Node, Double?, Double?) -> (Double, Double), set_frame? : (Node, Double, Double, Double, Double) -> Unit, set_scroll_content_size? : (Node, Double, Double) -> Unit, set_scroll_offset? : (Node, Double, Double) -> Unit, bring_to_front? : (Node, Node) -> Unit, set_popover_frame? : (Node, Double, Double) -> Unit, apply_visuals? : (Node, @FabricStyle.NodeVisuals, @FabricStyle.VisualPatch) -> Unit, apply_layout? : (Node, @Taffy.LayoutStyle?) -> Unit, set_tracked_states? : (Node, UInt32) -> Unit, custom_views? : Map[String, CustomViewSpec[Node]]) -> Self[Node]
+pub fn[Node] HostOps::make(root_node~ : () -> Node, create_node~ : (@UiNative.NativeKind) -> Node, insert_before~ : (Node, Node, Node?) -> Unit, detach_node~ : (Node) -> Unit, destroy_node~ : (Node) -> Unit, set_prop~ : (Node, NativeProp) -> Unit, set_listener~ : (Node, ((NativeEvent) -> Unit)?) -> Unit, run_host_effect? : (String, Node?, String) -> String, set_window_title? : (String) -> Unit, schedule_flush? : (() -> Unit) -> Unit, schedule_frame? : ((Double) -> Unit) -> Unit, commit? : () -> Unit, engine_layout? : Bool, viewport_size? : () -> (Double, Double, Double), titlebar_safe_insets? : () -> @UiNative.Insets, measure_leaf? : (Node, Double?, Double?) -> (Double, Double), set_frame? : (Node, Double, Double, Double, Double) -> Unit, set_scroll_content_size? : (Node, Double, Double) -> Unit, set_scroll_offset? : (Node, Double, Double) -> Unit, bring_to_front? : (Node, Node) -> Unit, set_popover_frame? : (Node, Double, Double) -> Unit, apply_visuals? : (Node, @FabricStyle.NodeVisuals, @FabricStyle.VisualPatch) -> Unit, apply_layout? : (Node, @Taffy.LayoutStyle?) -> Unit, set_tracked_states? : (Node, UInt32) -> Unit, custom_views? : Map[String, CustomViewSpec[Node]], motion? : MotionOps[Node]) -> Self[Node]
+
+pub struct MotionOps[Node] {
+  animate_frame : (Node, @Taffy.Rect, @Taffy.Rect, @UiNative.AnimTransition) -> Unit
+  animate_visuals : (Node, @FabricStyle.NodeVisuals, @FabricStyle.NodeVisuals, @FabricStyle.VisualPatch, @UiNative.AnimTransition) -> Unit
+  animate_presence_enter : (Node, @UiNative.PresenceEffect, @UiNative.AnimTransition) -> Unit
+  retire_node : (Node, @UiNative.PresenceEffect, @UiNative.AnimTransition, () -> Unit) -> Bool
+  presentation_frame : (Node) -> @Taffy.Rect?
+  cancel_node : (Node) -> Unit
+}
+pub fn[Node] MotionOps::make(animate_frame~ : (Node, @Taffy.Rect, @Taffy.Rect, @UiNative.AnimTransition) -> Unit, animate_visuals~ : (Node, @FabricStyle.NodeVisuals, @FabricStyle.NodeVisuals, @FabricStyle.VisualPatch, @UiNative.AnimTransition) -> Unit, animate_presence_enter? : (Node, @UiNative.PresenceEffect, @UiNative.AnimTransition) -> Unit, retire_node? : (Node, @UiNative.PresenceEffect, @UiNative.AnimTransition, () -> Unit) -> Bool, presentation_frame? : (Node) -> @Taffy.Rect?, cancel_node? : (Node) -> Unit) -> Self[Node]
 
 pub struct MountedNativeRoot[Node, Model, Msg] {
   // private fields
 }
 pub fn[Node, Model, Msg] MountedNativeRoot::advance_frame_ms(Self[Node, Model, Msg], Double) -> Bool
+pub fn[Node, Model, Msg] MountedNativeRoot::configure_next_animation(Self[Node, Model, Msg], @UiNative.AnimTransition) -> Unit
 pub fn[Node, Model, Msg] MountedNativeRoot::configure_next_layout_animation(Self[Node, Model, Msg], @UiNative.LayoutAnimationConfig) -> Unit
 pub fn[Node, Model, Msg] MountedNativeRoot::dispose(Self[Node, Model, Msg]) -> Unit
 pub fn[Node, Model, Msg] MountedNativeRoot::export_state_json(Self[Node, Model, Msg]) -> @json.Json

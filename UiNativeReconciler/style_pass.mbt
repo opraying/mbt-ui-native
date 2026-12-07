@@ -29,6 +29,138 @@ fn clamp_safe_area_insets(
 }
 
 ///|
+fn node_view_motion_transition(
+  props : Map[String, NativeProp],
+) -> (@UiNative.AnimTransition?, Bool) {
+  let tr = match props.get("custom:__motion_transition") {
+    Some(CustomProp(_, Str(raw))) => @UiNative.AnimTransition::decode(raw)
+    _ => None
+  }
+  let layout = match props.get("custom:__motion_layout") {
+    Some(CustomProp(_, Bool(b))) => b
+    _ => tr is Some(_)
+  }
+  (tr, layout)
+}
+
+///|
+fn node_presence_enter_spec(
+  props : Map[String, NativeProp],
+) -> (@UiNative.PresenceEffect, @UiNative.AnimTransition?)? {
+  match props.get("custom:__presence_enter") {
+    Some(CustomProp(_, Str(raw))) =>
+      match @UiNative.PresenceEffect::decode(raw) {
+        Some(None) | None => None
+        Some(fx) => {
+          let tr = match props.get("custom:__presence_transition") {
+            Some(CustomProp(_, Str(tr_raw))) =>
+              @UiNative.AnimTransition::decode(tr_raw)
+            _ => None
+          }
+          Some((fx, tr))
+        }
+      }
+    _ => None
+  }
+}
+
+///|
+fn node_presence_exit_spec(
+  props : Map[String, NativeProp],
+) -> (@UiNative.PresenceEffect, @UiNative.AnimTransition?)? {
+  match props.get("custom:__presence_exit") {
+    Some(CustomProp(_, Str(raw))) =>
+      match @UiNative.PresenceEffect::decode(raw) {
+        Some(None) | None => None
+        Some(fx) => {
+          let tr = match props.get("custom:__presence_transition") {
+            Some(CustomProp(_, Str(tr_raw))) =>
+              @UiNative.AnimTransition::decode(tr_raw)
+            _ => None
+          }
+          Some((fx, tr))
+        }
+      }
+    _ => None
+  }
+}
+
+///|
+fn node_matched_geometry_spec(
+  props : Map[String, NativeProp],
+) -> (String, @UiNative.AnimTransition?)? {
+  match props.get("custom:__matched_geometry") {
+    Some(CustomProp(_, Str(gid))) if !gid.is_empty() => {
+      let tr = match props.get("custom:__matched_transition") {
+        Some(CustomProp(_, Str(tr_raw))) =>
+          @UiNative.AnimTransition::decode(tr_raw)
+        _ => None
+      }
+      Some((gid, tr))
+    }
+    _ => None
+  }
+}
+
+///|
+fn tailwind_visuals_transition(
+  vis : @FabricStyle.NodeVisuals,
+) -> @UiNative.AnimTransition? {
+  match vis.transition_property {
+    Some("none") => return Some(Immediate)
+    _ => ()
+  }
+  guard vis.transition is Some(spec) else { return None }
+  let delay_ms = if spec.delay_ms > 0.0 { spec.delay_ms } else { 0.0 }
+  match spec.spring {
+    Some((k, c, m)) =>
+      if spec.duration_ms > 0.0 {
+        Some(
+          Timing(
+            duration_ms=spec.duration_ms,
+            easing=Spring(stiffness=k, damping=c, mass=m),
+            delay_ms~,
+          ),
+        )
+      } else {
+        Some(Spring(stiffness=k, damping=c, mass=m, velocity=0.0))
+      }
+    None => {
+      let dur = if spec.duration_ms > 0.0 { spec.duration_ms } else { 150.0 }
+      Some(Timing(duration_ms=dur, easing=EaseOut, delay_ms~))
+    }
+  }
+}
+
+///|
+fn resolve_effective_visual_transition(
+  props : Map[String, NativeProp],
+  vis : @FabricStyle.NodeVisuals,
+  tx_anim : @UiNative.AnimTransition?,
+  reduce_motion : Bool,
+  pan_tracking : Bool,
+) -> @UiNative.AnimTransition? {
+  if reduce_motion || pan_tracking {
+    return None
+  }
+  let (view_tr, _) = node_view_motion_transition(props)
+  match view_tr {
+    Some(Immediate) => None
+    Some(tr) => Some(tr)
+    None =>
+      match tailwind_visuals_transition(vis) {
+        Some(Immediate) => None
+        Some(tr) => Some(tr)
+        None =>
+          match tx_anim {
+            Some(Immediate) | None => None
+            Some(tr) => Some(tr)
+          }
+      }
+  }
+}
+
+///|
 priv struct StyleState {
   engine : @FabricStyle.StyleEngine
   transitions : @FabricStyle.TransitionTracker
@@ -39,6 +171,8 @@ priv struct StyleState {
   mut safe_area : (Double, Double, Double, Double)
   mut dirty : Bool
   mut patches_applied : Int32
+  mut pending_tx_anim : @UiNative.AnimTransition?
+  mut active_pan_id : Int32?
 }
 
 ///|
@@ -60,6 +194,8 @@ fn StyleState::new(
     safe_area,
     dirty: false,
     patches_applied: 0,
+    pending_tx_anim: None,
+    active_pan_id: None,
   }
 }
 
@@ -521,19 +657,97 @@ fn[Node] resolve_style_subtree(
       ensure_listener(live)
     }
     let prev_visuals = live.committed_visuals
-    let effective_visuals = style_state.transitions.sync_target(
-      live.id,
-      prev_visuals,
-      resolved.visuals,
-      reduce_motion=style_state.reduce_motion,
-    )
-    let (vpatch, vchanged) = @FabricStyle.diff_visuals(
-      prev_visuals, effective_visuals,
-    )
+    let pan_tracking = style_state.active_pan_id == Some(live.id)
+    let (effective_visuals, vpatch, vchanged, delegated_tr) = match
+      host.motion {
+      Some(_) => {
+        style_state.transitions.remove_node(live.id)
+        let target_vis = resolved.visuals
+        let (vp, vc) = @FabricStyle.diff_visuals(prev_visuals, target_vis)
+        let tr = match prev_visuals {
+          Some(_) if vc =>
+            resolve_effective_visual_transition(
+              live.props,
+              target_vis,
+              style_state.pending_tx_anim,
+              style_state.reduce_motion,
+              pan_tracking,
+            )
+          _ => None
+        }
+        (target_vis, vp, vc, tr)
+      }
+      None => {
+        let target_vis = match
+          (
+            prev_visuals,
+            resolve_effective_visual_transition(
+              live.props,
+              resolved.visuals,
+              style_state.pending_tx_anim,
+              style_state.reduce_motion,
+              pan_tracking,
+            ),
+          ) {
+          (Some(_), Some(tr)) if resolved.visuals.transition is None =>
+            match tr {
+              Immediate => resolved.visuals
+              Timing(duration_ms~, delay_ms~, easing~) => {
+                let spec : @TailwindTokens.TransitionSpec = match easing {
+                  Spring(stiffness~, damping~, mass~) =>
+                    {
+                      duration_ms,
+                      delay_ms,
+                      spring: Some((stiffness, damping, mass)),
+                    }
+                  _ => { duration_ms, delay_ms, spring: None, }
+                }
+                {
+                  ..resolved.visuals,
+                  transition: Some(spec),
+                  transition_property: Some("all"),
+                }
+              }
+              Spring(stiffness~, damping~, mass~, ..) => {
+                let spec : @TailwindTokens.TransitionSpec = {
+                  duration_ms: 0.0,
+                  delay_ms: 0.0,
+                  spring: Some((stiffness, damping, mass)),
+                }
+                {
+                  ..resolved.visuals,
+                  transition: Some(spec),
+                  transition_property: Some("all"),
+                }
+              }
+            }
+          _ => resolved.visuals
+        }
+        let eff = style_state.transitions.sync_target(
+          live.id,
+          prev_visuals,
+          target_vis,
+          reduce_motion=style_state.reduce_motion || pan_tracking,
+        )
+        let (vp, vc) = @FabricStyle.diff_visuals(prev_visuals, eff)
+        (eff, vp, vc, None)
+      }
+    }
     if vchanged {
       live.committed_visuals = Some(effective_visuals)
       style_state.patches_applied += 1
       (host.apply_visuals)(live.node, effective_visuals, vpatch)
+      match (host.motion, prev_visuals, delegated_tr) {
+        (Some(m), Some(prev_vis), Some(tr)) =>
+          (m.animate_visuals)(
+            live.node,
+            prev_vis,
+            effective_visuals,
+            vpatch,
+            tr,
+          )
+        _ => ()
+      }
     }
     let visual_only = if !vchanged {
       true

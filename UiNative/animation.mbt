@@ -986,3 +986,304 @@ pub fn[Msg, R] configure_next_layout_animation(
 ) -> @Ui.IssuedCmd[Msg, R] {
   @Ui.IssuedCmd::host_effect(kind="layout_animation", arg=config.encode())
 }
+
+///|
+/// Encode `Easing` into a wire token string.
+pub fn Easing::encode(self : Easing) -> String {
+  match self {
+    Linear => "linear"
+    EaseIn => "ease_in"
+    EaseOut => "ease_out"
+    EaseInOut => "ease_in_out"
+    CubicBezier(x1, y1, x2, y2) => "bezier:\{x1}:\{y1}:\{x2}:\{y2}"
+    Spring(stiffness~, damping~, mass~) =>
+      "spring:\{stiffness}:\{damping}:\{mass}"
+  }
+}
+
+///|
+/// Decode `Easing` from a wire token string.
+pub fn Easing::decode(raw : String) -> Easing? {
+  if raw == "linear" {
+    Some(Linear)
+  } else if raw == "ease_in" {
+    Some(EaseIn)
+  } else if raw == "ease_out" {
+    Some(EaseOut)
+  } else if raw == "ease_in_out" {
+    Some(EaseInOut)
+  } else if raw.has_prefix("bezier:") {
+    let bparts : Array[StringView] = []
+    for bp in raw.split(":") {
+      bparts.push(bp)
+    }
+    match bparts {
+      [_, sx1, sy1, sx2, sy2] =>
+        match
+          (
+            parse_double_wire(sx1),
+            parse_double_wire(sy1),
+            parse_double_wire(sx2),
+            parse_double_wire(sy2),
+          ) {
+          (Some(x1), Some(y1), Some(x2), Some(y2)) =>
+            Some(CubicBezier(x1, y1, x2, y2))
+          _ => Option::None
+        }
+      _ => Option::None
+    }
+  } else if raw.has_prefix("spring:") {
+    let sparts : Array[StringView] = []
+    for sp in raw.split(":") {
+      sparts.push(sp)
+    }
+    match sparts {
+      [_, sk, sc, sm] =>
+        match
+          (parse_double_wire(sk), parse_double_wire(sc), parse_double_wire(sm)) {
+          (Some(stiffness), Some(damping), Some(mass)) =>
+            Some(Spring(stiffness~, damping~, mass~))
+          _ => Option::None
+        }
+      _ => Option::None
+    }
+  } else {
+    Option::None
+  }
+}
+
+///|
+/// Encode `AnimTransition` into a wire string for props and host effects.
+pub fn AnimTransition::encode(self : AnimTransition) -> String {
+  match self {
+    Immediate => "immediate"
+    Timing(duration_ms~, easing~, delay_ms~) =>
+      "timing;\{duration_ms};\{easing.encode()};\{delay_ms}"
+    Spring(stiffness~, damping~, mass~, velocity~) =>
+      "spring;\{stiffness};\{damping};\{mass};\{velocity}"
+  }
+}
+
+///|
+/// Decode `AnimTransition` from its wire string representation.
+pub fn AnimTransition::decode(raw : String) -> AnimTransition? {
+  if raw == "immediate" {
+    return Some(Immediate)
+  }
+  let parts : Array[StringView] = []
+  for p in raw.split(";") {
+    parts.push(p)
+  }
+  match parts {
+    [kind, sdur, sease, sdelay] if kind == "timing" =>
+      match
+        (
+          parse_double_wire(sdur),
+          Easing::decode(sease.to_owned()),
+          parse_double_wire(sdelay),
+        ) {
+        (Some(duration_ms), Some(easing), Some(delay_ms)) =>
+          Some(Timing(duration_ms~, easing~, delay_ms~))
+        _ => Option::None
+      }
+    [kind, sk, sc, sm, sv] if kind == "spring" =>
+      match
+        (
+          parse_double_wire(sk),
+          parse_double_wire(sc),
+          parse_double_wire(sm),
+          parse_double_wire(sv),
+        ) {
+        (Some(stiffness), Some(damping), Some(mass), Some(velocity)) =>
+          Some(Spring(stiffness~, damping~, mass~, velocity~))
+        _ => Option::None
+      }
+    _ => Option::None
+  }
+}
+
+///|
+/// Convert `LayoutAnimationConfig` into an `AnimTransition`.
+pub fn LayoutAnimationConfig::to_transition(
+  self : LayoutAnimationConfig,
+) -> AnimTransition {
+  if self.duration_ms <= 0.0 {
+    Immediate
+  } else {
+    Timing(duration_ms=self.duration_ms, easing=self.easing, delay_ms=0.0)
+  }
+}
+
+///|
+/// Convert `AnimTransition` into a `LayoutAnimationConfig` for fallback steppers.
+pub fn AnimTransition::to_layout_config(
+  self : AnimTransition,
+) -> LayoutAnimationConfig? {
+  match self {
+    Immediate => Option::None
+    Timing(duration_ms~, easing~, ..) =>
+      if duration_ms <= 0.0 {
+        Option::None
+      } else {
+        Some({ duration_ms, easing, animate_opacity: true, })
+      }
+    Spring(stiffness~, damping~, mass~, ..) =>
+      Some(LayoutAnimationConfig::spring(stiffness~, damping~, mass~))
+  }
+}
+
+///|
+let pending_transaction_anim : Ref[AnimTransition?] = { val: Option::None, }
+
+///|
+/// Arm `transition` for the next committed update (covering both layout frames
+/// and visual properties unless overridden by a node's own transition).
+pub fn[R] with_animation(transition : AnimTransition, body : () -> R) -> R {
+  pending_transaction_anim.val = Some(transition)
+  body()
+}
+
+///|
+/// Take and clear any pending transaction-level animation armed via `with_animation`.
+pub fn take_pending_animation() -> AnimTransition? {
+  let cur = pending_transaction_anim.val
+  pending_transaction_anim.val = Option::None
+  cur
+}
+
+///|
+/// Issue a pure TEA command arming `transition` for the next commit pass
+/// (covers both layout frames and visual updates).
+pub fn[Msg, R] configure_next_animation(
+  transition : AnimTransition,
+) -> @Ui.IssuedCmd[Msg, R] {
+  @Ui.IssuedCmd::host_effect(kind="motion_transaction", arg=transition.encode())
+}
+
+///|
+/// Enter/exit effect preset for `presence_transition`.
+#derive(Eq, Debug)
+pub(all) enum PresenceEffect {
+  None
+  Fade
+  Grow(scale~ : Double)
+  Pop(scale~ : Double)
+  Slide(dx~ : Double, dy~ : Double)
+}
+
+///|
+pub impl Show for PresenceEffect with fn output(self, logger) {
+  match self {
+    None => logger.write_string("None")
+    Fade => logger.write_string("Fade")
+    Grow(scale~) => logger.write_string("Grow(scale=\{scale})")
+    Pop(scale~) => logger.write_string("Pop(scale=\{scale})")
+    Slide(dx~, dy~) => logger.write_string("Slide(dx=\{dx}, dy=\{dy})")
+  }
+}
+
+///|
+/// Encode `PresenceEffect` into a wire string.
+pub fn PresenceEffect::encode(self : PresenceEffect) -> String {
+  match self {
+    None => "none"
+    Fade => "fade"
+    Grow(scale~) => "grow:\{scale}"
+    Pop(scale~) => "pop:\{scale}"
+    Slide(dx~, dy~) => "slide:\{dx}:\{dy}"
+  }
+}
+
+///|
+/// Decode `PresenceEffect` from a wire string.
+pub fn PresenceEffect::decode(raw : String) -> PresenceEffect? {
+  if raw == "none" {
+    Some(None)
+  } else if raw == "fade" {
+    Some(Fade)
+  } else if raw.has_prefix("grow:") {
+    match parse_double_wire(raw[5:]) {
+      Some(scale) => Some(Grow(scale~))
+      Option::None => Option::None
+    }
+  } else if raw.has_prefix("pop:") {
+    match parse_double_wire(raw[4:]) {
+      Some(scale) => Some(Pop(scale~))
+      Option::None => Option::None
+    }
+  } else if raw.has_prefix("slide:") {
+    let parts : Array[StringView] = []
+    for p in raw[6:].split(":") {
+      parts.push(p)
+    }
+    match parts {
+      [sx, sy] =>
+        match (parse_double_wire(sx), parse_double_wire(sy)) {
+          (Some(dx), Some(dy)) => Some(Slide(dx~, dy~))
+          _ => Option::None
+        }
+      _ => Option::None
+    }
+  } else {
+    Option::None
+  }
+}
+
+///|
+/// Attach a view-level animation curve to `node` (takes precedence over
+/// transaction animations; pass `Immediate` to explicitly disable animation on
+/// this node even inside `with_animation`). Calling with `layout=true` also
+/// animates the node's layout frame whenever it moves or resizes.
+pub fn[Msg, R] with_motion(
+  node : @Ui.ViewNode[Msg, R],
+  transition : AnimTransition,
+  layout~ : Bool = true,
+) -> @Ui.ViewNode[Msg, R] {
+  with_props_and_events(
+    node,
+    [
+      ("__motion_transition", Str(transition.encode())),
+      ("__motion_layout", Bool(layout)),
+    ],
+    [],
+  )
+}
+
+///|
+/// Attach enter and/or exit presence transitions to a conditionally rendered or
+/// keyed `node` (e.g. `Fade`, `Grow(scale=0.92)`, `Pop(scale=0.85)`).
+pub fn[Msg, R] with_presence(
+  node : @Ui.ViewNode[Msg, R],
+  enter~ : PresenceEffect = Fade,
+  exit~ : PresenceEffect = Fade,
+  transition? : AnimTransition,
+) -> @Ui.ViewNode[Msg, R] {
+  let props : Array[(String, @Ui.PropValue)] = [
+    ("__presence_enter", Str(enter.encode())),
+    ("__presence_exit", Str(exit.encode())),
+  ]
+  match transition {
+    Some(tr) => props.push(("__presence_transition", Str(tr.encode())))
+    Option::None => ()
+  }
+  with_props_and_events(node, props, [])
+}
+
+///|
+/// Link two conditionally rendered views (such as an active tab capsule) by
+/// `group_id` so a newly mounted node smoothly slides/resizes from the
+/// retiring node's on-screen presentation frame.
+pub fn[Msg, R] with_matched_geometry(
+  node : @Ui.ViewNode[Msg, R],
+  group_id : String,
+  transition? : AnimTransition,
+) -> @Ui.ViewNode[Msg, R] {
+  let props : Array[(String, @Ui.PropValue)] = [
+    ("__matched_geometry", Str(group_id)),
+  ]
+  match transition {
+    Some(tr) => props.push(("__matched_transition", Str(tr.encode())))
+    Option::None => ()
+  }
+  with_props_and_events(node, props, [])
+}

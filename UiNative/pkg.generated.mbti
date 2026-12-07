@@ -72,6 +72,8 @@ pub fn[Props, Model, Msg, R] component(String, init~ : (@Ui.InitCtx[Props, Model
 
 pub fn compute_virtual_window(ArrayView[Double], scroll_y~ : Double, viewport_h~ : Double, overscan? : Double) -> VirtualWindow
 
+pub fn[Msg, R] configure_next_animation(AnimTransition) -> @Ui.IssuedCmd[Msg, R]
+
 pub fn[Msg, R] configure_next_layout_animation(LayoutAnimationConfig) -> @Ui.IssuedCmd[Msg, R]
 
 pub fn[Msg, R] copy_clipboard(String, on_done? : (String) -> Msg) -> @Ui.IssuedCmd[Msg, R]
@@ -204,6 +206,8 @@ pub fn[Msg, R] styled_button(String, on_press~ : Msg, class? : String, disabled?
 
 pub fn[Msg, R] switch(checked~ : Bool, on_change~ : (Bool) -> Msg, title? : String, disabled? : Bool, class? : String, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
 
+pub fn take_pending_animation() -> AnimTransition?
+
 pub fn[Msg, R] text_field(value~ : String, on_edit~ : (String) -> Msg, placeholder? : String, on_submit? : (String) -> Msg, on_key_down? : (String) -> Msg?, disabled? : Bool, width? : Double, height? : Double, min_width? : Double, grow? : Bool, class? : String, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R] vibrate(style? : HapticStyle, on_done? : (Bool) -> Msg) -> @Ui.IssuedCmd[Msg, R]
@@ -216,11 +220,19 @@ pub fn[T, Msg, R] virtual_scroll(items~ : ArrayView[T], item_height~ : (Int32, T
 
 pub fn[Msg, R] vstack(spacing? : Double, padding? : Insets, align? : Align, justify? : Justify, wrap? : WrapMode, fill_cross? : Bool, grow? : Bool, flex_grow? : Double, flex_shrink? : Double, width? : Double, height? : Double, min_width? : Double, max_width? : Double, min_height? : Double, max_height? : Double, surface? : SurfaceToken, corner_radius? : Double, border? : Bool, titlebar_safe_area? : Bool, class? : String, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String, ArrayView[@Ui.ViewNode[Msg, R]]) -> @Ui.ViewNode[Msg, R]
 
+pub fn[R] with_animation(AnimTransition, () -> R) -> R
+
 pub fn[Msg, R] with_class(@Ui.ViewNode[Msg, R], String) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R] with_keep_alive(@Ui.ViewNode[Msg, R], enabled? : Bool) -> @Ui.ViewNode[Msg, R]
 
+pub fn[Msg, R] with_matched_geometry(@Ui.ViewNode[Msg, R], String, transition? : AnimTransition) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] with_motion(@Ui.ViewNode[Msg, R], AnimTransition, layout? : Bool) -> @Ui.ViewNode[Msg, R]
+
 pub fn[Msg, R] with_opacity(@Ui.ViewNode[Msg, R], Double) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] with_presence(@Ui.ViewNode[Msg, R], enter? : PresenceEffect, exit? : PresenceEffect, transition? : AnimTransition) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R] with_scroll_offset(@Ui.ViewNode[Msg, R], x? : Double, y? : Double) -> @Ui.ViewNode[Msg, R]
 
@@ -259,6 +271,9 @@ pub(all) enum AnimTransition {
   Timing(duration_ms~ : Double, easing~ : Easing, delay_ms~ : Double)
   Spring(stiffness~ : Double, damping~ : Double, mass~ : Double, velocity~ : Double)
 }
+pub fn AnimTransition::decode(String) -> Self?
+pub fn AnimTransition::encode(Self) -> String
+pub fn AnimTransition::to_layout_config(Self) -> LayoutAnimationConfig?
 pub impl Show for AnimTransition
 
 pub struct AnimValue {
@@ -380,6 +395,8 @@ pub(all) enum Easing {
   CubicBezier(Double, Double, Double, Double)
   Spring(stiffness~ : Double, damping~ : Double, mass~ : Double)
 }
+pub fn Easing::decode(String) -> Self?
+pub fn Easing::encode(Self) -> String
 pub fn Easing::eval(Self, Double) -> Double
 pub impl Show for Easing
 
@@ -501,6 +518,7 @@ pub fn LayoutAnimationConfig::ease_in_ease_out(duration_ms? : Double) -> Self
 pub fn LayoutAnimationConfig::encode(Self) -> String
 pub fn LayoutAnimationConfig::linear(duration_ms? : Double) -> Self
 pub fn LayoutAnimationConfig::spring(stiffness? : Double, damping? : Double, mass? : Double, duration_ms? : Double) -> Self
+pub fn LayoutAnimationConfig::to_transition(Self) -> AnimTransition
 pub impl Show for LayoutAnimationConfig
 
 #derive(Eq, @debug.Debug)
@@ -620,6 +638,18 @@ pub(all) enum PlatformColor {
   Token(ColorToken)
 }
 pub impl Show for PlatformColor
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PresenceEffect {
+  None
+  Fade
+  Grow(scale~ : Double)
+  Pop(scale~ : Double)
+  Slide(dx~ : Double, dy~ : Double)
+}
+pub fn PresenceEffect::decode(String) -> Self?
+pub fn PresenceEffect::encode(Self) -> String
+pub impl Show for PresenceEffect
 
 #derive(Eq, @debug.Debug)
 pub(all) struct RouteEntry[Route] {
