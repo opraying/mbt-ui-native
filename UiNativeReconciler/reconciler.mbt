@@ -1224,6 +1224,12 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
   let active_pressed : Ref[LiveNode[Node]?] = Ref(None)
   let active_focused : Ref[LiveNode[Node]?] = Ref(None)
   let pending_tx_anim : Ref[@UiNative.AnimTransition?] = Ref(None)
+  let host_flip : HostFlipState? = if layout_driver is None &&
+    host.motion is Some(_) {
+    Some(HostFlipState::new())
+  } else {
+    None
+  }
   // (child_id, parent_id, child_live, retire_spec)
   let pending_unmount_removes : Array[
     (
@@ -1426,6 +1432,16 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
     let inp_us = take_input_us()
     style_state.patches_applied = 0
     style_state.dirty = true
+    match (host.motion, host_flip) {
+      (Some(m), Some(hf)) if !style_state.reduce_motion &&
+        !root_live.children.is_empty() =>
+        capture_host_flip_first(
+          m,
+          root_live.children,
+          has_active_host_tx_anim(pending_tx_anim.val, hf.pending_layout_anim),
+        )
+      _ => ()
+    }
     let t_sty0 = now_us()
     let layout_changed = run_style_pass(
       host,
@@ -1439,7 +1455,21 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
     if layout_changed {
       match layout_driver {
         Some(d) => if (d.sync_and_layout)(root_live) { schedule_anim_tick() }
-        None => ()
+        None =>
+          match (host.motion, host_flip) {
+            (Some(m), Some(hf)) => {
+              let pan_id = active_pan_owner.val.map(fn(p) { p.id })
+              run_host_layout_flip_pass(
+                m,
+                hf,
+                root_live.children,
+                style_state.reduce_motion,
+                pan_id,
+                None,
+              )
+            }
+            _ => ()
+          }
       }
     }
     let layout_ran = current_layout_passes() != prev_passes
@@ -1503,6 +1533,26 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
     begin_commit=fn() {
       if flush_start_us.val is None {
         batch_start_us.val = now_us()
+      }
+      if !disposed.val {
+        match (host.motion, host_flip) {
+          (Some(m), Some(hf)) if !style_state.reduce_motion &&
+            !root_live.children.is_empty() => {
+            match @UiNative.take_pending_animation() {
+              Some(tr) => pending_tx_anim.val = Some(tr)
+              None => ()
+            }
+            capture_host_flip_first(
+              m,
+              root_live.children,
+              has_active_host_tx_anim(
+                pending_tx_anim.val,
+                hf.pending_layout_anim,
+              ),
+            )
+          }
+          _ => ()
+        }
       }
     },
     create=fn(kind) {
@@ -1610,13 +1660,18 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
         }
       }
       if !style_state.reduce_motion {
-        match
-          (host.motion, layout_driver, node_matched_geometry_spec(child.props)) {
-          (Some(m), Some(d), Some((gid, _))) =>
-            match (m.presentation_frame)(child.node) {
-              Some(rect) => (d.record_matched_exit)(gid, rect)
+        match (host.motion, layout_driver, host_flip) {
+          (Some(m), Some(d), _) =>
+            match node_matched_geometry_spec(child.props) {
+              Some((gid, _)) =>
+                match (m.presentation_frame)(child.node) {
+                  Some(rect) => (d.record_matched_exit)(gid, rect)
+                  None => ()
+                }
               None => ()
             }
+          (Some(m), None, Some(hf)) =>
+            record_host_matched_exits(m, hf, child)
           _ => ()
         }
       }
@@ -1676,6 +1731,10 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
       }
       match layout_driver {
         Some(d) => (d.detach_node)(live)
+        None => ()
+      }
+      match host_flip {
+        Some(hf) => hf.entered_nodes.remove(live.id)
         None => ()
       }
       let phys_destroy = fn() {
@@ -1979,7 +2038,19 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
               schedule_anim_tick()
             }
           }
-          None => ()
+          None =>
+            match (host.motion, host_flip) {
+              (Some(m), Some(hf)) =>
+                run_host_layout_flip_pass(
+                  m,
+                  hf,
+                  root_live.children,
+                  style_state.reduce_motion,
+                  pan_id,
+                  tx_for_commit,
+                )
+              _ => ()
+            }
         }
         let layout_ran = current_layout_passes() != prev_passes
         let t_lay1 = if layout_ran { now_us() } else { t_sty1 }
@@ -2112,12 +2183,20 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
           "ok"
         }
         "layout_animation" =>
-          match (layout_driver, @UiNative.LayoutAnimationConfig::decode(arg)) {
-            (Some(d), Some(cfg)) => {
-              (d.set_pending_anim)(cfg)
-              "ok"
-            }
-            _ => "false"
+          match @UiNative.LayoutAnimationConfig::decode(arg) {
+            Some(cfg) =>
+              match (layout_driver, host_flip) {
+                (Some(d), _) => {
+                  (d.set_pending_anim)(cfg)
+                  "ok"
+                }
+                (None, Some(hf)) => {
+                  hf.pending_layout_anim = Some(cfg)
+                  "ok"
+                }
+                _ => "false"
+              }
+            None => "false"
           }
         "motion_transaction" =>
           match @UiNative.AnimTransition::decode(arg) {
@@ -2344,9 +2423,10 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
     },
     advance_frame_fn: do_advance_frame,
     configure_layout_anim_fn: fn(cfg) {
-      match layout_driver {
-        Some(d) => (d.set_pending_anim)(cfg)
-        None => ()
+      match (layout_driver, host_flip) {
+        (Some(d), _) => (d.set_pending_anim)(cfg)
+        (None, Some(hf)) => hf.pending_layout_anim = Some(cfg)
+        _ => ()
       }
     },
     configure_tx_anim_fn: fn(tr) { pending_tx_anim.val = Some(tr) },
@@ -2429,6 +2509,10 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
       root_live.children.clear()
       match layout_driver {
         Some(d) => (d.dispose)()
+        None => ()
+      }
+      match host_flip {
+        Some(hf) => hf.clear()
         None => ()
       }
       tree_box.val.dispose()
