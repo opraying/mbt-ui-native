@@ -3,6 +3,30 @@
 /// declaratively via pure MoonBit `@Ui` + `@UiNative` (zero JS engine!).
 
 ///|
+let motion_pill : @UiNative.AnimTransition = @UiNative.anim_spring(
+  stiffness=260.0,
+  damping=27.0,
+)
+
+///|
+let motion_layout : @UiNative.AnimTransition = @UiNative.anim_spring(
+  stiffness=240.0,
+  damping=26.0,
+)
+
+///|
+let motion_visual : @UiNative.AnimTransition = @UiNative.anim_timing(
+  duration_ms=220.0,
+  easing=EaseOut,
+)
+
+///|
+let motion_presence_enter : @UiNative.AnimTransition = @UiNative.anim_spring(
+  stiffness=300.0,
+  damping=26.0,
+)
+
+///|
 fn completion_symbol(
   done : Int32,
   total : Int32,
@@ -30,13 +54,13 @@ fn render_sidebar_row(
     children.push(
       @UiNative.with_matched_geometry(
         @UiNative.box(
-          class="w-[3px] h-[14px] rounded-full bg-blue-500",
+          class="w-[4px] h-[18px] rounded-full bg-blue-500",
           key="sec-pill-\{name}",
           testid="sec-pill-\{name}",
           [],
         ),
         "notebook-filter-pill",
-        transition=@UiNative.anim_spring(stiffness=380.0, damping=32.0),
+        transition=motion_pill,
       ),
     )
   }
@@ -384,7 +408,7 @@ fn render_queue_pane(
         ),
         enter=Fade,
         exit=Fade,
-        transition=@UiNative.anim_timing(duration_ms=180.0, easing=EaseOut),
+        transition=motion_presence_enter,
       ),
     )
   } else {
@@ -394,38 +418,44 @@ fn render_queue_pane(
       let (ring_sym, ring_color) = completion_symbol(done_cnt, total_cnt)
       let is_selected = doc.id == m.document_id
       let group_children : Array[@Ui.ViewNode[NotebookMsg, @Ui.NoEnv]] = [
-        @UiNative.with_motion(
-          @UiNative.row_button(
-            on_press=SelectDoc(doc.id),
-            selected=is_selected,
-            spacing=8.0,
-            padding=@UiNative.Insets::xy(6.0, 0.0),
-            height=30.0,
-            corner_radius=7.0,
-            class=if is_selected { "opacity-100" } else { "opacity-90" },
-            key="doc-row-\{doc.id}",
-            testid="doc-row-\{doc.id}",
-            [
-              @UiNative.icon(ring_sym, size=15.0, color=ring_color),
-              @UiNative.label(
-                doc.title,
-                font_size=14.0,
-                weight=Semibold,
-                color=Primary,
-              ),
-              @UiNative.spacer(),
-              if total_cnt > 0 {
+        @UiNative.with_presence(
+          @UiNative.with_motion(
+            @UiNative.row_button(
+              on_press=SelectDoc(doc.id),
+              selected=is_selected,
+              spacing=8.0,
+              padding=@UiNative.Insets::xy(6.0, 0.0),
+              height=30.0,
+              corner_radius=7.0,
+              class=if is_selected { "opacity-100" } else { "opacity-90" },
+              key="doc-row-\{doc.id}",
+              testid="doc-row-\{doc.id}",
+              [
+                @UiNative.icon(ring_sym, size=15.0, color=ring_color),
                 @UiNative.label(
-                  "\{done_cnt}/\{total_cnt}",
-                  font_size=11.0,
-                  color=Secondary,
-                )
-              } else {
-                @UiNative.label(doc.space, font_size=11.0, color=Secondary)
-              },
-            ],
+                  doc.title,
+                  font_size=14.0,
+                  weight=Semibold,
+                  color=Primary,
+                ),
+                @UiNative.spacer(),
+                if total_cnt > 0 {
+                  @UiNative.label(
+                    "\{done_cnt}/\{total_cnt}",
+                    font_size=11.0,
+                    color=Secondary,
+                  )
+                } else {
+                  @UiNative.label(doc.space, font_size=11.0, color=Secondary)
+                },
+              ],
+            ),
+            motion_layout,
+            layout=true,
           ),
-          @UiNative.anim_spring(stiffness=360.0, damping=30.0),
+          enter=Fade,
+          exit=Fade,
+          transition=motion_visual,
         ),
       ]
       for task in group_tasks {
@@ -446,17 +476,26 @@ fn render_queue_pane(
           row_children.push(render_due_badge(task.due, task.done, true))
         }
         group_children.push(
-          @UiNative.hstack(
-            spacing=6.0,
-            padding=@UiNative.Insets::make(
-              top=3.0,
-              bottom=3.0,
-              left=8.0,
-              right=4.0,
+          @UiNative.with_presence(
+            @UiNative.with_motion(
+              @UiNative.hstack(
+                spacing=6.0,
+                padding=@UiNative.Insets::make(
+                  top=3.0,
+                  bottom=3.0,
+                  left=8.0,
+                  right=4.0,
+                ),
+                align=Center,
+                key="qrow-\{tid}",
+                row_children,
+              ),
+              motion_layout,
+              layout=true,
             ),
-            align=Center,
-            key="qrow-\{tid}",
-            row_children,
+            enter=Fade,
+            exit=Fade,
+            transition=motion_visual,
           ),
         )
       }
@@ -468,7 +507,8 @@ fn render_queue_pane(
             key="grp-\{doc.id}",
             group_children,
           ),
-          @UiNative.anim_spring(stiffness=320.0, damping=28.0),
+          motion_layout,
+          layout=true,
         ),
       )
     }
@@ -584,7 +624,7 @@ fn render_queue_pane(
             ),
             enter=Pop(scale=0.96),
             exit=Fade,
-            transition=@UiNative.anim_timing(duration_ms=180.0, easing=EaseOut),
+            transition=motion_presence_enter,
           ),
         )
       }
@@ -662,13 +702,17 @@ fn render_queue_pane(
     ),
   )
 
-  @UiNative.vstack(
-    spacing=0.0,
-    width=364.0,
-    fill_cross=true,
-    key="queue-pane",
-    testid="queue-pane",
-    pane_children,
+  @UiNative.with_motion(
+    @UiNative.vstack(
+      spacing=0.0,
+      width=364.0,
+      fill_cross=true,
+      key="queue-pane",
+      testid="queue-pane",
+      pane_children,
+    ),
+    motion_layout,
+    layout=true,
   )
 }
 
@@ -707,7 +751,7 @@ fn render_reader_pane(
           ),
           enter=Fade,
           exit=Fade,
-          transition=@UiNative.anim_timing(duration_ms=180.0, easing=EaseOut),
+          transition=motion_presence_enter,
         ),
       )
     Some(doc) => {
@@ -741,9 +785,9 @@ fn render_reader_pane(
               key="reader-toast",
               testid="reader-toast",
             ),
-            enter=Pop(scale=0.96),
+            enter=Slide(dx=0.0, dy=-10.0),
             exit=Fade,
-            transition=@UiNative.anim_timing(duration_ms=160.0, easing=EaseOut),
+            transition=motion_presence_enter,
           ),
         )
       }
@@ -862,14 +906,19 @@ fn render_reader_pane(
             ),
             enter=Pop(scale=0.92),
             exit=Fade,
-            transition=@UiNative.anim_timing(duration_ms=150.0, easing=EaseOut),
+            transition=motion_presence_enter,
           ),
         )
       }
       for tag in doc.tags {
         meta_nodes.push(@UiNative.label(tag, font_size=11.5, color=Secondary))
       }
-      article.push(@UiNative.hstack(spacing=8.0, align=Center, meta_nodes))
+      article.push(
+        @UiNative.with_motion(
+          @UiNative.hstack(spacing=8.0, align=Center, meta_nodes),
+          motion_visual,
+        ),
+      )
 
       article.push(
         @UiNative.hstack(spacing=10.0, align=Center, [
@@ -974,12 +1023,21 @@ fn render_reader_pane(
             r_row.push(render_due_badge(task.due, task.done, false))
           }
           checklist_nodes.push(
-            @UiNative.hstack(
-              spacing=8.0,
-              padding=@UiNative.Insets::xy(0.0, 3.0),
-              align=Center,
-              key="rrow-\{tid}",
-              r_row,
+            @UiNative.with_presence(
+              @UiNative.with_motion(
+                @UiNative.hstack(
+                  spacing=8.0,
+                  padding=@UiNative.Insets::xy(0.0, 3.0),
+                  align=Center,
+                  key="rrow-\{tid}",
+                  r_row,
+                ),
+                motion_layout,
+                layout=true,
+              ),
+              enter=Fade,
+              exit=Fade,
+              transition=motion_visual,
             ),
           )
         }
@@ -1063,7 +1121,7 @@ fn render_reader_pane(
                 ),
               ],
             ),
-            @UiNative.anim_timing(duration_ms=180.0, easing=EaseOut),
+            motion_visual,
           ),
         )
       }
@@ -1096,24 +1154,28 @@ fn render_reader_pane(
     }
   }
 
-  @UiNative.vstack(
-    padding=@UiNative.Insets::make(top=8.0, bottom=8.0, left=4.0, right=8.0),
-    min_width=400.0,
-    grow=true,
-    fill_cross=true,
-    key="reader-pane",
-    testid="reader-pane",
-    [
-      @UiNative.vstack(
-        spacing=0.0,
-        grow=true,
-        fill_cross=true,
-        surface=Card,
-        corner_radius=16.0,
-        border=true,
-        card_children,
-      ),
-    ],
+  @UiNative.with_motion(
+    @UiNative.vstack(
+      padding=@UiNative.Insets::make(top=8.0, bottom=8.0, left=4.0, right=8.0),
+      min_width=400.0,
+      grow=true,
+      fill_cross=true,
+      key="reader-pane",
+      testid="reader-pane",
+      [
+        @UiNative.vstack(
+          spacing=0.0,
+          grow=true,
+          fill_cross=true,
+          surface=Card,
+          corner_radius=16.0,
+          border=true,
+          card_children,
+        ),
+      ],
+    ),
+    motion_layout,
+    layout=true,
   )
 }
 

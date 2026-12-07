@@ -502,3 +502,69 @@ test "Archive banner with_presence enters on task completion and retires cleanly
   assert_true(host.destroyed_count() > destroys_before)
   root.dispose()
 }
+
+///|
+test "Segmented filter and Hide Completed animate task rows via FLIP and presence retire with zero ticks" {
+  let host = @UiNativeTesting.MockNativeHost::new(
+    viewport_w=1440.0,
+    viewport_h=900.0,
+  )
+  let anim_frames : Ref[Int32] = { val: 0, }
+  let enters : Ref[Int32] = { val: 0, }
+  let retires : Ref[Int32] = { val: 0, }
+  let retire_cbs : Array[() -> Unit] = []
+
+  let motion : @UiNativeReconciler.MotionOps[Int32] = @UiNativeReconciler.MotionOps::make(
+    animate_frame=fn(_id, _from, _to, _tr) { anim_frames.val += 1 },
+    animate_visuals=fn(_id, _prev, _next, _patch, _tr) { () },
+    animate_presence_enter=fn(_id, _fx, _tr) { enters.val += 1 },
+    retire_node=fn(_id, _fx, _tr, done) {
+      retires.val += 1
+      retire_cbs.push(done)
+      true
+    },
+    presentation_frame=fn(id) { host.frame_of(id) },
+  )
+  host.set_motion_ops(Some(motion))
+
+  let root = @UiNativeReconciler.mount_root(
+    host.host_ops(),
+    @app.notebook_app(),
+    (),
+  )
+  assert_false(root.has_active_animations())
+
+  // Hide Completed retires completed task rows and FLIP-reflows remaining rows
+  let frames_before_hide = anim_frames.val
+  let retires_before_hide = retires.val
+  host.select_item(
+    host.node_by_testid("queue-more-menu").unwrap(),
+    "toggle_completed",
+  )
+  assert_eq(root.model().show_completed, false)
+  assert_true(retires.val > retires_before_hide)
+  assert_true(anim_frames.val > frames_before_hide)
+  assert_false(root.has_active_animations())
+
+  // Switch segmented filter All -> Today -> All triggers retire + enter with 0 main-thread ticks
+  let seg_id = host.node_by_testid("task-filter").unwrap()
+  let retires_before_today = retires.val
+  host.select_item(seg_id, "Today")
+  assert_eq(root.model().filter, "Today")
+  assert_true(retires.val > retires_before_today)
+  assert_false(root.has_active_animations())
+
+  let enters_before_all = enters.val
+  host.select_item(seg_id, "All")
+  assert_eq(root.model().filter, "All")
+  assert_true(enters.val > enters_before_all)
+  assert_false(root.has_active_animations())
+
+  let destroys_before = host.destroyed_count()
+  assert_true(!retire_cbs.is_empty())
+  for cb in retire_cbs {
+    cb()
+  }
+  assert_true(host.destroyed_count() > destroys_before)
+  root.dispose()
+}
