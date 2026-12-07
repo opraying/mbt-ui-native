@@ -190,6 +190,8 @@ pub fn[Msg, R] slider(value~ : Double, on_change~ : (Double) -> Msg, min? : Doub
 
 pub fn[Msg, R] spacer(grow? : Bool, width? : Double, height? : Double, min_width? : Double, min_height? : Double, key? : String, testid? : String) -> @Ui.ViewNode[Msg, R]
 
+pub fn spring_settle_ms(stiffness~ : Double, damping~ : Double, mass? : Double) -> Double
+
 pub fn[Msg, R] stack(ArrayView[(String, @Ui.ViewNode[Msg, R])], transition? : StackTransition, progress? : Double, stack_width? : Double, drag_x? : Double, swipe_back? : StackSwipeConfig, on_drag? : (Double) -> Msg, on_back? : Msg, on_swipe_cancel? : Msg, key? : String, testid? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R] stack_swipe(@Ui.ViewNode[Msg, R], stack_width~ : Double, enabled? : Bool, config? : StackSwipeConfig, on_drag? : (Double) -> Msg, on_pop~ : Msg, on_cancel? : Msg) -> @Ui.ViewNode[Msg, R]
@@ -376,6 +378,7 @@ pub(all) enum Easing {
   EaseOut
   EaseInOut
   CubicBezier(Double, Double, Double, Double)
+  Spring(stiffness~ : Double, damping~ : Double, mass~ : Double)
 }
 pub fn Easing::eval(Self, Double) -> Double
 pub impl Show for Easing
@@ -497,7 +500,7 @@ pub fn LayoutAnimationConfig::decode(String) -> Self?
 pub fn LayoutAnimationConfig::ease_in_ease_out(duration_ms? : Double) -> Self
 pub fn LayoutAnimationConfig::encode(Self) -> String
 pub fn LayoutAnimationConfig::linear(duration_ms? : Double) -> Self
-pub fn LayoutAnimationConfig::spring(duration_ms? : Double) -> Self
+pub fn LayoutAnimationConfig::spring(stiffness? : Double, damping? : Double, mass? : Double, duration_ms? : Double) -> Self
 pub impl Show for LayoutAnimationConfig
 
 #derive(Eq, @debug.Debug)

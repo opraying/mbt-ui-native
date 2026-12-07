@@ -8,6 +8,7 @@ import {
   "opraying/jni/AndroidGraphicsDrawable",
   "opraying/jni/AndroidNet",
   "opraying/jni/AndroidOs",
+  "opraying/jni/AndroidProvider",
   "opraying/jni/AndroidText",
   "opraying/jni/AndroidUtil",
   "opraying/jni/AndroidView",

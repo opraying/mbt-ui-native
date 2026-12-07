@@ -9,6 +9,11 @@ pub(all) enum Easing {
   EaseOut
   EaseInOut
   CubicBezier(Double, Double, Double, Double)
+  /// Damped harmonic spring, normalized over its own settling time: progress
+  /// `t` in `[0, 1]` maps to `t * spring_settle_ms`. A timing animation whose
+  /// `duration_ms` equals `spring_settle_ms(...)` plays the spring at natural
+  /// speed; any other duration plays the same shape time-compressed.
+  Spring(stiffness~ : Double, damping~ : Double, mass~ : Double)
 }
 
 ///|
@@ -20,6 +25,10 @@ pub impl Show for Easing with fn output(self, logger) {
     EaseInOut => logger.write_string("EaseInOut")
     CubicBezier(x1, y1, x2, y2) =>
       logger.write_string("CubicBezier(\{x1}, \{y1}, \{x2}, \{y2})")
+    Spring(stiffness~, damping~, mass~) =>
+      logger.write_string(
+        "Spring(stiffness=\{stiffness}, damping=\{damping}, mass=\{mass})",
+      )
   }
 }
 
@@ -98,6 +107,84 @@ pub fn Easing::eval(self : Easing, t : Double) -> Double {
         1.0 - inv * inv * inv * 0.5
       }
     CubicBezier(x1, y1, x2, y2) => solve_cubic_bezier(x1, y1, x2, y2, clamped)
+    Spring(stiffness~, damping~, mass~) =>
+      if clamped >= 1.0 {
+        1.0
+      } else {
+        spring_progress_sec(
+          stiffness,
+          damping,
+          mass,
+          clamped * spring_settle_ms(stiffness~, damping~, mass~) / 1000.0,
+        )
+      }
+  }
+}
+
+///|
+/// Closed-form spring progress (0 at release, settling at 1, may overshoot)
+/// `t_sec` seconds after release from rest; exact in all damping regimes.
+/// Same math as `@FabricStyle.spring_progress` / `opraying/motion`.
+fn spring_progress_sec(
+  stiffness : Double,
+  damping : Double,
+  mass : Double,
+  t_sec : Double,
+) -> Double {
+  if t_sec <= 0.0 {
+    return 0.0
+  }
+  let m = if mass > 0.0 { mass } else { 1.0 }
+  let k = if stiffness > 0.0 { stiffness } else { 180.0 }
+  let c = if damping > 0.0 { damping } else { 0.0 }
+  let w0 = (k / m).sqrt()
+  let zeta = c / (2.0 * (k * m).sqrt())
+  let y = if zeta < 1.0 - 1.0e-9 {
+    let wd = w0 * (1.0 - zeta * zeta).sqrt()
+    @math.exp(-zeta * w0 * t_sec) *
+    (@math.cos(wd * t_sec) + zeta * w0 / wd * @math.sin(wd * t_sec))
+  } else if zeta <= 1.0 + 1.0e-9 {
+    @math.exp(-w0 * t_sec) * (1.0 + w0 * t_sec)
+  } else {
+    let s = (zeta * zeta - 1.0).sqrt()
+    let r1 = -w0 * (zeta - s)
+    let r2 = -w0 * (zeta + s)
+    let a = -r2 / (r1 - r2)
+    a * @math.exp(r1 * t_sec) + (1.0 - a) * @math.exp(r2 * t_sec)
+  }
+  1.0 - y
+}
+
+///|
+/// Milliseconds until a spring's envelope decays to 1/1000 of its travel
+/// (clamped to `[50, 4000]`): the natural duration of `Easing::Spring`.
+pub fn spring_settle_ms(
+  stiffness~ : Double,
+  damping~ : Double,
+  mass~ : Double = 1.0,
+) -> Double {
+  let m = if mass > 0.0 { mass } else { 1.0 }
+  let k = if stiffness > 0.0 { stiffness } else { 180.0 }
+  let w0 = (k / m).sqrt()
+  let zeta = damping / (2.0 * (k * m).sqrt())
+  if zeta <= 0.0 {
+    return 4000.0
+  }
+  let (amp, decay) = if zeta < 1.0 {
+    let a = 1.0 / (1.0 - zeta * zeta).sqrt()
+    (if a > 10.0 { 10.0 } else { a }, zeta * w0)
+  } else {
+    let s = (zeta * zeta - 1.0).sqrt()
+    let a = if s < 0.05 { 10.0 } else { (zeta + s) / (2.0 * s) }
+    (if a > 10.0 { 10.0 } else { a }, w0 * (zeta - s))
+  }
+  let ms = @math.ln(amp * 1000.0) / decay * 1000.0
+  if ms > 4000.0 {
+    4000.0
+  } else if ms < 50.0 {
+    50.0
+  } else {
+    ms
   }
 }
 
@@ -792,13 +879,21 @@ pub fn LayoutAnimationConfig::linear(
 }
 
 ///|
-/// Preset spring-like layout animation (`420ms` overshoot-free fast-out `CubicBezier`).
+/// Preset spring layout animation: a real damped spring (closed form), by
+/// default lightly under-damped (damping ratio 0.85, settles in ~425 ms).
+/// Without `duration_ms` it plays at natural speed; with it the same spring
+/// shape is time-compressed into that duration.
 pub fn LayoutAnimationConfig::spring(
-  duration_ms~ : Double = 420.0,
+  stiffness~ : Double = 438.65,
+  damping~ : Double = 35.6,
+  mass~ : Double = 1.0,
+  duration_ms? : Double,
 ) -> LayoutAnimationConfig {
   {
-    duration_ms,
-    easing: CubicBezier(0.22, 1.0, 0.36, 1.0),
+    duration_ms: duration_ms.unwrap_or(
+      spring_settle_ms(stiffness~, damping~, mass~),
+    ),
+    easing: Spring(stiffness~, damping~, mass~),
     animate_opacity: true,
   }
 }
@@ -812,6 +907,8 @@ pub fn LayoutAnimationConfig::encode(self : LayoutAnimationConfig) -> String {
     EaseOut => "ease_out"
     EaseInOut => "ease_in_out"
     CubicBezier(x1, y1, x2, y2) => "bezier:\{x1}:\{y1}:\{x2}:\{y2}"
+    Spring(stiffness~, damping~, mass~) =>
+      "spring:\{stiffness}:\{damping}:\{mass}"
   }
   let op = if self.animate_opacity { "1" } else { "0" }
   "\{self.duration_ms};\{curve};\{op}"
@@ -856,6 +953,21 @@ pub fn LayoutAnimationConfig::decode(raw : String) -> LayoutAnimationConfig? {
           ) {
           (Some(x1), Some(y1), Some(x2), Some(y2)) =>
             CubicBezier(x1, y1, x2, y2)
+          _ => EaseInOut
+        }
+      _ => EaseInOut
+    }
+  } else if curve_raw.has_prefix("spring:") {
+    let sparts : Array[StringView] = []
+    for sp in curve_raw.split(":") {
+      sparts.push(sp)
+    }
+    match sparts {
+      [_, sk, sc, sm] =>
+        match
+          (parse_double_wire(sk), parse_double_wire(sc), parse_double_wire(sm)) {
+          (Some(stiffness), Some(damping), Some(mass)) =>
+            Spring(stiffness~, damping~, mass~)
           _ => EaseInOut
         }
       _ => EaseInOut

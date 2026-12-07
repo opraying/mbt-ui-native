@@ -1,5 +1,6 @@
 import {
   "moonbitlang/core/string",
+  "moonbitlang/core/math",
   "opraying/reactive/Reactive",
   "opraying/ui/Ui",
   "opraying/taffy/TaffyVirtual",

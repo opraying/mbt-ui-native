@@ -296,12 +296,13 @@ fn read_accessibility_state(
       }
     None => ()
   }
-  {
-    reduce_motion: false,
-    screen_reader,
-    bold_text: false,
-    high_contrast: false,
-  }
+  let anim_scale = @AndroidProvider.Settings_Global::get_float_float(
+    activity.content_resolver(),
+    @AndroidProvider.Settings_Global_ANIMATOR_DURATION_SCALE,
+    1.0,
+  )
+  let reduce_motion = anim_scale <= 0.0
+  { reduce_motion, screen_reader, bold_text: false, high_contrast: false, }
 }
 
 ///|
