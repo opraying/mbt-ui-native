@@ -82,7 +82,11 @@ fn DomNativeSurface::apply_visuals(
       set_style_prop(
         style,
         "backgroundColor",
-        dom_rgba_css(visuals.view.background),
+        if visuals.view.background.a() > 0 {
+          dom_rgba_css(visuals.view.background)
+        } else {
+          ""
+        },
       )
       set_style_prop(
         style,
@@ -178,7 +182,7 @@ fn DomNativeSurface::apply_visuals(
       set_style_prop(
         style,
         "color",
-        if visuals.text.color_explicit || visuals.text.color.a() > 0 {
+        if visuals.text.color_explicit {
           dom_rgba_css(visuals.text.color)
         } else {
           ""

@@ -4,6 +4,7 @@
 /// lookup with zero `moonbit_init` overhead. Verified by `styles_wbtest.mbt`.
 let dom_sf_symbol_glyphs : ReadOnlyArray[(String, String)] = [
   ("doc", "📄"),
+  ("map", "🗺"),
   ("pin", "📌"),
   ("tag", "🏷"),
   ("bell", "🔔"),
@@ -13,6 +14,7 @@ let dom_sf_symbol_glyphs : ReadOnlyArray[(String, String)] = [
   ("moon", "☾"),
   ("plus", "+"),
   ("star", "★"),
+  ("tram", "🚊"),
   ("tray", "📥"),
   ("clock", "◷"),
   ("globe", "🌐"),
@@ -21,6 +23,7 @@ let dom_sf_symbol_glyphs : ReadOnlyArray[(String, String)] = [
   ("minus", "−"),
   ("trash", "🗑"),
   ("xmark", "✕"),
+  ("circle", "○"),
   ("folder", "📁"),
   ("pencil", "✎"),
   ("person", "👤"),
@@ -31,6 +34,7 @@ let dom_sf_symbol_glyphs : ReadOnlyArray[(String, String)] = [
   ("doc.text", "📄"),
   ("ellipsis", "⋯"),
   ("envelope", "✉"),
+  ("map.fill", "🗺"),
   ("pin.fill", "📌"),
   ("sparkles", "✦"),
   ("tag.fill", "🏷"),
@@ -43,9 +47,12 @@ let dom_sf_symbol_glyphs : ReadOnlyArray[(String, String)] = [
   ("lock.fill", "🔒"),
   ("lock.open", "🔓"),
   ("moon.fill", "☾"),
+  ("snowflake", "❄"),
   ("star.fill", "★"),
+  ("tram.fill", "🚊"),
   ("tray.fill", "📥"),
   ("tray.full", "📥"),
+  ("archivebox", "🗄"),
   ("arrow.down", "⌄"),
   ("arrow.left", "‹"),
   ("chevron.up", "⌃"),
@@ -53,13 +60,16 @@ let dom_sf_symbol_glyphs : ReadOnlyArray[(String, String)] = [
   ("doc.on.doc", "⧉"),
   ("heart.fill", "♥"),
   ("house.fill", "⌂"),
+  ("mountain.2", "⛰"),
   ("trash.fill", "🗑"),
   ("arrow.right", "›"),
+  ("circle.fill", "●"),
   ("folder.fill", "📁"),
   ("info.circle", "ⓘ"),
   ("list.bullet", "≡"),
   ("person.fill", "👤"),
   ("plus.circle", "+"),
+  ("water.waves", "🌊"),
   ("chevron.down", "⌄"),
   ("chevron.left", "‹"),
   ("minus.circle", "−"),
@@ -68,6 +78,7 @@ let dom_sf_symbol_glyphs : ReadOnlyArray[(String, String)] = [
   ("xmark.circle", "✕"),
   ("bookmark.fill", "🔖"),
   ("chevron.right", "›"),
+  ("circle.dotted", "◌"),
   ("doc.text.fill", "📄"),
   ("envelope.fill", "✉"),
   ("person.circle", "👤"),
@@ -75,11 +86,14 @@ let dom_sf_symbol_glyphs : ReadOnlyArray[(String, String)] = [
   ("go-up-symbolic", "⌃"),
   ("lock.open.fill", "🔓"),
   ("wand.and.stars", "✦"),
+  ("archivebox.fill", "🗄"),
   ("arrow.clockwise", "↻"),
   ("ellipsis.circle", "⋯"),
   ("folder-symbolic", "📁"),
   ("magnifyingglass", "⌕"),
+  ("mountain.2.fill", "⛰"),
   ("square.grid.2x2", "⊞"),
+  ("building.columns", "🏛"),
   ("checkmark.circle", "✓"),
   ("doc.on.clipboard", "⧉"),
   ("go-down-symbolic", "⌄"),
@@ -106,6 +120,7 @@ let dom_sf_symbol_glyphs : ReadOnlyArray[(String, String)] = [
   ("checkmark.circle.fill", "✓"),
   ("view-refresh-symbolic", "↻"),
   ("window-close-symbolic", "✕"),
+  ("circle.lefthalf.filled", "◐"),
   ("document-edit-symbolic", "✎"),
   ("emblem-system-symbolic", "⚙"),
   ("exclamationmark.circle", "⊘"),
@@ -233,6 +248,7 @@ const DOM_THEME_CSS_BODY : String =
   #|.uin-zstack > * { grid-area: 1 / 1; }
   #|.uin-grid { display: grid; min-width: 0; min-height: 0; }
   #|.uin-scroll { display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden; min-width: 0; min-height: 0; }
+  #|.uin-scroll > * { flex-shrink: 0; }
   #|.uin-scroll-horizontal { flex-direction: row; overflow-x: auto; overflow-y: hidden; }
   #|.uin-spacer { flex: 1 1 auto; pointer-events: none; }
   #|.uin-divider { border: 0; margin: 0; align-self: stretch; background: var(--uin-border); height: 1px; width: auto; flex-shrink: 0; }
@@ -246,8 +262,8 @@ const DOM_THEME_CSS_BODY : String =
   #|.uin-surface-banner { background: var(--uin-bg-banner); border-radius: 8px; }
   #|.uin-surface-popover { background: var(--uin-bg-popover); border-radius: 10px; box-shadow: var(--uin-shadow-popover); }
   #|.uin-border { border: 1px solid var(--uin-border); }
-  #|.uin-label { display: inline-block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #|.uin-paragraph { margin: 0; white-space: pre-wrap; word-break: break-word; }
+  #|.uin-label { display: inline-block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; }
+  #|.uin-paragraph { margin: 0; white-space: pre-wrap; word-break: break-word; flex-shrink: 0; }
   #|.uin-role-hero-title { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; }
   #|.uin-role-title { font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
   #|.uin-role-section-header { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--uin-fg-secondary); }

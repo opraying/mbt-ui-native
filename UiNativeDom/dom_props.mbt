@@ -497,7 +497,15 @@ fn DomNativeSurface::set_prop(
     ImageSource(src) =>
       match src {
         FilePath(p) => set_attr_safe(outer, "src", p)
-        Symbol(s) => set_attr_safe(outer, "alt", s)
+        Symbol(s) => {
+          let glyph = sf_symbol_to_glyph(s)
+          set_attr_safe(outer, "alt", s)
+          set_attr_safe(
+            outer,
+            "src",
+            "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><text x='12' y='18' text-anchor='middle' font-size='18'>\{glyph}</text></svg>",
+          )
+        }
         RawBytes(_) => ()
       }
     ImageFit(fit) => {
