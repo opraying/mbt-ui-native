@@ -51,7 +51,11 @@ fn GtkSurface::create_node(
       sp.set_visible(false)
       WRefresh(sp)
     }
-    Button => WButton(@Gtk.Button::new())
+    Button => {
+      let btn = @Gtk.Button::new()
+      btn.add_css_class("uin-button")
+      WButton(btn)
+    }
     RowButton => {
       let btn = @Gtk.Button::new()
       btn.set_has_frame(false)

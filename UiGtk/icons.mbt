@@ -205,7 +205,10 @@ const GTK_THEME_CSS : String =
   #|.uin-row-button { padding: 0; min-width: 0; min-height: 0; border-radius: 7px; }
   #|.uin-row-button:hover { background-color: alpha(@theme_fg_color, 0.06); }
   #|.uin-row-button-selected { background-color: alpha(@theme_selected_bg_color, 0.16); }
+  #|button.uin-button { padding: 4px 10px; min-width: 0; min-height: 0; }
+  #|button.uin-toolbar-button { padding: 2px 10px; min-width: 0; min-height: 0; }
+  #|.linked > togglebutton { padding: 2px 10px; min-height: 0; }
   #|.linked > togglebutton:checked { background-color: @theme_selected_bg_color; color: @theme_selected_fg_color; }
-  #|menubutton.uin-menu-button > button { padding: 2px 5px; min-width: 0; min-height: 0; }
+  #|menubutton.uin-menu-button > button { padding: 2px 6px; min-width: 0; min-height: 0; }
   #|menubutton.uin-menu-button > button > box { border-spacing: 2px; }
   #|

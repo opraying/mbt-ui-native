@@ -15,9 +15,21 @@ fn AndroidSurface::rebuild_segmented_items(
     let val = item.0
     let lbl = item.1
     let btn = @AndroidWidget.Button::new(self.activity)
+    self.configure_compact_button(btn)
+    btn.set_single_line_bool(true)
+    btn.as_view().set_padding(
+      self.px(6.0),
+      self.px(2.0),
+      self.px(6.0),
+      self.px(2.0),
+    )
+    btn.set_text_size_int_float(
+      @AndroidUtil.TypedValue_COMPLEX_UNIT_SP,
+      Float::from_double(12.0),
+    )
     btn.set_text(lbl)
     let lp = @AndroidWidget.LinearLayout_LayoutParams::new_float(
-      0,
+      @AndroidView.ViewGroup_LayoutParams_WRAP_CONTENT,
       @AndroidView.ViewGroup_LayoutParams_MATCH_PARENT,
       1.0,
     )
@@ -563,9 +575,9 @@ fn AndroidSurface::apply_prop_to_node(
       self.ensure_touch_listener(id, node)
     }
     Variant(v) =>
-      if v == "accent" || v == "primary" {
+      if v == "accent" || v == "primary" || v == "suggested" {
         match node.widget {
-          AButton(btn) => {
+          AButton(btn) | AMenuButton(btn, _) | APopover(btn, _, _, _) => {
             let gd = @AndroidGraphicsDrawable.GradientDrawable::new()
             gd.set_shape(@AndroidGraphicsDrawable.GradientDrawable_RECTANGLE)
             gd.set_color(color_argb(Accent, dark=self.dark_mode))
@@ -577,13 +589,40 @@ fn AndroidSurface::apply_prop_to_node(
         }
       } else if v == "destructive" || v == "danger" {
         match node.widget {
-          AButton(btn) => {
+          AButton(btn) | AMenuButton(btn, _) | APopover(btn, _, _, _) => {
             let gd = @AndroidGraphicsDrawable.GradientDrawable::new()
             gd.set_shape(@AndroidGraphicsDrawable.GradientDrawable_RECTANGLE)
             gd.set_color(color_argb(Danger, dark=self.dark_mode))
             gd.set_corner_radius(Float::from_double(self.px(8.0).to_double()))
             btn.as_view().set_background(gd.as_drawable())
             btn.set_text_color((0xFFFFFFFF : UInt32).reinterpret_as_int())
+          }
+          _ => ()
+        }
+      } else if v == "plain" || v == "ghost" || v == "flat" || v == "borderless" {
+        match node.widget {
+          AButton(btn) | AMenuButton(btn, _) | APopover(btn, _, _, _) => {
+            btn.as_view().set_background_color(0x00000000)
+            btn.set_text_color(color_argb(node.color_token, dark=self.dark_mode))
+          }
+          _ => ()
+        }
+      } else if v == "toolbar" {
+        match node.widget {
+          AButton(btn) | AMenuButton(btn, _) | APopover(btn, _, _, _) => {
+            btn.as_view().set_padding(
+              self.px(4.0),
+              self.px(2.0),
+              self.px(4.0),
+              self.px(2.0),
+            )
+            let gd = @AndroidGraphicsDrawable.GradientDrawable::new()
+            gd.set_shape(@AndroidGraphicsDrawable.GradientDrawable_RECTANGLE)
+            gd.set_color(surface_argb(Card, dark=self.dark_mode))
+            gd.set_corner_radius(Float::from_double(self.px(6.0).to_double()))
+            gd.set_stroke(self.px(1.0).max(1), border_argb(dark=self.dark_mode))
+            btn.as_view().set_background(gd.as_drawable())
+            btn.set_text_color(color_argb(node.color_token, dark=self.dark_mode))
           }
           _ => ()
         }

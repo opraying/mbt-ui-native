@@ -3,8 +3,9 @@ fn AndroidSurface::viewport_size(
   self : AndroidSurface,
 ) -> (Double, Double, Double) {
   with_jni_frame(fn() {
-    let rw = self.root_frame.as_view().width()
-    let rh = self.root_frame.as_view().height()
+    let v = self.root_frame.as_view()
+    let rw = v.width() - v.padding_left() - v.padding_right()
+    let rh = v.height() - v.padding_top() - v.padding_bottom()
     if rw > 0 && rh > 0 {
       return (
         px_to_dp(rw, self.density),

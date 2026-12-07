@@ -398,8 +398,9 @@ fn sync_menu_button_chrome(
     mb.set_child(None)
     mb.set_icon_name(icon_name)
   } else {
-    mb.set_child(None)
-    mb.set_label(title)
+    let lbl = @Gtk.Label::new(title)
+    lbl.set_halign(@Gtk.Align::Center)
+    mb.set_child(Some(lbl))
   }
 }
 
@@ -429,6 +430,10 @@ fn apply_button_variant(
     "pill" => {
       widget.add_css_class("pill")
       node.variant_classes.push("pill")
+    }
+    "toolbar" => {
+      widget.add_css_class("uin-toolbar-button")
+      node.variant_classes.push("uin-toolbar-button")
     }
     _ => ()
   }

@@ -323,6 +323,11 @@ pub fn AndroidSurface::new(
     )
     root_frame.set_layout_params(root_lp)
     root_frame.set_background_color(surface_argb(Window, dark=dark_mode))
+    @AndroidView.configure_edge_to_edge(
+      activity.window(),
+      light_status_bar=!dark_mode,
+      light_nav_bar=!dark_mode,
+    )
     activity.set_content_view(root_frame.as_view())
 
     let root_node = new_android_node(AFrame(root_frame))
@@ -434,12 +439,10 @@ fn AndroidSurface::attach_system_listeners(self : AndroidSurface) -> Unit {
           )
         }
         let d = self.density
-        self.safe_insets = @UiNative.Insets::make(
-          top=px_to_dp(in_t, d),
-          right=px_to_dp(in_r, d),
-          bottom=px_to_dp(in_b, d),
-          left=px_to_dp(in_l, d),
-        )
+        self.root_frame.as_view().set_padding(in_l, in_t, in_r, in_b)
+        // System bar insets are already consumed by `root_frame` padding so
+        // child nodes (including `titlebar_safe_area`) do not double-inset.
+        self.safe_insets = @UiNative.Insets::zero()
         let kb_px = if ime_b > in_b { ime_b - in_b } else { 0 }
         let kb_dp = px_to_dp(kb_px, d)
         match self.device_hub {
@@ -483,11 +486,12 @@ fn AndroidSurface::attach_system_listeners(self : AndroidSurface) -> Unit {
       if self.closed {
         return
       }
-      let w_px = right - left
-      let h_px = bottom - top
+      let v = self.root_frame.as_view()
+      let w_px = (right - left - v.padding_left() - v.padding_right()).max(0)
+      let h_px = (bottom - top - v.padding_top() - v.padding_bottom()).max(0)
       let old_w = old_right - old_left
       let old_h = old_bottom - old_top
-      if w_px > 0 && h_px > 0 && (w_px != old_w || h_px != old_h) {
+      if w_px > 0 && h_px > 0 && (right - left != old_w || bottom - top != old_h) {
         let vw = px_to_dp(w_px, self.density)
         let vh = px_to_dp(h_px, self.density)
         match self.device_hub {

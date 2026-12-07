@@ -1,4 +1,34 @@
 ///|
+fn AndroidSurface::configure_compact_button(
+  self : AndroidSurface,
+  btn : @AndroidWidget.Button,
+) -> Unit {
+  btn.set_all_caps(false)
+  btn.set_min_width(0)
+  btn.set_min_height(0)
+  btn.as_view().set_minimum_width(0)
+  btn.as_view().set_minimum_height(0)
+  btn.set_gravity(@AndroidView.Gravity_CENTER)
+  btn.as_view().set_padding(
+    self.px(8.0),
+    self.px(2.0),
+    self.px(8.0),
+    self.px(2.0),
+  )
+  btn.set_text_size_int_float(
+    @AndroidUtil.TypedValue_COMPLEX_UNIT_SP,
+    Float::from_double(13.0),
+  )
+  btn.set_text_color(color_argb(Primary, dark=self.dark_mode))
+  let gd = @AndroidGraphicsDrawable.GradientDrawable::new()
+  gd.set_shape(@AndroidGraphicsDrawable.GradientDrawable_RECTANGLE)
+  gd.set_color(surface_argb(SubtleCard, dark=self.dark_mode))
+  gd.set_corner_radius(Float::from_double(self.px(6.0).to_double()))
+  gd.set_stroke(self.px(1.0).max(1), border_argb(dark=self.dark_mode))
+  btn.as_view().set_background(gd.as_drawable())
+}
+
+///|
 fn AndroidSurface::create_node(
   self : AndroidSurface,
   kind : @UiNative.NativeKind,
@@ -80,6 +110,7 @@ fn AndroidSurface::create_node(
       }
       Popover => {
         let btn = @AndroidWidget.Button::new(act)
+        self.configure_compact_button(btn)
         let inner = @AndroidWidget.FrameLayout::new(act)
         let pop = @AndroidWidget.PopupWindow::new()
         pop.set_content_view(inner.as_view())
@@ -136,6 +167,7 @@ fn AndroidSurface::create_node(
       }
       Button => {
         let btn = @AndroidWidget.Button::new(act)
+        self.configure_compact_button(btn)
         let n = new_android_node(AButton(btn))
         let disp = n.disposed
         let sync = n.syncing
@@ -216,6 +248,7 @@ fn AndroidSurface::create_node(
       }
       MenuButton => {
         let btn = @AndroidWidget.Button::new(act)
+        self.configure_compact_button(btn)
         let items : Array[(String, String)] = []
         let n = new_android_node(AMenuButton(btn, items))
         let disp = n.disposed
@@ -274,7 +307,24 @@ fn AndroidSurface::create_node(
       TextField | SearchField => {
         let et = @AndroidWidget.EditText::new(act)
         et.set_single_line_bool(true)
+        et.set_text_size_int_float(
+          @AndroidUtil.TypedValue_COMPLEX_UNIT_SP,
+          Float::from_double(13.0),
+        )
         et.set_text_color(color_argb(Primary, dark=self.dark_mode))
+        et.set_hint_text_color_int(color_argb(Tertiary, dark=self.dark_mode))
+        et.as_view().set_padding(
+          self.px(10.0),
+          self.px(4.0),
+          self.px(10.0),
+          self.px(4.0),
+        )
+        let gd = @AndroidGraphicsDrawable.GradientDrawable::new()
+        gd.set_shape(@AndroidGraphicsDrawable.GradientDrawable_RECTANGLE)
+        gd.set_color(surface_argb(Card, dark=self.dark_mode))
+        gd.set_corner_radius(Float::from_double(self.px(7.0).to_double()))
+        gd.set_stroke(self.px(1.0).max(1), border_argb(dark=self.dark_mode))
+        et.as_view().set_background(gd.as_drawable())
         let shown = @ref.Ref("")
         let n = new_android_node(AEditText(et, shown))
         let disp = n.disposed
@@ -390,7 +440,13 @@ fn AndroidSurface::create_node(
         n
       }
       Progress => {
-        let pb = @AndroidWidget.ProgressBar::new(act)
+        let null_attrs = @AndroidUtil.AttributeSet::from_jobject(
+          @JniRuntime.null_object(),
+        )
+        let pb = @AndroidWidget.ProgressBar::new_attribute_set_int(
+          act, null_attrs, 0x01010078,
+        )
+        pb.set_indeterminate(false)
         pb.set_max(1000)
         new_android_node(AProgress(pb))
       }
