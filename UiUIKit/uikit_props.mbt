@@ -416,6 +416,26 @@ fn UIKitSurface::set_prop(
     Disabled(d) => {
       node.disabled = d
       let enabled = !d
+      if d {
+        if node.is_pressed {
+          node.is_pressed = false
+          if !node.visuals_active &&
+            (
+              node.kind == RowButton ||
+              (
+                node.kind == Button &&
+                !is_filled_button_variant(node.button_variant)
+              )
+            ) {
+            self.apply_node_chrome(node)
+          }
+          self.emit_event(node_id, PressOut)
+        }
+        if node.is_hovered {
+          node.is_hovered = false
+          self.emit_event(node_id, Hover(false))
+        }
+      }
       match node.button {
         Some(btn) => btn.as_uicontrol().set_enabled(enabled)
         None => ()
@@ -535,6 +555,13 @@ fn UIKitSurface::set_prop(
       self.ensure_pan_gesture(node)
     }
     PanAxis(ax) => node.pan_axis = ax
+    PanCancelable(c) => {
+      node.pan_cancelable = c
+      match node.pan_recognizer_gr {
+        Some(gr) => gr.as_uigesturerecognizer().set_cancels_touches_in_view(c)
+        None => ()
+      }
+    }
     PressedSurface(tok) => node.pressed_surface = tok
     PressedOpacity(op) => node.pressed_opacity = op
     HoverEnabled(en) => {
@@ -543,7 +570,6 @@ fn UIKitSurface::set_prop(
     }
     PanThreshold(_)
     | PanCapture(_)
-    | PanCancelable(_)
     | Spacing(_)
     | Grow(_)
     | FlexGrow(_)

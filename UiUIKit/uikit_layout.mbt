@@ -174,7 +174,14 @@ fn UIKitSurface::set_frame(
 ) -> Unit {
   guard self.nodes.get(node_id) is Some(node) else { return }
   node.last_frame = @Taffy.Rect::new(x~, y~, w~, h~)
-  apply_node_transform(node)
+  if node.kind == Scroll {
+    let prev_applying = node.applying.val
+    node.applying.val = true
+    apply_node_transform(node)
+    node.applying.val = prev_applying
+  } else {
+    apply_node_transform(node)
+  }
   if node.kind != Popover && node.border_sides_spec is Some(_) {
     sync_uikit_border_layers(node)
   }
@@ -209,8 +216,50 @@ fn UIKitSurface::set_scroll_content_size(
   node.content_view.set_frame(
     @CoreFoundation.CGRect::new(0.0, 0.0, doc_w, doc_h),
   )
-  match node.scroll_view {
-    Some(sv) => sv.set_content_size(@CoreFoundation.CGSize::new(doc_w, doc_h))
+  guard node.scroll_view is Some(sv) else { return }
+  let prev_applying = node.applying.val
+  node.applying.val = true
+  sv.set_content_size(@CoreFoundation.CGSize::new(doc_w, doc_h))
+  let has_frame = node.last_frame.w > 0.0 || node.last_frame.h > 0.0
+  let max_x = if has_frame {
+    (doc_w - node.last_frame.w).max(0.0)
+  } else {
+    doc_w.max(0.0)
+  }
+  let max_y = if has_frame {
+    (doc_h - node.last_frame.h).max(0.0)
+  } else {
+    doc_h.max(0.0)
+  }
+  let cur = sv.content_offset()
+  let scale = self.window.as_uiview().backing_scale_factor().max(1.0)
+  let mut emit_clamped : (Double, Double)? = None
+  match (node.target_scroll_x, node.target_scroll_y) {
+    (Some(tx), Some(ty)) => {
+      let cx = tx.max(0.0).min(max_x)
+      let cy = ty.max(0.0).min(max_y)
+      if !@UiNative.native_scroll_landed(cur.x, cx, scale~) ||
+        !@UiNative.native_scroll_landed(cur.y, cy, scale~) {
+        sv.set_content_offset(@CoreFoundation.CGPoint::new(cx, cy))
+      }
+      let has_controlled = node.props.contains("scroll_offset_x") ||
+        node.props.contains("scroll_offset_y")
+      if has_frame &&
+        !has_controlled &&
+        (
+          !@UiNative.native_scroll_landed(tx, cx, scale~) ||
+          !@UiNative.native_scroll_landed(ty, cy, scale~)
+        ) {
+        node.target_scroll_x = Some(cx)
+        node.target_scroll_y = Some(cy)
+        emit_clamped = Some((cx, cy))
+      }
+    }
+    _ => ()
+  }
+  node.applying.val = prev_applying
+  match emit_clamped {
+    Some((cx, cy)) => self.emit_event(node_id, Scroll(cx, cy))
     None => ()
   }
 }
@@ -227,15 +276,20 @@ fn UIKitSurface::set_scroll_offset(
     return
   }
   guard node.scroll_view is Some(sv) else { return }
+  let tx = x.max(0.0)
+  let ty = y.max(0.0)
+  node.target_scroll_x = Some(tx)
+  node.target_scroll_y = Some(ty)
   let cur = sv.content_offset()
   let scale = self.window.as_uiview().backing_scale_factor().max(1.0)
-  if @UiNative.native_scroll_landed(cur.x, x, scale~) &&
-    @UiNative.native_scroll_landed(cur.y, y, scale~) {
+  if @UiNative.native_scroll_landed(cur.x, tx, scale~) &&
+    @UiNative.native_scroll_landed(cur.y, ty, scale~) {
     return
   }
+  let prev_applying = node.applying.val
   node.applying.val = true
-  sv.set_content_offset(@CoreFoundation.CGPoint::new(x, y))
-  node.applying.val = false
+  sv.set_content_offset(@CoreFoundation.CGPoint::new(tx, ty))
+  node.applying.val = prev_applying
 }
 
 ///|

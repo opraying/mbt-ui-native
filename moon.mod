@@ -1,6 +1,6 @@
 name = "opraying/ui-native"
 
-version = "0.8.5"
+version = "0.8.6"
 
 repository = "https://github.com/opraying/mbt-ui-native"
 

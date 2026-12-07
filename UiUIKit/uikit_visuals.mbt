@@ -72,18 +72,23 @@ fn UIKitSurface::apply_node_chrome(
   }
   layer.set_corner_radius(radius)
   layer.set_masked_corners(all_ca_corners())
-  target.set_clips_to_bounds(radius > 0.0 || node.kind == Image)
+  target.set_clips_to_bounds(
+    radius > 0.0 || node.kind == Image || node.kind == Scroll,
+  )
 
   clear_uikit_border_layers(node)
-  let traits = self.current_trait_collection()
   let want_border = node.has_border || node.kind == Popover
   if want_border {
-    let sep = @UIKit.UIColor::separator_color().resolved_color_with_trait_collection(
-      traits,
-    )
-    defer @Objc2Runtime.keep_alive(sep)
+    let (sr, sg, sb, sa) = if self.is_dark_mode() {
+      (84.0 / 255.0, 84.0 / 255.0, 88.0 / 255.0, 0.60)
+    } else {
+      (60.0 / 255.0, 60.0 / 255.0, 67.0 / 255.0, 0.29)
+    }
     layer.set_border_width(1.0)
-    layer.set_border_color(Some(sep.cg_color()))
+    match @CoreGraphics.cg_color_srgb(sr, sg, sb, sa) {
+      Some(cg) => cg.with_raw(fn(raw) { layer.set_border_color(Some(raw)) })
+      None => layer.set_border_color(None)
+    }
   } else {
     layer.set_border_width(0.0)
     layer.set_border_color(None)
@@ -187,7 +192,7 @@ fn clear_uikit_border_layers(node : UIKitNode) -> Unit {
 fn sync_uikit_border_edge(
   parent_layer : @QuartzCore.CALayer,
   slots : FixedArray[@QuartzCore.CALayer?],
-  idx : Int,
+  idx : Int32,
   width : Double,
   color_u32 : UInt32,
   x : Double,
@@ -457,7 +462,10 @@ fn UIKitSurface::apply_visuals(
         layer.set_corner_radius(rad)
         layer.set_masked_corners(mask)
         target.set_clips_to_bounds(
-          rad > 0.0 || visuals.view.clips || node.kind == Image,
+          rad > 0.0 ||
+          visuals.view.clips ||
+          node.kind == Image ||
+          node.kind == Scroll,
         )
       }
       if full || !(patch.border_sides is Keep) {
@@ -573,6 +581,7 @@ fn UIKitSurface::apply_visuals(
         clear_uikit_border_layers(node)
         layer.set_corner_radius(0.0)
         layer.set_masked_corners(all_ca_corners())
+        target.set_clips_to_bounds(node.kind == Image || node.kind == Scroll)
         layer.set_border_width(0.0)
         layer.set_border_color(None)
       }

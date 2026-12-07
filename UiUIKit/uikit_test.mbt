@@ -736,3 +736,137 @@ test "UI-R2-3..6: UIKit @2x logical pt image size, single-side border-b, maskedC
   root.dispose()
   surface.close()
 }
+
+///|
+priv struct UkParityModel {
+  tall : Bool
+  pressed_in : Int32
+  pressed_out : Int32
+  last_scroll_y : Double
+}
+
+///|
+priv enum UkParityMsg {
+  SetTall(Bool)
+  GotPressIn
+  GotPressOut
+  GotScroll(Double)
+  RowPressed
+}
+
+///|
+test "UIKit parity: UIScrollView clipsToBounds, initial scroll_offset_y + shrink clamp, Perceus-safe separator border, and RowButton touchCancel" {
+  if !@UiUIKit.is_uikit_available() {
+    return
+  }
+  let win = @UiUIKit.make_uikit_window(width=390.0, height=700.0)
+  win.make_key_and_visible()
+  let comp : @Ui.UiComp[Unit, UkParityModel, UkParityMsg, @Ui.NoEnv] = @Ui.UiComp::make(
+    "UIKitParity",
+    init=fn(ctx) {
+      ctx.set({
+        tall: true,
+        pressed_in: 0,
+        pressed_out: 0,
+        last_scroll_y: -1.0,
+      })
+    },
+    update=fn(ctx, msg) {
+      let m = ctx.model()
+      match msg {
+        SetTall(t) => ctx.set({ ..m, tall: t, })
+        GotPressIn => ctx.set({ ..m, pressed_in: m.pressed_in + 1, })
+        GotPressOut => ctx.set({ ..m, pressed_out: m.pressed_out + 1, })
+        GotScroll(y) => ctx.set({ ..m, last_scroll_y: y, })
+        RowPressed => ctx.set(m)
+      }
+    },
+    view=fn(_ctx, m) {
+      let content_h = if m.tall { 420.0 } else { 80.0 }
+      @UiNative.vstack(spacing=8.0, padding=@UiNative.Insets::all(12.0), [
+        @UiNative.with_scroll_offset(
+          @UiNative.scroll(
+            width=260.0,
+            height=100.0,
+            border=true,
+            testid="parity-scroll-controlled",
+            [@UiNative.vstack(width=240.0, height=420.0, [])],
+          ),
+          y=120.0,
+        ),
+        @UiNative.scroll(
+          width=260.0,
+          height=100.0,
+          class="bg-slate-100 p-2",
+          on_scroll=fn(_x, y) { GotScroll(y) },
+          testid="parity-scroll-styled",
+          [@UiNative.vstack(width=240.0, height=content_h, [])],
+        ),
+        @UiNative.with_class(
+          @UiNative.pressable(
+            on_press=RowPressed,
+            on_press_in=GotPressIn,
+            on_press_out=GotPressOut,
+            testid="parity-row-styled",
+            [@UiNative.label("Row")],
+          ),
+          "bg-white border-b-2 border-blue-500 p-2",
+        ),
+      ])
+    },
+  )
+  let (surface, root) = @UiUIKit.mount_window(win, comp, ())
+
+  // 1. Controlled scroll with border=true (no corner_radius) keeps clipsToBounds=true,
+  //    contentInsetAdjustmentBehavior=never, Perceus-safe separator border, and initial offset 120.0
+  let sv1_id = surface.node_by_testid("parity-scroll-controlled").unwrap()
+  let sv1_view = surface.view_of(sv1_id).unwrap()
+  let sv1 = @UIKit.UIScrollView::cast(sv1_view).unwrap()
+  assert_true(sv1_view.clips_to_bounds())
+  assert_eq(
+    sv1.content_inset_adjustment_behavior(),
+    @UIKit.UIScrollViewContentInsetAdjustmentBehavior::never(),
+  )
+  assert_eq(sv1_view.layer().border_width(), 1.0)
+  assert_true((sv1.content_offset().y - 120.0).abs() < 1.0)
+
+  // Light <-> Dark refresh exercises Perceus-safe separator border without UAF
+  surface.set_appearance(Some(true))
+  assert_true(sv1_view.clips_to_bounds())
+  assert_eq(sv1_view.layer().border_width(), 1.0)
+  surface.set_appearance(Some(false))
+  assert_true(sv1_view.clips_to_bounds())
+
+  // 2. Tailwind-styled scroll without rounded-* or overflow-hidden MUST stay clipsToBounds=true,
+  //    and shrinking content clamps scroll offset & emits Scroll(0.0)
+  let sv2_id = surface.node_by_testid("parity-scroll-styled").unwrap()
+  let sv2_view = surface.view_of(sv2_id).unwrap()
+  let sv2 = @UIKit.UIScrollView::cast(sv2_view).unwrap()
+  assert_true(sv2_view.clips_to_bounds())
+  assert_true(surface.scroll_testid("parity-scroll-styled", 0.0, 150.0))
+  assert_true((root.model().last_scroll_y - 150.0).abs() < 1.0)
+  root.send(SetTall(false))
+  root.flush()
+  assert_true(sv2.content_offset().y.abs() < 1.0)
+  assert_true(root.model().last_scroll_y.abs() < 1.0)
+
+  // 3. Styled RowButton touchDown -> touchCancel resets press state & preserves border-b-2 sublayer
+  let row_id = surface.node_by_testid("parity-row-styled").unwrap()
+  let row_view = surface.view_of(row_id).unwrap()
+  let expected_sublayers = row_view.subview_list().length() + 1
+  assert_eq(row_view.layer().sublayer_list().length(), expected_sublayers)
+  let hit_btn = @UIKit.UIButton::cast(row_view.subview_list()[0]).unwrap()
+  hit_btn
+  .as_uicontrol()
+  .send_actions_for_control_events(@UIKit.UIControlEvents::touch_down())
+  assert_eq(root.model().pressed_in, 1)
+  assert_eq(row_view.layer().sublayer_list().length(), expected_sublayers)
+  hit_btn
+  .as_uicontrol()
+  .send_actions_for_control_events(@UIKit.UIControlEvents::touch_cancel())
+  assert_eq(root.model().pressed_out, 1)
+  assert_eq(row_view.layer().sublayer_list().length(), expected_sublayers)
+
+  root.dispose()
+  surface.close()
+}

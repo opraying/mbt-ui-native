@@ -321,6 +321,8 @@ pub fn UIKitSurface::scroll_testid(
   sv.set_content_offset(@CoreFoundation.CGPoint::new(x, y))
   node.applying.val = false
   let off = sv.content_offset()
+  node.target_scroll_x = Some(off.x)
+  node.target_scroll_y = Some(off.y)
   self.emit_event(id, Scroll(off.x, off.y))
   true
 }
@@ -468,8 +470,11 @@ pub fn UIKitSurface::capture_window_png(
       after_screen_updates=true,
     )
     if !ok {
-      let cg = ctx.as_uigraphicsrenderercontext().cg_context()
+      let renderer_ctx = ctx.as_uigraphicsrenderercontext()
+      let cg = renderer_ctx.cg_context()
       self.root_view.layer().render_in_context(cg)
+      @Objc2Runtime.keep_alive(renderer_ctx)
+      @Objc2Runtime.keep_alive(ctx)
     }
   })
   png_data.write_to_file(path, atomically=true)

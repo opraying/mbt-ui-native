@@ -29,6 +29,11 @@ priv struct UIKitNode {
   mut pan_recognizer_sub : @Objc2Runtime.Subscription?
   mut pan_enabled : Bool
   mut pan_axis : @UiNative.PanAxis
+  mut pan_cancelable : Bool
+  mut pan_active : Bool
+  mut pan_last_loc : (Double, Double)
+  mut target_scroll_x : Double?
+  mut target_scroll_y : Double?
   mut hover_enabled : Bool
   mut is_hovered : Bool
   mut tracked_states : UInt32
@@ -152,6 +157,11 @@ fn make_base_node(
     pan_recognizer_sub: None,
     pan_enabled: false,
     pan_axis: Any,
+    pan_cancelable: true,
+    pan_active: false,
+    pan_last_loc: (0.0, 0.0),
+    target_scroll_x: None,
+    target_scroll_y: None,
     hover_enabled: false,
     is_hovered: false,
     tracked_states: 0U,
@@ -441,23 +451,6 @@ pub fn UIKitSurface::attach_device_hub(
       }
     }),
   )
-}
-
-///|
-fn UIKitSurface::current_trait_collection(
-  self : UIKitSurface,
-) -> @UIKit.UITraitCollection {
-  match self.appearance_override {
-    Some(true) =>
-      @UIKit.UITraitCollection::trait_collection_with_user_interface_style(
-        @UIKit.UIUserInterfaceStyle::dark(),
-      )
-    Some(false) =>
-      @UIKit.UITraitCollection::trait_collection_with_user_interface_style(
-        @UIKit.UIUserInterfaceStyle::light(),
-      )
-    None => self.root_view.as_uitraitenvironment().trait_collection()
-  }
 }
 
 ///|

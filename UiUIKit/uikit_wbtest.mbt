@@ -67,3 +67,108 @@ test "UI-R2-3 & UI-R2-4 host-safe: logical point image sizing and corner mask re
   assert_eq(r_sq, 0.0)
   assert_eq(m_sq, all_ca_corners())
 }
+
+///|
+test "UIKit pan gesture transition state machine: ignores Possible->Failed, preserves coords and zeroes velocity on Cancelled" {
+  // 1. Possible -> Failed (ordinary tap) must NOT emit a spurious Pan(Cancel)
+  let (a0, l0, ev0) = resolve_uikit_pan_transition(
+    @UIKit.UIGestureRecognizerState::failed(),
+    Horizontal,
+    false,
+    (0.0, 0.0),
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0,
+  )
+  assert_false(a0)
+  assert_eq(l0, (0.0, 0.0))
+  assert_true(ev0 is None)
+
+  // 2. Began -> Changed -> Cancelled (touches=0 at cancel) preserves last_loc and zeroes velocity
+  let (a1, l1, ev1) = resolve_uikit_pan_transition(
+    @UIKit.UIGestureRecognizerState::began(),
+    Horizontal,
+    false,
+    (0.0, 0.0),
+    100.0,
+    200.0,
+    0.0,
+    0.0,
+    10.0,
+    5.0,
+    1,
+  )
+  assert_true(a1)
+  assert_eq(l1, (100.0, 200.0))
+  assert_true(ev1 is Some((Start, _)))
+
+  let (a2, l2, ev2) = resolve_uikit_pan_transition(
+    @UIKit.UIGestureRecognizerState::changed(),
+    Horizontal,
+    a1,
+    l1,
+    145.0,
+    210.0,
+    45.0,
+    10.0,
+    800.0,
+    20.0,
+    1,
+  )
+  assert_true(a2)
+  assert_eq(l2, (145.0, 210.0))
+  match ev2 {
+    Some((Move, g)) => {
+      assert_eq(g.dx, 45.0)
+      assert_eq(g.dy, 0.0)
+    }
+    _ => fail("expected Pan(Move)")
+  }
+
+  let (a3, _l3, ev3) = resolve_uikit_pan_transition(
+    @UIKit.UIGestureRecognizerState::cancelled(),
+    Horizontal,
+    a2,
+    l2,
+    0.0,
+    0.0,
+    45.0,
+    10.0,
+    800.0,
+    20.0,
+    0,
+  )
+  assert_false(a3)
+  match ev3 {
+    Some((Cancel, g)) => {
+      assert_eq(g.move_x, 145.0)
+      assert_eq(g.move_y, 210.0)
+      assert_eq(g.x0, 100.0)
+      assert_eq(g.vx, 0.0)
+      assert_eq(g.vy, 0.0)
+      assert_eq(g.active_touches, 0)
+    }
+    _ => fail("expected Pan(Cancel)")
+  }
+
+  // 3. Subsequent Ended after Cancelled is ignored (no double terminal event)
+  let (a4, _, ev4) = resolve_uikit_pan_transition(
+    @UIKit.UIGestureRecognizerState::ended(),
+    Horizontal,
+    a3,
+    l2,
+    0.0,
+    0.0,
+    45.0,
+    10.0,
+    0.0,
+    0.0,
+    0,
+  )
+  assert_false(a4)
+  assert_true(ev4 is None)
+}

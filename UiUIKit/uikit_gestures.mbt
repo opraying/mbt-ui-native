@@ -1,4 +1,127 @@
 ///|
+
+///|
+/// Resolve one `UIPanGestureRecognizer` state transition into a
+/// `(PanPhase, PanGesture)?` event while maintaining `(pan_active, pan_last_loc)`.
+///
+/// Enforces the `Start -> Move* -> (End | Cancel)` invariant:
+/// - `Possible -> Failed/Cancelled` (e.g. an ordinary tap that never began a pan)
+///   returns `None` instead of emitting a spurious `Pan(Cancel)`.
+/// - `Ended` and `Cancelled`/`Failed` preserve the last known pointer location
+///   when UIKit reports `touches == 0`, and `Cancel` zeroes velocity `(vx, vy)`
+///   so cancelled gestures never commit a fling.
+fn resolve_uikit_pan_transition(
+  state : @UIKit.UIGestureRecognizerState,
+  axis : @UiNative.PanAxis,
+  pan_active : Bool,
+  pan_last_loc : (Double, Double),
+  loc_x : Double,
+  loc_y : Double,
+  tr_x : Double,
+  tr_y : Double,
+  vel_x : Double,
+  vel_y : Double,
+  touches : Int32,
+) -> (Bool, (Double, Double), (@UiNative.PanPhase, @UiNative.PanGesture)?) {
+  let (dx, dy) = match axis {
+    Horizontal => (tr_x, 0.0)
+    Vertical => (0.0, tr_y)
+    Any => (tr_x, tr_y)
+  }
+  if state == @UIKit.UIGestureRecognizerState::began() {
+    let next_loc = (loc_x, loc_y)
+    let g : @UiNative.PanGesture = {
+      x0: loc_x - dx,
+      y0: loc_y - dy,
+      move_x: loc_x,
+      move_y: loc_y,
+      dx,
+      dy,
+      vx: vel_x,
+      vy: vel_y,
+      active_touches: touches,
+    }
+    (true, next_loc, Some((Start, g)))
+  } else if state == @UIKit.UIGestureRecognizerState::changed() {
+    let eff_loc = if touches > 0 { (loc_x, loc_y) } else { pan_last_loc }
+    let g : @UiNative.PanGesture = {
+      x0: eff_loc.0 - dx,
+      y0: eff_loc.1 - dy,
+      move_x: eff_loc.0,
+      move_y: eff_loc.1,
+      dx,
+      dy,
+      vx: vel_x,
+      vy: vel_y,
+      active_touches: touches,
+    }
+    let phase : @UiNative.PanPhase = if pan_active { Move } else { Start }
+    (true, eff_loc, Some((phase, g)))
+  } else if state == @UIKit.UIGestureRecognizerState::ended() {
+    if !pan_active {
+      return (false, pan_last_loc, None)
+    }
+    let eff_loc = if touches > 0 { (loc_x, loc_y) } else { pan_last_loc }
+    let g : @UiNative.PanGesture = {
+      x0: eff_loc.0 - dx,
+      y0: eff_loc.1 - dy,
+      move_x: eff_loc.0,
+      move_y: eff_loc.1,
+      dx,
+      dy,
+      vx: vel_x,
+      vy: vel_y,
+      active_touches: 0,
+    }
+    (false, eff_loc, Some((End, g)))
+  } else if state == @UIKit.UIGestureRecognizerState::cancelled() ||
+    state == @UIKit.UIGestureRecognizerState::failed() {
+    if !pan_active {
+      return (false, pan_last_loc, None)
+    }
+    let eff_loc = if touches > 0 { (loc_x, loc_y) } else { pan_last_loc }
+    let g : @UiNative.PanGesture = {
+      x0: eff_loc.0 - dx,
+      y0: eff_loc.1 - dy,
+      move_x: eff_loc.0,
+      move_y: eff_loc.1,
+      dx,
+      dy,
+      vx: 0.0,
+      vy: 0.0,
+      active_touches: 0,
+    }
+    (false, eff_loc, Some((Cancel, g)))
+  } else {
+    (pan_active, pan_last_loc, None)
+  }
+}
+
+///|
+fn UIKitSurface::cancel_active_pan_if_needed(
+  self : UIKitSurface,
+  node : UIKitNode,
+) -> Unit {
+  if !node.pan_active {
+    return
+  }
+  node.pan_active = false
+  let (lx, ly) = node.pan_last_loc
+  let g : @UiNative.PanGesture = {
+    x0: lx,
+    y0: ly,
+    move_x: lx,
+    move_y: ly,
+    dx: 0.0,
+    dy: 0.0,
+    vx: 0.0,
+    vy: 0.0,
+    active_touches: 0,
+  }
+  self.emit_event(node.id, Pan(Cancel, g))
+}
+
+///|
 fn UIKitSurface::ensure_pan_gesture(
   self : UIKitSurface,
   node : UIKitNode,
@@ -7,6 +130,7 @@ fn UIKitSurface::ensure_pan_gesture(
     return
   }
   if !node.pan_enabled {
+    self.cancel_active_pan_if_needed(node)
     match node.pan_recognizer_sub {
       Some(sub) => {
         sub.cancel()
@@ -23,11 +147,15 @@ fn UIKitSurface::ensure_pan_gesture(
     }
     return
   }
-  if node.pan_recognizer_gr is Some(_) {
+  if node.pan_recognizer_gr is Some(existing) {
+    existing
+    .as_uigesturerecognizer()
+    .set_cancels_touches_in_view(node.pan_cancelable)
     return
   }
   let node_id = node.id
   let pan = @UIKit.UIPanGestureRecognizer::new()
+  pan.as_uigesturerecognizer().set_cancels_touches_in_view(node.pan_cancelable)
   let sub = pan.on_pan(fn(p) {
     let gr = p.as_uigesturerecognizer()
     let st = gr.state()
@@ -35,31 +163,24 @@ fn UIKitSurface::ensure_pan_gesture(
     let tr = p.translation_in_view(Some(self.root_view))
     let vel = p.velocity_in_view(Some(self.root_view))
     let touches = gr.number_of_touches().to_int()
-    let (dx, dy) = match node.pan_axis {
-      Horizontal => (tr.x, 0.0)
-      Vertical => (0.0, tr.y)
-      Any => (tr.x, tr.y)
-    }
-    let g : @UiNative.PanGesture = {
-      x0: loc.x - dx,
-      y0: loc.y - dy,
-      move_x: loc.x,
-      move_y: loc.y,
-      dx,
-      dy,
-      vx: vel.x,
-      vy: vel.y,
-      active_touches: touches,
-    }
-    if st == @UIKit.UIGestureRecognizerState::began() {
-      self.emit_event(node_id, Pan(Start, g))
-    } else if st == @UIKit.UIGestureRecognizerState::changed() {
-      self.emit_event(node_id, Pan(Move, g))
-    } else if st == @UIKit.UIGestureRecognizerState::ended() {
-      self.emit_event(node_id, Pan(End, g))
-    } else if st == @UIKit.UIGestureRecognizerState::cancelled() ||
-      st == @UIKit.UIGestureRecognizerState::failed() {
-      self.emit_event(node_id, Pan(Cancel, g))
+    let (next_active, next_loc, ev_opt) = resolve_uikit_pan_transition(
+      st,
+      node.pan_axis,
+      node.pan_active,
+      node.pan_last_loc,
+      loc.x,
+      loc.y,
+      tr.x,
+      tr.y,
+      vel.x,
+      vel.y,
+      touches,
+    )
+    node.pan_active = next_active
+    node.pan_last_loc = next_loc
+    match ev_opt {
+      Some((phase, g)) => self.emit_event(node_id, Pan(phase, g))
+      None => ()
     }
   })
   node.view.add_gesture_recognizer(pan.as_uigesturerecognizer())

@@ -37,6 +37,12 @@ fn UIKitSurface::create_node(
     }
     Scroll => {
       let sv = @UIKit.UIScrollView::new_with_frame(zero_rect)
+      sv.as_uiview().set_clips_to_bounds(true)
+      if is_uikit_available() {
+        sv.set_content_inset_adjustment_behavior(
+          @UIKit.UIScrollViewContentInsetAdjustmentBehavior::never(),
+        )
+      }
       sv.set_shows_vertical_scroll_indicator(true)
       sv.set_shows_horizontal_scroll_indicator(false)
       sv.set_always_bounce_vertical(true)
@@ -50,6 +56,8 @@ fn UIKitSurface::create_node(
           sv.on_did_scroll(fn(scroll_v) {
             if !n.applying.val {
               let off = scroll_v.content_offset()
+              n.target_scroll_x = Some(off.x)
+              n.target_scroll_y = Some(off.y)
               self.emit_event(id, Scroll(off.x, off.y))
             }
           }),
@@ -131,7 +139,13 @@ fn UIKitSurface::create_node(
           btn
           .as_uicontrol()
           .on_event(@UIKit.UIControlEvents::touch_down(), fn(_) {
-            if !n.applying.val {
+            if !n.applying.val && !n.disabled {
+              n.is_pressed = true
+              if !n.visuals_active &&
+                !is_filled_button_variant(n.button_variant) {
+                self.apply_node_chrome(n)
+              }
+              sync_node_alpha(n)
               self.emit_event(id, PressIn)
             }
           }),
@@ -143,7 +157,17 @@ fn UIKitSurface::create_node(
             @UIKit.UIControlEvents::touch_up_inside() |
             @UIKit.UIControlEvents::touch_up_outside() |
             @UIKit.UIControlEvents::touch_cancel(),
-            fn(_) { if !n.applying.val { self.emit_event(id, PressOut) } },
+            fn(_) {
+              if !n.applying.val {
+                n.is_pressed = false
+                if !n.visuals_active &&
+                  !is_filled_button_variant(n.button_variant) {
+                  self.apply_node_chrome(n)
+                }
+                sync_node_alpha(n)
+                self.emit_event(id, PressOut)
+              }
+            },
           ),
         )
       }
@@ -172,7 +196,9 @@ fn UIKitSurface::create_node(
           .on_event(@UIKit.UIControlEvents::touch_down(), fn(_) {
             if !n.applying.val && !n.disabled {
               n.is_pressed = true
-              self.apply_node_chrome(n)
+              if !n.visuals_active {
+                self.apply_node_chrome(n)
+              }
               sync_node_alpha(n)
               self.emit_event(id, PressIn)
             }
@@ -188,7 +214,9 @@ fn UIKitSurface::create_node(
             fn(_) {
               if !n.applying.val {
                 n.is_pressed = false
-                self.apply_node_chrome(n)
+                if !n.visuals_active {
+                  self.apply_node_chrome(n)
+                }
                 sync_node_alpha(n)
                 self.emit_event(id, PressOut)
               }
@@ -447,6 +475,7 @@ fn unbind_refresh_control(
 ///|
 fn UIKitSurface::detach_node(self : UIKitSurface, node_id : Int32) -> Unit {
   guard self.nodes.get(node_id) is Some(child) else { return }
+  self.cancel_active_pan_if_needed(child)
   let mut unbound_from_parent = false
   if child.parent_id >= 0 {
     match self.nodes.get(child.parent_id) {
