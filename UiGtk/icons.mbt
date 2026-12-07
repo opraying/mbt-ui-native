@@ -3,10 +3,11 @@
 /// MoonBit's `String::compare` order. Verified by `icons_wbtest.mbt`.
 let gtk_sf_symbol_icons : ReadOnlyArray[(String, String)] = [
   ("cpu", "computer-symbolic"),
-  ("doc", "text-x-generic-symbolic"),
+  ("doc", "x-office-document-symbolic"),
   ("eye", "view-reveal-symbolic"),
+  ("map", "mark-location-symbolic"),
   ("pin", "view-pin-symbolic"),
-  ("tag", "mail-label-symbolic"),
+  ("tag", "user-bookmarks-symbolic"),
   ("bell", "preferences-system-notifications-symbolic"),
   ("bolt", "battery-full-charging-symbolic"),
   ("gear", "emblem-system-symbolic"),
@@ -17,7 +18,8 @@ let gtk_sf_symbol_icons : ReadOnlyArray[(String, String)] = [
   ("plus", "list-add-symbolic"),
   ("star", "starred-symbolic"),
   ("stop", "media-playback-stop-symbolic"),
-  ("tray", "mail-inbox-symbolic"),
+  ("tram", "find-location-symbolic"),
+  ("tray", "folder-download-symbolic"),
   ("wifi", "network-wireless-symbolic"),
   ("clock", "preferences-system-time-symbolic"),
   ("globe", "network-workgroup-symbolic"),
@@ -27,6 +29,7 @@ let gtk_sf_symbol_icons : ReadOnlyArray[(String, String)] = [
   ("pause", "media-playback-pause-symbolic"),
   ("trash", "user-trash-symbolic"),
   ("xmark", "window-close-symbolic"),
+  ("circle", "radio-symbolic"),
   ("folder", "folder-symbolic"),
   ("pencil", "document-edit-symbolic"),
   ("person", "avatar-default-symbolic"),
@@ -35,14 +38,15 @@ let gtk_sf_symbol_icons : ReadOnlyArray[(String, String)] = [
   ("arrow.up", "go-up-symbolic"),
   ("bookmark", "user-bookmarks-symbolic"),
   ("calendar", "x-office-calendar-symbolic"),
-  ("doc.text", "text-x-generic-symbolic"),
+  ("doc.text", "x-office-document-symbolic"),
   ("ellipsis", "view-more-symbolic"),
   ("envelope", "mail-unread-symbolic"),
   ("eye.fill", "view-reveal-symbolic"),
+  ("map.fill", "mark-location-symbolic"),
   ("person.2", "system-users-symbolic"),
   ("pin.fill", "view-pin-symbolic"),
   ("sparkles", "emblem-default-symbolic"),
-  ("tag.fill", "mail-label-symbolic"),
+  ("tag.fill", "user-bookmarks-symbolic"),
   ("terminal", "utilities-terminal-symbolic"),
   ("bell.fill", "preferences-system-notifications-symbolic"),
   ("bolt.fill", "battery-full-charging-symbolic"),
@@ -56,10 +60,13 @@ let gtk_sf_symbol_icons : ReadOnlyArray[(String, String)] = [
   ("moon.fill", "weather-clear-night-symbolic"),
   ("paperclip", "mail-attachment-symbolic"),
   ("play.fill", "media-playback-start-symbolic"),
+  ("snowflake", "weather-snow-symbolic"),
   ("star.fill", "starred-symbolic"),
   ("stop.fill", "media-playback-stop-symbolic"),
-  ("tray.fill", "mail-inbox-symbolic"),
-  ("tray.full", "mail-inbox-symbolic"),
+  ("tram.fill", "find-location-symbolic"),
+  ("tray.fill", "folder-download-symbolic"),
+  ("tray.full", "folder-download-symbolic"),
+  ("archivebox", "package-x-generic-symbolic"),
   ("arrow.down", "go-down-symbolic"),
   ("arrow.left", "go-previous-symbolic"),
   ("chevron.up", "go-up-symbolic"),
@@ -68,15 +75,18 @@ let gtk_sf_symbol_icons : ReadOnlyArray[(String, String)] = [
   ("heart.fill", "emblem-favorite-symbolic"),
   ("house.fill", "go-home-symbolic"),
   ("memorychip", "computer-symbolic"),
+  ("mountain.2", "mark-location-symbolic"),
   ("pause.fill", "media-playback-pause-symbolic"),
   ("trash.fill", "user-trash-symbolic"),
   ("arrow.right", "go-next-symbolic"),
   ("bubble.left", "user-available-symbolic"),
+  ("circle.fill", "radio-checked-symbolic"),
   ("folder.fill", "folder-symbolic"),
   ("info.circle", "dialog-information-symbolic"),
   ("list.bullet", "view-list-symbolic"),
   ("person.fill", "avatar-default-symbolic"),
   ("plus.circle", "list-add-symbolic"),
+  ("water.waves", "weather-showers-scattered-symbolic"),
   ("chevron.down", "go-down-symbolic"),
   ("chevron.left", "go-previous-symbolic"),
   ("message.fill", "user-available-symbolic"),
@@ -86,7 +96,8 @@ let gtk_sf_symbol_icons : ReadOnlyArray[(String, String)] = [
   ("xmark.circle", "window-close-symbolic"),
   ("bookmark.fill", "user-bookmarks-symbolic"),
   ("chevron.right", "go-next-symbolic"),
-  ("doc.text.fill", "text-x-generic-symbolic"),
+  ("circle.dotted", "radio-symbolic"),
+  ("doc.text.fill", "x-office-document-symbolic"),
   ("envelope.fill", "mail-unread-symbolic"),
   ("person.2.fill", "system-users-symbolic"),
   ("person.circle", "avatar-default-symbolic"),
@@ -98,10 +109,13 @@ let gtk_sf_symbol_icons : ReadOnlyArray[(String, String)] = [
   ("speaker.wave.2", "audio-volume-high-symbolic"),
   ("speaker.wave.3", "audio-volume-high-symbolic"),
   ("wand.and.stars", "emblem-default-symbolic"),
+  ("archivebox.fill", "package-x-generic-symbolic"),
   ("arrow.clockwise", "view-refresh-symbolic"),
   ("ellipsis.circle", "view-more-symbolic"),
   ("magnifyingglass", "system-search-symbolic"),
+  ("mountain.2.fill", "mark-location-symbolic"),
   ("square.grid.2x2", "view-grid-symbolic"),
+  ("building.columns", "go-home-symbolic"),
   ("checkmark.circle", "object-select-symbolic"),
   ("doc.on.clipboard", "edit-copy-symbolic"),
   ("info.circle.fill", "dialog-information-symbolic"),
@@ -116,6 +130,7 @@ let gtk_sf_symbol_icons : ReadOnlyArray[(String, String)] = [
   ("tray.and.arrow.down", "document-save-symbolic"),
   ("checkmark.circle.fill", "object-select-symbolic"),
   ("square.and.arrow.down", "document-save-symbolic"),
+  ("circle.lefthalf.filled", "radio-mixed-symbolic"),
   ("exclamationmark.circle", "dialog-error-symbolic"),
   ("exclamationmark.octagon", "dialog-error-symbolic"),
   ("exclamationmark.triangle", "dialog-warning-symbolic"),
@@ -153,14 +168,14 @@ pub fn sf_symbol_to_icon_name(symbol : String) -> String {
 /// color, and chrome tokens onto GTK CSS classes.
 const GTK_THEME_CSS : String =
   #|/* opraying/ui-native GTK4 semantic styles */
-  #|.uin-surface-window { background-color: @window_bg_color; }
-  #|.uin-surface-sidebar { background-color: alpha(@window_fg_color, 0.04); }
-  #|.uin-surface-toolbar { background-color: alpha(@window_fg_color, 0.03); border-bottom: 1px solid alpha(@borders, 0.7); }
-  #|.uin-surface-card { background-color: @view_bg_color; border-radius: 10px; box-shadow: 0 1px 2px alpha(black, 0.06); }
-  #|.uin-surface-subtle-card { background-color: alpha(@window_fg_color, 0.045); border-radius: 8px; }
-  #|.uin-surface-selected-row { background-color: alpha(@accent_bg_color, 0.16); border-radius: 7px; }
-  #|.uin-surface-banner { background-color: alpha(@accent_bg_color, 0.12); border-radius: 8px; }
-  #|.uin-surface-popover { background-color: @popover_bg_color; border-radius: 10px; }
+  #|.uin-surface-window { background-color: @theme_bg_color; }
+  #|.uin-surface-sidebar { background-color: alpha(@theme_fg_color, 0.04); }
+  #|.uin-surface-toolbar { background-color: alpha(@theme_fg_color, 0.03); border-bottom: 1px solid alpha(@borders, 0.7); }
+  #|.uin-surface-card { background-color: @theme_base_color; border-radius: 10px; box-shadow: 0 1px 2px alpha(black, 0.06); }
+  #|.uin-surface-subtle-card { background-color: alpha(@theme_fg_color, 0.045); border-radius: 8px; }
+  #|.uin-surface-selected-row { background-color: alpha(@theme_selected_bg_color, 0.16); border-radius: 7px; }
+  #|.uin-surface-banner { background-color: alpha(@theme_selected_bg_color, 0.12); border-radius: 8px; }
+  #|.uin-surface-popover { background-color: @theme_base_color; border-radius: 10px; }
   #|.uin-border { border: 1px solid alpha(@borders, 0.85); }
   #|.uin-radius-sm { border-radius: 6px; }
   #|.uin-radius-md { border-radius: 10px; }
@@ -176,10 +191,10 @@ const GTK_THEME_CSS : String =
   #|.uin-weight-medium { font-weight: 500; }
   #|.uin-weight-semibold { font-weight: 600; }
   #|.uin-weight-bold { font-weight: 700; }
-  #|.uin-color-primary { color: @window_fg_color; }
+  #|.uin-color-primary { color: @theme_fg_color; }
   #|.uin-color-secondary { opacity: 0.72; }
   #|.uin-color-tertiary { opacity: 0.50; }
-  #|.uin-color-accent { color: @accent_color; }
+  #|.uin-color-accent { color: @theme_selected_bg_color; }
   #|.uin-color-blue { color: #3584e4; }
   #|.uin-color-green { color: #26a269; }
   #|.uin-color-orange { color: #e66100; }
@@ -188,6 +203,6 @@ const GTK_THEME_CSS : String =
   #|.uin-color-pink { color: #c01c78; }
   #|.uin-color-danger { color: #e01b24; }
   #|.uin-row-button { padding: 0; min-width: 0; min-height: 0; border-radius: 7px; }
-  #|.uin-row-button:hover { background-color: alpha(@window_fg_color, 0.06); }
-  #|.uin-row-button-selected { background-color: alpha(@accent_bg_color, 0.16); }
+  #|.uin-row-button:hover { background-color: alpha(@theme_fg_color, 0.06); }
+  #|.uin-row-button-selected { background-color: alpha(@theme_selected_bg_color, 0.16); }
   #|

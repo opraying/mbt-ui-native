@@ -64,6 +64,7 @@ pub struct DomNativeSurface {
   priv mut next_id : Int32
   priv nodes : Map[Int32, DomNode]
   priv testids : Map[String, Int32]
+  priv mut motion_ops : @UiNativeReconciler.MotionOps[Int32]?
   priv mut device_hub : @UiNative.DeviceHub?
   priv env_unsubs : Array[() -> Unit]
   priv mut closed : Bool
@@ -479,10 +480,21 @@ pub fn DomNativeSurface::new(
     next_id: 1,
     nodes,
     testids: Map([]),
+    motion_ops: None,
     device_hub: None,
     env_unsubs: [],
     closed: false,
   }
+}
+
+///|
+/// Attach an optional compositor/WAAPI `MotionOps[Int32]` backend to `self`
+/// (call inside `mount(..., setup=fn(surface) { ... })` before root mount).
+pub fn DomNativeSurface::set_motion_ops(
+  self : DomNativeSurface,
+  ops : @UiNativeReconciler.MotionOps[Int32]?,
+) -> Unit {
+  self.motion_ops = ops
 }
 
 ///|

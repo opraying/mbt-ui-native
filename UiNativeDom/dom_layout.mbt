@@ -490,12 +490,16 @@ pub fn DomNativeSurface::host_ops(
     apply_visuals=fn(id, vis, patch) { self.apply_visuals(id, vis, patch) },
     apply_layout=fn(id, layout) { self.apply_layout(id, layout) },
     set_tracked_states=fn(id, mask) { self.set_tracked_states(id, mask) },
+    motion?=self.motion_ops,
     engine_layout=false,
   )
 }
 
 ///|
 /// Mount a requirement-free `@Ui.UiComp` into a browser DOM container.
+///
+/// Pass `setup` to configure the surface (for example `surface.set_motion_ops(...)`)
+/// before the initial component mount runs.
 pub fn[Props, Model, Msg] mount(
   doc : @Dom.Document,
   container : @Dom.Element,
@@ -504,6 +508,7 @@ pub fn[Props, Model, Msg] mount(
   initial_url~ : String = "/",
   hydrated_state? : Json,
   device_hub? : @UiNative.DeviceHub,
+  setup? : (DomNativeSurface) -> Unit,
 ) -> (
   DomNativeSurface,
   @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg],
@@ -511,6 +516,10 @@ pub fn[Props, Model, Msg] mount(
   let surface = DomNativeSurface::new(doc, container)
   match device_hub {
     Some(hub) => surface.attach_device_hub(hub)
+    None => ()
+  }
+  match setup {
+    Some(f) => f(surface)
     None => ()
   }
   let mounted = @UiNativeReconciler.mount_root_host_layout(

@@ -4,12 +4,13 @@ package "opraying/ui-native/UiNativeDom"
 import {
   "moonbitlang/core/json",
   "opraying/js/Dom",
+  "opraying/ui-native/UiNative",
   "opraying/ui-native/UiNativeReconciler",
   "opraying/ui/Ui",
 }
 
 // Values
-pub fn[Props, Model, Msg] mount(@Dom.Document, @Dom.Element, @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json) -> (DomNativeSurface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg])
+pub fn[Props, Model, Msg] mount(@Dom.Document, @Dom.Element, @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, device_hub? : @UiNative.DeviceHub, setup? : (DomNativeSurface) -> Unit) -> (DomNativeSurface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg])
 
 pub fn sf_symbol_to_glyph(String) -> String
 
@@ -19,12 +20,14 @@ pub fn sf_symbol_to_glyph(String) -> String
 pub struct DomNativeSurface {
   // private fields
 }
+pub fn DomNativeSurface::attach_device_hub(Self, @UiNative.DeviceHub) -> Unit
 pub fn DomNativeSurface::close(Self) -> Unit
 pub fn DomNativeSurface::element_of(Self, Int32) -> @Dom.Element?
 pub fn DomNativeSurface::host_ops(Self) -> @UiNativeReconciler.HostOps[Int32]
 pub fn DomNativeSurface::new(@Dom.Document, @Dom.Element) -> Self
 pub fn DomNativeSurface::node_by_testid(Self, String) -> Int32?
 pub fn DomNativeSurface::root_id(Self) -> Int32
+pub fn DomNativeSurface::set_motion_ops(Self, @UiNativeReconciler.MotionOps[Int32]?) -> Unit
 pub fn DomNativeSurface::set_theme(Self, String) -> Unit
 
 // Type aliases

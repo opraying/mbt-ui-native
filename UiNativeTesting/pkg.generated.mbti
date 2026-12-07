@@ -67,6 +67,7 @@ pub fn MockNativeHost::scroll_to(Self, Int32, Double, Double) -> Unit
 pub fn MockNativeHost::select_item(Self, Int32, String) -> Unit
 pub fn MockNativeHost::selection_of(Self, Int32) -> (Int32, Int32)?
 pub fn MockNativeHost::set_frame_count(Self) -> Int32
+pub fn MockNativeHost::set_motion_ops(Self, @UiNativeReconciler.MotionOps[Int32]?) -> Unit
 pub fn MockNativeHost::set_prop_count(Self) -> Int32
 pub fn MockNativeHost::set_viewport(Self, Double, Double, scale? : Double) -> Unit
 pub fn MockNativeHost::snapshot_json(Self) -> @json.Json

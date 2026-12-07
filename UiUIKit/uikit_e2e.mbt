@@ -40,6 +40,7 @@ pub fn UIKitSurface::host_ops(
     apply_visuals=fn(id, vis, patch) { self.apply_visuals(id, vis, patch) },
     set_tracked_states=fn(id, mask) { self.set_tracked_states(id, mask) },
     custom_views=self.custom_views,
+    motion?=self.motion_ops,
   )
 }
 
@@ -478,6 +479,10 @@ pub fn UIKitSurface::capture_window_png(
 ///|
 /// Mount a requirement-free `@Ui.UiComp` directly onto a `UIWindow`, returning
 /// the live `(UIKitSurface, MountedNativeRoot)` pair.
+///
+/// Pass `setup` to register custom views (`surface.define_view(...)`) or
+/// configure the surface (for example `surface.set_motion_ops(...)`) before the
+/// initial component mount runs.
 pub fn[Props, Model, Msg] mount_window(
   window : @UIKit.UIWindow,
   comp : @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv],
@@ -486,10 +491,15 @@ pub fn[Props, Model, Msg] mount_window(
   hydrated_state? : @json.Json,
   graph? : @Ui.Graph,
   device_hub? : @UiNative.DeviceHub,
+  setup? : (UIKitSurface) -> Unit,
 ) -> (UIKitSurface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg]) {
   let surface = UIKitSurface::new(window)
   match device_hub {
     Some(hub) => surface.attach_device_hub(hub)
+    None => ()
+  }
+  match setup {
+    Some(f) => f(surface)
     None => ()
   }
   let root = @UiNativeReconciler.mount_root(

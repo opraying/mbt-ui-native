@@ -31,6 +31,7 @@ pub struct MockNativeHost {
   priv mut focused : Int32?
   priv selections : Map[Int32, (Int32, Int32)]
   priv custom_views : Map[String, @UiNativeReconciler.CustomViewSpec[Int32]]
+  priv mut motion_ops : @UiNativeReconciler.MotionOps[Int32]?
   priv mut created : Int32
   priv mut destroyed : Int32
   priv mut inserts : Int32
@@ -89,6 +90,7 @@ pub fn MockNativeHost::new(
     focused: None,
     selections: Map([]),
     custom_views: Map([]),
+    motion_ops: None,
     created: 0,
     destroyed: 0,
     inserts: 0,
@@ -112,6 +114,16 @@ pub fn MockNativeHost::new(
 /// Return the root container node ID (`0`).
 pub fn MockNativeHost::root_id(self : MockNativeHost) -> Int32 {
   self.root_node_id
+}
+
+///|
+/// Attach an optional compositor `MotionOps[Int32]` backend to `self` so
+/// `host_ops()` / `host_ops_with()` delegates animations to it.
+pub fn MockNativeHost::set_motion_ops(
+  self : MockNativeHost,
+  ops : @UiNativeReconciler.MotionOps[Int32]?,
+) -> Unit {
+  self.motion_ops = ops
 }
 
 ///|
@@ -538,6 +550,7 @@ pub fn MockNativeHost::host_ops_with(
     },
     set_tracked_states=fn(node_id, mask) { self.tracked_states[node_id] = mask },
     custom_views=self.custom_views,
+    motion?=self.motion_ops,
   )
 }
 

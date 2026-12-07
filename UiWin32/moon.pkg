@@ -14,3 +14,7 @@ import {
 }
 
 supported_targets = "native"
+
+options(
+  "native-stub": [ "win32_manifest.c" ],
+)

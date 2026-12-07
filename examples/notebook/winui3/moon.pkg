@@ -1,0 +1,16 @@
+import {
+  "moonbitlang/core/env",
+  "opraying/ui-native/UiWinUI3",
+  "opraying/ui-native/examples/notebook/app",
+  "opraying/win32/Win32Runtime",
+  "opraying/win32/Roapi",
+  "opraying/win32/Microsoft_UI_Xaml",
+}
+
+supported_targets = "native"
+
+pkgtype(kind: "executable")
+
+options(
+  "native-stub": [ "host_capture.c" ],
+)

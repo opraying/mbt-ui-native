@@ -120,6 +120,7 @@ pub struct UIKitSurface {
   priv mut frame_sub : @Objc2Runtime.Subscription?
   priv font_cache : Map[UIKitFontKey, @UIKit.UIFont]
   priv custom_views : Map[String, @UiNativeReconciler.CustomViewSpec[Int32]]
+  priv mut motion_ops : @UiNativeReconciler.MotionOps[Int32]?
   priv mut share_handler : ((String) -> Bool)?
   priv mut device_hub : @UiNative.DeviceHub?
   priv env_listeners : Array[(Bool, Bool, Bool, @UiNative.Insets) -> Unit]
@@ -290,6 +291,7 @@ pub fn UIKitSurface::new(window : @UIKit.UIWindow) -> UIKitSurface {
     frame_sub: None,
     font_cache: Map([]),
     custom_views: Map([]),
+    motion_ops: None,
     share_handler: None,
     device_hub: None,
     env_listeners: [],
@@ -299,6 +301,29 @@ pub fn UIKitSurface::new(window : @UIKit.UIWindow) -> UIKitSurface {
   }
   surface.ensure_env_observers()
   surface
+}
+
+///|
+/// Attach an optional compositor/Core Animation `MotionOps[Int32]` backend to `self`
+/// (call inside `mount_window(..., setup=fn(surface) { ... })` before root mount).
+pub fn UIKitSurface::set_motion_ops(
+  self : UIKitSurface,
+  ops : @UiNativeReconciler.MotionOps[Int32]?,
+) -> Unit {
+  self.motion_ops = ops
+}
+
+///|
+/// Return the surface target `UIView` (where background, corner radius, and border
+/// visuals are applied) for `id`, if it exists.
+pub fn UIKitSurface::surface_view_of(
+  self : UIKitSurface,
+  id : Int32,
+) -> @UIKit.UIView? {
+  match self.nodes.get(id) {
+    Some(n) => Some(UIKitSurface::surface_target_view(n))
+    None => None
+  }
 }
 
 ///|

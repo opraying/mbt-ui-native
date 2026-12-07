@@ -5,6 +5,8 @@ import {
 }
 
 import {
+  "opraying/taffy/Taffy",
+  "opraying/ui-native/UiNativeReconciler",
   "opraying/ui-native/UiNativeTesting",
 } for "test"
 

@@ -25,16 +25,31 @@ fn render_sidebar_row(
 ) -> @Ui.ViewNode[NotebookMsg, @Ui.NoEnv] {
   let selected = m.section == name
   let badge = section_badge_count(m, name)
-  let children : Array[@Ui.ViewNode[NotebookMsg, @Ui.NoEnv]] = [
-    @UiNative.icon(symbol, size=14.0, color~),
+  let children : Array[@Ui.ViewNode[NotebookMsg, @Ui.NoEnv]] = []
+  if selected {
+    children.push(
+      @UiNative.with_matched_geometry(
+        @UiNative.box(
+          class="w-[3px] h-[14px] rounded-full bg-blue-500",
+          key="sec-pill-\{name}",
+          testid="sec-pill-\{name}",
+          [],
+        ),
+        "notebook-filter-pill",
+        transition=@UiNative.anim_spring(stiffness=380.0, damping=32.0),
+      ),
+    )
+  }
+  children.push(@UiNative.icon(symbol, size=14.0, color~))
+  children.push(
     @UiNative.label(
       name,
       font_size=13.0,
       weight=if selected { Semibold } else { Regular },
       color=Primary,
     ),
-    @UiNative.spacer(),
-  ]
+  )
+  children.push(@UiNative.spacer())
   if badge > 0 {
     children.push(
       @UiNative.label(badge.to_string(), font_size=11.5, color=Secondary),
@@ -346,21 +361,30 @@ fn render_queue_pane(
   let list_nodes : Array[@Ui.ViewNode[NotebookMsg, @Ui.NoEnv]] = []
   if docs.is_empty() {
     list_nodes.push(
-      @UiNative.vstack(
-        spacing=6.0,
-        padding=@UiNative.Insets::make(top=60.0, left=20.0, right=20.0),
-        align=Center,
-        key="queue-empty",
-        testid="queue-empty",
-        [
-          @UiNative.icon("checklist", size=28.0, color=Secondary),
-          @UiNative.label("No matching notes", font_size=15.0, weight=Semibold),
-          @UiNative.label(
-            "Try another section, filter, or search query.",
-            font_size=12.5,
-            color=Secondary,
-          ),
-        ],
+      @UiNative.with_presence(
+        @UiNative.vstack(
+          spacing=6.0,
+          padding=@UiNative.Insets::make(top=60.0, left=20.0, right=20.0),
+          align=Center,
+          key="queue-empty",
+          testid="queue-empty",
+          [
+            @UiNative.icon("checklist", size=28.0, color=Secondary),
+            @UiNative.label(
+              "No matching notes",
+              font_size=15.0,
+              weight=Semibold,
+            ),
+            @UiNative.label(
+              "Try another section, filter, or search query.",
+              font_size=12.5,
+              color=Secondary,
+            ),
+          ],
+        ),
+        enter=Fade,
+        exit=Fade,
+        transition=@UiNative.anim_timing(duration_ms=180.0, easing=EaseOut),
       ),
     )
   } else {
@@ -370,34 +394,38 @@ fn render_queue_pane(
       let (ring_sym, ring_color) = completion_symbol(done_cnt, total_cnt)
       let is_selected = doc.id == m.document_id
       let group_children : Array[@Ui.ViewNode[NotebookMsg, @Ui.NoEnv]] = [
-        @UiNative.row_button(
-          on_press=SelectDoc(doc.id),
-          selected=is_selected,
-          spacing=8.0,
-          padding=@UiNative.Insets::xy(6.0, 0.0),
-          height=30.0,
-          corner_radius=7.0,
-          key="doc-row-\{doc.id}",
-          testid="doc-row-\{doc.id}",
-          [
-            @UiNative.icon(ring_sym, size=15.0, color=ring_color),
-            @UiNative.label(
-              doc.title,
-              font_size=14.0,
-              weight=Semibold,
-              color=Primary,
-            ),
-            @UiNative.spacer(),
-            if total_cnt > 0 {
+        @UiNative.with_motion(
+          @UiNative.row_button(
+            on_press=SelectDoc(doc.id),
+            selected=is_selected,
+            spacing=8.0,
+            padding=@UiNative.Insets::xy(6.0, 0.0),
+            height=30.0,
+            corner_radius=7.0,
+            class=if is_selected { "opacity-100" } else { "opacity-90" },
+            key="doc-row-\{doc.id}",
+            testid="doc-row-\{doc.id}",
+            [
+              @UiNative.icon(ring_sym, size=15.0, color=ring_color),
               @UiNative.label(
-                "\{done_cnt}/\{total_cnt}",
-                font_size=11.0,
-                color=Secondary,
-              )
-            } else {
-              @UiNative.label(doc.space, font_size=11.0, color=Secondary)
-            },
-          ],
+                doc.title,
+                font_size=14.0,
+                weight=Semibold,
+                color=Primary,
+              ),
+              @UiNative.spacer(),
+              if total_cnt > 0 {
+                @UiNative.label(
+                  "\{done_cnt}/\{total_cnt}",
+                  font_size=11.0,
+                  color=Secondary,
+                )
+              } else {
+                @UiNative.label(doc.space, font_size=11.0, color=Secondary)
+              },
+            ],
+          ),
+          @UiNative.anim_spring(stiffness=360.0, damping=30.0),
         ),
       ]
       for task in group_tasks {
@@ -433,11 +461,14 @@ fn render_queue_pane(
         )
       }
       list_nodes.push(
-        @UiNative.vstack(
-          spacing=2.0,
-          padding=@UiNative.Insets::make(bottom=14.0),
-          key="grp-\{doc.id}",
-          group_children,
+        @UiNative.with_motion(
+          @UiNative.vstack(
+            spacing=2.0,
+            padding=@UiNative.Insets::make(bottom=14.0),
+            key="grp-\{doc.id}",
+            group_children,
+          ),
+          @UiNative.anim_spring(stiffness=320.0, damping=28.0),
         ),
       )
     }
@@ -514,40 +545,46 @@ fn render_queue_pane(
       let (done_cnt, total_cnt) = doc_completion(m.tasks, doc.id)
       if !doc.archived && total_cnt > 0 && done_cnt == total_cnt {
         pane_children.push(
-          @UiNative.vstack(
-            padding=@UiNative.Insets::make(bottom=4.0, left=16.0, right=16.0),
-            [
-              @UiNative.hstack(
-                spacing=8.0,
-                padding=@UiNative.Insets::make(
-                  top=6.0,
-                  bottom=6.0,
-                  left=12.0,
-                  right=10.0,
+          @UiNative.with_presence(
+            @UiNative.vstack(
+              padding=@UiNative.Insets::make(bottom=4.0, left=16.0, right=16.0),
+              key="archive-banner-wrap",
+              [
+                @UiNative.hstack(
+                  spacing=8.0,
+                  padding=@UiNative.Insets::make(
+                    top=6.0,
+                    bottom=6.0,
+                    left=12.0,
+                    right=10.0,
+                  ),
+                  align=Center,
+                  surface=Banner,
+                  corner_radius=14.0,
+                  key="archive-banner",
+                  testid="archive-banner",
+                  [
+                    @UiNative.label(
+                      "\{doc.title} is done",
+                      font_size=12.0,
+                      color=Secondary,
+                    ),
+                    @UiNative.spacer(),
+                    @UiNative.button(
+                      "Archive",
+                      on_press=ArchiveDoc(doc.id),
+                      variant="capsule",
+                      color=Accent,
+                      key="archive-doc-btn",
+                      testid="archive-doc-btn",
+                    ),
+                  ],
                 ),
-                align=Center,
-                surface=Banner,
-                corner_radius=14.0,
-                key="archive-banner",
-                testid="archive-banner",
-                [
-                  @UiNative.label(
-                    "\{doc.title} is done",
-                    font_size=12.0,
-                    color=Secondary,
-                  ),
-                  @UiNative.spacer(),
-                  @UiNative.button(
-                    "Archive",
-                    on_press=ArchiveDoc(doc.id),
-                    variant="capsule",
-                    color=Accent,
-                    key="archive-doc-btn",
-                    testid="archive-doc-btn",
-                  ),
-                ],
-              ),
-            ],
+              ],
+            ),
+            enter=Pop(scale=0.96),
+            exit=Fade,
+            transition=@UiNative.anim_timing(duration_ms=180.0, easing=EaseOut),
           ),
         )
       }
@@ -645,27 +682,32 @@ fn render_reader_pane(
   match selected_doc {
     None =>
       card_children.push(
-        @UiNative.vstack(
-          spacing=8.0,
-          padding=@UiNative.Insets::make(top=140.0, left=40.0, right=40.0),
-          align=Center,
-          grow=true,
-          key="reader-empty",
-          testid="reader-empty",
-          [
-            @UiNative.icon("doc.text", size=34.0, color=Secondary),
-            @UiNative.label(
-              "No document selected",
-              role=Title,
-              font_size=18.0,
-              weight=Semibold,
-            ),
-            @UiNative.label(
-              "Choose a note in the list to read it here.",
-              font_size=13.5,
-              color=Secondary,
-            ),
-          ],
+        @UiNative.with_presence(
+          @UiNative.vstack(
+            spacing=8.0,
+            padding=@UiNative.Insets::make(top=140.0, left=40.0, right=40.0),
+            align=Center,
+            grow=true,
+            key="reader-empty",
+            testid="reader-empty",
+            [
+              @UiNative.icon("doc.text", size=34.0, color=Secondary),
+              @UiNative.label(
+                "No document selected",
+                role=Title,
+                font_size=18.0,
+                weight=Semibold,
+              ),
+              @UiNative.label(
+                "Choose a note in the list to read it here.",
+                font_size=13.5,
+                color=Secondary,
+              ),
+            ],
+          ),
+          enter=Fade,
+          exit=Fade,
+          transition=@UiNative.anim_timing(duration_ms=180.0, easing=EaseOut),
         ),
       )
     Some(doc) => {
@@ -690,13 +732,18 @@ fn render_reader_pane(
       ]
       if !m.status_toast.is_empty() {
         toolbar_items.push(
-          @UiNative.label(
-            m.status_toast,
-            font_size=11.5,
-            weight=Medium,
-            color=Accent,
-            key="reader-toast",
-            testid="reader-toast",
+          @UiNative.with_presence(
+            @UiNative.label(
+              m.status_toast,
+              font_size=11.5,
+              weight=Medium,
+              color=Accent,
+              key="reader-toast",
+              testid="reader-toast",
+            ),
+            enter=Pop(scale=0.96),
+            exit=Fade,
+            transition=@UiNative.anim_timing(duration_ms=160.0, easing=EaseOut),
           ),
         )
       }
@@ -794,21 +841,28 @@ fn render_reader_pane(
       ]
       if doc.pinned {
         meta_nodes.push(
-          @UiNative.hstack(
-            spacing=4.0,
-            padding=@UiNative.Insets::xy(7.0, 2.0),
-            align=Center,
-            surface=Banner,
-            corner_radius=8.0,
-            [
-              @UiNative.icon("pin.fill", size=10.0, color=Accent),
-              @UiNative.label(
-                "Pinned",
-                font_size=11.0,
-                weight=Medium,
-                color=Accent,
-              ),
-            ],
+          @UiNative.with_presence(
+            @UiNative.hstack(
+              spacing=4.0,
+              padding=@UiNative.Insets::xy(7.0, 2.0),
+              align=Center,
+              surface=Banner,
+              corner_radius=8.0,
+              key="reader-pinned-badge",
+              testid="reader-pinned-badge",
+              [
+                @UiNative.icon("pin.fill", size=10.0, color=Accent),
+                @UiNative.label(
+                  "Pinned",
+                  font_size=11.0,
+                  weight=Medium,
+                  color=Accent,
+                ),
+              ],
+            ),
+            enter=Pop(scale=0.92),
+            exit=Fade,
+            transition=@UiNative.anim_timing(duration_ms=150.0, easing=EaseOut),
           ),
         )
       }
@@ -982,30 +1036,34 @@ fn render_reader_pane(
 
       if !doc.next_stop.is_empty() {
         article.push(
-          @UiNative.vstack(
-            spacing=8.0,
-            padding=@UiNative.Insets::make(
-              top=16.0,
-              bottom=24.0,
-              left=16.0,
-              right=16.0,
+          @UiNative.with_motion(
+            @UiNative.vstack(
+              spacing=8.0,
+              padding=@UiNative.Insets::make(
+                top=16.0,
+                bottom=24.0,
+                left=16.0,
+                right=16.0,
+              ),
+              surface=SubtleCard,
+              corner_radius=12.0,
+              border=true,
+              key="reader-next-stop",
+              [
+                @UiNative.label(
+                  "First stop",
+                  font_size=m.text_size + 3.0,
+                  weight=Bold,
+                ),
+                @UiNative.paragraph(
+                  doc.next_stop,
+                  font_size=m.text_size,
+                  weight=Regular,
+                  selectable=true,
+                ),
+              ],
             ),
-            surface=SubtleCard,
-            corner_radius=12.0,
-            border=true,
-            [
-              @UiNative.label(
-                "First stop",
-                font_size=m.text_size + 3.0,
-                weight=Bold,
-              ),
-              @UiNative.paragraph(
-                doc.next_stop,
-                font_size=m.text_size,
-                weight=Regular,
-                selectable=true,
-              ),
-            ],
+            @UiNative.anim_timing(duration_ms=180.0, easing=EaseOut),
           ),
         )
       }

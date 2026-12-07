@@ -199,17 +199,21 @@ fn Win32Surface::measure_leaf(
       (tw + 26.0, th.max(22.0))
     }
     WSegmented(_, _) => {
-      let mut total_w = 0.0
+      let mut max_seg = 48.0
       for pair in node.items {
         let (tw, _) = self.measure_text_gdi_or_fallback(
-          pair.1,
+          "\u{25CF} \{pair.1}",
           node.font_size,
           Medium,
           None,
           false,
         )
-        total_w += (tw + 20.0).max(44.0)
+        let seg = (tw + 24.0).max(48.0)
+        if seg > max_seg {
+          max_seg = seg
+        }
       }
+      let total_w = max_seg * node.items.length().to_double()
       (total_w.max(80.0), 28.0)
     }
     WTextField(_) | WSearchField(_) => (180.0, 28.0)

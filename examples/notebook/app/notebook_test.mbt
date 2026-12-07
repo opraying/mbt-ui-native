@@ -362,3 +362,143 @@ test "LayoutTree geometry: reader-column max_width=680 centered, 3-col 1fr trip-
   assert_eq(q_toggle_lin.x, 10.0)
   root_lin.dispose()
 }
+
+///|
+test "Loom motion delegation: matched_geometry, view motion, and presence retire with zero main-thread ticks" {
+  let host = @UiNativeTesting.MockNativeHost::new(
+    viewport_w=1440.0,
+    viewport_h=900.0,
+  )
+  let anim_frames : Ref[Int32] = { val: 0, }
+  let anim_visuals : Ref[Int32] = { val: 0, }
+  let enters : Ref[Int32] = { val: 0, }
+  let retires : Ref[Int32] = { val: 0, }
+  let retire_cbs : Array[() -> Unit] = []
+  let frames_map : Map[Int32, @Taffy.Rect] = Map([])
+
+  let motion : @UiNativeReconciler.MotionOps[Int32] = @UiNativeReconciler.MotionOps::make(
+    animate_frame=fn(id, _from, to, _tr) {
+      anim_frames.val += 1
+      frames_map[id] = to
+    },
+    animate_visuals=fn(_id, _prev, _next, _patch, _tr) { anim_visuals.val += 1 },
+    animate_presence_enter=fn(_id, _fx, _tr) { enters.val += 1 },
+    retire_node=fn(_id, _fx, _tr, done) {
+      retires.val += 1
+      retire_cbs.push(done)
+      true
+    },
+    presentation_frame=fn(id) {
+      match frames_map.get(id) {
+        Some(r) => Some(r)
+        None => host.frame_of(id)
+      }
+    },
+  )
+  host.set_motion_ops(Some(motion))
+
+  let root = @UiNativeReconciler.mount_root(
+    host.host_ops(),
+    @app.notebook_app(),
+    (),
+  )
+  // Initial mount renders pinned badge with_presence; 0 main-thread animation ticks
+  assert_true(enters.val >= 1)
+  assert_false(root.has_active_animations())
+
+  // Selecting another document card triggers view-level with_motion visual diff & pinned badge retire
+  let visuals_before = anim_visuals.val
+  let retires_before_select = retires.val
+  host.click(host.node_by_testid("doc-row-naples").unwrap())
+  assert_eq(root.model().document_id, "naples")
+  assert_true(anim_visuals.val > visuals_before)
+  assert_true(retires.val > retires_before_select)
+  assert_false(root.has_active_animations())
+
+  // Switching sidebar section slides matched_geometry("notebook-filter-pill") via animate_frame
+  let frames_before_sec = anim_frames.val
+  host.click(host.node_by_testid("sec-All Notes").unwrap())
+  assert_eq(root.model().section, "All Notes")
+  assert_true(host.node_by_testid("sec-pill-All Notes") is Some(_))
+  assert_true(anim_frames.val > frames_before_sec)
+  assert_false(root.has_active_animations())
+
+  // Copying note enters reader-toast via with_presence; switching section retires it asynchronously
+  let enters_before_toast = enters.val
+  host.click(host.node_by_testid("copy-note-btn").unwrap())
+  assert_true(host.node_by_testid("reader-toast") is Some(_))
+  assert_true(enters.val > enters_before_toast)
+  assert_false(root.has_active_animations())
+
+  let retires_before_toast_exit = retires.val
+  host.click(host.node_by_testid("sec-Tasks").unwrap())
+  assert_true(retires.val > retires_before_toast_exit)
+  assert_false(root.has_active_animations())
+
+  // Sidebar collapse delegates layout animation to MotionOps with zero main-thread ticks
+  let frames_before_sidebar = anim_frames.val
+  host.click(host.node_by_testid("sidebar-toggle").unwrap())
+  assert_eq(root.model().show_sidebar, false)
+  assert_true(anim_frames.val > frames_before_sidebar)
+  assert_false(root.has_active_animations())
+
+  // Draining retired callbacks finalizes physical host node destruction
+  let destroys_before_drain = host.destroyed_count()
+  assert_true(!retire_cbs.is_empty())
+  for cb in retire_cbs {
+    cb()
+  }
+  assert_true(host.destroyed_count() > destroys_before_drain)
+  root.dispose()
+}
+
+///|
+test "Archive banner with_presence enters on task completion and retires cleanly after archive" {
+  let host = @UiNativeTesting.MockNativeHost::new(
+    viewport_w=1440.0,
+    viewport_h=900.0,
+  )
+  let enters : Ref[Int32] = { val: 0, }
+  let retires : Ref[Int32] = { val: 0, }
+  let retire_cbs : Array[() -> Unit] = []
+
+  let motion : @UiNativeReconciler.MotionOps[Int32] = @UiNativeReconciler.MotionOps::make(
+    animate_frame=fn(_id, _from, _to, _tr) { () },
+    animate_visuals=fn(_id, _prev, _next, _patch, _tr) { () },
+    animate_presence_enter=fn(_id, _fx, _tr) { enters.val += 1 },
+    retire_node=fn(_id, _fx, _tr, done) {
+      retires.val += 1
+      retire_cbs.push(done)
+      true
+    },
+    presentation_frame=fn(id) { host.frame_of(id) },
+  )
+  host.set_motion_ops(Some(motion))
+
+  let root = @UiNativeReconciler.mount_root(
+    host.host_ops(),
+    @app.notebook_app(),
+    (),
+  )
+  host.click(host.node_by_testid("sec-Naples").unwrap())
+  assert_eq(host.node_by_testid("archive-banner"), None)
+
+  let enters_before = enters.val
+  host.toggle_bool(host.node_by_testid("task-check-notebook").unwrap(), true)
+  assert_true(host.node_by_testid("archive-banner") is Some(_))
+  assert_true(enters.val > enters_before)
+  assert_false(root.has_active_animations())
+
+  let retires_before = retires.val
+  host.click(host.node_by_testid("archive-doc-btn").unwrap())
+  assert_eq(root.model().archived_doc_count(), 2)
+  assert_true(retires.val > retires_before)
+  assert_false(root.has_active_animations())
+
+  let destroys_before = host.destroyed_count()
+  for cb in retire_cbs {
+    cb()
+  }
+  assert_true(host.destroyed_count() > destroys_before)
+  root.dispose()
+}
