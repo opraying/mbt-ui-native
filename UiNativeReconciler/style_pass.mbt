@@ -265,6 +265,7 @@ fn map_wrap_to_tw(w : @UiNative.WrapMode) -> @TailwindTokens.FlexWrap {
 
 ///|
 fn base_patch_from_legacy_props(
+  kind : @UiNative.NativeKind,
   props : Map[String, NativeProp],
 ) -> @FabricStyle.StylePatch {
   let mut width : @FabricStyle.PropOverride[@TailwindTokens.CssLength] = Unchanged
@@ -333,6 +334,14 @@ fn base_patch_from_legacy_props(
   }
   if props.get("align") is Some(Align(a)) {
     align_items = Override(map_align_to_tw(a))
+  } else if kind == RowButton {
+    align_items = match props.get("fill_cross") {
+      Some(FillCross(true)) => Override(Stretch)
+      _ => Override(Center)
+    }
+  } else if (kind == VStack || kind == HStack) &&
+    props.get("fill_cross") is Some(FillCross(false)) {
+    align_items = Override(FlexStart)
   }
   if props.get("justify") is Some(Justify(j)) {
     justify_content = Override(map_justify_to_tw(j))
@@ -639,7 +648,7 @@ fn[Node] resolve_style_subtree(
     }
     let resolved = style_state.engine.resolve(
       class_str=live.class_name,
-      base_patch=base_patch_from_legacy_props(live.props),
+      base_patch=base_patch_from_legacy_props(live.kind, live.props),
       inherited~,
       states=node_state_mask(
         live,

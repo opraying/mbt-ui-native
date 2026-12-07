@@ -6,6 +6,7 @@ import {
   "opraying/ui-native/UiNativeReconciler",
   "opraying/ui-native/UiWin32",
   "opraying/win32/Win32Runtime",
+  "opraying/win32/Dwrite",
   "opraying/win32/Roapi",
   "opraying/win32/Windows_Foundation",
   "opraying/win32/Microsoft_UI_Xaml",

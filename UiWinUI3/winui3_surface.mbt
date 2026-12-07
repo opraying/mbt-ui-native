@@ -20,6 +20,12 @@ extern "C" fn c_tb_set_fw(tb_raw : UInt64, weight : UInt16) -> Unit = "uin_winui
 extern "C" fn c_set_event_dispatch(f : FuncRef[(Int) -> Unit]) -> Unit = "uin_winui3_set_event_dispatch"
 
 ///|
+extern "C" fn c_set_frame_dispatch(f : FuncRef[(Double) -> Unit]) -> Unit = "uin_winui3_set_frame_dispatch"
+
+///|
+extern "C" fn c_request_frame() -> Unit = "uin_winui3_request_frame"
+
+///|
 extern "C" fn c_subscribe_event(
   iface_raw : UInt64,
   add_slot : Int,
@@ -34,6 +40,34 @@ let next_event_cb_id : Ref[Int] = { val: 1 }
 
 ///|
 let event_dispatch_installed : Ref[Bool] = { val: false }
+
+///|
+let pending_frame_callbacks : Array[(Double) -> Unit] = []
+
+///|
+let frame_dispatch_installed : Ref[Bool] = { val: false }
+
+///|
+fn dispatch_winui3_frame(now_ms : Double) -> Unit {
+  if pending_frame_callbacks.is_empty() {
+    return
+  }
+  let batch = pending_frame_callbacks.copy()
+  pending_frame_callbacks.clear()
+  for cb in batch {
+    cb(now_ms)
+  }
+}
+
+///|
+fn schedule_winui3_frame(cb : (Double) -> Unit) -> Unit {
+  if !frame_dispatch_installed.val {
+    frame_dispatch_installed.val = true
+    c_set_frame_dispatch(fn(now_ms) { dispatch_winui3_frame(now_ms) })
+  }
+  pending_frame_callbacks.push(cb)
+  c_request_frame()
+}
 
 ///|
 fn dispatch_winui3_event(cb_id : Int) -> Unit {
@@ -78,6 +112,11 @@ priv enum WinUI3Widget {
     @Microsoft_UI_Xaml_Controls.IControl,
     @Microsoft_UI_Xaml_Controls.IContentControl
   )
+  WMenuButton(
+    @Microsoft_UI_Xaml_Controls.IControl,
+    @Microsoft_UI_Xaml_Controls.IContentControl,
+    @Microsoft_UI_Xaml_Controls.IButton
+  )
   WSegmented(
     @Microsoft_UI_Xaml_Controls.IBorder,
     @Win32Runtime.ComPtr,
@@ -108,6 +147,7 @@ priv struct WinUI3Node {
   mut selected : String
   mut items : Array[(String, String)]
   mut font_size : Double
+  mut font_weight : Int32
   multiline : Bool
   mut vertical : Bool
   mut popover_open : Bool
@@ -116,6 +156,9 @@ priv struct WinUI3Node {
   mut surface_tok : @UiNative.SurfaceToken?
   mut border_on : Bool
   mut corner_radius : Double?
+  mut styled_radii : (Double, Double, Double, Double)?
+  mut frame_w : Double
+  mut frame_h : Double
   mut color_tok : @UiNative.ColorToken?
   mut listener : ((@UiNativeReconciler.NativeEvent) -> Unit)?
   mut suppress_echo : Bool
@@ -129,6 +172,9 @@ pub struct WinUI3Surface {
   priv canvas_statics : @Microsoft_UI_Xaml_Controls.ICanvasStatics
   priv pv : @Windows_Foundation.IPropertyValueStatics
   priv icon_font : @Win32Runtime.ComPtr?
+  priv dwrite_factory : @Dwrite.IDWriteFactory?
+  priv dwrite_fonts : @Dwrite.IDWriteFontCollection?
+  priv dwrite_formats : Map[String, @Dwrite.IDWriteTextFormat]
   priv nodes : Map[Int32, WinUI3Node]
   priv mut next_id : Int32
   priv mut viewport_w : Double
@@ -179,6 +225,8 @@ fn make_font_family(name : String) -> @Win32Runtime.ComPtr? {
     defer h.delete()
     let out_inner = FixedArray::make(8, b'\x00')
     let out_ff = FixedArray::make(8, b'\x00')
+    defer @Win32Runtime.keep_alive_fixed(out_inner)
+    defer @Win32Runtime.keep_alive_fixed(out_ff)
     let hr = fac.call4(
       6,
       h.raw_ptr(),
@@ -187,10 +235,97 @@ fn make_font_family(name : String) -> @Win32Runtime.ComPtr? {
       @Win32Runtime.fixed_bytes_ptr(out_ff),
     )
     @Win32Runtime.check_hresult(hr)
+    let inner_raw = @Win32Runtime.read_u64_le_fixed(out_inner, 0)
+    match @Win32Runtime.ComPtr::from_raw(inner_raw) {
+      Some(p) => ignore(p.release())
+      None => ()
+    }
     let raw = @Win32Runtime.read_u64_le_fixed(out_ff, 0)
     @Win32Runtime.ComPtr::from_raw(raw)
   } catch {
     _ => None
+  }
+}
+
+///|
+fn WinUI3Surface::measure_text(
+  self : WinUI3Surface,
+  text : String,
+  font_size : Double,
+  font_weight : Int32,
+  max_w : Double?,
+  multiline : Bool,
+) -> (Double, Double) {
+  let eff_sz = if font_size > 0.0 { font_size } else { 13.0 }
+  let eff_wt = if font_weight > 0 { font_weight } else { 400 }
+  if text.is_empty() {
+    return (0.0, (eff_sz * 1.4).ceil())
+  }
+  match (self.dwrite_factory, self.dwrite_fonts) {
+    (Some(dw), Some(col)) => {
+      let sz_q = (eff_sz * 10.0).round().to_int()
+      let key = "\{sz_q}:\{eff_wt}"
+      let fmt_opt : @Dwrite.IDWriteTextFormat? = match
+        self.dwrite_formats.get(key) {
+        Some(f) => Some(f)
+        None =>
+          try {
+            let f = dw.create_text_format_checked(
+              "Segoe UI",
+              col,
+              eff_wt,
+              @Dwrite.DWRITE_FONT_STYLE_NORMAL,
+              @Dwrite.DWRITE_FONT_STRETCH_NORMAL,
+              Float::from_double(eff_sz),
+              "en-US",
+            )
+            self.dwrite_formats[key] = f
+            Some(f)
+          } catch {
+            _ => None
+          }
+      }
+      match fmt_opt {
+        Some(fmt) =>
+          try {
+            let lim_w = match max_w {
+              Some(mw) if multiline && mw > 8.0 => mw
+              _ => 10000.0
+            }
+            let layout = dw.create_text_layout_checked(
+              text,
+              text.length().reinterpret_as_uint(),
+              fmt,
+              Float::from_double(lim_w),
+              Float::from_double(10000.0),
+            )
+            defer ignore(layout.release())
+            let m = layout.get_metrics_checked()
+            let w = m.width_including_trailing_whitespace.to_double().ceil()
+            let h = m.height.to_double().ceil()
+            let final_w = match max_w {
+              Some(mw) if !multiline && mw > 8.0 && w > mw => mw
+              _ => w
+            }
+            return (final_w + 2.0, h.max(eff_sz * 1.35))
+          } catch {
+            _ => ()
+          }
+        None => ()
+      }
+    }
+    _ => ()
+  }
+  let cw = (eff_sz * 0.54).max(5.5)
+  let lh = (eff_sz * 1.42).max(16.0)
+  let raw_w = text.length().to_double() * cw + 4.0
+  match max_w {
+    Some(mw) if multiline && mw > 20.0 && raw_w > mw => {
+      let lines = (raw_w / mw).ceil().max(1.0)
+      (mw, lines * lh)
+    }
+    Some(mw) if !multiline && mw > 20.0 && raw_w > mw => (mw, lh)
+    _ => (raw_w, lh)
   }
 }
 
@@ -273,6 +408,18 @@ pub fn WinUI3Surface::new(
   )
   let pv = @Windows_Foundation.IPropertyValueStatics::query(pv_fac)
   let icon_font = make_font_family("Segoe Fluent Icons")
+  let (dwrite_factory, dwrite_fonts) : (
+    @Dwrite.IDWriteFactory?,
+    @Dwrite.IDWriteFontCollection?,
+  ) = try {
+    let dw = @Dwrite.IDWriteFactory::from_com_ptr(
+      @Dwrite.create_factory(0, @Dwrite.iid_idwrite_factory()),
+    )
+    let col = dw.system_font_collection()
+    (Some(dw), Some(col))
+  } catch {
+    _ => (None, None)
+  }
 
   let (border, kids, outer, outer_fe) = make_border_canvas()
   outer_fe.set_width(width)
@@ -299,6 +446,7 @@ pub fn WinUI3Surface::new(
     selected: "",
     items: [],
     font_size: 13.0,
+    font_weight: 400,
     multiline: false,
     vertical: false,
     popover_open: false,
@@ -307,6 +455,9 @@ pub fn WinUI3Surface::new(
     surface_tok: Some(Window),
     border_on: false,
     corner_radius: None,
+    styled_radii: None,
+    frame_w: width,
+    frame_h: height,
     color_tok: None,
     listener: None,
     suppress_echo: false,
@@ -317,6 +468,9 @@ pub fn WinUI3Surface::new(
     canvas_statics,
     pv,
     icon_font,
+    dwrite_factory,
+    dwrite_fonts,
+    dwrite_formats: Map([]),
     nodes: Map([(0, root_node)]),
     next_id: 1,
     viewport_w: width,
@@ -497,7 +651,13 @@ fn WinUI3Surface::apply_semantic_surface(
         _ => ()
       }
     }
-    _ => ()
+    _ =>
+      if node.kind != Divider {
+        match self.make_brush(b'\x00', b'\x00', b'\x00', b'\x00') {
+          Some(br) => border.set_background(br) catch { _ => () }
+          None => ()
+        }
+      }
   }
   if node.border_on || node.kind == Divider {
     let br_opt = if d {
@@ -526,6 +686,15 @@ fn WinUI3Surface::apply_semantic_surface(
         }
       }
       None => ()
+    }
+  } else {
+    border.set_border_thickness({
+      left: 0.0,
+      top: 0.0,
+      right: 0.0,
+      bottom: 0.0,
+    }) catch {
+      _ => ()
     }
   }
   match node.corner_radius {

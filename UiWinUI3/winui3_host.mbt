@@ -17,6 +17,15 @@ fn WinUI3Surface::create_node(
         let (border, kids, outer, outer_fe) = make_border_canvas()
         if kind == Popover {
           outer.set_visibility(@Microsoft_UI_Xaml.Visibility::Collapsed)
+        } else if kind == RowButton {
+          match self.make_brush(b'\x00', b'\x00', b'\x00', b'\x00') {
+            Some(tr) => border.set_background(tr) catch { _ => () }
+            None => ()
+          }
+          let cb_id = register_event_cb(fn() {
+            self.emit_event(id, @UiNativeReconciler.NativeEvent::Press)
+          })
+          ignore(c_subscribe_event(outer.as_com().raw(), 168, cb_id))
         }
         Ok((WContainer(border, kids), outer, outer_fe))
       }
@@ -82,6 +91,9 @@ fn WinUI3Surface::create_node(
         )
         let tb = @Microsoft_UI_Xaml_Controls.ITextBlock::query(raw)
         tb.set_font_size(14.0)
+        tb.set_line_height(14.0)
+        tb.set_line_stacking_strategy(2)
+        tb.set_text_alignment(0)
         match self.icon_font {
           Some(ff) => tb.set_font_family(ff) catch { _ => () }
           None => ()
@@ -94,7 +106,7 @@ fn WinUI3Surface::create_node(
           ),
         )
       }
-      Button | MenuButton => {
+      Button => {
         let raw = @Roapi.ro_activate_instance(
           "Microsoft.UI.Xaml.Controls.Button",
         )
@@ -110,6 +122,23 @@ fn WinUI3Surface::create_node(
         Ok(
           (
             WButton(ctrl, cc),
+            @Microsoft_UI_Xaml.IUIElement::query(raw),
+            @Microsoft_UI_Xaml.IFrameworkElement::query(raw),
+          ),
+        )
+      }
+      MenuButton => {
+        let raw = @Roapi.ro_activate_instance(
+          "Microsoft.UI.Xaml.Controls.Button",
+        )
+        let ctrl = @Microsoft_UI_Xaml_Controls.IControl::query(raw)
+        let cc = @Microsoft_UI_Xaml_Controls.IContentControl::query(raw)
+        let btn = @Microsoft_UI_Xaml_Controls.IButton::query(raw)
+        ctrl.set_font_size(13.0)
+        ctrl.set_padding({ left: 6.0, top: 2.0, right: 6.0, bottom: 2.0 })
+        Ok(
+          (
+            WMenuButton(ctrl, cc, btn),
             @Microsoft_UI_Xaml.IUIElement::query(raw),
             @Microsoft_UI_Xaml.IFrameworkElement::query(raw),
           ),
@@ -283,6 +312,7 @@ fn WinUI3Surface::create_node(
         selected: "",
         items: [],
         font_size: 13.0,
+        font_weight: 400,
         multiline: kind == Paragraph,
         vertical: false,
         popover_open: false,
@@ -291,6 +321,9 @@ fn WinUI3Surface::create_node(
         surface_tok: None,
         border_on: false,
         corner_radius: None,
+        styled_radii: None,
+        frame_w: 0.0,
+        frame_h: 0.0,
         color_tok: None,
         listener: None,
         suppress_echo: false,
@@ -519,6 +552,65 @@ fn WinUI3Surface::sync_segmented(
 }
 
 ///|
+fn WinUI3Surface::sync_menu_flyout(
+  self : WinUI3Surface,
+  node_id : Int32,
+  node : WinUI3Node,
+  btn : @Microsoft_UI_Xaml_Controls.IButton,
+) -> Unit {
+  for cb_id in node.event_cb_ids {
+    event_callbacks.remove(cb_id)
+  }
+  node.event_cb_ids.clear()
+  try {
+    let mf_raw = @Roapi.ro_activate_instance(
+      "Microsoft.UI.Xaml.Controls.MenuFlyout",
+    )
+    let mf = @Microsoft_UI_Xaml_Controls.IMenuFlyout::query(mf_raw)
+    match mf.items() {
+      Some(items_vec) =>
+        for pair in node.items {
+          let (item_id, label) = pair
+          if label == "---" || label.is_empty() {
+            let sep_raw = @Roapi.ro_activate_instance(
+              "Microsoft.UI.Xaml.Controls.MenuFlyoutSeparator",
+            )
+            let base = @Microsoft_UI_Xaml_Controls.IMenuFlyoutItemBase::query(
+              sep_raw,
+            )
+            @Microsoft_UI_Xaml.ivector_append(items_vec, base.as_com())
+          } else {
+            let mfi_raw = @Roapi.ro_activate_instance(
+              "Microsoft.UI.Xaml.Controls.MenuFlyoutItem",
+            )
+            let mfi = @Microsoft_UI_Xaml_Controls.IMenuFlyoutItem::query(
+              mfi_raw,
+            )
+            mfi.set_text(label)
+            let chosen = item_id
+            let cb_id = register_event_cb(fn() {
+              self.emit_event(
+                node_id,
+                @UiNativeReconciler.NativeEvent::ChangeStr(chosen),
+              )
+            })
+            node.event_cb_ids.push(cb_id)
+            ignore(c_subscribe_event(mfi.as_com().raw(), 17, cb_id))
+            let base = @Microsoft_UI_Xaml_Controls.IMenuFlyoutItemBase::query(
+              mfi_raw,
+            )
+            @Microsoft_UI_Xaml.ivector_append(items_vec, base.as_com())
+          }
+        }
+      None => ()
+    }
+    btn.set_flyout(mf_raw)
+  } catch {
+    _ => ()
+  }
+}
+
+///|
 fn WinUI3Surface::sync_button_content(
   self : WinUI3Surface,
   node : WinUI3Node,
@@ -536,6 +628,10 @@ fn WinUI3Surface::sync_button_content(
       )
       let tb = @Microsoft_UI_Xaml_Controls.ITextBlock::query(tb_raw)
       tb.set_font_size(14.0)
+      tb.set_line_height(14.0)
+      tb.set_line_stacking_strategy(2)
+      let tb_fe = @Microsoft_UI_Xaml.IFrameworkElement::query(tb_raw)
+      tb_fe.set_vertical_alignment(@Microsoft_UI_Xaml.VerticalAlignment::Center)
       match self.icon_font {
         Some(ff) => {
           tb.set_font_family(ff)
@@ -561,6 +657,8 @@ fn WinUI3Surface::sync_button_content(
       let sp = @Microsoft_UI_Xaml_Controls.IStackPanel::query(sp_raw)
       sp.set_orientation(@Microsoft_UI_Xaml_Controls.Orientation::Horizontal)
       sp.set_spacing(6.0)
+      let sp_fe = @Microsoft_UI_Xaml.IFrameworkElement::query(sp_raw)
+      sp_fe.set_vertical_alignment(@Microsoft_UI_Xaml.VerticalAlignment::Center)
       let panel = @Microsoft_UI_Xaml_Controls.IPanel::query(sp_raw)
       match panel.children() {
         Some(kids) => {
@@ -569,6 +667,12 @@ fn WinUI3Surface::sync_button_content(
           )
           let ic_tb = @Microsoft_UI_Xaml_Controls.ITextBlock::query(ic_raw)
           ic_tb.set_font_size(13.0)
+          ic_tb.set_line_height(13.0)
+          ic_tb.set_line_stacking_strategy(2)
+          let ic_fe = @Microsoft_UI_Xaml.IFrameworkElement::query(ic_raw)
+          ic_fe.set_vertical_alignment(
+            @Microsoft_UI_Xaml.VerticalAlignment::Center,
+          )
           match self.icon_font {
             Some(ff) => {
               ic_tb.set_font_family(ff)
@@ -582,6 +686,11 @@ fn WinUI3Surface::sync_button_content(
           let lb_tb = @Microsoft_UI_Xaml_Controls.ITextBlock::query(lb_raw)
           lb_tb.set_font_size(13.0)
           lb_tb.set_text(node.title)
+          let lb_fe = @Microsoft_UI_Xaml.IFrameworkElement::query(lb_raw)
+          lb_fe.set_vertical_alignment(
+            @Microsoft_UI_Xaml.VerticalAlignment::Center,
+          )
+          lb_fe.set_margin({ left: 0.0, top: -1.0, right: 0.0, bottom: 0.0 })
           @Microsoft_UI_Xaml.ivector_append(
             kids,
             @Microsoft_UI_Xaml.IUIElement::query(ic_raw).as_com(),
@@ -622,7 +731,7 @@ fn WinUI3Surface::set_prop(
       match node.widget {
         WLabel(tb) => tb.set_text(s) catch { _ => () }
         WTextBox(box) => box.set_text(s) catch { _ => () }
-        WCheckbox(cc, _) | WButton(_, cc) =>
+        WCheckbox(cc, _) | WButton(_, cc) | WMenuButton(_, cc, _) =>
           match self.box_str(s) {
             Some(b) => cc.set_content(b) catch { _ => () }
             None => ()
@@ -633,7 +742,8 @@ fn WinUI3Surface::set_prop(
     Title(s) => {
       node.title = s
       match node.widget {
-        WButton(ctrl, cc) => self.sync_button_content(node, ctrl, cc)
+        WButton(ctrl, cc) | WMenuButton(ctrl, cc, _) =>
+          self.sync_button_content(node, ctrl, cc)
         WCheckbox(cc, _) =>
           match self.box_str(s) {
             Some(b) => cc.set_content(b) catch { _ => () }
@@ -655,7 +765,8 @@ fn WinUI3Surface::set_prop(
           tb.set_text(if self.icon_font is Some(_) { glyph } else { fb }) catch {
             _ => ()
           }
-        WButton(ctrl, cc) => self.sync_button_content(node, ctrl, cc)
+        WButton(ctrl, cc) | WMenuButton(ctrl, cc, _) =>
+          self.sync_button_content(node, ctrl, cc)
         _ => ()
       }
     }
@@ -702,8 +813,10 @@ fn WinUI3Surface::set_prop(
       }
     Items(arr) => {
       node.items = arr
-      if node.widget is WSegmented(_, _, _) {
-        self.sync_segmented(id, node)
+      match node.widget {
+        WSegmented(_, _, _) => self.sync_segmented(id, node)
+        WMenuButton(_, _, btn) => self.sync_menu_flyout(id, node, btn)
+        _ => ()
       }
     }
     Selected(s) => {
@@ -715,39 +828,48 @@ fn WinUI3Surface::set_prop(
     FontSize(sz) => {
       node.font_size = sz
       match node.widget {
-        WLabel(tb) | WIcon(tb) => tb.set_font_size(sz) catch { _ => () }
-        _ => ()
-      }
-    }
-    FontWeight(w) =>
-      match node.widget {
-        WLabel(tb) => {
-          let wt : UInt16 = match w {
-            Regular => (400 : UInt16)
-            Medium => (500 : UInt16)
-            Semibold => (600 : UInt16)
-            Bold => (700 : UInt16)
+        WLabel(tb) => tb.set_font_size(sz) catch { _ => () }
+        WIcon(tb) => {
+          tb.set_font_size(sz) catch {
+            _ => ()
           }
-          c_tb_set_fw(tb.as_com().raw(), wt)
+          tb.set_line_height(sz) catch {
+            _ => ()
+          }
         }
         _ => ()
       }
+    }
+    FontWeight(w) => {
+      let wt_i : Int32 = match w {
+        Regular => 400
+        Medium => 500
+        Semibold => 600
+        Bold => 700
+      }
+      node.font_weight = wt_i
+      match node.widget {
+        WLabel(tb) => c_tb_set_fw(tb.as_com().raw(), wt_i.to_uint16())
+        _ => ()
+      }
+    }
     TextRole(r) => {
-      let (sz, wt) : (Double, UInt16) = match r {
-        HeroTitle => (24.0, (700 : UInt16))
-        Title => (18.0, (600 : UInt16))
-        SectionHeader => (12.0, (600 : UInt16))
-        Body => (13.0, (400 : UInt16))
-        Caption => (11.0, (400 : UInt16))
-        Mono => (12.0, (400 : UInt16))
+      let (sz, wt_i) : (Double, Int32) = match r {
+        HeroTitle => (24.0, 700)
+        Title => (18.0, 600)
+        SectionHeader => (12.0, 600)
+        Body => (13.0, 400)
+        Caption => (11.0, 400)
+        Mono => (12.0, 400)
       }
       node.font_size = sz
+      node.font_weight = wt_i
       match node.widget {
         WLabel(tb) => {
           tb.set_font_size(sz) catch {
             _ => ()
           }
-          c_tb_set_fw(tb.as_com().raw(), wt)
+          c_tb_set_fw(tb.as_com().raw(), wt_i.to_uint16())
         }
         _ => ()
       }
@@ -783,6 +905,18 @@ fn WinUI3Surface::set_prop(
     Padding(ins) => {
       node.leaf_pad_w = ins.left + ins.right
       node.leaf_pad_h = ins.top + ins.bottom
+      match node.widget {
+        WLabel(tb) | WIcon(tb) =>
+          tb.set_padding({
+            left: ins.left,
+            top: ins.top,
+            right: ins.right,
+            bottom: ins.bottom,
+          }) catch {
+            _ => ()
+          }
+        _ => ()
+      }
     }
     Open(open) => {
       node.popover_open = open
@@ -839,15 +973,10 @@ fn WinUI3Surface::apply_visuals(
           }
         }
         match visuals.view.corner_radii {
-          Some(cr) =>
-            border.set_corner_radius({
-              top_left: cr.tl,
-              top_right: cr.tr,
-              bottom_right: cr.br,
-              bottom_left: cr.bl,
-            }) catch {
-              _ => ()
-            }
+          Some(cr) => {
+            node.styled_radii = Some((cr.tl, cr.tr, cr.br, cr.bl))
+            self.apply_clamped_corner_radius(node, border)
+          }
           None => ()
         }
       }
@@ -866,47 +995,46 @@ fn WinUI3Surface::measure_leaf(
   guard self.nodes.get(id) is Some(node) else { return (0.0, 0.0) }
   match node.widget {
     WLabel(_) => {
-      let cw = (node.font_size * 0.54).max(5.5)
-      let lh = (node.font_size * 1.42).max(16.0)
-      let raw_w = node.text.length().to_double() * cw + 4.0
       let inner_max = match avail_w {
         Some(aw) => Some((aw - node.leaf_pad_w).max(0.0))
         None => None
       }
-      let (tw, th) = match inner_max {
-        Some(mw) if node.multiline && mw > 20.0 && raw_w > mw => {
-          let lines = (raw_w / mw).ceil().max(1.0)
-          (mw, lines * lh)
-        }
-        Some(mw) if !node.multiline && mw > 20.0 && raw_w > mw => (mw, lh)
-        _ => (raw_w, lh)
-      }
+      let (tw, th) = self.measure_text(
+        node.text,
+        node.font_size,
+        node.font_weight,
+        inner_max,
+        node.multiline,
+      )
       (tw + node.leaf_pad_w, th + node.leaf_pad_h)
     }
     WIcon(_) => {
       let sz = if node.font_size > 0.0 { node.font_size } else { 14.0 }
-      (sz + 4.0, sz + 4.0)
+      (sz + node.leaf_pad_w, sz + node.leaf_pad_h)
     }
-    WButton(_, _) => {
+    WButton(_, _) | WMenuButton(_, _, _) => {
       let lbl = if node.title.is_empty() { node.text } else { node.title }
       if lbl.is_empty() && !node.symbol.is_empty() {
         (30.0, 28.0)
       } else {
-        let icon_extra = if node.symbol.is_empty() { 0.0 } else { 18.0 }
-        let w = (lbl.length().to_double() * 6.8 + 24.0 + icon_extra).max(34.0)
+        let (tw, _) = self.measure_text(lbl, 13.0, 400, None, false)
+        let icon_extra = if node.symbol.is_empty() { 0.0 } else { 20.0 }
+        let w = (tw + 24.0 + icon_extra).max(34.0)
         (w, 32.0)
       }
     }
     WSegmented(_, _, _) => {
       let mut total = 0.0
       for pair in node.items {
-        total += (pair.1.length().to_double() * 6.8 + 24.0).max(48.0)
+        let (tw, _) = self.measure_text(pair.1, 12.0, 400, None, false)
+        total += (tw + 24.0).max(46.0)
       }
       (total.max(96.0), 30.0)
     }
     WCheckbox(_, _) => {
       let lbl = if node.title.is_empty() { node.text } else { node.title }
-      let raw_w = lbl.length().to_double() * 6.8 + 44.0
+      let (tw, _) = self.measure_text(lbl, 13.0, 400, None, false)
+      let raw_w = tw + 34.0
       let w = match avail_w {
         Some(mw) if mw > 40.0 && raw_w > mw => mw
         _ => raw_w
@@ -946,6 +1074,45 @@ fn WinUI3Surface::set_scroll_content_size(
 }
 
 ///|
+fn WinUI3Surface::apply_clamped_corner_radius(
+  _self : WinUI3Surface,
+  node : WinUI3Node,
+  border : @Microsoft_UI_Xaml_Controls.IBorder,
+) -> Unit {
+  let max_r = if node.frame_w > 0.0 && node.frame_h > 0.0 {
+    node.frame_w.min(node.frame_h) * 0.5
+  } else {
+    999.0
+  }
+  match node.styled_radii {
+    Some((tl, tr, br, bl)) =>
+      border.set_corner_radius({
+        top_left: tl.min(max_r),
+        top_right: tr.min(max_r),
+        bottom_right: br.min(max_r),
+        bottom_left: bl.min(max_r),
+      }) catch {
+        _ => ()
+      }
+    None =>
+      match node.corner_radius {
+        Some(r) => {
+          let cr = r.min(max_r)
+          border.set_corner_radius({
+            top_left: cr,
+            top_right: cr,
+            bottom_right: cr,
+            bottom_left: cr,
+          }) catch {
+            _ => ()
+          }
+        }
+        None => ()
+      }
+  }
+}
+
+///|
 fn WinUI3Surface::set_frame(
   self : WinUI3Surface,
   id : Int32,
@@ -955,19 +1122,32 @@ fn WinUI3Surface::set_frame(
   h : Double,
 ) -> Unit {
   guard self.nodes.get(id) is Some(node) else { return }
+  node.frame_w = w.max(0.0)
+  node.frame_h = h.max(0.0)
   if id != 0 {
+    let y_off = match node.widget {
+      WLabel(_) if !node.multiline => -1.0
+      _ => 0.0
+    }
     self.canvas_statics.set_left(node.outer, x) catch {
       _ => ()
     }
-    self.canvas_statics.set_top(node.outer, y) catch {
+    self.canvas_statics.set_top(node.outer, y + y_off) catch {
       _ => ()
     }
   }
-  node.outer_fe.set_width(w.max(0.0)) catch {
+  node.outer_fe.set_width(node.frame_w) catch {
     _ => ()
   }
-  node.outer_fe.set_height(h.max(0.0)) catch {
+  node.outer_fe.set_height(node.frame_h) catch {
     _ => ()
+  }
+  if node.styled_radii is Some(_) || node.corner_radius is Some(_) {
+    match node.widget {
+      WContainer(b, _) | WScroll(b, _, _) | WSegmented(b, _, _) =>
+        self.apply_clamped_corner_radius(node, b)
+      _ => ()
+    }
   }
 }
 
@@ -1000,6 +1180,11 @@ pub fn WinUI3Surface::host_ops(
         flush_cb()
       }
     },
+    schedule_frame=fn(frame_cb) {
+      if !self.closed {
+        schedule_winui3_frame(frame_cb)
+      }
+    },
     engine_layout=true,
     viewport_size=fn() { (self.viewport_w, self.viewport_h, 1.0) },
     titlebar_safe_insets=fn() { @UiNative.Insets::zero() },
@@ -1011,7 +1196,7 @@ pub fn WinUI3Surface::host_ops(
       self.set_scroll_content_size(id, w, h)
     },
     set_scroll_offset=fn(_id, _x, _y) { () },
-    bring_to_front=fn(_p, _c) { () },
+    bring_to_front=fn(p, c) { self.insert_before(p, c, None) },
     set_popover_frame=fn(_id, _w, _h) { () },
   )
 }

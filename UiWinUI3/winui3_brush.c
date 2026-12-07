@@ -10,10 +10,16 @@
 #include <string.h>
 
 typedef void (*winui3_event_dispatch_fn)(int32_t cb_id);
+typedef void (*winui3_frame_dispatch_fn)(double now_ms);
 static winui3_event_dispatch_fn g_event_dispatch = NULL;
+static winui3_frame_dispatch_fn g_frame_dispatch = NULL;
 
 void uin_winui3_set_event_dispatch(winui3_event_dispatch_fn fn) {
   g_event_dispatch = fn;
+}
+
+void uin_winui3_set_frame_dispatch(winui3_frame_dispatch_fn fn) {
+  g_frame_dispatch = fn;
 }
 
 #ifdef _WIN32
@@ -112,6 +118,22 @@ int64_t uin_winui3_subscribe_event(uint64_t iface_raw, int32_t add_slot, int32_t
   eh_release(h);
   return SUCCEEDED(hr) ? token : 0;
 }
+
+static UINT_PTR g_frame_timer_id = 0;
+static VOID CALLBACK frame_timer_cb(HWND h, UINT m, UINT_PTR id, DWORD t) {
+  (void)h; (void)m; (void)t;
+  KillTimer(NULL, id);
+  if (g_frame_timer_id == id) g_frame_timer_id = 0;
+  if (g_frame_dispatch) {
+    g_frame_dispatch((double)GetTickCount64());
+  }
+}
+
+void uin_winui3_request_frame(void) {
+  if (g_frame_timer_id == 0) {
+    g_frame_timer_id = SetTimer(NULL, 0, 16, frame_timer_cb);
+  }
+}
 #else
 void uin_winui3_scb_set_color(uint64_t scb_raw, uint8_t a, uint8_t r, uint8_t g, uint8_t b) {
   (void)scb_raw; (void)a; (void)r; (void)g; (void)b;
@@ -125,4 +147,5 @@ void uin_winui3_window_resize(uint64_t hwnd_u64, int32_t w, int32_t h) {
 int64_t uin_winui3_subscribe_event(uint64_t iface_raw, int32_t add_slot, int32_t cb_id) {
   (void)iface_raw; (void)add_slot; (void)cb_id; return 0;
 }
+void uin_winui3_request_frame(void) {}
 #endif
