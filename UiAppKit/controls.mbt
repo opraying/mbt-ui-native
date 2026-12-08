@@ -230,7 +230,6 @@ fn make_passthrough_border_box(corner_radius : Double) -> @AppKit.NSBox {
     None => @AppKit.NSBox::new()
   }
   bx.set_box_type(@AppKit.NSBoxType::custom())
-  bx.set_border_type(@AppKit.NSBorderType::line_border())
   bx.set_border_width(1.0)
   bx.set_border_color(@AppKit.NSColor::separator_color())
   bx.set_fill_color(@AppKit.NSColor::clear_color())

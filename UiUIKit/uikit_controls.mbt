@@ -346,18 +346,45 @@ fn configure_uibutton_style(
     btn.set_image(for_state=normal)
   }
   if !node.button_title.is_empty() && !node.button_symbol.is_empty() {
-    btn.set_content_edge_insets(@UIKit.UIEdgeInsets::new(4.0, 10.0, 4.0, 15.0))
-    btn.set_title_edge_insets(@UIKit.UIEdgeInsets::new(0.0, 5.0, 0.0, -5.0))
+    set_button_insets(
+      btn,
+      content=@UIKit.UIEdgeInsets::new(4.0, 10.0, 4.0, 15.0),
+      title=@UIKit.UIEdgeInsets::new(0.0, 5.0, 0.0, -5.0),
+    )
   } else if node.button_title.is_empty() && !node.button_symbol.is_empty() {
-    btn.set_content_edge_insets(@UIKit.UIEdgeInsets::new(4.0, 4.0, 4.0, 4.0))
-    btn.set_title_edge_insets(@UIKit.UIEdgeInsets::new(0.0, 0.0, 0.0, 0.0))
+    set_button_insets(
+      btn,
+      content=@UIKit.UIEdgeInsets::new(4.0, 4.0, 4.0, 4.0),
+      title=@UIKit.UIEdgeInsets::new(0.0, 0.0, 0.0, 0.0),
+    )
   } else if variant == "plain" || variant == "ghost" || variant == "borderless" {
-    btn.set_content_edge_insets(@UIKit.UIEdgeInsets::new(3.0, 6.0, 3.0, 6.0))
-    btn.set_title_edge_insets(@UIKit.UIEdgeInsets::new(0.0, 0.0, 0.0, 0.0))
+    set_button_insets(
+      btn,
+      content=@UIKit.UIEdgeInsets::new(3.0, 6.0, 3.0, 6.0),
+      title=@UIKit.UIEdgeInsets::new(0.0, 0.0, 0.0, 0.0),
+    )
   } else {
-    btn.set_content_edge_insets(@UIKit.UIEdgeInsets::new(5.0, 11.0, 5.0, 11.0))
-    btn.set_title_edge_insets(@UIKit.UIEdgeInsets::new(0.0, 0.0, 0.0, 0.0))
+    set_button_insets(
+      btn,
+      content=@UIKit.UIEdgeInsets::new(5.0, 11.0, 5.0, 11.0),
+      title=@UIKit.UIEdgeInsets::new(0.0, 0.0, 0.0, 0.0),
+    )
   }
+}
+
+///|
+/// `contentEdgeInsets` / `titleEdgeInsets` (deprecated in iOS 15). These
+/// buttons are styled through `setTitle`/`titleLabel`, not
+/// `UIButtonConfiguration`, so the insets still apply; moving to a
+/// configuration changes fonts and colors and needs visual QA first.
+#warnings("-deprecated")
+fn set_button_insets(
+  btn : @UIKit.UIButton,
+  content~ : @UIKit.UIEdgeInsets,
+  title~ : @UIKit.UIEdgeInsets,
+) -> Unit {
+  btn.set_content_edge_insets(content)
+  btn.set_title_edge_insets(title)
 }
 
 ///|
@@ -380,8 +407,11 @@ fn configure_checkbox_visual(node : UIKitNode, btn : @UIKit.UIButton) -> Unit {
     Some(lbl) => lbl.set_font(@UIKit.UIFont::system_font_of_size(sz))
     None => ()
   }
-  btn.set_content_edge_insets(@UIKit.UIEdgeInsets::new(2.0, 2.0, 2.0, 6.0))
-  btn.set_title_edge_insets(@UIKit.UIEdgeInsets::new(0.0, 6.0, 0.0, -6.0))
+  set_button_insets(
+    btn,
+    content=@UIKit.UIEdgeInsets::new(2.0, 2.0, 2.0, 6.0),
+    title=@UIKit.UIEdgeInsets::new(0.0, 6.0, 0.0, -6.0),
+  )
 }
 
 ///|
