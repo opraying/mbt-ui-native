@@ -11,14 +11,14 @@ Native UI hosts for `opraying/ui` (`opraying/ui-native`): one MoonBit view tree 
 | `UiNativeTesting/` | Headless in-memory test host (`native+js`) |
 | `UiAppKit/`, `UiUIKit/`, `UiGtk/`, `UiAndroid/`, `UiWin32/` | Native platform backends (`opraying/{objc2,linux,jni,win32}`) |
 | `UiNativeDom/` | Browser DOM backend (`js` over `opraying/js`) |
-| `UiMotionAppKit/`, `UiMotionUIKit/`, `UiMotionDom/`, `UiMotionSampler/` | Compositor-first `MotionOps` bridges over `opraying/motion` (Core Animation on macOS/iOS, WAAPI on Web, zero-FFI `SamplerBackend` on `native+js`) |
+| `UiMotionCommon/`, `UiMotionAppKit/`, `UiMotionUIKit/`, `UiMotionDom/`, `UiMotionSampler/` | Compositor-first `MotionOps` bridges over `opraying/motion` (shared zero-FFI lowering, Core Animation on macOS/iOS, WAAPI on Web, zero-FFI `SamplerBackend` on `native+js`) |
 | `examples/` | `examples/notebook`, `examples/motion_demo`, `examples/motion_web_demo` |
 | `scripts/` | `ui-native.sh`, `setup-env.sh`, `verify-web-motion.sh`, `record-motion-qa.sh` |
 | `DESIGN.md`, `README.md` | Host architecture design and human introduction |
 
 ## Invariants
 
-- **Shared core stays FFI-free**: `UiNative/`, `UiNativeReconciler/`, `UiNativeTesting/`, and `UiMotionSampler/` contain zero platform FFI and must compile/test on both `--target native` and `--target js`.
+- **Shared core stays FFI-free**: `UiNative/`, `UiNativeReconciler/`, `UiNativeTesting/`, `UiMotionCommon/`, and `UiMotionSampler/` contain zero platform FFI and must compile/test on both `--target native` and `--target js`.
 - **Platform isolation**: Each backend (`UiAppKit`, `UiUIKit`, `UiGtk`, `UiAndroid`, `UiWin32`, `UiNativeDom`) owns only its host adapter and calls the corresponding `opraying/*` platform binding — no JS engine embedding or web view fallbacks.
 - **Single-process checking & loop bans**: Use `./scripts/ui-native.sh` subcommands; never loop `for p in ...; moon check "$p"` and never `rm -rf _build` blindly.
 - **No machine-local paths or credentials**: Resolve tools and platform SDKs via `PATH`, `MOON_HOME`, and `scripts/setup-env.sh`.

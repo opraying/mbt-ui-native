@@ -33,59 +33,15 @@ pub impl Show for Easing with fn output(self, logger) {
 }
 
 ///|
-fn cubic_bezier_sample(p1 : Double, p2 : Double, t : Double) -> Double {
-  let inv = 1.0 - t
-  3.0 * inv * inv * t * p1 + 3.0 * inv * t * t * p2 + t * t * t
-}
-
-///|
-fn cubic_bezier_slope(p1 : Double, p2 : Double, t : Double) -> Double {
-  let inv = 1.0 - t
-  3.0 * inv * inv * p1 + 6.0 * inv * t * (p2 - p1) + 3.0 * t * t * (1.0 - p2)
-}
-
-///|
-fn solve_cubic_bezier(
-  x1 : Double,
-  y1 : Double,
-  x2 : Double,
-  y2 : Double,
-  x : Double,
-) -> Double {
-  if x <= 0.0 {
-    return 0.0
-  }
-  if x >= 1.0 {
-    return 1.0
-  }
-  let mut t = x
-  for _i in 0..<8 {
-    let err = cubic_bezier_sample(x1, x2, t) - x
-    if err.abs() < 1.0e-6 {
-      return cubic_bezier_sample(y1, y2, t)
-    }
-    let slope = cubic_bezier_slope(x1, x2, t)
-    if slope.abs() < 1.0e-6 {
-      break
-    }
-    t = t - err / slope
-  }
-  let mut lo = 0.0
-  let mut hi = 1.0
-  let mut mid = x
-  for _i in 0..<16 {
-    mid = (lo + hi) * 0.5
-    let v = cubic_bezier_sample(x1, x2, mid)
-    if (v - x).abs() < 1.0e-6 {
-      break
-    }
-    if v < x {
-      lo = mid
-    } else {
-      hi = mid
-    }
-  }
-  cubic_bezier_sample(y1, y2, mid)
+fn make_motion_spring(
+  stiffness : Double,
+  damping : Double,
+  mass : Double,
+) -> @MotionCore.Spring {
+  let m = if mass > 0.0 { mass } else { 1.0 }
+  let k = if stiffness > 0.0 { stiffness } else { 180.0 }
+  let c = if damping > 0.0 { damping } else { 0.0 }
+  @MotionCore.Spring::new(stiffness=k, damping=c, mass=m)
 }
 
 ///|
@@ -106,53 +62,18 @@ pub fn Easing::eval(self : Easing, t : Double) -> Double {
         let inv = 2.0 - 2.0 * clamped
         1.0 - inv * inv * inv * 0.5
       }
-    CubicBezier(x1, y1, x2, y2) => solve_cubic_bezier(x1, y1, x2, y2, clamped)
+    CubicBezier(x1, y1, x2, y2) =>
+      @MotionCore.Ease::Bezier(x1, y1, x2, y2).at(clamped)
     Spring(stiffness~, damping~, mass~) =>
       if clamped >= 1.0 {
         1.0
+      } else if clamped <= 0.0 {
+        0.0
       } else {
-        spring_progress_sec(
-          stiffness,
-          damping,
-          mass,
-          clamped * spring_settle_ms(stiffness~, damping~, mass~) / 1000.0,
-        )
+        let sp = make_motion_spring(stiffness, damping, mass)
+        sp.progress(clamped * @MotionCurve.settle(sp))
       }
   }
-}
-
-///|
-/// Closed-form spring progress (0 at release, settling at 1, may overshoot)
-/// `t_sec` seconds after release from rest; exact in all damping regimes.
-/// Same math as `@FabricStyle.spring_progress` / `opraying/motion`.
-fn spring_progress_sec(
-  stiffness : Double,
-  damping : Double,
-  mass : Double,
-  t_sec : Double,
-) -> Double {
-  if t_sec <= 0.0 {
-    return 0.0
-  }
-  let m = if mass > 0.0 { mass } else { 1.0 }
-  let k = if stiffness > 0.0 { stiffness } else { 180.0 }
-  let c = if damping > 0.0 { damping } else { 0.0 }
-  let w0 = (k / m).sqrt()
-  let zeta = c / (2.0 * (k * m).sqrt())
-  let y = if zeta < 1.0 - 1.0e-9 {
-    let wd = w0 * (1.0 - zeta * zeta).sqrt()
-    @math.exp(-zeta * w0 * t_sec) *
-    (@math.cos(wd * t_sec) + zeta * w0 / wd * @math.sin(wd * t_sec))
-  } else if zeta <= 1.0 + 1.0e-9 {
-    @math.exp(-w0 * t_sec) * (1.0 + w0 * t_sec)
-  } else {
-    let s = (zeta * zeta - 1.0).sqrt()
-    let r1 = -w0 * (zeta - s)
-    let r2 = -w0 * (zeta + s)
-    let a = -r2 / (r1 - r2)
-    a * @math.exp(r1 * t_sec) + (1.0 - a) * @math.exp(r2 * t_sec)
-  }
-  1.0 - y
 }
 
 ///|
@@ -163,29 +84,7 @@ pub fn spring_settle_ms(
   damping~ : Double,
   mass~ : Double = 1.0,
 ) -> Double {
-  let m = if mass > 0.0 { mass } else { 1.0 }
-  let k = if stiffness > 0.0 { stiffness } else { 180.0 }
-  let w0 = (k / m).sqrt()
-  let zeta = damping / (2.0 * (k * m).sqrt())
-  if zeta <= 0.0 {
-    return 4000.0
-  }
-  let (amp, decay) = if zeta < 1.0 {
-    let a = 1.0 / (1.0 - zeta * zeta).sqrt()
-    (if a > 10.0 { 10.0 } else { a }, zeta * w0)
-  } else {
-    let s = (zeta * zeta - 1.0).sqrt()
-    let a = if s < 0.05 { 10.0 } else { (zeta + s) / (2.0 * s) }
-    (if a > 10.0 { 10.0 } else { a }, w0 * (zeta - s))
-  }
-  let ms = @math.ln(amp * 1000.0) / decay * 1000.0
-  if ms > 4000.0 {
-    4000.0
-  } else if ms < 50.0 {
-    50.0
-  } else {
-    ms
-  }
+  @MotionCurve.settle(make_motion_spring(stiffness, damping, mass)) * 1000.0
 }
 
 ///|

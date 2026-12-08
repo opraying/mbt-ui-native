@@ -364,36 +364,6 @@ fn[Node] sync_layout_children(
 }
 
 ///|
-fn map_align(a : @UiNative.Align) -> @Taffy.AlignItems {
-  match a {
-    Start => FlexStart
-    Center => Center
-    End => FlexEnd
-    Stretch => Stretch
-  }
-}
-
-///|
-fn map_justify(j : @UiNative.Justify) -> @Taffy.AlignContent {
-  match j {
-    Start => FlexStart
-    Center => Center
-    End => FlexEnd
-    SpaceBetween => SpaceBetween
-    SpaceAround => SpaceAround
-    SpaceEvenly => SpaceEvenly
-  }
-}
-
-///|
-fn map_wrap(w : @UiNative.WrapMode) -> @Taffy.FlexWrap {
-  match w {
-    NoWrap => NoWrap
-    Wrap => Wrap
-  }
-}
-
-///|
 fn map_grid_tracks(
   tracks : Array[@UiNative.GridTrack],
 ) -> Array[@Taffy.GridTrackSize] {
@@ -412,27 +382,89 @@ fn map_grid_tracks(
 }
 
 ///|
-fn resolve_padding(
-  props : Map[String, NativeProp],
-  safe_insets : @UiNative.Insets,
-) -> @Taffy.Edges {
-  let base = match props.get("padding") {
-    Some(Padding(i)) => i
-    _ => @UiNative.Insets::zero()
-  }
-  let use_safe = match props.get("titlebar_safe_area") {
-    Some(TitlebarSafeArea(true)) => true
-    _ => false
-  }
-  if use_safe {
-    {
-      top: base.top + safe_insets.top,
-      right: base.right + safe_insets.right,
-      bottom: base.bottom + safe_insets.bottom,
-      left: base.left + safe_insets.left,
+/// Lower a node without a pre-resolved Fabric `class`/`chrome` style through
+/// `base_patch_from_legacy_props` + `@FabricStyle.to_taffy_style` so there is
+/// only ONE Taffy lowering pipeline across styled and unstyled nodes.
+fn[Node] fabric_base_layout(live : LiveNode[Node]) -> @Taffy.LayoutStyle {
+  let props = live.props
+  let base = @FabricStyle.to_taffy_style(
+    @Tailwind.ResolvedStyle::default(),
+    base_patch=base_patch_from_legacy_props(live.kind, props),
+    default_row=live.kind == HStack || live.kind == RowButton,
+  )
+  let mut display = base.display
+  let mut width = base.width
+  let mut height = base.height
+  let mut flex_grow = base.flex_grow
+  let mut align_self = base.align_self
+  let mut align_content = base.align_content
+  let mut grid_template_columns = base.grid_template_columns
+  let mut grid_template_rows = base.grid_template_rows
+  if live.kind == Popover {
+    width = match props.get("anchor_width") {
+      Some(AnchorWidth(v)) => Length(v)
+      _ => Auto
     }
+    height = Auto
   } else {
-    { top: base.top, right: base.right, bottom: base.bottom, left: base.left, }
+    if props.get("width") is Some(Width(v)) {
+      width = Length(v)
+    } else if live.kind.is_container() && props.contains("max_width") {
+      width = Percent(1.0)
+    }
+    if props.get("height") is Some(Height(v)) {
+      height = Length(v)
+    }
+  }
+  if live.kind == Spacer &&
+    !props.contains("flex_grow") &&
+    !props.contains("grow") {
+    flex_grow = 1.0
+  }
+  if live.kind == Grid {
+    display = Grid
+    grid_template_columns = match props.get("grid_columns") {
+      Some(GridColumns(cols)) => map_grid_tracks(cols)
+      _ => []
+    }
+    grid_template_rows = match props.get("grid_rows") {
+      Some(GridRows(rows)) => map_grid_tracks(rows)
+      _ => []
+    }
+    align_content = base.justify_content
+  } else if live.kind == Divider {
+    let is_vert = props.get("vertical") is Some(Vertical(true))
+    if is_vert {
+      if !props.contains("width") {
+        width = Length(1.0)
+      }
+    } else if !props.contains("height") {
+      height = Length(1.0)
+    }
+    align_self = Some(Stretch)
+  }
+  let min_width = if base.min_width == Auto {
+    @Taffy.Dimension::Length(0.0)
+  } else {
+    base.min_width
+  }
+  let min_height = if base.min_height == Auto {
+    @Taffy.Dimension::Length(0.0)
+  } else {
+    base.min_height
+  }
+  {
+    ..base,
+    display,
+    width,
+    height,
+    min_width,
+    min_height,
+    flex_grow,
+    align_self,
+    align_content,
+    grid_template_columns,
+    grid_template_rows,
   }
 }
 
@@ -446,315 +478,93 @@ fn[Node] build_layout_style(
   parent_main_definite : Bool,
   safe_insets : @UiNative.Insets,
 ) -> @Taffy.LayoutStyle {
-  match live.resolved_layout {
-    Some(fabric_style) => {
-      let use_safe = match live.props.get("titlebar_safe_area") {
-        Some(TitlebarSafeArea(true)) => true
-        _ => false
-      }
-      let mut need_copy = false
-      let mut padding = fabric_style.padding
-      if live.kind == Scroll || live.kind == Popover {
-        padding = @Taffy.Edges::zero()
-        need_copy = true
-      } else if use_safe {
-        padding = {
-          top: fabric_style.padding.top + safe_insets.top,
-          right: fabric_style.padding.right + safe_insets.right,
-          bottom: fabric_style.padding.bottom + safe_insets.bottom,
-          left: fabric_style.padding.left + safe_insets.left,
+  let base_style = match live.resolved_layout {
+    Some(fabric_style) => fabric_style
+    None => {
+      let st = fabric_base_layout(live)
+      let props = live.props
+      let has_explicit_main = if parent_is_row {
+        if live.kind == Popover {
+          props.contains("anchor_width")
+        } else {
+          props.contains("width")
         }
-        need_copy = true
-      }
-      let mut position = fabric_style.position
-      let mut inset = fabric_style.inset
-      if parent_kind == ZStack && fabric_style.position != Absolute {
-        inset = match parent_align {
-          Stretch =>
-            {
-              top: Length(parent_pad.top),
-              right: Length(parent_pad.right),
-              bottom: Length(parent_pad.bottom),
-              left: Length(parent_pad.left),
-            }
-          Start | Center =>
-            {
-              top: Length(parent_pad.top),
-              right: Auto,
-              bottom: Auto,
-              left: Length(parent_pad.left),
-            }
-          End =>
-            {
-              top: Auto,
-              right: Length(parent_pad.right),
-              bottom: Length(parent_pad.bottom),
-              left: Auto,
-            }
-        }
-        position = Absolute
-        need_copy = true
-      }
-      if need_copy {
-        return { ..fabric_style, padding, position, inset, }
-      }
-      return fabric_style
-    }
-    None => ()
-  }
-  let props = live.props
-  let pad = resolve_padding(props, safe_insets)
-  let spacing = match props.get("spacing") {
-    Some(Spacing(v)) => v
-    _ => 0.0
-  }
-  let row_gap = match props.get("row_gap") {
-    Some(RowGap(v)) => v
-    _ => spacing
-  }
-  let column_gap = match props.get("column_gap") {
-    Some(ColumnGap(v)) => v
-    _ => spacing
-  }
-  let flex_grow : Double = match props.get("flex_grow") {
-    Some(FlexGrow(v)) => v
-    _ =>
-      match props.get("grow") {
-        Some(Grow(true)) => 1.0
-        Some(Grow(false)) => 0.0
-        _ => if live.kind == Spacer { 1.0 } else { 0.0 }
-      }
-  }
-  let explicit_shrink : Double? = match props.get("flex_shrink") {
-    Some(FlexShrink(v)) => Some(v)
-    _ => None
-  }
-  let explicit_w : Double? = if live.kind == Popover {
-    match props.get("anchor_width") {
-      Some(AnchorWidth(v)) => Some(v)
-      _ => None
-    }
-  } else {
-    match props.get("width") {
-      Some(Width(v)) => Some(v)
-      _ => None
-    }
-  }
-  let explicit_h : Double? = if live.kind == Popover {
-    None
-  } else {
-    match props.get("height") {
-      Some(Height(v)) => Some(v)
-      _ => None
-    }
-  }
-  let mut width : @Taffy.Dimension = match explicit_w {
-    Some(v) => Length(v)
-    None =>
-      if live.kind.is_container() && props.contains("max_width") {
-        Percent(1.0)
       } else {
-        Auto
+        live.kind != Popover && props.contains("height")
       }
-  }
-  let mut height : @Taffy.Dimension = match explicit_h {
-    Some(v) => Length(v)
-    None => Auto
-  }
-  let min_width : @Taffy.Dimension = match props.get("min_width") {
-    Some(MinWidth(v)) => Length(v)
-    _ => Length(0.0)
-  }
-  let max_width : @Taffy.Dimension = match props.get("max_width") {
-    Some(MaxWidth(v)) => Length(v)
-    _ => Auto
-  }
-  let min_height : @Taffy.Dimension = match props.get("min_height") {
-    Some(MinHeight(v)) => Length(v)
-    _ => Length(0.0)
-  }
-  let max_height : @Taffy.Dimension = match props.get("max_height") {
-    Some(MaxHeight(v)) => Length(v)
-    _ => Auto
-  }
-  let justify_content : @Taffy.AlignContent = match props.get("justify") {
-    Some(Justify(j)) => map_justify(j)
-    _ => FlexStart
-  }
-  let flex_wrap : @Taffy.FlexWrap = match props.get("wrap") {
-    Some(Wrap(w)) => map_wrap(w)
-    _ => NoWrap
-  }
-  let mut display : @Taffy.LayoutDisplay = Flex
-  let mut flex_direction : @Taffy.FlexDirection = Column
-  let mut align_items : @Taffy.AlignItems = Stretch
-  let mut align_content : @Taffy.AlignContent = Stretch
-  let mut align_self : @Taffy.AlignItems? = None
-  let mut grid_template_columns : Array[@Taffy.GridTrackSize] = []
-  let mut grid_template_rows : Array[@Taffy.GridTrackSize] = []
-  match live.kind {
-    VStack | Root => {
-      display = Flex
-      flex_direction = Column
-      align_items = match props.get("align") {
-        Some(Align(a)) => map_align(a)
-        _ =>
-          match props.get("fill_cross") {
-            Some(FillCross(false)) => FlexStart
-            _ => Stretch
-          }
-      }
-    }
-    HStack => {
-      display = Flex
-      flex_direction = Row
-      align_items = match props.get("align") {
-        Some(Align(a)) => map_align(a)
-        _ =>
-          match props.get("fill_cross") {
-            Some(FillCross(false)) => FlexStart
-            _ => Stretch
-          }
-      }
-    }
-    RowButton => {
-      display = Flex
-      flex_direction = Row
-      align_items = match props.get("align") {
-        Some(Align(a)) => map_align(a)
-        _ =>
-          match props.get("fill_cross") {
-            Some(FillCross(true)) => Stretch
-            _ => Center
-          }
-      }
-    }
-    Grid => {
-      display = Grid
-      grid_template_columns = match props.get("grid_columns") {
-        Some(GridColumns(cols)) => map_grid_tracks(cols)
-        _ => []
-      }
-      grid_template_rows = match props.get("grid_rows") {
-        Some(GridRows(rows)) => map_grid_tracks(rows)
-        _ => []
-      }
-      align_items = match props.get("align") {
-        Some(Align(a)) => map_align(a)
-        _ => Stretch
-      }
-      align_content = match props.get("justify") {
-        Some(Justify(j)) => map_justify(j)
-        _ => FlexStart
-      }
-    }
-    ZStack => {
-      display = Flex
-      flex_direction = Column
-      align_items = Stretch
-    }
-    Divider => {
-      let is_vert = match props.get("vertical") {
-        Some(Vertical(true)) => true
-        _ => false
-      }
-      if is_vert {
-        if explicit_w is None {
-          width = Length(1.0)
-        }
-      } else if explicit_h is None {
-        height = Length(1.0)
-      }
-      align_self = Some(Stretch)
-    }
-    _ => ()
-  }
-  let has_explicit_main = if parent_is_row {
-    explicit_w is Some(_)
-  } else {
-    explicit_h is Some(_)
-  }
-  let flex_basis : @Taffy.Dimension = if flex_grow > 0.0 &&
-    !has_explicit_main &&
-    parent_main_definite &&
-    parent_kind != Scroll &&
-    parent_kind != Grid &&
-    parent_kind != ZStack &&
-    live.kind != Spacer {
-    Length(0.0)
-  } else {
-    Auto
-  }
-  let flex_shrink : Double = match explicit_shrink {
-    Some(v) => v
-    None =>
-      if live.kind == Spacer || live.kind == Divider {
-        0.0
-      } else if flex_grow > 0.0 && parent_main_definite {
-        1.0
+      let flex_basis : @Taffy.Dimension = if st.flex_grow > 0.0 &&
+        !has_explicit_main &&
+        parent_main_definite &&
+        parent_kind != Scroll &&
+        parent_kind != Grid &&
+        parent_kind != ZStack &&
+        live.kind != Spacer {
+        Length(0.0)
       } else {
-        0.0
+        st.flex_basis
       }
+      let flex_shrink : Double = match props.get("flex_shrink") {
+        Some(FlexShrink(v)) => v
+        _ =>
+          if live.kind == Spacer || live.kind == Divider {
+            0.0
+          } else if st.flex_grow > 0.0 && parent_main_definite {
+            1.0
+          } else {
+            0.0
+          }
+      }
+      { ..st, flex_basis, flex_shrink, }
+    }
   }
-  // Out-of-flow positioning for children of ZStack.
-  let mut position : @Taffy.Position = Relative
-  let mut inset : @Taffy.InsetEdges = @Taffy.InsetEdges::auto()
-  if parent_kind == ZStack {
-    position = Absolute
-    match parent_align {
+  let use_safe = live.props.get("titlebar_safe_area") is Some(TitlebarSafeArea(true))
+  let mut need_copy = false
+  let mut padding = base_style.padding
+  if live.kind == Scroll || live.kind == Popover {
+    padding = @Taffy.Edges::zero()
+    need_copy = true
+  } else if use_safe {
+    padding = {
+      top: base_style.padding.top + safe_insets.top,
+      right: base_style.padding.right + safe_insets.right,
+      bottom: base_style.padding.bottom + safe_insets.bottom,
+      left: base_style.padding.left + safe_insets.left,
+    }
+    need_copy = true
+  }
+  let mut position = base_style.position
+  let mut inset = base_style.inset
+  if parent_kind == ZStack && base_style.position != Absolute {
+    inset = match parent_align {
       Stretch =>
-        inset = {
+        {
           top: Length(parent_pad.top),
           right: Length(parent_pad.right),
           bottom: Length(parent_pad.bottom),
           left: Length(parent_pad.left),
         }
       Start | Center =>
-        inset = {
+        {
           top: Length(parent_pad.top),
           right: Auto,
           bottom: Auto,
           left: Length(parent_pad.left),
         }
       End =>
-        inset = {
+        {
           top: Auto,
           right: Length(parent_pad.right),
           bottom: Length(parent_pad.bottom),
           left: Auto,
         }
     }
+    position = Absolute
+    need_copy = true
   }
-  {
-    ..@Taffy.LayoutStyle::default(),
-    display,
-    flex_direction,
-    flex_wrap,
-    flex_grow,
-    flex_shrink,
-    flex_basis,
-    width,
-    height,
-    min_width,
-    min_height,
-    max_width,
-    max_height,
-    padding: if live.kind == Scroll || live.kind == Popover {
-      @Taffy.Edges::zero()
-    } else {
-      pad
-    },
-    gap: spacing,
-    row_gap,
-    column_gap,
-    justify_content,
-    align_items,
-    align_content,
-    align_self,
-    grid_template_columns,
-    grid_template_rows,
-    position,
-    inset,
+  if need_copy {
+    { ..base_style, padding, position, inset, }
+  } else {
+    base_style
   }
 }
 
@@ -827,48 +637,16 @@ fn[Node] sync_style_node(
       }
       if live.kind.is_container() {
         let cur_style = engine.tree.style(lid)
-        let use_safe = match live.props.get("titlebar_safe_area") {
-          Some(TitlebarSafeArea(true)) => true
-          _ => false
-        }
-        let (rl_w, rl_h, my_is_row, my_align, my_pad) = match
+        let use_safe = live.props.get("titlebar_safe_area") is Some(TitlebarSafeArea(true))
+        let (rl_w, rl_h, base_is_row, my_align, my_pad) = match
           live.resolved_layout {
           Some(rl) => resolved_layout_container_info(rl, use_safe, safe_insets)
-          None => {
-            let is_row = match live.kind {
-              HStack | RowButton => true
-              Scroll =>
-                match live.props.get("horizontal") {
-                  Some(Horizontal(true)) => true
-                  _ => false
-                }
-              _ => false
-            }
-            let align : @UiNative.Align = match live.props.get("align") {
-              Some(Align(a)) => a
-              _ =>
-                match live.kind {
-                  RowButton =>
-                    match live.props.get("fill_cross") {
-                      Some(FillCross(true)) => Stretch
-                      _ => Center
-                    }
-                  VStack | HStack =>
-                    match live.props.get("fill_cross") {
-                      Some(FillCross(false)) => Start
-                      _ => Stretch
-                    }
-                  _ => Stretch
-                }
-            }
-            (
-              false,
-              false,
-              is_row,
-              align,
-              resolve_padding(live.props, safe_insets),
-            )
-          }
+          None => resolved_layout_container_info(cur_style, false, safe_insets)
+        }
+        let my_is_row = if live.kind == Scroll && live.resolved_layout is None {
+          live.props.get("horizontal") is Some(Horizontal(true))
+        } else {
+          base_is_row
         }
         let has_w = live.props.contains("width") ||
           live.props.contains("max_width") ||
@@ -1533,64 +1311,44 @@ fn[Node] apply_scroll_sticky_headers(
   let count = sticky_items.length()
   for i in 0..<count {
     let (child, nat) = sticky_items[i]
+    let (nat_start, nat_size) = if horizontal {
+      (nat.x, nat.w)
+    } else {
+      (nat.y, nat.h)
+    }
     let next_nat_pos : Double? = if i + 1 < count {
       let next_nat = sticky_items[i + 1].1
       Some(if horizontal { next_nat.x } else { next_nat.y })
     } else {
       None
     }
-    if horizontal {
-      let desired_x = if scroll_pos > nat.x {
-        let clamped = match next_nat_pos {
-          Some(nx) => scroll_pos.min(nx - nat.w)
-          None => scroll_pos
-        }
-        @Taffy.round_points_to_device(clamped.max(nat.x), scale)
-      } else {
-        nat.x
+    let desired = if scroll_pos > nat_start {
+      let clamped = match next_nat_pos {
+        Some(n) => scroll_pos.min(n - nat_size)
+        None => scroll_pos
       }
-      let next_rect = @Taffy.Rect::new(x=desired_x, y=nat.y, w=nat.w, h=nat.h)
-      let is_pinned = desired_x > nat.x
-      if child.last_frame != Some(next_rect) {
-        child.last_frame = Some(next_rect)
-        apply_node_frame(
-          host,
-          child,
-          next_rect.x,
-          next_rect.y,
-          next_rect.w,
-          next_rect.h,
-        )
-      }
-      if is_pinned {
-        (host.bring_to_front)(scroll_live.node, child.node)
-      }
+      @Taffy.round_points_to_device(clamped.max(nat_start), scale)
     } else {
-      let desired_y = if scroll_pos > nat.y {
-        let clamped = match next_nat_pos {
-          Some(ny) => scroll_pos.min(ny - nat.h)
-          None => scroll_pos
-        }
-        @Taffy.round_points_to_device(clamped.max(nat.y), scale)
-      } else {
-        nat.y
-      }
-      let next_rect = @Taffy.Rect::new(x=nat.x, y=desired_y, w=nat.w, h=nat.h)
-      let is_pinned = desired_y > nat.y
-      if child.last_frame != Some(next_rect) {
-        child.last_frame = Some(next_rect)
-        apply_node_frame(
-          host,
-          child,
-          next_rect.x,
-          next_rect.y,
-          next_rect.w,
-          next_rect.h,
-        )
-      }
-      if is_pinned {
-        (host.bring_to_front)(scroll_live.node, child.node)
-      }
+      nat_start
+    }
+    let next_rect = if horizontal {
+      @Taffy.Rect::new(x=desired, y=nat.y, w=nat.w, h=nat.h)
+    } else {
+      @Taffy.Rect::new(x=nat.x, y=desired, w=nat.w, h=nat.h)
+    }
+    if child.last_frame != Some(next_rect) {
+      child.last_frame = Some(next_rect)
+      apply_node_frame(
+        host,
+        child,
+        next_rect.x,
+        next_rect.y,
+        next_rect.w,
+        next_rect.h,
+      )
+    }
+    if desired > nat_start {
+      (host.bring_to_front)(scroll_live.node, child.node)
     }
   }
 }
@@ -1628,99 +1386,52 @@ fn[Node] layout_scroll_subpass(
             None => false
           }
       }
-      let doc_style : @Taffy.LayoutStyle = match live.resolved_layout {
-        Some(rl) => {
-          let use_safe = match live.props.get("titlebar_safe_area") {
-            Some(TitlebarSafeArea(true)) => true
-            _ => false
-          }
-          let pad : @Taffy.Edges = if use_safe {
-            {
-              top: rl.padding.top + safe_insets.top,
-              right: rl.padding.right + safe_insets.right,
-              bottom: rl.padding.bottom + safe_insets.bottom,
-              left: rl.padding.left + safe_insets.left,
-            }
+      let rl = match live.resolved_layout {
+        Some(s) => s
+        None => fabric_base_layout(live)
+      }
+      let use_safe = live.props.get("titlebar_safe_area") is Some(TitlebarSafeArea(true))
+      let pad : @Taffy.Edges = if use_safe {
+        {
+          top: rl.padding.top + safe_insets.top,
+          right: rl.padding.right + safe_insets.right,
+          bottom: rl.padding.bottom + safe_insets.bottom,
+          left: rl.padding.left + safe_insets.left,
+        }
+      } else {
+        rl.padding
+      }
+      let doc_style : @Taffy.LayoutStyle = {
+        ..rl,
+        display: if rl.display == DisplayNone {
+          Flex
+        } else {
+          rl.display
+        },
+        flex_direction: if horizontal {
+          if rl.flex_direction == RowReverse {
+            RowReverse
           } else {
-            rl.padding
+            Row
           }
-          {
-            ..rl,
-            display: if rl.display == DisplayNone {
-              Flex
-            } else {
-              rl.display
-            },
-            flex_direction: if horizontal {
-              if rl.flex_direction == RowReverse {
-                RowReverse
-              } else {
-                Row
-              }
-            } else if rl.flex_direction == ColumnReverse {
-              ColumnReverse
-            } else {
-              Column
-            },
-            width: if horizontal {
-              Auto
-            } else {
-              Length(inner_w)
-            },
-            height: if horizontal {
-              Length(inner_h)
-            } else {
-              Auto
-            },
-            padding: pad,
-            margin: @Taffy.Edges::zero(),
-            position: Relative,
-          }
-        }
-        None => {
-          let pad = resolve_padding(live.props, safe_insets)
-          let spacing = match live.props.get("spacing") {
-            Some(Spacing(v)) => v
-            _ => 0.0
-          }
-          let align_items : @Taffy.AlignItems = match live.props.get("align") {
-            Some(Align(a)) => map_align(a)
-            _ => Stretch
-          }
-          let justify_content : @Taffy.AlignContent = match
-            live.props.get("justify") {
-            Some(Justify(j)) => map_justify(j)
-            _ => FlexStart
-          }
-          let flex_wrap : @Taffy.FlexWrap = match live.props.get("wrap") {
-            Some(Wrap(w)) => map_wrap(w)
-            _ => NoWrap
-          }
-          {
-            ..@Taffy.LayoutStyle::default(),
-            display: Flex,
-            flex_direction: if horizontal {
-              Row
-            } else {
-              Column
-            },
-            flex_wrap,
-            width: if horizontal {
-              Auto
-            } else {
-              Length(inner_w)
-            },
-            height: if horizontal {
-              Length(inner_h)
-            } else {
-              Auto
-            },
-            padding: pad,
-            gap: spacing,
-            align_items,
-            justify_content,
-          }
-        }
+        } else if rl.flex_direction == ColumnReverse {
+          ColumnReverse
+        } else {
+          Column
+        },
+        width: if horizontal {
+          Auto
+        } else {
+          Length(inner_w)
+        },
+        height: if horizontal {
+          Length(inner_h)
+        } else {
+          Auto
+        },
+        padding: pad,
+        margin: @Taffy.Edges::zero(),
+        position: Relative,
       }
       engine.tree.set_style(sub_lid, doc_style)
       let avail : @Taffy.SizeSpace = if horizontal {
@@ -1819,49 +1530,39 @@ fn[Node] layout_popover_subpass(
             None => None
           }
       }
-      let pop_style : @Taffy.LayoutStyle = match live.resolved_layout {
-        Some(rl) =>
-          {
-            ..rl,
-            display: if rl.display == DisplayNone {
-              Flex
-            } else {
-              rl.display
-            },
-            width: match explicit_w {
-              Some(w) => Length(w)
-              None => Auto
-            },
-            height: match explicit_h {
-              Some(h) => Length(h)
-              None => Auto
-            },
-            margin: @Taffy.Edges::zero(),
-            position: Relative,
-          }
-        None => {
-          let pad = resolve_padding(live.props, safe_insets)
-          let spacing = match live.props.get("spacing") {
-            Some(Spacing(v)) => v
-            _ => 0.0
-          }
-          {
-            ..@Taffy.LayoutStyle::default(),
-            display: Flex,
-            flex_direction: Column,
-            align_items: Stretch,
-            width: match explicit_w {
-              Some(w) => Length(w)
-              None => Auto
-            },
-            height: match explicit_h {
-              Some(h) => Length(h)
-              None => Auto
-            },
-            padding: pad,
-            gap: spacing,
-          }
+      let rl = match live.resolved_layout {
+        Some(s) => s
+        None => fabric_base_layout(live)
+      }
+      let use_safe = live.props.get("titlebar_safe_area") is Some(TitlebarSafeArea(true))
+      let pad : @Taffy.Edges = if use_safe {
+        {
+          top: rl.padding.top + safe_insets.top,
+          right: rl.padding.right + safe_insets.right,
+          bottom: rl.padding.bottom + safe_insets.bottom,
+          left: rl.padding.left + safe_insets.left,
         }
+      } else {
+        rl.padding
+      }
+      let pop_style : @Taffy.LayoutStyle = {
+        ..rl,
+        display: if rl.display == DisplayNone {
+          Flex
+        } else {
+          rl.display
+        },
+        width: match explicit_w {
+          Some(w) => Length(w)
+          None => Auto
+        },
+        height: match explicit_h {
+          Some(h) => Length(h)
+          None => Auto
+        },
+        padding: pad,
+        margin: @Taffy.Edges::zero(),
+        position: Relative,
       }
       engine.tree.set_style(sub_lid, pop_style)
       let avail : @Taffy.SizeSpace = {

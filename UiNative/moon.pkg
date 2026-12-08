@@ -1,11 +1,12 @@
 import {
   "moonbitlang/core/string",
-  "moonbitlang/core/math",
   "opraying/reactive/Reactive",
   "opraying/ui/Ui",
-  "opraying/taffy/TaffyVirtual",
   "opraying/tailwind/TailwindTokens",
+  "opraying/fabric/Fabric",
   "opraying/fabric/FabricStyle",
+  "opraying/motion/MotionCore",
+  "opraying/motion/MotionCurve",
 }
 
 import {

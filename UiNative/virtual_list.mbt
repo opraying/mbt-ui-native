@@ -20,56 +20,27 @@ pub impl Show for VirtualWindow with fn output(self, logger) {
 
 ///|
 /// Compute the visible item range `[start_index, end_index)` and exact top/bottom spacer heights
-/// for variable-height rows using `@TaffyVirtual.Fenwick::from_sizes` (`O(log N)` prefix/find).
+/// for variable-height rows by delegating to the unified Layer 2 Fenwick-backed
+/// `@Fabric.compute_virtual_window` (`O(log N)` prefix/find).
 pub fn compute_virtual_window(
   sizes : ArrayView[Double],
   scroll_y~ : Double,
   viewport_h~ : Double,
   overscan~ : Double = 200.0,
 ) -> VirtualWindow {
-  let n = sizes.length()
-  if n == 0 {
-    return {
-      start_index: 0,
-      end_index: 0,
-      top_spacer: 0.0,
-      bottom_spacer: 0.0,
-      total_height: 0.0,
-    }
+  let w = @Fabric.compute_virtual_window(
+    sizes,
+    scroll_offset=scroll_y,
+    viewport_extent=viewport_h,
+    overscan~,
+  )
+  {
+    start_index: w.start_index,
+    end_index: w.end_index,
+    top_spacer: w.top_spacer,
+    bottom_spacer: w.bottom_spacer,
+    total_height: w.total_height,
   }
-  let fw = @TaffyVirtual.Fenwick::from_sizes(sizes)
-  let total_height = fw.total()
-  let sy = if scroll_y < 0.0 { 0.0 } else { scroll_y }
-  let vh = if viewport_h < 0.0 { 0.0 } else { viewport_h }
-  let os = if overscan < 0.0 { 0.0 } else { overscan }
-  let win_start = (sy - os).max(0.0)
-  let win_end = (sy + vh + os).min(total_height)
-  let raw_start = fw.find(win_start)
-  let start_index = if raw_start < 0 {
-    0
-  } else if raw_start > n {
-    n
-  } else {
-    raw_start
-  }
-  let raw_end = fw.find(win_end)
-  let end_clamped = if raw_end >= n {
-    n
-  } else if fw.prefix(raw_end) < win_end {
-    raw_end + 1
-  } else {
-    raw_end
-  }
-  let end_index = if end_clamped < start_index {
-    start_index
-  } else if end_clamped > n {
-    n
-  } else {
-    end_clamped
-  }
-  let top_spacer = fw.prefix(start_index)
-  let bottom_spacer = (total_height - fw.prefix(end_index)).max(0.0)
-  { start_index, end_index, top_spacer, bottom_spacer, total_height, }
 }
 
 ///|
@@ -99,15 +70,14 @@ pub fn[T, Msg, R] virtual_scroll(
   }
   let sizes : Array[Double] = Array(capacity=n)
   for i in 0..<n {
-    let base_h = item_height(i, items[i]).max(0.0)
-    let gap = if i + 1 < n { sp } else { 0.0 }
-    sizes.push(base_h + gap)
+    sizes.push(item_height(i, items[i]).max(0.0))
   }
-  let win = compute_virtual_window(
+  let win = @Fabric.compute_virtual_window(
     sizes,
-    scroll_y~,
-    viewport_h=viewport_height,
+    scroll_offset=scroll_y,
+    viewport_extent=viewport_height,
     overscan~,
+    gap=sp,
   )
   let visible_count = win.end_index - win.start_index
   let children : Array[@Ui.ViewNode[Msg, R]] = Array(capacity=visible_count + 2)

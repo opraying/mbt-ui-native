@@ -51,6 +51,7 @@ cmd_test() {
     UiNative
     UiNativeReconciler
     UiNativeTesting
+    UiMotionCommon
     UiMotionSampler
     UiUIKit
     UiAndroid
@@ -554,6 +555,7 @@ cmd_verify_isolation() {
       "${REPO_ROOT}/UiAndroid" \
       "${REPO_ROOT}/UiWin32" \
       "${REPO_ROOT}/UiNativeDom" \
+      "${REPO_ROOT}/UiMotionCommon" \
       "${REPO_ROOT}/UiMotionAppKit" \
       "${REPO_ROOT}/UiMotionUIKit" \
       "${REPO_ROOT}/UiMotionDom" \
