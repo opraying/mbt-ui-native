@@ -33,9 +33,11 @@ fn main {
 
 This needs a browser document with an `#app` element. The macOS, iOS, Android, and Windows directories build that same app into a native shell.
 
-## Backends
+## Backends & Motion Bridges
 
 `UiAppKit` is macOS. `UiUIKit` is iOS, iPadOS, and visionOS. `UiGtk` is Linux. `UiAndroid` is Android. `UiWin32` is Windows. `UiNativeDom` is the browser and lets the document do its own layout. `UiNativeTesting` is the headless host.
+
+Compositor-first motion bridges over `opraying/motion` live alongside the hosts: `UiMotionAppKit` (macOS Core Animation + `MotionHost`), `UiMotionUIKit` (iOS/UIKit Core Animation with centered `anchorPoint = (0.5, 0.5)`), `UiMotionDom` (browser WAAPI), and `UiMotionSampler` (zero-FFI `native+js` sampler).
 
 ## License
 

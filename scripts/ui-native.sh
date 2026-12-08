@@ -32,13 +32,13 @@ cmd_check() {
   MBT_TARGET=macos moon check --deny-warn --target native
   if [[ "$(uname -s)" == "Darwin" ]]; then
     local apple_cc="${APPLE_CC:-${REPO_ROOT}/../mbt-objc2/scripts/apple-cc/cc}"
-    echo "==> [check] ios-sim (OBJC2_TARGET=ios-sim MBT_TARGET=ios-sim UiUIKit examples/notebook/ios)"
+    echo "==> [check] ios-sim (OBJC2_TARGET=ios-sim MBT_TARGET=ios-sim UiUIKit UiMotionUIKit examples/notebook/ios)"
     if [[ -x "${apple_cc}" ]]; then
       MOON_CC="${apple_cc}" OBJC2_TARGET=ios-sim MBT_TARGET=ios-sim \
-        moon check --deny-warn --target native UiUIKit examples/notebook/ios --target-dir "${REPO_ROOT}/_build/ios-sim"
+        moon check --deny-warn --target native UiUIKit UiMotionUIKit examples/notebook/ios --target-dir "${REPO_ROOT}/_build/ios-sim"
     else
       OBJC2_TARGET=ios-sim MBT_TARGET=ios-sim \
-        moon check --deny-warn --target native UiUIKit examples/notebook/ios --target-dir "${REPO_ROOT}/_build/ios-sim"
+        moon check --deny-warn --target native UiUIKit UiMotionUIKit examples/notebook/ios --target-dir "${REPO_ROOT}/_build/ios-sim"
     fi
   fi
   echo "==> [check] js (MBT_TARGET=js)"
@@ -51,6 +51,7 @@ cmd_test() {
     UiNative
     UiNativeReconciler
     UiNativeTesting
+    UiMotionSampler
     UiUIKit
     UiAndroid
     UiWin32
@@ -58,7 +59,7 @@ cmd_test() {
   )
   local native_target="macos"
   if [[ "$(uname -s)" == "Darwin" ]]; then
-    native_pkgs+=(UiAppKit)
+    native_pkgs+=(UiAppKit UiMotionAppKit UiMotionUIKit)
     native_target="macos"
   else
     native_pkgs+=(UiGtk)
@@ -553,6 +554,10 @@ cmd_verify_isolation() {
       "${REPO_ROOT}/UiAndroid" \
       "${REPO_ROOT}/UiWin32" \
       "${REPO_ROOT}/UiNativeDom" \
+      "${REPO_ROOT}/UiMotionAppKit" \
+      "${REPO_ROOT}/UiMotionUIKit" \
+      "${REPO_ROOT}/UiMotionDom" \
+      "${REPO_ROOT}/UiMotionSampler" \
       "${REPO_ROOT}/examples" \
       "${REPO_ROOT}/moon.mod" 2>/dev/null; then
     echo "ERROR: JavaScriptCore/JSContext/JSValue import or symbol found in source!" >&2
