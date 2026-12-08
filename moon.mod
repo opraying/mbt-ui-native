@@ -1,6 +1,6 @@
 name = "opraying/ui-native"
 
-version = "0.9.4"
+version = "0.9.5"
 
 repository = "https://github.com/opraying/mbt-ui-native"
 
@@ -40,7 +40,7 @@ import {
   "opraying/tailwind@0.3.7",
   "opraying/fabric@0.5.3",
   "opraying/motion@0.3.4",
-  "opraying/objc2@0.4.0",
+  "opraying/objc2@0.5.0",
   "opraying/linux@0.1.11",
   "opraying/jni@0.1.12",
   "opraying/win32@0.1.17",
