@@ -39,7 +39,7 @@ import {
   "opraying/taffy@0.3.5",
   "opraying/tailwind@0.3.9",
   "opraying/fabric@0.5.5",
-  "opraying/colors@0.3.1",
+  "opraying/colors@0.3.5",
   "opraying/motion@0.3.6",
   "opraying/objc2@0.7.1",
   "opraying/linux@0.1.11",
