@@ -20,7 +20,7 @@ pub fn dpi_scale_px(Double, Double) -> Int32
 
 pub fn measure_text_fallback(String, Double, @UiNative.FontWeight, Double?, Bool) -> (Double, Double)
 
-pub fn[Props, Model, Msg] mount_window(@Winuser.Window, @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, device_hub? : @UiNative.DeviceHub, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph) -> (Win32Surface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg])
+pub fn[Props, Model, Msg] mount_window(@Winuser.Window, @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, device_hub? : @UiNative.DeviceHub, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, setup? : (Win32Surface) -> Unit) -> (Win32Surface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg])
 
 pub fn normalize_win32_vk(UInt32) -> String
 
@@ -67,6 +67,7 @@ pub fn Win32Surface::root_id(Self) -> Int32
 pub fn Win32Surface::scroll_testid(Self, String, Double, Double) -> Bool
 pub fn Win32Surface::select_testid(Self, String, String) -> Bool
 pub fn Win32Surface::set_dark_mode(Self, Bool) -> Bool
+pub fn Win32Surface::set_motion_ops(Self, @UiNativeReconciler.MotionOps[Int32]?) -> Unit
 pub fn Win32Surface::set_num_testid(Self, String, Double) -> Bool
 pub fn Win32Surface::set_share_handler(Self, ((String) -> Bool)?) -> Unit
 pub fn Win32Surface::snapshot_json(Self) -> @json.Json

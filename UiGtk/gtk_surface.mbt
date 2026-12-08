@@ -94,6 +94,7 @@ pub struct GtkSurface {
   priv testids : Map[String, Int32]
   priv custom_views : Map[String, @UiNativeReconciler.CustomViewSpec[Int32]]
   priv mut share_handler : ((String) -> Bool)?
+  priv mut motion_ops : @UiNativeReconciler.MotionOps[Int32]?
   priv mut device_hub : @UiNative.DeviceHub?
   priv resize_subs : Array[@LinuxRuntime.Subscription]
   priv mut closed : Bool
@@ -116,6 +117,16 @@ pub fn GtkSurface::set_share_handler(
   handler : ((String) -> Bool)?,
 ) -> Unit {
   self.share_handler = handler
+}
+
+///|
+/// Install or clear an optional `@UiNativeReconciler.MotionOps[Int32]` capability
+/// table (call inside `mount_window(..., setup=fn(surface) { ... })` before mount).
+pub fn GtkSurface::set_motion_ops(
+  self : GtkSurface,
+  motion : @UiNativeReconciler.MotionOps[Int32]?,
+) -> Unit {
+  self.motion_ops = motion
 }
 
 ///|
@@ -571,6 +582,7 @@ pub fn GtkSurface::new(
     testids: Map([]),
     custom_views: Map([]),
     share_handler: None,
+    motion_ops: None,
     device_hub: None,
     resize_subs: [],
     closed: false,

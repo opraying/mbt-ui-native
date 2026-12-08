@@ -11,7 +11,7 @@ import {
 }
 
 // Values
-pub fn[Props, Model, Msg] mount_window(@Microsoft_UI_Xaml.IWindow, @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, width? : Double, height? : Double, dark? : Bool, initial_url? : String, hydrated_state? : @json.Json, device_hub? : @UiNative.DeviceHub) -> (WinUI3Surface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg]) raise @Win32Runtime.Win32Failure
+pub fn[Props, Model, Msg] mount_window(@Microsoft_UI_Xaml.IWindow, @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, width? : Double, height? : Double, dark? : Bool, initial_url? : String, hydrated_state? : @json.Json, device_hub? : @UiNative.DeviceHub, setup? : (WinUI3Surface) -> Unit) -> (WinUI3Surface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg]) raise @Win32Runtime.Win32Failure
 
 // Errors
 
@@ -23,6 +23,7 @@ pub fn WinUI3Surface::close(Self) -> Unit
 pub fn WinUI3Surface::host_ops(Self) -> @UiNativeReconciler.HostOps[Int32]
 pub fn WinUI3Surface::new(@Microsoft_UI_Xaml.IWindow, width? : Double, height? : Double, dark? : Bool) -> Self raise @Win32Runtime.Win32Failure
 pub fn WinUI3Surface::set_dark_theme(Self, Bool) -> Unit
+pub fn WinUI3Surface::set_motion_ops(Self, @UiNativeReconciler.MotionOps[Int32]?) -> Unit
 pub fn WinUI3Surface::set_viewport_size(Self, Double, Double) -> Unit
 
 // Type aliases

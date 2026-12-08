@@ -17,7 +17,7 @@ extern "C" fn c_scb_set_color(
 extern "C" fn c_tb_set_fw(tb_raw : UInt64, weight : UInt16) -> Unit = "uin_winui3_textblock_set_font_weight"
 
 ///|
-extern "C" fn c_set_event_dispatch(f : FuncRef[(Int) -> Unit]) -> Unit = "uin_winui3_set_event_dispatch"
+extern "C" fn c_set_event_dispatch(f : FuncRef[(Int32) -> Unit]) -> Unit = "uin_winui3_set_event_dispatch"
 
 ///|
 extern "C" fn c_set_frame_dispatch(f : FuncRef[(Double) -> Unit]) -> Unit = "uin_winui3_set_frame_dispatch"
@@ -28,24 +28,24 @@ extern "C" fn c_request_frame() -> Unit = "uin_winui3_request_frame"
 ///|
 extern "C" fn c_subscribe_event(
   iface_raw : UInt64,
-  add_slot : Int,
-  cb_id : Int,
+  add_slot : Int32,
+  cb_id : Int32,
 ) -> Int64 = "uin_winui3_subscribe_event"
 
 ///|
-let event_callbacks : Map[Int, () -> Unit] = Map([])
+let event_callbacks : Map[Int32, () -> Unit] = Map([])
 
 ///|
-let next_event_cb_id : Ref[Int] = { val: 1 }
+let next_event_cb_id : Ref[Int32] = { val: 1, }
 
 ///|
-let event_dispatch_installed : Ref[Bool] = { val: false }
+let event_dispatch_installed : Ref[Bool] = { val: false, }
 
 ///|
 let pending_frame_callbacks : Array[(Double) -> Unit] = []
 
 ///|
-let frame_dispatch_installed : Ref[Bool] = { val: false }
+let frame_dispatch_installed : Ref[Bool] = { val: false, }
 
 ///|
 fn dispatch_winui3_frame(now_ms : Double) -> Unit {
@@ -70,7 +70,7 @@ fn schedule_winui3_frame(cb : (Double) -> Unit) -> Unit {
 }
 
 ///|
-fn dispatch_winui3_event(cb_id : Int) -> Unit {
+fn dispatch_winui3_event(cb_id : Int32) -> Unit {
   match event_callbacks.get(cb_id) {
     Some(cb) => cb()
     None => ()
@@ -86,7 +86,7 @@ fn ensure_event_dispatch() -> Unit {
 }
 
 ///|
-fn register_event_cb(cb : () -> Unit) -> Int {
+fn register_event_cb(cb : () -> Unit) -> Int32 {
   ensure_event_dispatch()
   let id = next_event_cb_id.val
   next_event_cb_id.val = id + 1
@@ -96,35 +96,32 @@ fn register_event_cb(cb : () -> Unit) -> Int {
 
 ///|
 priv enum WinUI3Widget {
-  WContainer(
-    @Microsoft_UI_Xaml_Controls.IBorder,
-    @Win32Runtime.ComPtr
-  ) // outer Border, inner Canvas children IVector
+  WContainer(@Microsoft_UI_Xaml_Controls.IBorder, @Win32Runtime.ComPtr) // outer Border, inner Canvas children IVector
   WScroll(
     @Microsoft_UI_Xaml_Controls.IBorder,
     @Microsoft_UI_Xaml.IFrameworkElement,
-    @Win32Runtime.ComPtr
+    @Win32Runtime.ComPtr,
   ) // outer Border, inner Canvas IFrameworkElement, children IVector
   WDivider(@Microsoft_UI_Xaml_Controls.IBorder)
   WLabel(@Microsoft_UI_Xaml_Controls.ITextBlock)
   WIcon(@Microsoft_UI_Xaml_Controls.ITextBlock)
   WButton(
     @Microsoft_UI_Xaml_Controls.IControl,
-    @Microsoft_UI_Xaml_Controls.IContentControl
+    @Microsoft_UI_Xaml_Controls.IContentControl,
   )
   WMenuButton(
     @Microsoft_UI_Xaml_Controls.IControl,
     @Microsoft_UI_Xaml_Controls.IContentControl,
-    @Microsoft_UI_Xaml_Controls.IButton
+    @Microsoft_UI_Xaml_Controls.IButton,
   )
   WSegmented(
     @Microsoft_UI_Xaml_Controls.IBorder,
     @Win32Runtime.ComPtr,
-    Array[(String, @Win32Runtime.ComPtr)]
+    Array[(String, @Win32Runtime.ComPtr)],
   )
   WCheckbox(
     @Microsoft_UI_Xaml_Controls.IContentControl,
-    @Microsoft_UI_Xaml_Controls_Primitives.IToggleButton
+    @Microsoft_UI_Xaml_Controls_Primitives.IToggleButton,
   )
   WSwitch(@Microsoft_UI_Xaml_Controls.IToggleSwitch)
   WTextBox(@Microsoft_UI_Xaml_Controls.ITextBox)
@@ -162,7 +159,7 @@ priv struct WinUI3Node {
   mut color_tok : @UiNative.ColorToken?
   mut listener : ((@UiNativeReconciler.NativeEvent) -> Unit)?
   mut suppress_echo : Bool
-  event_cb_ids : Array[Int]
+  event_cb_ids : Array[Int32]
 }
 
 ///|
@@ -180,6 +177,7 @@ pub struct WinUI3Surface {
   priv mut viewport_w : Double
   priv mut viewport_h : Double
   priv mut dark : Bool
+  priv mut motion_ops : @UiNativeReconciler.MotionOps[Int32]?
   priv mut closed : Bool
 }
 
@@ -391,9 +389,9 @@ fn make_border_canvas() -> (
 /// Create a `WinUI3Surface` mounted onto `window` with initial viewport size.
 pub fn WinUI3Surface::new(
   window : @Microsoft_UI_Xaml.IWindow,
-  width? : Double = 1180.0,
-  height? : Double = 780.0,
-  dark? : Bool = false,
+  width~ : Double = 1180.0,
+  height~ : Double = 780.0,
+  dark~ : Bool = false,
 ) -> WinUI3Surface raise @Win32Runtime.Win32Failure {
   let canvas_fac = @Roapi.ro_get_activation_factory(
     "Microsoft.UI.Xaml.Controls.Canvas",
@@ -476,10 +474,21 @@ pub fn WinUI3Surface::new(
     viewport_w: width,
     viewport_h: height,
     dark,
+    motion_ops: None,
     closed: false,
   }
   surf.apply_semantic_surface(root_node)
   surf
+}
+
+///|
+/// Install or clear an optional `@UiNativeReconciler.MotionOps[Int32]` capability
+/// table (call inside `mount_window(..., setup=fn(surface) { ... })` before mount).
+pub fn WinUI3Surface::set_motion_ops(
+  self : WinUI3Surface,
+  motion : @UiNativeReconciler.MotionOps[Int32]?,
+) -> Unit {
+  self.motion_ops = motion
 }
 
 ///|
@@ -666,7 +675,7 @@ fn WinUI3Surface::apply_semantic_surface(
       self.make_brush(b'\xFF', b'\xDF', b'\xDF', b'\xE2')
     }
     match br_opt {
-      Some(br) => {
+      Some(br) =>
         if node.kind == Divider {
           border.set_background(br) catch {
             _ => ()
@@ -684,7 +693,6 @@ fn WinUI3Surface::apply_semantic_surface(
             _ => ()
           }
         }
-      }
       None => ()
     }
   } else {

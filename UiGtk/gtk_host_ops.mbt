@@ -197,6 +197,7 @@ pub fn GtkSurface::host_ops(
     },
     set_popover_frame=fn(id, w, h) { self.set_popover_frame(id, w, h) },
     custom_views=self.custom_views,
+    motion?=self.motion_ops,
   )
 }
 
@@ -210,10 +211,15 @@ pub fn[Props, Model, Msg] mount_box(
   initial_url~ : String = "/",
   hydrated_state? : Json,
   device_hub? : @UiNative.DeviceHub,
+  setup? : (GtkSurface) -> Unit,
 ) -> (GtkSurface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg]) {
   let surface = GtkSurface::new(root_box, window?)
   match device_hub {
     Some(hub) => surface.attach_device_hub(hub)
+    None => ()
+  }
+  match setup {
+    Some(f) => f(surface)
     None => ()
   }
   let mounted = @UiNativeReconciler.mount_root(
@@ -238,6 +244,7 @@ pub fn[Props, Model, Msg] mount_window(
   initial_url~ : String = "/",
   hydrated_state? : Json,
   device_hub? : @UiNative.DeviceHub,
+  setup? : (GtkSurface) -> Unit,
 ) -> (GtkSurface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg]) {
   let root_box = @Gtk.Box::new(@Gtk.Orientation::Vertical, 0)
   root_box.set_hexpand(true)
@@ -251,5 +258,6 @@ pub fn[Props, Model, Msg] mount_window(
     initial_url~,
     hydrated_state?,
     device_hub?,
+    setup?,
   )
 }

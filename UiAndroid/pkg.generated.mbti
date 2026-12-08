@@ -30,7 +30,7 @@ pub fn measure_spec_mode(Int32) -> Int32
 
 pub fn measure_spec_size(Int32) -> Int32
 
-pub fn[Props, Model, Msg] mount_activity(@AndroidApp.Activity, @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, device_hub? : @UiNative.DeviceHub, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph) -> (AndroidSurface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg])
+pub fn[Props, Model, Msg] mount_activity(@AndroidApp.Activity, @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, device_hub? : @UiNative.DeviceHub, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, setup? : (AndroidSurface) -> Unit) -> (AndroidSurface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg])
 
 pub fn parse_alert_payload(StringView) -> (String, String)
 
@@ -59,7 +59,7 @@ pub fn AndroidSurface::density(Self) -> Double
 pub fn AndroidSurface::handle_back_pressed(Self) -> Bool
 pub fn AndroidSurface::host_ops(Self) -> @UiNativeReconciler.HostOps[Int32]
 pub fn AndroidSurface::is_dark(Self) -> Bool
-pub fn[Props, Model, Msg] AndroidSurface::mount_activity(@AndroidApp.Activity, @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, device_hub? : @UiNative.DeviceHub, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph) -> (Self, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg])
+pub fn[Props, Model, Msg] AndroidSurface::mount_activity(@AndroidApp.Activity, @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, device_hub? : @UiNative.DeviceHub, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, setup? : (Self) -> Unit) -> (Self, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg])
 pub fn AndroidSurface::new(@AndroidApp.Activity, device_hub? : @UiNative.DeviceHub) -> Self
 pub fn AndroidSurface::node_by_testid(Self, String) -> Int32?
 pub fn AndroidSurface::on_pause(Self) -> Unit
@@ -67,6 +67,7 @@ pub fn AndroidSurface::on_resume(Self) -> Unit
 pub fn AndroidSurface::on_stop(Self) -> Unit
 pub fn AndroidSurface::register_view(Self, @AndroidView.View) -> Int32
 pub fn AndroidSurface::root_id(Self) -> Int32
+pub fn AndroidSurface::set_motion_ops(Self, @UiNativeReconciler.MotionOps[Int32]?) -> Unit
 pub fn AndroidSurface::set_share_handler(Self, ((String) -> Bool)?) -> Unit
 pub fn AndroidSurface::view_of(Self, Int32) -> @AndroidView.View?
 

@@ -274,7 +274,11 @@ test "Host-layout (engine_layout=false) FLIP and matched_geometry delegate to Mo
     view=fn(_ctx, m) {
       let card = @UiNative.with_motion(
         @UiNative.box(
-          class=if m.shifted { "w-[160px] h-[40px]" } else { "w-[100px] h-[40px]" },
+          class=if m.shifted {
+            "w-[160px] h-[40px]"
+          } else {
+            "w-[100px] h-[40px]"
+          },
           testid="card",
           [],
         ),
@@ -375,5 +379,83 @@ test "Host-layout (engine_layout=false) FLIP and matched_geometry delegate to Mo
   assert_true(destroys > destroys_before_hide)
   assert_false(root.has_active_animations())
 
+  root.dispose()
+}
+
+///|
+test "Tailwind ease-* timing functions and transition-layout delegate to MotionOps" {
+  let mut next_id : Int32 = 1
+  let visual_trs : Array[@UiNative.AnimTransition] = []
+  let frame_trs : Array[@UiNative.AnimTransition] = []
+
+  let motion : @UiNativeReconciler.MotionOps[Int32] = @UiNativeReconciler.MotionOps::make(
+    animate_frame=fn(_id, _from, _to, tr) { frame_trs.push(tr) },
+    animate_visuals=fn(_id, _prev, _next, _patch, tr) { visual_trs.push(tr) },
+  )
+
+  let host : @UiNativeReconciler.HostOps[Int32] = @UiNativeReconciler.HostOps::make(
+    root_node=fn() { 0 },
+    create_node=fn(_kind) {
+      let id = next_id
+      next_id += 1
+      id
+    },
+    insert_before=fn(_parent, _child, _before) { () },
+    detach_node=fn(_id) { () },
+    destroy_node=fn(_id) { () },
+    set_prop=fn(_id, _prop) { () },
+    set_listener=fn(_id, _cb) { () },
+    engine_layout=true,
+    viewport_size=fn() { (400.0, 300.0, 1.0) },
+    motion~,
+  )
+
+  let comp : @Ui.UiComp[Unit, Bool, Unit, @Ui.NoEnv] = @Ui.UiComp::make(
+    "TwEaseLayoutSpec",
+    init=fn(ctx) { ctx.set(false) },
+    update=fn(ctx, _msg) { ctx.set(!ctx.model()) },
+    view=fn(_ctx, active) {
+      @UiNative.vstack([
+        @UiNative.box(
+          class=if active {
+            "w-[120px] h-[32px] bg-blue-500 transition-colors duration-200 ease-linear"
+          } else {
+            "w-[120px] h-[32px] bg-slate-200 transition-colors duration-200 ease-linear"
+          },
+          [],
+        ),
+        @UiNative.box(
+          class=if active {
+            "w-[180px] h-[32px] bg-emerald-500 transition-layout duration-300 ease-in-out"
+          } else {
+            "w-[80px] h-[32px] bg-emerald-500 transition-layout duration-300 ease-in-out"
+          },
+          [],
+        ),
+      ])
+    },
+  )
+
+  let root = @UiNativeReconciler.mount_root(host, comp, ())
+  assert_eq(visual_trs.length(), 0)
+  assert_eq(frame_trs.length(), 0)
+
+  root.send(())
+  root.flush()
+
+  assert_eq(visual_trs.length(), 1)
+  match visual_trs[0] {
+    Timing(duration_ms~, easing=Linear, ..) => assert_eq(duration_ms, 200.0)
+    other => fail("expected Timing(200, Linear), got \{other}")
+  }
+  assert_eq(frame_trs.length(), 1)
+  match frame_trs[0] {
+    Timing(duration_ms~, easing=CubicBezier(x1, y1, x2, y2), ..) => {
+      assert_eq(duration_ms, 300.0)
+      assert_true((x1 - 0.4).abs() < 0.05 && y1.abs() < 0.01)
+      assert_true((x2 - 0.2).abs() < 0.05 && (y2 - 1.0).abs() < 0.01)
+    }
+    other => fail("expected Timing(300, ease-in-out bezier), got \{other}")
+  }
   root.dispose()
 }

@@ -79,7 +79,16 @@ fn[Node] resolve_node_frame_transition(
   match view_tr {
     Some(Immediate) => None
     Some(tr) if view_layout => Some(tr)
-    _ =>
+    _ => {
+      match live.committed_visuals {
+        Some(vis) if vis.transition_layout =>
+          match tailwind_visuals_transition(vis) {
+            Some(Immediate) => return None
+            Some(tr) => return Some(tr)
+            None => ()
+          }
+        _ => ()
+      }
       match engine.pending_tx_anim {
         Some(Immediate) => None
         Some(tr) => Some(tr)
@@ -89,6 +98,7 @@ fn[Node] resolve_node_frame_transition(
             _ => None
           }
       }
+    }
   }
 }
 

@@ -7,11 +7,7 @@ priv struct HostFlipState {
 
 ///|
 fn HostFlipState::new() -> HostFlipState {
-  {
-    matched_exits: Map([]),
-    entered_nodes: Map([]),
-    pending_layout_anim: None,
-  }
+  { matched_exits: Map([]), entered_nodes: Map([]), pending_layout_anim: None, }
 }
 
 ///|
@@ -60,7 +56,16 @@ fn[Node] resolve_host_frame_transition(
   match view_tr {
     Some(Immediate) => None
     Some(tr) if view_layout => Some(tr)
-    _ =>
+    _ => {
+      match live.committed_visuals {
+        Some(vis) if vis.transition_layout =>
+          match tailwind_visuals_transition(vis) {
+            Some(Immediate) => return None
+            Some(tr) => return Some(tr)
+            None => ()
+          }
+        _ => ()
+      }
       match pending_tx_anim {
         Some(Immediate) => None
         Some(tr) => Some(tr)
@@ -70,6 +75,7 @@ fn[Node] resolve_host_frame_transition(
             _ => None
           }
       }
+    }
   }
 }
 

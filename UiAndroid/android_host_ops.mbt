@@ -326,7 +326,18 @@ pub fn AndroidSurface::host_ops(
     },
     set_popover_frame=fn(id, w, h) { self.set_popover_frame(id, w, h) },
     custom_views=self.custom_views,
+    motion?=self.motion_ops,
   )
+}
+
+///|
+/// Install or clear an optional `@UiNativeReconciler.MotionOps[Int32]` capability
+/// table (call inside `mount_activity(..., setup=fn(surface) { ... })` before mount).
+pub fn AndroidSurface::set_motion_ops(
+  self : AndroidSurface,
+  motion : @UiNativeReconciler.MotionOps[Int32]?,
+) -> Unit {
+  self.motion_ops = motion
 }
 
 ///|
@@ -341,8 +352,13 @@ pub fn[Props, Model, Msg] AndroidSurface::mount_activity(
   initial_url~ : String = "/",
   hydrated_state? : @json.Json,
   graph? : @Reactive.Graph,
+  setup? : (AndroidSurface) -> Unit,
 ) -> (AndroidSurface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg]) {
   let surface = AndroidSurface::new(activity, device_hub?)
+  match setup {
+    Some(f) => f(surface)
+    None => ()
+  }
   let mounted = @UiNativeReconciler.mount_root(
     surface.host_ops(),
     comp,
@@ -376,6 +392,7 @@ pub fn[Props, Model, Msg] mount_activity(
   initial_url~ : String = "/",
   hydrated_state? : @json.Json,
   graph? : @Reactive.Graph,
+  setup? : (AndroidSurface) -> Unit,
 ) -> (AndroidSurface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg]) {
   AndroidSurface::mount_activity(
     activity,
@@ -385,5 +402,6 @@ pub fn[Props, Model, Msg] mount_activity(
     initial_url~,
     hydrated_state?,
     graph?,
+    setup?,
   )
 }

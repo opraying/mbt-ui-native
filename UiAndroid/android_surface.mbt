@@ -129,6 +129,7 @@ pub struct AndroidSurface {
   priv mut device_hub : @UiNative.DeviceHub?
   priv env_listeners : Array[(Bool, Bool, @UiNative.Insets) -> Unit]
   priv mut share_handler : ((String) -> Bool)?
+  priv mut motion_ops : @UiNativeReconciler.MotionOps[Int32]?
   priv mut relayout_cb : (() -> Unit)?
   priv mut back_callback : @AndroidWindow.OnBackInvokedCallback?
   priv mut closed : Bool
@@ -347,6 +348,7 @@ pub fn AndroidSurface::new(
       device_hub,
       env_listeners: [],
       share_handler: None,
+      motion_ops: None,
       relayout_cb: None,
       back_callback: None,
       closed: false,
@@ -491,7 +493,9 @@ fn AndroidSurface::attach_system_listeners(self : AndroidSurface) -> Unit {
       let h_px = (bottom - top - v.padding_top() - v.padding_bottom()).max(0)
       let old_w = old_right - old_left
       let old_h = old_bottom - old_top
-      if w_px > 0 && h_px > 0 && (right - left != old_w || bottom - top != old_h) {
+      if w_px > 0 &&
+        h_px > 0 &&
+        (right - left != old_w || bottom - top != old_h) {
         let vw = px_to_dp(w_px, self.density)
         let vh = px_to_dp(h_px, self.density)
         match self.device_hub {

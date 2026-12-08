@@ -9,7 +9,11 @@ fn WinUI3Surface::create_node(
   let id = self.next_id
   self.next_id = id + 1
   let built : Result[
-    (WinUI3Widget, @Microsoft_UI_Xaml.IUIElement, @Microsoft_UI_Xaml.IFrameworkElement),
+    (
+      WinUI3Widget,
+      @Microsoft_UI_Xaml.IUIElement,
+      @Microsoft_UI_Xaml.IFrameworkElement,
+    ),
     @Win32Runtime.Win32Failure,
   ] = try {
     match kind {
@@ -114,7 +118,7 @@ fn WinUI3Surface::create_node(
         let cc = @Microsoft_UI_Xaml_Controls.IContentControl::query(raw)
         let bb = @Microsoft_UI_Xaml_Controls_Primitives.IButtonBase::query(raw)
         ctrl.set_font_size(13.0)
-        ctrl.set_padding({ left: 8.0, top: 3.0, right: 8.0, bottom: 3.0 })
+        ctrl.set_padding({ left: 8.0, top: 3.0, right: 8.0, bottom: 3.0, })
         let cb_id = register_event_cb(fn() {
           self.emit_event(id, @UiNativeReconciler.NativeEvent::Press)
         })
@@ -135,7 +139,7 @@ fn WinUI3Surface::create_node(
         let cc = @Microsoft_UI_Xaml_Controls.IContentControl::query(raw)
         let btn = @Microsoft_UI_Xaml_Controls.IButton::query(raw)
         ctrl.set_font_size(13.0)
-        ctrl.set_padding({ left: 6.0, top: 2.0, right: 6.0, bottom: 2.0 })
+        ctrl.set_padding({ left: 6.0, top: 2.0, right: 6.0, bottom: 2.0, })
         Ok(
           (
             WMenuButton(ctrl, cc, btn),
@@ -506,7 +510,7 @@ fn WinUI3Surface::sync_segmented(
         try {
           let ctrl = @Microsoft_UI_Xaml_Controls.IControl::query(raw)
           ctrl.set_font_size(12.0)
-          ctrl.set_padding({ left: 10.0, top: 4.0, right: 10.0, bottom: 4.0 })
+          ctrl.set_padding({ left: 10.0, top: 4.0, right: 10.0, bottom: 4.0, })
           ctrl.set_corner_radius({
             top_left: 6.0,
             top_right: 6.0,
@@ -618,7 +622,7 @@ fn WinUI3Surface::sync_button_content(
   cc : @Microsoft_UI_Xaml_Controls.IContentControl,
 ) -> Unit {
   if !node.symbol.is_empty() && node.title.is_empty() {
-    ctrl.set_padding({ left: 5.0, top: 2.0, right: 5.0, bottom: 2.0 }) catch {
+    ctrl.set_padding({ left: 5.0, top: 2.0, right: 5.0, bottom: 2.0, }) catch {
       _ => ()
     }
     let (glyph, fb) = @UiWin32.sf_symbol_to_segoe_pair(node.symbol)
@@ -645,7 +649,7 @@ fn WinUI3Surface::sync_button_content(
     }
     return
   }
-  ctrl.set_padding({ left: 10.0, top: 4.0, right: 10.0, bottom: 4.0 }) catch {
+  ctrl.set_padding({ left: 10.0, top: 4.0, right: 10.0, bottom: 4.0, }) catch {
     _ => ()
   }
   if !node.symbol.is_empty() && !node.title.is_empty() {
@@ -690,7 +694,7 @@ fn WinUI3Surface::sync_button_content(
           lb_fe.set_vertical_alignment(
             @Microsoft_UI_Xaml.VerticalAlignment::Center,
           )
-          lb_fe.set_margin({ left: 0.0, top: -1.0, right: 0.0, bottom: 0.0 })
+          lb_fe.set_margin({ left: 0.0, top: -1.0, right: 0.0, bottom: 0.0, })
           @Microsoft_UI_Xaml.ivector_append(
             kids,
             @Microsoft_UI_Xaml.IUIElement::query(ic_raw).as_com(),
@@ -1175,11 +1179,7 @@ pub fn WinUI3Surface::host_ops(
         _ => ()
       }
     },
-    schedule_flush=fn(flush_cb) {
-      if !self.closed {
-        flush_cb()
-      }
-    },
+    schedule_flush=fn(flush_cb) { if !self.closed { flush_cb() } },
     schedule_frame=fn(frame_cb) {
       if !self.closed {
         schedule_winui3_frame(frame_cb)
@@ -1198,6 +1198,7 @@ pub fn WinUI3Surface::host_ops(
     set_scroll_offset=fn(_id, _x, _y) { () },
     bring_to_front=fn(p, c) { self.insert_before(p, c, None) },
     set_popover_frame=fn(_id, _w, _h) { () },
+    motion?=self.motion_ops,
   )
 }
 
@@ -1207,17 +1208,19 @@ pub fn[Props, Model, Msg] mount_window(
   window : @Microsoft_UI_Xaml.IWindow,
   comp : @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv],
   props : Props,
-  width? : Double = 1180.0,
-  height? : Double = 780.0,
-  dark? : Bool = false,
+  width~ : Double = 1180.0,
+  height~ : Double = 780.0,
+  dark~ : Bool = false,
   initial_url~ : String = "/",
   hydrated_state? : Json,
   device_hub? : @UiNative.DeviceHub,
-) -> (
-  WinUI3Surface,
-  @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg],
-) raise @Win32Runtime.Win32Failure {
+  setup? : (WinUI3Surface) -> Unit,
+) -> (WinUI3Surface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg]) raise @Win32Runtime.Win32Failure {
   let surface = WinUI3Surface::new(window, width~, height~, dark~)
+  match setup {
+    Some(f) => f(surface)
+    None => ()
+  }
   let mounted = @UiNativeReconciler.mount_root(
     surface.host_ops(),
     comp,

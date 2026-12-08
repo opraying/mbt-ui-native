@@ -35,6 +35,7 @@ pub struct Win32Surface {
   priv mut device_hub : @UiNative.DeviceHub?
   priv env_listeners : Array[(Bool, Bool) -> Unit]
   priv mut share_handler : ((String) -> Bool)?
+  priv mut motion_ops : @UiNativeReconciler.MotionOps[Int32]?
   priv mut relayout_cb : (() -> Unit)?
   priv mut last_clipboard : String
   priv mut last_shared : String
@@ -102,6 +103,7 @@ pub fn Win32Surface::new(
     device_hub,
     env_listeners: [],
     share_handler: None,
+    motion_ops: None,
     relayout_cb: None,
     last_clipboard: "",
     last_shared: "",
@@ -127,6 +129,16 @@ pub fn Win32Surface::window(self : Win32Surface) -> @Winuser.Window {
 pub fn Win32Surface::root_id(self : Win32Surface) -> Int32 {
   ignore(self)
   0
+}
+
+///|
+/// Install or clear an optional `@UiNativeReconciler.MotionOps[Int32]` capability
+/// table (call inside `mount_window(..., setup=fn(surface) { ... })` before mount).
+pub fn Win32Surface::set_motion_ops(
+  self : Win32Surface,
+  motion : @UiNativeReconciler.MotionOps[Int32]?,
+) -> Unit {
+  self.motion_ops = motion
 }
 
 ///|

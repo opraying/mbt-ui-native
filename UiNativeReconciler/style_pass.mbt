@@ -127,7 +127,13 @@ fn tailwind_visuals_transition(
       }
     None => {
       let dur = if spec.duration_ms > 0.0 { spec.duration_ms } else { 150.0 }
-      Some(Timing(duration_ms=dur, easing=EaseOut, delay_ms~))
+      let easing : @UiNative.Easing = match
+        @FabricStyle.TimingFn::parse(vis.transition_timing) {
+        Linear => Linear
+        Bezier(x1, y1, x2, y2) => CubicBezier(x1, y1, x2, y2)
+        Default => EaseOut
+      }
+      Some(Timing(duration_ms=dur, easing~, delay_ms~))
     }
   }
 }

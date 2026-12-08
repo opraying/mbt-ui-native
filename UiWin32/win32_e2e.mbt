@@ -342,6 +342,7 @@ pub fn Win32Surface::host_ops(
     apply_visuals=fn(id, vis, patch) { self.apply_visuals(id, vis, patch) },
     set_tracked_states=fn(id, mask) { self.set_tracked_states(id, mask) },
     custom_views=self.custom_views,
+    motion?=self.motion_ops,
   )
 }
 
@@ -355,8 +356,13 @@ pub fn[Props, Model, Msg] mount_window(
   initial_url~ : String = "/",
   hydrated_state? : Json,
   graph? : @Reactive.Graph,
+  setup? : (Win32Surface) -> Unit,
 ) -> (Win32Surface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg]) {
   let surface = Win32Surface::new(window, device_hub?)
+  match setup {
+    Some(f) => f(surface)
+    None => ()
+  }
   let mounted = @UiNativeReconciler.mount_root(
     surface.host_ops(),
     comp,
