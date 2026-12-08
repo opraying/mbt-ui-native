@@ -326,91 +326,118 @@ fn configure_uibutton_style(
     surface.apply_node_chrome(node)
   }
   let sz = if node.font_size > 0.0 { node.font_size } else { 13.0 }
-  match btn.title_label() {
-    Some(lbl) =>
-      lbl.set_font(
-        if is_filled {
-          @UIKit.UIFont::system_font_of_size_weight(sz, 0.30)
-        } else {
-          @UIKit.UIFont::system_font_of_size(sz)
-        },
-      )
-    None => ()
-  }
-  if !node.button_symbol.is_empty() {
-    match system_symbol_image(node.button_symbol, point_size=sz) {
-      Some(img) => btn.set_image(image=img, for_state=normal)
-      None => ()
-    }
+  let font = if is_filled {
+    @UIKit.UIFont::system_font_of_size_weight(sz, 0.30)
   } else {
-    btn.set_image(for_state=normal)
+    @UIKit.UIFont::system_font_of_size(sz)
   }
-  if !node.button_title.is_empty() && !node.button_symbol.is_empty() {
-    set_button_insets(
-      btn,
-      content=@UIKit.UIEdgeInsets::new(4.0, 10.0, 4.0, 15.0),
-      title=@UIKit.UIEdgeInsets::new(0.0, 5.0, 0.0, -5.0),
-    )
-  } else if node.button_title.is_empty() && !node.button_symbol.is_empty() {
-    set_button_insets(
-      btn,
-      content=@UIKit.UIEdgeInsets::new(4.0, 4.0, 4.0, 4.0),
-      title=@UIKit.UIEdgeInsets::new(0.0, 0.0, 0.0, 0.0),
-    )
+  let image = if node.button_symbol.is_empty() {
+    None
+  } else {
+    system_symbol_image(node.button_symbol, point_size=sz)
+  }
+  let has_title = !node.button_title.is_empty()
+  let insets = if has_title && image is Some(_) {
+    @UIKit.NSDirectionalEdgeInsets::new(4.0, 10.0, 4.0, 10.0)
+  } else if !has_title && image is Some(_) {
+    @UIKit.NSDirectionalEdgeInsets::new(4.0, 4.0, 4.0, 4.0)
   } else if variant == "plain" || variant == "ghost" || variant == "borderless" {
-    set_button_insets(
-      btn,
-      content=@UIKit.UIEdgeInsets::new(3.0, 6.0, 3.0, 6.0),
-      title=@UIKit.UIEdgeInsets::new(0.0, 0.0, 0.0, 0.0),
-    )
+    @UIKit.NSDirectionalEdgeInsets::new(3.0, 6.0, 3.0, 6.0)
   } else {
-    set_button_insets(
-      btn,
-      content=@UIKit.UIEdgeInsets::new(5.0, 11.0, 5.0, 11.0),
-      title=@UIKit.UIEdgeInsets::new(0.0, 0.0, 0.0, 0.0),
-    )
+    @UIKit.NSDirectionalEdgeInsets::new(5.0, 11.0, 5.0, 11.0)
   }
+  apply_button_configuration(
+    btn,
+    title=node.button_title,
+    font~,
+    color=fg,
+    image~,
+    insets~,
+    image_padding=5.0,
+    symbol_point_size=sz,
+  )
 }
 
 ///|
-/// `contentEdgeInsets` / `titleEdgeInsets` (deprecated in iOS 15). These
-/// buttons are styled through `setTitle`/`titleLabel`, not
-/// `UIButtonConfiguration`, so the insets still apply; moving to a
-/// configuration changes fonts and colors and needs visual QA first.
-#warnings("-deprecated")
-fn set_button_insets(
+/// Style a `UIButton` through `UIButtonConfiguration` (iOS 15+): plain
+/// style (no configuration background, so the view's background color and
+/// chrome still show), `contentInsets`, `imagePadding` between symbol and
+/// title, and the title font / color through
+/// `titleTextAttributesTransformer` (a configured button ignores
+/// `titleLabel.font` and the deprecated edge-inset properties).
+/// `image_color` tints the symbol separately from the title.
+fn apply_button_configuration(
   btn : @UIKit.UIButton,
-  content~ : @UIKit.UIEdgeInsets,
-  title~ : @UIKit.UIEdgeInsets,
+  title~ : String,
+  font~ : @UIKit.UIFont,
+  color~ : @UIKit.UIColor,
+  image~ : @UIKit.UIImage?,
+  insets~ : @UIKit.NSDirectionalEdgeInsets,
+  image_padding~ : Double = 0.0,
+  image_color? : @UIKit.UIColor,
+  symbol_point_size? : Double,
 ) -> Unit {
-  btn.set_content_edge_insets(content)
-  btn.set_title_edge_insets(title)
+  let cfg = @UIKit.UIButtonConfiguration::plain_button_configuration()
+  // A configured button sizes SF Symbols from this, not from the image.
+  match symbol_point_size {
+    Some(pt) if pt > 0.0 =>
+      cfg.set_preferred_symbol_configuration_for_image(
+        Some(
+          @UIKit.UIImageSymbolConfiguration::configuration_with_point_size(pt),
+        ),
+      )
+    _ => ()
+  }
+  cfg.set_title(
+    if title.is_empty() {
+      None
+    } else {
+      Some(@Foundation.NSString::of(title))
+    },
+  )
+  cfg.set_image(image)
+  cfg.set_image_padding(image_padding)
+  cfg.set_content_insets(insets)
+  cfg.set_base_foreground_color(Some(color))
+  match image_color {
+    Some(c) => cfg.set_image_color_transformer(fn(_) { c })
+    None => ()
+  }
+  let font_key = @Foundation.NSString::of(
+    @UIKit.ns_font_attribute_name().unwrap_or("NSFont"),
+  ).as_nsobject()
+  let color_key = @Foundation.NSString::of(
+    @UIKit.ns_foreground_color_attribute_name().unwrap_or("NSColor"),
+  ).as_nsobject()
+  cfg.set_title_text_attributes_transformer(fn(_) {
+    @Foundation.NSDictionary::from_objects([font_key, color_key], [
+      font.as_nsobject(),
+      color.as_nsobject(),
+    ])
+  })
+  btn.set_configuration(Some(cfg))
 }
 
 ///|
 fn configure_checkbox_visual(node : UIKitNode, btn : @UIKit.UIButton) -> Unit {
-  let normal = @UIKit.UIControlState::normal()
   let sym = if node.checked { "checkmark.square.fill" } else { "square" }
   let sz = if node.font_size > 0.0 { node.font_size } else { 15.0 }
-  match system_symbol_image(sym, point_size=sz) {
-    Some(img) => btn.set_image(image=img, for_state=normal)
-    None => ()
-  }
   let tint = if node.checked {
     @UIKit.UIColor::system_blue_color()
   } else {
     @UIKit.UIColor::secondary_label_color()
   }
-  btn.set_tint_color(tint)
-  btn.set_title_color(color=resolve_uicolor(node.color), for_state=normal)
-  match btn.title_label() {
-    Some(lbl) => lbl.set_font(@UIKit.UIFont::system_font_of_size(sz))
-    None => ()
-  }
-  set_button_insets(
+  apply_button_configuration(
     btn,
-    content=@UIKit.UIEdgeInsets::new(2.0, 2.0, 2.0, 6.0),
-    title=@UIKit.UIEdgeInsets::new(0.0, 6.0, 0.0, -6.0),
+    title=node.button_title,
+    font=@UIKit.UIFont::system_font_of_size(sz),
+    color=resolve_uicolor(node.color),
+    image=system_symbol_image(sym, point_size=sz * 0.8),
+    insets=@UIKit.NSDirectionalEdgeInsets::new(2.0, 2.0, 2.0, 0.0),
+    image_padding=6.0,
+    image_color=tint,
+    // The legacy button squeezed the symbol into its row (about 0.8x).
+    symbol_point_size=sz * 0.8,
   )
 }
 
