@@ -20,7 +20,7 @@ pub(all) struct MotionStats {
 }
 
 ///|
-pub impl Show for MotionStats with output(self, logger) {
+pub impl Show for MotionStats with fn output(self, logger) {
   logger.write_string(
     "MotionStats(frame=\{self.frame_anims}, visual=\{self.visual_anims}, enter=\{self.enter_anims}, retire=\{self.retire_anims})",
   )

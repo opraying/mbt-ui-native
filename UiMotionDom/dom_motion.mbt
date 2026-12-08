@@ -18,7 +18,7 @@ pub(all) struct DomMotionStats {
 }
 
 ///|
-pub impl Show for DomMotionStats with output(self, logger) {
+pub impl Show for DomMotionStats with fn output(self, logger) {
   logger.write_string(
     "DomMotionStats(frame=\{self.frame_anims}, visual=\{self.visual_anims}, enter=\{self.enter_anims}, retire=\{self.retire_anims})",
   )
@@ -219,7 +219,7 @@ pub fn DomMotion::motion_ops(
       }
       self.retire_anims += 1
       self.lock_retiring_element(node_id)
-      let invoked : Ref[Bool] = { val: false }
+      let invoked : Ref[Bool] = { val: false, }
       let accepted = self.backend.retire(node_id, changes, fn() {
         if !invoked.val {
           invoked.val = true

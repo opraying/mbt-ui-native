@@ -88,7 +88,7 @@ fn main {
       }
     }
   }
-  let dm_ref : Ref[@UiMotionDom.DomMotion?] = { val: None }
+  let dm_ref : Ref[@UiMotionDom.DomMotion?] = { val: None, }
   let app_mode = read_query_app()
   if app_mode == "notebook" {
     let (_surface, root) = @UiNativeDom.mount(
@@ -104,7 +104,7 @@ fn main {
       match dm_ref.val {
         Some(dm) => dm.stats()
         None =>
-          { frame_anims: 0, visual_anims: 0, enter_anims: 0, retire_anims: 0 }
+          { frame_anims: 0, visual_anims: 0, enter_anims: 0, retire_anims: 0, }
       }
     }
     let on_slow_mo = fn(slow : Bool) {

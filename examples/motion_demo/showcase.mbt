@@ -126,43 +126,45 @@ fn studio_view(
 
   // Top navigation bar with matched_geometry pill + Slow-Mo toggle + telemetry badge
   let scene_names = [
-    "Controls & Inspector",
-    "Dynamic List & FLIP",
-    "Sheets & Toasts",
+    "Controls & Inspector", "Dynamic List & FLIP", "Sheets & Toasts",
   ]
-  let main_tabs = @UiNative.hstack(spacing=6.0, align=Center, [
-    for idx, name in scene_names => {
-      let i = idx.to_int()
-      let is_active = m.scene == i
-      let slot_kids : Array[@Ui.ViewNode[StudioMsg, @Ui.NoEnv]] = if is_active {
-        [
-          @UiNative.with_matched_geometry(
-            @UiNative.box(
-              class="bg-blue-500 rounded-lg px-3 py-1",
-              key="studio-tab-pill-\{i}",
-              testid="studio-tab-pill",
-              [@UiNative.label(name, font_size=13.0, weight=Medium)],
+  let main_tabs = @UiNative.hstack(
+    spacing=6.0,
+    align=Center,
+    [
+      for idx, name in scene_names => {
+        let i = idx.to_int()
+        let is_active = m.scene == i
+        let slot_kids : Array[@Ui.ViewNode[StudioMsg, @Ui.NoEnv]] = if is_active {
+          [
+            @UiNative.with_matched_geometry(
+              @UiNative.box(
+                class="bg-blue-500 rounded-lg px-3 py-1",
+                key="studio-tab-pill-\{i}",
+                testid="studio-tab-pill",
+                [@UiNative.label(name, font_size=13.0, weight=Medium)],
+              ),
+              "studio-main-tab",
+              transition=tab_tr,
             ),
-            "studio-main-tab",
-            transition=tab_tr,
-          ),
-        ]
-      } else {
-        [
-          @UiNative.box(
-            class="bg-slate-200 rounded-lg px-3 py-1",
-            key="studio-tab-idle-\{i}",
-            [@UiNative.label(name, font_size=13.0, color=Secondary)],
-          ),
-        ]
+          ]
+        } else {
+          [
+            @UiNative.box(
+              class="bg-slate-200 rounded-lg px-3 py-1",
+              key="studio-tab-idle-\{i}",
+              [@UiNative.label(name, font_size=13.0, color=Secondary)],
+            ),
+          ]
+        }
+        @UiNative.pressable(
+          on_press=SelectScene(i),
+          testid="studio-tab-\{i}",
+          slot_kids,
+        )
       }
-      @UiNative.pressable(
-        on_press=SelectScene(i),
-        testid="studio-tab-\{i}",
-        slot_kids,
-      )
-    }
-  ])
+    ],
+  )
 
   let slow_btn = @UiNative.pressable(
     on_press=ToggleSlowMo,
@@ -273,7 +275,11 @@ fn studio_view(
                   ),
                   @UiNative.spacer(grow=true),
                   @UiNative.label(
-                    if m.insp_a_open { "Expanded" } else { "Click to expand" },
+                    if m.insp_a_open {
+                      "Expanded"
+                    } else {
+                      "Click to expand"
+                    },
                     font_size=12.0,
                     color=Secondary,
                   ),
@@ -290,17 +296,13 @@ fn studio_view(
       let insp_b_extra : Array[@Ui.ViewNode[StudioMsg, @Ui.NoEnv]] = if m.insp_b_open {
         [
           @UiNative.with_presence(
-            @UiNative.vstack(
-              spacing=6.0,
-              key="insp-b-detail",
-              [
-                @UiNative.label(
-                  "All concurrent additive residuals > 2 fold automatically into 1 FromPresentation.",
-                  font_size=12.0,
-                  color=Secondary,
-                ),
-              ],
-            ),
+            @UiNative.vstack(spacing=6.0, key="insp-b-detail", [
+              @UiNative.label(
+                "All concurrent additive residuals > 2 fold automatically into 1 FromPresentation.",
+                font_size=12.0,
+                color=Secondary,
+              ),
+            ]),
             enter=Fade,
             exit=Fade,
             transition=exit_tr,
@@ -332,7 +334,11 @@ fn studio_view(
                   ),
                   @UiNative.spacer(grow=true),
                   @UiNative.label(
-                    if m.insp_b_open { "Expanded" } else { "Click to expand" },
+                    if m.insp_b_open {
+                      "Expanded"
+                    } else {
+                      "Click to expand"
+                    },
                     font_size=12.0,
                     color=Secondary,
                   ),
@@ -348,10 +354,8 @@ fn studio_view(
 
       // Accent swatch picker + animated preview card
       let swatch_classes = [
-        "bg-blue-500 rounded-full w-[28px] h-[28px]",
-        "bg-indigo-500 rounded-full w-[28px] h-[28px]",
-        "bg-emerald-600 rounded-full w-[28px] h-[28px]",
-        "bg-amber-500 rounded-full w-[28px] h-[28px]",
+        "bg-blue-500 rounded-full w-[28px] h-[28px]", "bg-indigo-500 rounded-full w-[28px] h-[28px]",
+        "bg-emerald-600 rounded-full w-[28px] h-[28px]", "bg-amber-500 rounded-full w-[28px] h-[28px]",
       ]
       let swatch_nodes : Array[@Ui.ViewNode[StudioMsg, @Ui.NoEnv]] = [
         @UiNative.label("Accent:", font_size=12.0, weight=Medium),
@@ -411,7 +415,11 @@ fn studio_view(
               [
                 @UiNative.hstack(align=Center, [
                   @UiNative.vstack(spacing=2.0, align=Start, [
-                    @UiNative.label("Notifications", font_size=13.0, weight=Medium),
+                    @UiNative.label(
+                      "Notifications",
+                      font_size=13.0,
+                      weight=Medium,
+                    ),
                     @UiNative.label(
                       "Vector MotionView switch",
                       font_size=11.0,
@@ -448,7 +456,11 @@ fn studio_view(
                 @UiNative.spacer(width=44.0, height=44.0)
               },
               @UiNative.label(
-                if m.saves > 0 { "Saved (\{m.saves})" } else { "Ready to save" },
+                if m.saves > 0 {
+                  "Saved (\{m.saves})"
+                } else {
+                  "Ready to save"
+                },
                 font_size=12.0,
                 color=Secondary,
               ),
@@ -466,10 +478,7 @@ fn studio_view(
 
       @UiNative.hstack(spacing=16.0, align=Start, [
         @UiNative.vstack(spacing=12.0, grow=true, align=Stretch, [
-          insp_a,
-          insp_b,
-          swatches,
-          accent_preview,
+          insp_a, insp_b, swatches, accent_preview,
         ]),
         @UiNative.vstack(width=300.0, spacing=12.0, align=Stretch, [
           vector_panel,
@@ -558,7 +567,11 @@ fn studio_view(
                     ]),
                     @UiNative.spacer(grow=true),
                     @UiNative.button(
-                      if t.pinned { "Unpin" } else { "Pin" },
+                      if t.pinned {
+                        "Unpin"
+                      } else {
+                        "Pin"
+                      },
                       on_press=TogglePinTask(tid),
                       testid="studio-pin-\{tid}",
                     ),
@@ -589,7 +602,11 @@ fn studio_view(
       // Scene 3: Sheets & Toasts
       let controls = @UiNative.hstack(spacing=10.0, align=Center, [
         @UiNative.button(
-          if m.sheet_open { "Close Inspector Sheet" } else { "Open Inspector Sheet" },
+          if m.sheet_open {
+            "Close Inspector Sheet"
+          } else {
+            "Open Inspector Sheet"
+          },
           on_press=ToggleSheet,
           variant="accent",
           testid="studio-sheet-btn",
@@ -689,11 +706,15 @@ fn studio_view(
         )
       }
 
-      @UiNative.vstack(spacing=12.0, align=Stretch, [
-        controls,
-        ..sheet_area,
-        @UiNative.vstack(spacing=8.0, align=Stretch, toast_nodes),
-      ])
+      @UiNative.vstack(
+        spacing=12.0,
+        align=Stretch,
+        [
+          controls,
+          ..sheet_area,
+          @UiNative.vstack(spacing=8.0, align=Stretch, toast_nodes),
+        ],
+      )
     }
   }
 
@@ -735,21 +756,21 @@ fn showcase_app(
     update=fn(ctx, msg) {
       let m = ctx.model()
       match msg {
-        SelectScene(i) => ctx.set({ ..m, scene: i })
+        SelectScene(i) => ctx.set({ ..m, scene: i, })
         ToggleSlowMo => {
           let next = !m.slow_mo
           on_slow_mo(next)
-          ctx.set({ ..m, slow_mo: next })
+          ctx.set({ ..m, slow_mo: next, })
         }
-        ToggleInspA => ctx.set({ ..m, insp_a_open: !m.insp_a_open })
-        ToggleInspB => ctx.set({ ..m, insp_b_open: !m.insp_b_open })
-        SetAccent(a) => ctx.set({ ..m, accent: a })
-        ToggleStudioNotif => ctx.set({ ..m, notifications: !m.notifications })
+        ToggleInspA => ctx.set({ ..m, insp_a_open: !m.insp_a_open, })
+        ToggleInspB => ctx.set({ ..m, insp_b_open: !m.insp_b_open, })
+        SetAccent(a) => ctx.set({ ..m, accent: a, })
+        ToggleStudioNotif => ctx.set({ ..m, notifications: !m.notifications, })
         StudioSave => {
           m.badge_ctl.restart()
-          ctx.set({ ..m, saves: m.saves + 1 })
+          ctx.set({ ..m, saves: m.saves + 1, })
         }
-        SetListFilter(f) => ctx.set({ ..m, list_filter: f })
+        SetListFilter(f) => ctx.set({ ..m, list_filter: f, })
         AddTask => {
           let id = m.next_task_id
           let next_tasks = m.tasks.copy()
@@ -759,23 +780,23 @@ fn showcase_app(
             subtitle: "Inserted at top — siblings glide smoothly",
             pinned: false,
           })
-          ctx.set({ ..m, tasks: next_tasks, next_task_id: id + 1 })
+          ctx.set({ ..m, tasks: next_tasks, next_task_id: id + 1, })
         }
         TogglePinTask(tid) => {
           let next_tasks = m.tasks.map(fn(t) {
             if t.id == tid {
-              { ..t, pinned: !t.pinned }
+              { ..t, pinned: !t.pinned, }
             } else {
               t
             }
           })
-          ctx.set({ ..m, tasks: next_tasks })
+          ctx.set({ ..m, tasks: next_tasks, })
         }
         RemoveTask(tid) => {
           let next_tasks = m.tasks.filter(fn(t) { t.id != tid })
-          ctx.set({ ..m, tasks: next_tasks })
+          ctx.set({ ..m, tasks: next_tasks, })
         }
-        ToggleSheet => ctx.set({ ..m, sheet_open: !m.sheet_open })
+        ToggleSheet => ctx.set({ ..m, sheet_open: !m.sheet_open, })
         PushToast => {
           let id = m.next_toast_id
           let next_toasts = m.toasts.copy()
@@ -787,14 +808,14 @@ fn showcase_app(
           while next_toasts.length() > 4 {
             ignore(next_toasts.pop())
           }
-          ctx.set({ ..m, toasts: next_toasts, next_toast_id: id + 1 })
+          ctx.set({ ..m, toasts: next_toasts, next_toast_id: id + 1, })
         }
         DismissTopToast => {
           let next_toasts = m.toasts.copy()
           if !next_toasts.is_empty() {
             ignore(next_toasts.remove(0))
           }
-          ctx.set({ ..m, toasts: next_toasts })
+          ctx.set({ ..m, toasts: next_toasts, })
         }
       }
     },
@@ -819,12 +840,13 @@ fn verify_showcase() -> Int32 {
   window.set_alpha_value(0.0)
   window.order_back()
   defer window.close()
-  let ui_motion_ref : Ref[@UiMotionAppKit.AppKitMotion?] = { val: None }
-  let host_ref : Ref[@UiMotionAppKit.MotionHost?] = { val: None }
+  let ui_motion_ref : Ref[@UiMotionAppKit.AppKitMotion?] = { val: None, }
+  let host_ref : Ref[@UiMotionAppKit.MotionHost?] = { val: None, }
   let stats_fn = fn() -> @UiMotionAppKit.MotionStats {
     match ui_motion_ref.val {
       Some(m) => m.stats()
-      None => { frame_anims: 0, visual_anims: 0, enter_anims: 0, retire_anims: 0 }
+      None =>
+        { frame_anims: 0, visual_anims: 0, enter_anims: 0, retire_anims: 0, }
     }
   }
   let (surface, root) = @UiAppKit.mount_window(
@@ -844,7 +866,9 @@ fn verify_showcase() -> Int32 {
   root.flush()
   root.relayout()
   if root.has_active_animations() {
-    println("verify-showcase FAIL: non-zero active main-thread animations on mount")
+    println(
+      "verify-showcase FAIL: non-zero active main-thread animations on mount",
+    )
     return 1
   }
 
@@ -898,7 +922,9 @@ fn verify_showcase() -> Int32 {
   root.relayout()
   @QuartzCore.CATransaction::flush()
   if root.has_active_animations() {
-    println("verify-showcase FAIL: main-thread animations active during task retire")
+    println(
+      "verify-showcase FAIL: main-thread animations active during task retire",
+    )
     return 1
   }
 
@@ -924,7 +950,9 @@ fn verify_showcase() -> Int32 {
   root.relayout()
   @QuartzCore.CATransaction::flush()
   if root.has_active_animations() {
-    println("verify-showcase FAIL: main-thread animations active during toast dismiss")
+    println(
+      "verify-showcase FAIL: main-thread animations active during toast dismiss",
+    )
     return 1
   }
   let toast_retire_ca_keys = layer_anim_count(toast_view)

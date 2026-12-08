@@ -17,7 +17,7 @@ fn verify_notebook() -> Int32 {
   window.set_alpha_value(0.0)
   window.order_back()
   defer window.close()
-  let appkit_motion_ref : Ref[@UiMotionAppKit.AppKitMotion?] = { val: None }
+  let appkit_motion_ref : Ref[@UiMotionAppKit.AppKitMotion?] = { val: None, }
   let (surface, root) = @UiAppKit.mount_window(
     window,
     @app.notebook_app(),
@@ -124,15 +124,21 @@ fn verify_notebook() -> Int32 {
     return 1
   }
   if ui_motion.stats().enter_anims <= enters_before_toast {
-    println("verify-notebook FAIL: expected enter_anims to increase for reader-toast")
+    println(
+      "verify-notebook FAIL: expected enter_anims to increase for reader-toast",
+    )
     return 1
   }
   guard surface.node_by_testid("reader-toast") is Some(toast_id) else {
-    println("verify-notebook FAIL: reader-toast node not found after CopySelectedNote")
+    println(
+      "verify-notebook FAIL: reader-toast node not found after CopySelectedNote",
+    )
     return 1
   }
   guard surface.view_of(toast_id) is Some(toast_view) else {
-    println("verify-notebook FAIL: reader-toast NSView not found after CopySelectedNote")
+    println(
+      "verify-notebook FAIL: reader-toast NSView not found after CopySelectedNote",
+    )
     return 1
   }
 
@@ -148,7 +154,9 @@ fn verify_notebook() -> Int32 {
     return 1
   }
   if ui_motion.stats().retire_anims <= retires_before_toast_exit {
-    println("verify-notebook FAIL: expected retire_anims to increase when reader-toast exits")
+    println(
+      "verify-notebook FAIL: expected retire_anims to increase when reader-toast exits",
+    )
     return 1
   }
   let toast_retire_ca_keys = layer_anim_count(toast_view)

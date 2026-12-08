@@ -15,7 +15,7 @@ pub(all) struct SamplerMotionStats {
 }
 
 ///|
-pub impl Show for SamplerMotionStats with output(self, logger) {
+pub impl Show for SamplerMotionStats with fn output(self, logger) {
   logger.write_string(
     "SamplerMotionStats(frame=\{self.frame_anims}, visual=\{self.visual_anims}, enter=\{self.enter_anims}, retire=\{self.retire_anims})",
   )

@@ -17,12 +17,9 @@ fn AndroidSurface::rebuild_segmented_items(
     let btn = @AndroidWidget.Button::new(self.activity)
     self.configure_compact_button(btn)
     btn.set_single_line_bool(true)
-    btn.as_view().set_padding(
-      self.px(6.0),
-      self.px(2.0),
-      self.px(6.0),
-      self.px(2.0),
-    )
+    btn
+    .as_view()
+    .set_padding(self.px(6.0), self.px(2.0), self.px(6.0), self.px(2.0))
     btn.set_text_size_int_float(
       @AndroidUtil.TypedValue_COMPLEX_UNIT_SP,
       Float::from_double(12.0),
@@ -603,26 +600,27 @@ fn AndroidSurface::apply_prop_to_node(
         match node.widget {
           AButton(btn) | AMenuButton(btn, _) | APopover(btn, _, _, _) => {
             btn.as_view().set_background_color(0x00000000)
-            btn.set_text_color(color_argb(node.color_token, dark=self.dark_mode))
+            btn.set_text_color(
+              color_argb(node.color_token, dark=self.dark_mode),
+            )
           }
           _ => ()
         }
       } else if v == "toolbar" {
         match node.widget {
           AButton(btn) | AMenuButton(btn, _) | APopover(btn, _, _, _) => {
-            btn.as_view().set_padding(
-              self.px(4.0),
-              self.px(2.0),
-              self.px(4.0),
-              self.px(2.0),
-            )
+            btn
+            .as_view()
+            .set_padding(self.px(4.0), self.px(2.0), self.px(4.0), self.px(2.0))
             let gd = @AndroidGraphicsDrawable.GradientDrawable::new()
             gd.set_shape(@AndroidGraphicsDrawable.GradientDrawable_RECTANGLE)
             gd.set_color(surface_argb(Card, dark=self.dark_mode))
             gd.set_corner_radius(Float::from_double(self.px(6.0).to_double()))
             gd.set_stroke(self.px(1.0).max(1), border_argb(dark=self.dark_mode))
             btn.as_view().set_background(gd.as_drawable())
-            btn.set_text_color(color_argb(node.color_token, dark=self.dark_mode))
+            btn.set_text_color(
+              color_argb(node.color_token, dark=self.dark_mode),
+            )
           }
           _ => ()
         }

@@ -7,7 +7,7 @@
 let record_clock_base : Double = 1000.0
 
 ///|
-fn pad4(n : Int) -> String {
+fn pad4(n : Int32) -> String {
   if n < 10 {
     "000\{n}"
   } else if n < 100 {
@@ -126,8 +126,8 @@ fn record_motion(out_dir : String) -> Int32 {
   window.set_alpha_value(0.0)
   window.order_back()
   defer window.close()
-  let ui_motion_ref : Ref[@UiMotionAppKit.AppKitMotion?] = { val: None }
-  let host_ref : Ref[@UiMotionAppKit.MotionHost?] = { val: None }
+  let ui_motion_ref : Ref[@UiMotionAppKit.AppKitMotion?] = { val: None, }
+  let host_ref : Ref[@UiMotionAppKit.MotionHost?] = { val: None, }
   let (surface, root) = @UiAppKit.mount_window(window, settings_app(), (), setup=fn(
     s,
   ) {
@@ -158,7 +158,7 @@ fn record_motion(out_dir : String) -> Int32 {
     (1.50, ToggleBanner),
     (1.90, ToggleBanner),
   ]
-  let keyframes : Map[Int, String] = Map([
+  let keyframes : Map[Int32, String] = Map([
     (0, "\{out_dir}/kf_01_initial.png"),
     (18, "\{out_dir}/kf_02_expand_mid.png"),
     (52, "\{out_dir}/kf_03_tab1_mid.png"),
@@ -226,12 +226,13 @@ fn record_showcase(out_dir : String) -> Int32 {
   window.set_alpha_value(0.0)
   window.order_back()
   defer window.close()
-  let ui_motion_ref : Ref[@UiMotionAppKit.AppKitMotion?] = { val: None }
-  let host_ref : Ref[@UiMotionAppKit.MotionHost?] = { val: None }
+  let ui_motion_ref : Ref[@UiMotionAppKit.AppKitMotion?] = { val: None, }
+  let host_ref : Ref[@UiMotionAppKit.MotionHost?] = { val: None, }
   let stats_fn = fn() -> @UiMotionAppKit.MotionStats {
     match ui_motion_ref.val {
       Some(m) => m.stats()
-      None => { frame_anims: 0, visual_anims: 0, enter_anims: 0, retire_anims: 0 }
+      None =>
+        { frame_anims: 0, visual_anims: 0, enter_anims: 0, retire_anims: 0, }
     }
   }
   let (surface, root) = @UiAppKit.mount_window(
@@ -272,7 +273,7 @@ fn record_showcase(out_dir : String) -> Int32 {
     (4.25, ToggleSheet),
     (4.25, DismissTopToast),
   ]
-  let keyframes : Map[Int, String] = Map([
+  let keyframes : Map[Int32, String] = Map([
     (0, "\{out_dir}/sc_01_initial.png"),
     (24, "\{out_dir}/sc_02_inspector_mid.png"),
     (119, "\{out_dir}/sc_03_list_add_mid.png"),
@@ -340,7 +341,7 @@ fn record_notebook(out_dir : String) -> Int32 {
   window.set_alpha_value(0.0)
   window.order_back()
   defer window.close()
-  let ui_motion_ref : Ref[@UiMotionAppKit.AppKitMotion?] = { val: None }
+  let ui_motion_ref : Ref[@UiMotionAppKit.AppKitMotion?] = { val: None, }
   let (surface, root) = @UiAppKit.mount_window(
     window,
     @app.notebook_app(),
@@ -369,7 +370,7 @@ fn record_notebook(out_dir : String) -> Int32 {
     (1.60, @app.ToggleSidebar),
     (2.05, @app.SetSection("Tasks")),
   ]
-  let keyframes : Map[Int, String] = Map([
+  let keyframes : Map[Int32, String] = Map([
     (0, "\{out_dir}/nb_01_initial.png"),
     (18, "\{out_dir}/nb_02_select_doc_mid.png"),
     (46, "\{out_dir}/nb_03_section_pill_mid.png"),

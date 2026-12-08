@@ -88,7 +88,11 @@ fn settings_view(m : Model) -> @Ui.ViewNode[Msg, @Ui.NoEnv] {
     if m.saves > 0 {
       @UiMotionAppKit.motion_view(
         m.badge_ctl,
-        props=@MotionWidget.Props::new(autoplay=false, loop_=Once, rest_at=badge_rest),
+        props=@MotionWidget.Props::new(
+          autoplay=false,
+          loop_=Once,
+          rest_at=badge_rest,
+        ),
         radius=10.0,
         width=44.0,
         height=44.0,
@@ -117,39 +121,39 @@ fn settings_view(m : Model) -> @Ui.ViewNode[Msg, @Ui.NoEnv] {
   ])
   let tab_names = ["General", "Motion", "Sync"]
   let tab_spring = @UiNative.anim_spring(stiffness=360.0, damping=28.0)
-  let tabs_row = @UiNative.hstack(spacing=8.0, align=Center, [
-    for idx, name in tab_names => {
-      let i = idx.to_int()
-      let is_active = m.active_tab == i
-      let pill = if is_active {
-        [
-          @UiNative.with_matched_geometry(
-            @UiNative.box(
-              class="bg-blue-500 rounded-md px-2 py-1",
-              key="tab-pill-\{i}",
-              testid="tab-pill",
-              [@UiNative.label(name, font_size=12.0, weight=Medium)],
+  let tabs_row = @UiNative.hstack(
+    spacing=8.0,
+    align=Center,
+    [
+      for idx, name in tab_names => {
+        let i = idx.to_int()
+        let is_active = m.active_tab == i
+        let pill = if is_active {
+          [
+            @UiNative.with_matched_geometry(
+              @UiNative.box(
+                class="bg-blue-500 rounded-md px-2 py-1",
+                key="tab-pill-\{i}",
+                testid="tab-pill",
+                [@UiNative.label(name, font_size=12.0, weight=Medium)],
+              ),
+              "demo-tab-pill",
+              transition=tab_spring,
             ),
-            "demo-tab-pill",
-            transition=tab_spring,
-          ),
-        ]
-      } else {
-        [
-          @UiNative.box(
-            class="bg-slate-200 rounded-md px-2 py-1",
-            key="tab-idle-\{i}",
-            [@UiNative.label(name, font_size=12.0, color=Secondary)],
-          ),
-        ]
+          ]
+        } else {
+          [
+            @UiNative.box(
+              class="bg-slate-200 rounded-md px-2 py-1",
+              key="tab-idle-\{i}",
+              [@UiNative.label(name, font_size=12.0, color=Secondary)],
+            ),
+          ]
+        }
+        @UiNative.pressable(on_press=SelectTab(i), testid="tab-btn-\{i}", pill)
       }
-      @UiNative.pressable(
-        on_press=SelectTab(i),
-        testid="tab-btn-\{i}",
-        pill,
-      )
-    }
-  ])
+    ],
+  )
   let card_transition = @UiNative.anim_timing(duration_ms=220.0, easing=EaseOut)
   let flip_card = @UiNative.with_motion(
     @UiNative.box(
@@ -286,9 +290,9 @@ fn settings_app() -> @Ui.UiComp[Unit, Model, Msg, @Ui.NoEnv] {
           m.badge_ctl.restart()
           ctx.set({ ..m, saves: m.saves + 1, progress: 1.0, })
         }
-        ToggleExpand => ctx.set({ ..m, expanded: !m.expanded })
-        SelectTab(idx) => ctx.set({ ..m, active_tab: idx })
-        ToggleBanner => ctx.set({ ..m, show_banner: !m.show_banner })
+        ToggleExpand => ctx.set({ ..m, expanded: !m.expanded, })
+        SelectTab(idx) => ctx.set({ ..m, active_tab: idx, })
+        ToggleBanner => ctx.set({ ..m, show_banner: !m.show_banner, })
       }
     },
     view=fn(_ctx, m) { settings_view(m) },

@@ -9,12 +9,9 @@ fn AndroidSurface::configure_compact_button(
   btn.as_view().set_minimum_width(0)
   btn.as_view().set_minimum_height(0)
   btn.set_gravity(@AndroidView.Gravity_CENTER)
-  btn.as_view().set_padding(
-    self.px(8.0),
-    self.px(2.0),
-    self.px(8.0),
-    self.px(2.0),
-  )
+  btn
+  .as_view()
+  .set_padding(self.px(8.0), self.px(2.0), self.px(8.0), self.px(2.0))
   btn.set_text_size_int_float(
     @AndroidUtil.TypedValue_COMPLEX_UNIT_SP,
     Float::from_double(13.0),
@@ -313,12 +310,9 @@ fn AndroidSurface::create_node(
         )
         et.set_text_color(color_argb(Primary, dark=self.dark_mode))
         et.set_hint_text_color_int(color_argb(Tertiary, dark=self.dark_mode))
-        et.as_view().set_padding(
-          self.px(10.0),
-          self.px(4.0),
-          self.px(10.0),
-          self.px(4.0),
-        )
+        et
+        .as_view()
+        .set_padding(self.px(10.0), self.px(4.0), self.px(10.0), self.px(4.0))
         let gd = @AndroidGraphicsDrawable.GradientDrawable::new()
         gd.set_shape(@AndroidGraphicsDrawable.GradientDrawable_RECTANGLE)
         gd.set_color(surface_argb(Card, dark=self.dark_mode))

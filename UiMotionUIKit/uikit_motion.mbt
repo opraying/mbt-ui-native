@@ -18,7 +18,7 @@ pub(all) struct UIKitMotionStats {
 }
 
 ///|
-pub impl Show for UIKitMotionStats with output(self, logger) {
+pub impl Show for UIKitMotionStats with fn output(self, logger) {
   logger.write_string(
     "UIKitMotionStats(frame=\{self.frame_anims}, visual=\{self.visual_anims}, enter=\{self.enter_anims}, retire=\{self.retire_anims})",
   )

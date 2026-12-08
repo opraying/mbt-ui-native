@@ -517,7 +517,8 @@ fn[Node] build_layout_style(
       { ..st, flex_basis, flex_shrink, }
     }
   }
-  let use_safe = live.props.get("titlebar_safe_area") is Some(TitlebarSafeArea(true))
+  let use_safe = live.props.get("titlebar_safe_area")
+    is Some(TitlebarSafeArea(true))
   let mut need_copy = false
   let mut padding = base_style.padding
   if live.kind == Scroll || live.kind == Popover {
@@ -637,7 +638,8 @@ fn[Node] sync_style_node(
       }
       if live.kind.is_container() {
         let cur_style = engine.tree.style(lid)
-        let use_safe = live.props.get("titlebar_safe_area") is Some(TitlebarSafeArea(true))
+        let use_safe = live.props.get("titlebar_safe_area")
+          is Some(TitlebarSafeArea(true))
         let (rl_w, rl_h, base_is_row, my_align, my_pad) = match
           live.resolved_layout {
           Some(rl) => resolved_layout_container_info(rl, use_safe, safe_insets)
@@ -1390,7 +1392,8 @@ fn[Node] layout_scroll_subpass(
         Some(s) => s
         None => fabric_base_layout(live)
       }
-      let use_safe = live.props.get("titlebar_safe_area") is Some(TitlebarSafeArea(true))
+      let use_safe = live.props.get("titlebar_safe_area")
+        is Some(TitlebarSafeArea(true))
       let pad : @Taffy.Edges = if use_safe {
         {
           top: rl.padding.top + safe_insets.top,
@@ -1534,7 +1537,8 @@ fn[Node] layout_popover_subpass(
         Some(s) => s
         None => fabric_base_layout(live)
       }
-      let use_safe = live.props.get("titlebar_safe_area") is Some(TitlebarSafeArea(true))
+      let use_safe = live.props.get("titlebar_safe_area")
+        is Some(TitlebarSafeArea(true))
       let pad : @Taffy.Edges = if use_safe {
         {
           top: rl.padding.top + safe_insets.top,

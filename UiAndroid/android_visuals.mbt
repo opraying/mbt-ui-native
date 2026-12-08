@@ -274,7 +274,10 @@ fn AndroidSurface::apply_visuals_to_node(
       if border_info is Some(_) {
         node.has_border = true
       }
-      if bg.a() > 0 || node.surface != None || border_info is Some(_) || rad > 0.0 {
+      if bg.a() > 0 ||
+        node.surface != None ||
+        border_info is Some(_) ||
+        rad > 0.0 {
         let gd = @AndroidGraphicsDrawable.GradientDrawable::new()
         gd.set_shape(@AndroidGraphicsDrawable.GradientDrawable_RECTANGLE)
         gd.set_color(argb)

@@ -20,7 +20,7 @@ fn arg_value(args : Array[String], flag : String) -> String? {
 }
 
 ///|
-fn layer_anim_count(view : @AppKit.NSView) -> Int {
+fn layer_anim_count(view : @AppKit.NSView) -> Int32 {
   match view.layer() {
     Some(layer) =>
       match layer.animation_keys() {
@@ -32,7 +32,10 @@ fn layer_anim_count(view : @AppKit.NSView) -> Int {
 }
 
 ///|
-fn node_ca_anim_count(surface : @UiAppKit.AppKitSurface, node_id : Int32) -> Int {
+fn node_ca_anim_count(
+  surface : @UiAppKit.AppKitSurface,
+  node_id : Int32,
+) -> Int32 {
   let mut count = 0
   if surface.view_of(node_id) is Some(v) {
     count += layer_anim_count(v)
@@ -59,8 +62,8 @@ fn verify_motion() -> Int32 {
   window.set_alpha_value(0.0)
   window.order_back()
   defer window.close()
-  let appkit_motion_ref : Ref[@UiMotionAppKit.AppKitMotion?] = { val: None }
-  let host_ref : Ref[@UiMotionAppKit.MotionHost?] = { val: None }
+  let appkit_motion_ref : Ref[@UiMotionAppKit.AppKitMotion?] = { val: None, }
+  let host_ref : Ref[@UiMotionAppKit.MotionHost?] = { val: None, }
   let (surface, root) = @UiAppKit.mount_window(window, settings_app(), (), setup=fn(
     s,
   ) {
@@ -74,7 +77,9 @@ fn verify_motion() -> Int32 {
   root.flush()
   root.relayout()
   if root.has_active_animations() {
-    println("verify-motion FAIL: expected 0 active main-thread animations after initial mount")
+    println(
+      "verify-motion FAIL: expected 0 active main-thread animations after initial mount",
+    )
     return 1
   }
 
@@ -85,7 +90,9 @@ fn verify_motion() -> Int32 {
   @QuartzCore.CATransaction::flush()
   let stats_after_expand = ui_motion.stats()
   if root.has_active_animations() {
-    println("verify-motion FAIL: main-thread reconciler has active animations during expand")
+    println(
+      "verify-motion FAIL: main-thread reconciler has active animations during expand",
+    )
     return 1
   }
   if stats_after_expand.frame_anims <= 0 || stats_after_expand.visual_anims <= 0 {
@@ -99,7 +106,9 @@ fn verify_motion() -> Int32 {
     None => 0
   }
   if card_anims <= 0 {
-    println("verify-motion FAIL: flip-card backing CALayer has 0 Core Animation keys")
+    println(
+      "verify-motion FAIL: flip-card backing CALayer has 0 Core Animation keys",
+    )
     return 1
   }
 
@@ -111,7 +120,9 @@ fn verify_motion() -> Int32 {
   @QuartzCore.CATransaction::flush()
   let stats_after_tab = ui_motion.stats()
   if root.has_active_animations() {
-    println("verify-motion FAIL: main-thread reconciler has active animations during tab switch")
+    println(
+      "verify-motion FAIL: main-thread reconciler has active animations during tab switch",
+    )
     return 1
   }
   if stats_after_tab.frame_anims <= frames_before_tab {
@@ -125,7 +136,9 @@ fn verify_motion() -> Int32 {
     None => 0
   }
   if pill_anims <= 0 {
-    println("verify-motion FAIL: tab-pill backing CALayer has 0 Core Animation keys")
+    println(
+      "verify-motion FAIL: tab-pill backing CALayer has 0 Core Animation keys",
+    )
     return 1
   }
 
@@ -136,11 +149,15 @@ fn verify_motion() -> Int32 {
   @QuartzCore.CATransaction::flush()
   let stats_after_enter = ui_motion.stats()
   if root.has_active_animations() {
-    println("verify-motion FAIL: main-thread reconciler has active animations during presence enter")
+    println(
+      "verify-motion FAIL: main-thread reconciler has active animations during presence enter",
+    )
     return 1
   }
   if stats_after_enter.enter_anims <= 0 {
-    println("verify-motion FAIL: expected enter_anims > 0, got \{stats_after_enter}")
+    println(
+      "verify-motion FAIL: expected enter_anims > 0, got \{stats_after_enter}",
+    )
     return 1
   }
   guard surface.node_by_testid("presence-banner") is Some(banner_id) else {
@@ -159,16 +176,22 @@ fn verify_motion() -> Int32 {
   @QuartzCore.CATransaction::flush()
   let stats_after_retire = ui_motion.stats()
   if root.has_active_animations() {
-    println("verify-motion FAIL: main-thread reconciler has active animations during retire")
+    println(
+      "verify-motion FAIL: main-thread reconciler has active animations during retire",
+    )
     return 1
   }
   if stats_after_retire.retire_anims <= 0 {
-    println("verify-motion FAIL: expected retire_anims > 0, got \{stats_after_retire}")
+    println(
+      "verify-motion FAIL: expected retire_anims > 0, got \{stats_after_retire}",
+    )
     return 1
   }
   let retire_ca_anims = layer_anim_count(banner_view)
   if retire_ca_anims <= 0 {
-    println("verify-motion FAIL: retiring presence-banner CALayer has 0 Core Animation keys")
+    println(
+      "verify-motion FAIL: retiring presence-banner CALayer has 0 Core Animation keys",
+    )
     return 1
   }
   // Pump NSRunLoop until Core Animation completion block physically destroys the retired NSView
@@ -179,10 +202,14 @@ fn verify_motion() -> Int32 {
       physically_destroyed = true
       break
     }
-    rl.run_until_date(@Foundation.NSDate::date_with_time_interval_since_now(0.05))
+    rl.run_until_date(
+      @Foundation.NSDate::date_with_time_interval_since_now(0.05),
+    )
   }
   if !physically_destroyed {
-    println("verify-motion FAIL: retired presence-banner NSView was not physically destroyed after CA completion")
+    println(
+      "verify-motion FAIL: retired presence-banner NSView was not physically destroyed after CA completion",
+    )
     return 1
   }
   let final_stats = ui_motion.stats()
@@ -262,12 +289,13 @@ fn run_live_showcase() -> Int32 {
     width=920.0,
     height=640.0,
   )
-  let ui_motion_ref : Ref[@UiMotionAppKit.AppKitMotion?] = { val: None }
-  let host_ref : Ref[@UiMotionAppKit.MotionHost?] = { val: None }
+  let ui_motion_ref : Ref[@UiMotionAppKit.AppKitMotion?] = { val: None, }
+  let host_ref : Ref[@UiMotionAppKit.MotionHost?] = { val: None, }
   let stats_fn = fn() -> @UiMotionAppKit.MotionStats {
     match ui_motion_ref.val {
       Some(m) => m.stats()
-      None => { frame_anims: 0, visual_anims: 0, enter_anims: 0, retire_anims: 0 }
+      None =>
+        { frame_anims: 0, visual_anims: 0, enter_anims: 0, retire_anims: 0, }
     }
   }
   let on_slow_mo = fn(slow : Bool) {

@@ -120,43 +120,45 @@ fn web_studio_view(
 
   // Top navigation bar with matched_geometry pill + Slow-Mo toggle + WAAPI telemetry
   let scene_names = [
-    "Controls & Inspector",
-    "Dynamic List & FLIP",
-    "Sheets & Toasts",
+    "Controls & Inspector", "Dynamic List & FLIP", "Sheets & Toasts",
   ]
-  let main_tabs = @UiNative.hstack(spacing=6.0, align=Center, [
-    for idx, name in scene_names => {
-      let i = idx.to_int()
-      let is_active = m.scene == i
-      let slot_kids : Array[@Ui.ViewNode[WebStudioMsg, @Ui.NoEnv]] = if is_active {
-        [
-          @UiNative.with_matched_geometry(
-            @UiNative.box(
-              class="bg-blue-500 rounded-lg px-3 py-1",
-              key="studio-tab-pill-\{i}",
-              testid="studio-tab-pill",
-              [@UiNative.label(name, font_size=13.0, weight=Medium)],
+  let main_tabs = @UiNative.hstack(
+    spacing=6.0,
+    align=Center,
+    [
+      for idx, name in scene_names => {
+        let i = idx.to_int()
+        let is_active = m.scene == i
+        let slot_kids : Array[@Ui.ViewNode[WebStudioMsg, @Ui.NoEnv]] = if is_active {
+          [
+            @UiNative.with_matched_geometry(
+              @UiNative.box(
+                class="bg-blue-500 rounded-lg px-3 py-1",
+                key="studio-tab-pill-\{i}",
+                testid="studio-tab-pill",
+                [@UiNative.label(name, font_size=13.0, weight=Medium)],
+              ),
+              "web-studio-main-tab",
+              transition=tab_tr,
             ),
-            "web-studio-main-tab",
-            transition=tab_tr,
-          ),
-        ]
-      } else {
-        [
-          @UiNative.box(
-            class="bg-slate-200 rounded-lg px-3 py-1",
-            key="studio-tab-idle-\{i}",
-            [@UiNative.label(name, font_size=13.0, color=Secondary)],
-          ),
-        ]
+          ]
+        } else {
+          [
+            @UiNative.box(
+              class="bg-slate-200 rounded-lg px-3 py-1",
+              key="studio-tab-idle-\{i}",
+              [@UiNative.label(name, font_size=13.0, color=Secondary)],
+            ),
+          ]
+        }
+        @UiNative.pressable(
+          on_press=SelectScene(i),
+          testid="studio-tab-\{i}",
+          slot_kids,
+        )
       }
-      @UiNative.pressable(
-        on_press=SelectScene(i),
-        testid="studio-tab-\{i}",
-        slot_kids,
-      )
-    }
-  ])
+    ],
+  )
 
   let slow_btn = @UiNative.pressable(
     on_press=ToggleSlowMo,
@@ -268,7 +270,11 @@ fn web_studio_view(
                       ),
                       @UiNative.spacer(grow=true),
                       @UiNative.label(
-                        if m.insp_a_open { "Expanded" } else { "Click to expand" },
+                        if m.insp_a_open {
+                          "Expanded"
+                        } else {
+                          "Click to expand"
+                        },
                         font_size=12.0,
                         color=Secondary,
                       ),
@@ -332,7 +338,11 @@ fn web_studio_view(
                       ),
                       @UiNative.spacer(grow=true),
                       @UiNative.label(
-                        if m.insp_b_open { "Expanded" } else { "Click to expand" },
+                        if m.insp_b_open {
+                          "Expanded"
+                        } else {
+                          "Click to expand"
+                        },
                         font_size=12.0,
                         color=Secondary,
                       ),
@@ -349,10 +359,8 @@ fn web_studio_view(
       )
 
       let swatch_classes = [
-        "bg-blue-500 rounded-full w-[28px] h-[28px]",
-        "bg-indigo-500 rounded-full w-[28px] h-[28px]",
-        "bg-emerald-600 rounded-full w-[28px] h-[28px]",
-        "bg-amber-500 rounded-full w-[28px] h-[28px]",
+        "bg-blue-500 rounded-full w-[28px] h-[28px]", "bg-indigo-500 rounded-full w-[28px] h-[28px]",
+        "bg-emerald-600 rounded-full w-[28px] h-[28px]", "bg-amber-500 rounded-full w-[28px] h-[28px]",
       ]
       let swatch_nodes : Array[@Ui.ViewNode[WebStudioMsg, @Ui.NoEnv]] = [
         @UiNative.label("Accent:", font_size=12.0, weight=Medium),
@@ -421,7 +429,11 @@ fn web_studio_view(
               @UiNative.label("\{st.frame_anims}", font_size=13.0, weight=Bold),
             ]),
             @UiNative.hstack(align=Center, [
-              @UiNative.label("Visual Channels", font_size=12.0, color=Secondary),
+              @UiNative.label(
+                "Visual Channels",
+                font_size=12.0,
+                color=Secondary,
+              ),
               @UiNative.spacer(grow=true),
               @UiNative.label("\{st.visual_anims}", font_size=13.0, weight=Bold),
             ]),
@@ -451,10 +463,7 @@ fn web_studio_view(
 
       @UiNative.hstack(spacing=16.0, align=Start, [
         @UiNative.vstack(spacing=12.0, grow=true, align=Stretch, [
-          insp_a,
-          insp_b,
-          swatches,
-          accent_preview,
+          insp_a, insp_b, swatches, accent_preview,
         ]),
         @UiNative.vstack(width=280.0, spacing=12.0, align=Stretch, [
           status_panel,
@@ -543,7 +552,11 @@ fn web_studio_view(
                     ]),
                     @UiNative.spacer(grow=true),
                     @UiNative.button(
-                      if t.pinned { "Unpin" } else { "Pin" },
+                      if t.pinned {
+                        "Unpin"
+                      } else {
+                        "Pin"
+                      },
                       on_press=TogglePinTask(tid),
                       testid="studio-pin-\{tid}",
                     ),
@@ -678,11 +691,15 @@ fn web_studio_view(
         )
       }
 
-      @UiNative.vstack(spacing=12.0, align=Stretch, [
-        controls,
-        ..sheet_area,
-        @UiNative.vstack(spacing=8.0, align=Stretch, toast_nodes),
-      ])
+      @UiNative.vstack(
+        spacing=12.0,
+        align=Stretch,
+        [
+          controls,
+          ..sheet_area,
+          @UiNative.vstack(spacing=8.0, align=Stretch, toast_nodes),
+        ],
+      )
     }
   }
 
@@ -719,16 +736,16 @@ pub fn web_showcase_app(
     update=fn(ctx, msg) {
       let m = ctx.model()
       match msg {
-        SelectScene(s) => ctx.set({ ..m, scene: s })
+        SelectScene(s) => ctx.set({ ..m, scene: s, })
         ToggleSlowMo => {
           let next = !m.slow_mo
           on_slow_mo(next)
-          ctx.set({ ..m, slow_mo: next })
+          ctx.set({ ..m, slow_mo: next, })
         }
-        ToggleInspA => ctx.set({ ..m, insp_a_open: !m.insp_a_open })
-        ToggleInspB => ctx.set({ ..m, insp_b_open: !m.insp_b_open })
-        SetAccent(a) => ctx.set({ ..m, accent: a })
-        SetListFilter(f) => ctx.set({ ..m, list_filter: f })
+        ToggleInspA => ctx.set({ ..m, insp_a_open: !m.insp_a_open, })
+        ToggleInspB => ctx.set({ ..m, insp_b_open: !m.insp_b_open, })
+        SetAccent(a) => ctx.set({ ..m, accent: a, })
+        SetListFilter(f) => ctx.set({ ..m, list_filter: f, })
         AddTask => {
           let id = m.next_task_id
           let next_tasks : Array[WebTask] = [
@@ -742,14 +759,14 @@ pub fn web_showcase_app(
           for t in m.tasks {
             next_tasks.push(t)
           }
-          ctx.set({ ..m, tasks: next_tasks, next_task_id: id + 1 })
+          ctx.set({ ..m, tasks: next_tasks, next_task_id: id + 1, })
         }
         TogglePinTask(tid) => {
           let pinned_list : Array[WebTask] = []
           let unpinned_list : Array[WebTask] = []
           for t in m.tasks {
             let updated = if t.id == tid {
-              { ..t, pinned: !t.pinned }
+              { ..t, pinned: !t.pinned, }
             } else {
               t
             }
@@ -762,11 +779,11 @@ pub fn web_showcase_app(
           for t in unpinned_list {
             pinned_list.push(t)
           }
-          ctx.set({ ..m, tasks: pinned_list })
+          ctx.set({ ..m, tasks: pinned_list, })
         }
         RemoveTask(tid) =>
-          ctx.set({ ..m, tasks: m.tasks.filter(fn(t) { t.id != tid }) })
-        ToggleSheet => ctx.set({ ..m, sheet_open: !m.sheet_open })
+          ctx.set({ ..m, tasks: m.tasks.filter(fn(t) { t.id != tid }), })
+        ToggleSheet => ctx.set({ ..m, sheet_open: !m.sheet_open, })
         PushToast => {
           let id = m.next_toast_id
           let next_toasts : Array[WebToast] = [
@@ -779,14 +796,14 @@ pub fn web_showcase_app(
           for t in m.toasts {
             next_toasts.push(t)
           }
-          ctx.set({ ..m, toasts: next_toasts, next_toast_id: id + 1 })
+          ctx.set({ ..m, toasts: next_toasts, next_toast_id: id + 1, })
         }
         DismissTopToast => {
           let next_toasts : Array[WebToast] = []
           for i in 1..<m.toasts.length() {
             next_toasts.push(m.toasts[i])
           }
-          ctx.set({ ..m, toasts: next_toasts })
+          ctx.set({ ..m, toasts: next_toasts, })
         }
       }
     },

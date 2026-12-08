@@ -9,13 +9,13 @@
 #borrow(rect_path)
 extern "C" fn c_place_and_record(
   hwnd : UInt64,
-  x : Int,
-  y : Int,
-  w : Int,
-  h : Int,
-  dark : Int,
+  x : Int32,
+  y : Int32,
+  w : Int32,
+  h : Int32,
+  dark : Int32,
   rect_path : Bytes,
-  rect_path_len : Int,
+  rect_path_len : Int32,
 ) -> Unit = "uin_winui3_place_and_record"
 
 ///|
@@ -25,7 +25,7 @@ extern "C" fn c_client_w_dip(hwnd : UInt64) -> Double = "uin_winui3_client_width
 extern "C" fn c_client_h_dip(hwnd : UInt64) -> Double = "uin_winui3_client_height_dip"
 
 ///|
-extern "C" fn c_schedule_exit(app_raw : UInt64, ms : Int) -> Unit = "uin_winui3_schedule_exit"
+extern "C" fn c_schedule_exit(app_raw : UInt64, ms : Int32) -> Unit = "uin_winui3_schedule_exit"
 
 ///|
 fn main {
@@ -49,8 +49,8 @@ fn main {
     }
   }
 
-  let win_holder : Ref[@Microsoft_UI_Xaml.IWindow?] = { val: None }
-  let surf_holder : Ref[@UiWinUI3.WinUI3Surface?] = { val: None }
+  let win_holder : Ref[@Microsoft_UI_Xaml.IWindow?] = { val: None, }
+  let surf_holder : Ref[@UiWinUI3.WinUI3Surface?] = { val: None, }
   let keep_alive : Array[() -> Unit] = []
   let win_w = 1260
   let win_h = 820
@@ -83,7 +83,11 @@ fn main {
           12,
           win_w,
           win_h,
-          if dark { 1 } else { 0 },
+          if dark {
+            1
+          } else {
+            0
+          },
           path_bytes,
           path_bytes.length(),
         )

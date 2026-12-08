@@ -9,7 +9,7 @@ priv struct Live {
   mut eff_scene : @MotionCore.Scene?
   mut native : @MotionLower.Native?
   mut stage : @MotionCa.Stage?
-  mut last_events : Int
+  mut last_events : Int32
   mut bounds : (Double, Double)
 }
 

@@ -1665,8 +1665,7 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
                 }
               None => ()
             }
-          (Some(m), None, Some(hf)) =>
-            record_host_matched_exits(m, hf, child)
+          (Some(m), None, Some(hf)) => record_host_matched_exits(m, hf, child)
           _ => ()
         }
       }

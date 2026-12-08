@@ -17,41 +17,44 @@ fn demo_app() -> @Ui.UiComp[Unit, DemoModel, DemoMsg, @Ui.NoEnv] {
   @UiNative.component(
     "SamplerMotionE2E",
     init=fn(ctx) {
-      ctx.set({ expanded: false, active_tab: 0, show_banner: false })
+      ctx.set({ expanded: false, active_tab: 0, show_banner: false, })
     },
     update=fn(ctx, msg) {
       let m = ctx.model()
       match msg {
-        ToggleExpand => ctx.set({ ..m, expanded: !m.expanded })
-        SelectTab(i) => ctx.set({ ..m, active_tab: i })
-        ToggleBanner => ctx.set({ ..m, show_banner: !m.show_banner })
+        ToggleExpand => ctx.set({ ..m, expanded: !m.expanded, })
+        SelectTab(i) => ctx.set({ ..m, active_tab: i, })
+        ToggleBanner => ctx.set({ ..m, show_banner: !m.show_banner, })
       }
     },
     view=fn(_ctx, m) {
       let tr = @UiNative.anim_timing(duration_ms=200.0, easing=Linear)
-      let tabs = @UiNative.hstack(spacing=40.0, [
-        for idx in 0..<2 => {
-          let i = idx.to_int()
-          let inner : Array[@Ui.ViewNode[DemoMsg, @Ui.NoEnv]] = if m.active_tab ==
-            i {
-            [
-              @UiNative.with_matched_geometry(
-                @UiNative.box(
-                  class="w-[60px] h-[24px] bg-blue-500 rounded-md",
-                  key="pill-\{i}",
-                  testid="tab-pill",
-                  [@UiNative.label("Tab \{i}")],
+      let tabs = @UiNative.hstack(
+        spacing=40.0,
+        [
+          for idx in 0..<2 => {
+            let i = idx.to_int()
+            let inner : Array[@Ui.ViewNode[DemoMsg, @Ui.NoEnv]] = if m.active_tab ==
+              i {
+              [
+                @UiNative.with_matched_geometry(
+                  @UiNative.box(
+                    class="w-[60px] h-[24px] bg-blue-500 rounded-md",
+                    key="pill-\{i}",
+                    testid="tab-pill",
+                    [@UiNative.label("Tab \{i}")],
+                  ),
+                  "sampler-pill",
+                  transition=tr,
                 ),
-                "sampler-pill",
-                transition=tr,
-              ),
-            ]
-          } else {
-            []
+              ]
+            } else {
+              []
+            }
+            @UiNative.vstack(width=80.0, key="tab-slot-\{i}", inner)
           }
-          @UiNative.vstack(width=80.0, key="tab-slot-\{i}", inner)
-        }
-      ])
+        ],
+      )
       let card = @UiNative.with_motion(
         @UiNative.box(
           class=if m.expanded {
@@ -62,10 +65,9 @@ fn demo_app() -> @Ui.UiComp[Unit, DemoModel, DemoMsg, @Ui.NoEnv] {
           key="flip-card",
           testid="flip-card",
           [
-            @UiNative.vstack(
-              height=if m.expanded { 96.0 } else { 40.0 },
-              [@UiNative.label("Card")],
-            ),
+            @UiNative.vstack(height=if m.expanded { 96.0 } else { 40.0 }, [
+              @UiNative.label("Card"),
+            ]),
           ],
         ),
         tr,
@@ -110,9 +112,9 @@ test "SamplerMotion E2E over UiNativeReconciler: FLIP, visuals, matched_geometry
     viewport_w=440.0,
     viewport_h=520.0,
   )
-  let sm = @UiMotionSampler.SamplerMotion::new(
-    resolve_frame=fn(id) { host.frame_of(id) },
-  )
+  let sm = @UiMotionSampler.SamplerMotion::new(resolve_frame=fn(id) {
+    host.frame_of(id)
+  })
   let base = host.host_ops()
   let ops = @UiNativeReconciler.HostOps::make(
     root_node=base.root_node,
