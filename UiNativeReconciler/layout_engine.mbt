@@ -793,7 +793,11 @@ fn[Node] measure_live_node(
         None =>
           match parent_w {
             Some(v) => v
-            None => pad_w
+            None =>
+              match max_w {
+                Some(mw) => mw
+                None => pad_w
+              }
           }
       }
       let h = match known_or_styled_h {
@@ -801,7 +805,11 @@ fn[Node] measure_live_node(
         None =>
           match parent_h {
             Some(v) => v
-            None => pad_h
+            None =>
+              match max_h {
+                Some(mh) => mh
+                None => pad_h
+              }
           }
       }
       @Taffy.LayoutOutput::new(
