@@ -479,6 +479,86 @@ fn[Msg, R] probe_cases() -> Array[@Ui.ViewNode[Msg, R]] {
         @UiNative.label("right", class="w-1/3 text-xs text-right", testid="lma2"),
       ]),
     ]),
+    @UiNative.box(class="flex flex-col gap-3 w-[520px] shrink-0", testid="case-layout-grid", [
+      @UiNative.box(class="flex flex-col border", testid="lg0", [
+        @UiNative.box(class="grid grid-cols-12 gap-8", testid="lg0g", [
+          @UiNative.box(class="col-span-5 flex flex-col gap-4 min-w-0", testid="lg0a", [
+            @UiNative.label("Material Tonal", class="text-2xl font-bold", testid="lg0t"),
+            @UiNative.paragraph("One DesignSystemSpec drives everything below — colors, spacing, radii, corner curve, borders, type, elevation, durations, and springs.", class="text-sm", testid="lg0p"),
+          ]),
+          @UiNative.box(class="col-span-7 h-10 bg-[#eeeeee]", testid="lg0b", [
+          ]),
+        ]),
+      ]),
+      @UiNative.box(class="w-[400px] flex flex-col border", testid="lg1", [
+        @UiNative.box(class="p-8 flex flex-col", testid="lg1a", [
+          @UiNative.paragraph("One DesignSystemSpec drives everything below — colors, spacing, radii, corner curve, borders, type, elevation, durations, and springs.", class="text-sm", testid="lg1p"),
+        ]),
+      ]),
+      @UiNative.box(class="w-[400px] flex flex-col border", testid="lg2", [
+        @UiNative.box(class="p-4 flex flex-row gap-3", testid="lg2a", [
+          @UiNative.box(class="w-5 h-5 shrink-0 bg-[#6750a4]", testid="lg2i", [
+          ]),
+          @UiNative.box(class="flex flex-row flex-wrap gap-1 min-w-0", testid="lg2w", [
+            @UiNative.label("Deploy", class="text-sm", testid="lg2t0"),
+            @UiNative.label("finished", class="text-sm", testid="lg2t1"),
+            @UiNative.label("with", class="text-sm", testid="lg2t2"),
+            @UiNative.label("three", class="text-sm", testid="lg2t3"),
+            @UiNative.label("warnings", class="text-sm", testid="lg2t4"),
+            @UiNative.label("about", class="text-sm", testid="lg2t5"),
+            @UiNative.label("contrast", class="text-sm", testid="lg2t6"),
+            @UiNative.label("targets", class="text-sm", testid="lg2t7"),
+            @UiNative.label("in", class="text-sm", testid="lg2t8"),
+            @UiNative.label("dark", class="text-sm", testid="lg2t9"),
+            @UiNative.label("mode", class="text-sm", testid="lg2t10"),
+          ]),
+        ]),
+      ]),
+      @UiNative.box(class="grid grid-cols-8 gap-2 w-full", testid="lg3", [
+        @UiNative.box(class="flex flex-col items-center gap-1", testid="lg3c0", [
+          @UiNative.box(class="w-full aspect-square bg-[#6750a4]", testid="lg3s0", [
+          ]),
+          @UiNative.label("r0", class="text-[10px]", testid="lg3l0"),
+        ]),
+        @UiNative.box(class="flex flex-col items-center gap-1", testid="lg3c1", [
+          @UiNative.box(class="w-full aspect-square bg-[#6750a4]", testid="lg3s1", [
+          ]),
+          @UiNative.label("r1", class="text-[10px]", testid="lg3l1"),
+        ]),
+        @UiNative.box(class="flex flex-col items-center gap-1", testid="lg3c2", [
+          @UiNative.box(class="w-full aspect-square bg-[#6750a4]", testid="lg3s2", [
+          ]),
+          @UiNative.label("r2", class="text-[10px]", testid="lg3l2"),
+        ]),
+      ]),
+      @UiNative.box(class="flex flex-col divide-y w-[300px]", testid="lg4", [
+        @UiNative.box(class="flex flex-row py-2", testid="lg4r0", [
+          @UiNative.label("Row 0", class="text-sm", testid="lg4l0"),
+        ]),
+        @UiNative.box(class="flex flex-row py-2", testid="lg4r1", [
+          @UiNative.label("Row 1", class="text-sm", testid="lg4l1"),
+        ]),
+        @UiNative.box(class="flex flex-row py-2", testid="lg4r2", [
+          @UiNative.label("Row 2", class="text-sm", testid="lg4l2"),
+        ]),
+      ]),
+      @UiNative.box(class="w-[400px] flex flex-col", testid="lg5", [
+        @UiNative.box(class="max-w-prose flex flex-row flex-wrap items-baseline gap-x-1", testid="lg5a", [
+          @UiNative.label("One", class="text-sm", testid="lg5t0"),
+          @UiNative.label("DesignSystemSpec", class="text-xs font-mono", testid="lg5t1"),
+          @UiNative.label("drives", class="text-sm", testid="lg5t2"),
+          @UiNative.label("everything", class="text-sm", testid="lg5t3"),
+          @UiNative.label("below", class="text-sm", testid="lg5t4"),
+          @UiNative.label("colors", class="text-sm", testid="lg5t5"),
+          @UiNative.label("spacing", class="text-sm", testid="lg5t6"),
+          @UiNative.label("radii", class="text-sm", testid="lg5t7"),
+          @UiNative.label("corner", class="text-sm", testid="lg5t8"),
+          @UiNative.label("curve", class="text-sm", testid="lg5t9"),
+          @UiNative.label("borders", class="text-sm", testid="lg5t10"),
+          @UiNative.label("type", class="text-sm", testid="lg5t11"),
+        ]),
+      ]),
+    ]),
   ]
 }
 
@@ -792,4 +872,60 @@ let probe_ids : Array[String] = [
   "lma0",
   "lma1",
   "lma2",
+  "case-layout-grid",
+  "lg0",
+  "lg0g",
+  "lg0a",
+  "lg0t",
+  "lg0p",
+  "lg0b",
+  "lg1",
+  "lg1a",
+  "lg1p",
+  "lg2",
+  "lg2a",
+  "lg2i",
+  "lg2w",
+  "lg2t0",
+  "lg2t1",
+  "lg2t2",
+  "lg2t3",
+  "lg2t4",
+  "lg2t5",
+  "lg2t6",
+  "lg2t7",
+  "lg2t8",
+  "lg2t9",
+  "lg2t10",
+  "lg3",
+  "lg3c0",
+  "lg3s0",
+  "lg3l0",
+  "lg3c1",
+  "lg3s1",
+  "lg3l1",
+  "lg3c2",
+  "lg3s2",
+  "lg3l2",
+  "lg4",
+  "lg4r0",
+  "lg4l0",
+  "lg4r1",
+  "lg4l1",
+  "lg4r2",
+  "lg4l2",
+  "lg5",
+  "lg5a",
+  "lg5t0",
+  "lg5t1",
+  "lg5t2",
+  "lg5t3",
+  "lg5t4",
+  "lg5t5",
+  "lg5t6",
+  "lg5t7",
+  "lg5t8",
+  "lg5t9",
+  "lg5t10",
+  "lg5t11",
 ]

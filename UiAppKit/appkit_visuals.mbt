@@ -53,10 +53,11 @@ fn node_should_clip_bounds(node : AppKitNode) -> Bool {
     node.image_fit == Cover
   if must_clip {
     true
-  } else if node_has_outer_decoration(node) {
-    false
   } else {
-    node.corner_radius > 0.0
+    // CSS: `border-radius` alone never clips descendants (an absolutely
+    // positioned accent bar or badge may sit on or outside the rounded edge);
+    // only `overflow-hidden` and replaced content do.
+    false
   }
 }
 
@@ -165,8 +166,7 @@ fn apply_surface_and_chrome(node : AppKitNode) -> Unit {
         node.backdrop_view = Some(vev)
       }
   }
-  let chrome_clips = node.corner_radius > 0.0 ||
-    node.clips_to_bounds ||
+  let chrome_clips = node.clips_to_bounds ||
     node.kind == Image ||
     node.kind == Scroll ||
     node.image_fit == Cover
@@ -781,6 +781,16 @@ fn AppKitSurface::apply_visuals_on_node(
           bg.b().to_double() / 255.0,
           bg.a().to_double() / 255.0,
         )
+        // NSScrollView owns its layer's fill: a plain layer background is
+        // dropped, so `bg-*` on a scroll container goes through the scroll
+        // view's own background (painted behind the clip view, padding included).
+        match node.scroll_view {
+          Some(sv) => {
+            sv.set_background_color(rgba_to_nscolor(bg))
+            sv.set_draws_background(bg.a() > 0)
+          }
+          None => ()
+        }
       }
       if full || !(patch.shadows is Keep) {
         node.shadows_spec = visuals.view.shadows.copy()

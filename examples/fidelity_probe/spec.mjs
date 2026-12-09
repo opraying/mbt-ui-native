@@ -141,4 +141,17 @@ export const cases = [
     ]),
     B("lma", "flex flex-row w-full", [L("lma0", "w-1/3 text-xs text-left", "left"), L("lma1", "w-1/3 text-xs text-center", "center"), L("lma2", "w-1/3 text-xs text-right", "right")]),
   ] },
+  { id: "layout-grid", w: 520, k: [
+    B("lg0", "flex flex-col border", [
+      B("lg0g", "grid grid-cols-12 gap-8", [
+        B("lg0a", "col-span-5 flex flex-col gap-4 min-w-0", [L("lg0t", "text-2xl font-bold", "Material Tonal"), P("lg0p", "text-sm", LOREM)]),
+        B("lg0b", "col-span-7 h-10 bg-[#eeeeee]", []),
+      ]),
+    ]),
+    B("lg1", "w-[400px] flex flex-col border", [B("lg1a", "p-8 flex flex-col", [P("lg1p", "text-sm", LOREM)])]),
+    B("lg2", "w-[400px] flex flex-col border", [B("lg2a", "p-4 flex flex-row gap-3", [B("lg2i", "w-5 h-5 shrink-0 bg-[#6750a4]", []), B("lg2w", "flex flex-row flex-wrap gap-1 min-w-0", ["Deploy", "finished", "with", "three", "warnings", "about", "contrast", "targets", "in", "dark", "mode"].map((t, i) => L("lg2t" + i, "text-sm", t)))])]),
+    B("lg3", "grid grid-cols-8 gap-2 w-full", [0, 1, 2].map((i) => B("lg3c" + i, "flex flex-col items-center gap-1", [B("lg3s" + i, "w-full aspect-square bg-[#6750a4]", []), L("lg3l" + i, "text-[10px]", "r" + i)]))),
+    B("lg4", "flex flex-col divide-y w-[300px]", [0, 1, 2].map((i) => B("lg4r" + i, "flex flex-row py-2", [L("lg4l" + i, "text-sm", "Row " + i)]))),
+    B("lg5", "w-[400px] flex flex-col", [B("lg5a", "max-w-prose flex flex-row flex-wrap items-baseline gap-x-1", ["One", "DesignSystemSpec", "drives", "everything", "below", "colors", "spacing", "radii", "corner", "curve", "borders", "type"].map((t, i) => L("lg5t" + i, i == 1 ? "text-xs font-mono" : "text-sm", t)))]),
+  ] },
 ];
