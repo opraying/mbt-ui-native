@@ -195,6 +195,7 @@ pub fn[Msg, R] vstack(
   corner_radius? : Double,
   border? : Bool,
   titlebar_safe_area? : Bool,
+  window_drag? : Bool,
   class? : String,
   key? : String,
   testid? : String,
@@ -202,7 +203,7 @@ pub fn[Msg, R] vstack(
   tooltip? : String,
   children : ArrayView[@Ui.ViewNode[Msg, R]],
 ) -> @Ui.ViewNode[Msg, R] {
-  let b = apply_style_props(
+  let mut b = apply_style_props(
     apply_identity(
       apply_layout(
         @Ui.ViewBuilder::make(VStack.tag()),
@@ -234,6 +235,10 @@ pub fn[Msg, R] vstack(
     ),
     class?,
   )
+  match window_drag {
+    Some(true) => b = b.prop_bool("__window_drag", true)
+    _ => ()
+  }
   b.children(children)
 }
 
@@ -259,6 +264,7 @@ pub fn[Msg, R] hstack(
   corner_radius? : Double,
   border? : Bool,
   titlebar_safe_area? : Bool,
+  window_drag? : Bool,
   class? : String,
   key? : String,
   testid? : String,
@@ -266,7 +272,7 @@ pub fn[Msg, R] hstack(
   tooltip? : String,
   children : ArrayView[@Ui.ViewNode[Msg, R]],
 ) -> @Ui.ViewNode[Msg, R] {
-  let b = apply_style_props(
+  let mut b = apply_style_props(
     apply_identity(
       apply_layout(
         @Ui.ViewBuilder::make(HStack.tag()),
@@ -298,6 +304,10 @@ pub fn[Msg, R] hstack(
     ),
     class?,
   )
+  match window_drag {
+    Some(true) => b = b.prop_bool("__window_drag", true)
+    _ => ()
+  }
   b.children(children)
 }
 
@@ -1389,10 +1399,15 @@ pub fn[Msg, R] segmented(
 
 ///|
 /// Button opening a native popup menu (`ui:menu_button`) with `(id, label)` items.
+///
+/// Use `("---", "---")` to insert a native separator, prefix an id with
+/// `"__disabled:"` for a disabled item, and pass `selected` to mark the active
+/// item on AppKit.
 pub fn[Msg, R] menu_button(
   title : String,
   items : ArrayView[(String, String)],
   on_select~ : (String) -> Msg,
+  selected? : String,
   symbol? : String,
   variant? : String,
   disabled? : Bool,
@@ -1410,6 +1425,10 @@ pub fn[Msg, R] menu_button(
     .prop_str("title", title)
     .prop_str("items", encode_items(items))
     .on_with("select", fn(p) { Some(on_select(p.value())) })
+  match selected {
+    Some(sel) => b = b.prop_str("selected", sel)
+    Option::None => ()
+  }
   match symbol {
     Some(s) => b = b.prop_str("symbol", s)
     Option::None => ()
@@ -1487,6 +1506,7 @@ pub fn[Msg, R] text_field(
   value~ : String,
   on_edit~ : (String) -> Msg,
   placeholder? : String,
+  secure? : Bool,
   on_submit? : (String) -> Msg,
   on_key_down? : (String) -> Msg?,
   disabled? : Bool,
@@ -1504,6 +1524,11 @@ pub fn[Msg, R] text_field(
     .attr("role", "textbox")
     .prop_str("value", value)
     .on_input(on_edit)
+  match secure {
+    Some(true) => b = b.attr("type", "password").prop_bool("__secure", true)
+    Some(false) => b = b.prop_bool("__secure", false)
+    Option::None => ()
+  }
   match placeholder {
     Some(ph) => b = b.attr("placeholder", ph).prop_str("placeholder", ph)
     Option::None => ()

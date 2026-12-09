@@ -108,8 +108,37 @@ fn measure_switch_parts(
 }
 
 ///|
+fn switch_control_size_for_width(w : Double) -> @AppKit.NSControlSize {
+  if w <= 40.0 {
+    @AppKit.NSControlSize::mini()
+  } else if w <= 49.0 {
+    @AppKit.NSControlSize::small()
+  } else if w >= 60.0 {
+    @AppKit.NSControlSize::large()
+  } else {
+    @AppKit.NSControlSize::regular()
+  }
+}
+
+///|
 fn layout_switch_children(node : AppKitNode, w : Double, h : Double) -> Unit {
   guard node.switch_ is Some(sw) else { return }
+  let has_title_text = match node.field {
+    Some(tf) => !tf.text().is_empty()
+    None => false
+  }
+  if !has_title_text && w > 0.0 {
+    let cur_raw = sw
+      .as_nscontrol()
+      .size_that_fits(@CoreFoundation.CGSize::new(10000.0, 10000.0))
+    if cur_raw.width > w + 1.0 ||
+      ((w - cur_raw.width).abs() > 1.0 && appkit_node_has_class(node)) {
+      let target_sz = switch_control_size_for_width(w)
+      if sw.as_nscontrol().control_size() != target_sz {
+        sw.as_nscontrol().set_control_size(target_sz)
+      }
+    }
+  }
   let (sw_w, sw_h, _tf_w, tf_h, has_title) = measure_switch_parts(
     sw,
     node.field,
@@ -224,7 +253,10 @@ fn AppKitSurface::create_node(
           fn(_) {
             if !applying.val {
               match self.nodes.get(id) {
-                Some(n) => n.want_open = false
+                Some(n) => {
+                  n.want_open = false
+                  self.restore_popover_focus(n)
+                }
                 None => ()
               }
               self.emit_event(id, Dismiss)
@@ -369,10 +401,26 @@ fn AppKitSurface::create_node(
               let menu = @AppKit.NSMenu::new_popup()
               for pair in n.items {
                 let (item_id, item_label) = pair
-                let sub = menu.add_action_item(item_label, fn(_) {
-                  self.emit_event(id, ChangeStr(item_id))
-                })
-                n.menu_subs.push(sub)
+                if item_id == "---" ||
+                  (item_id.is_empty() && item_label == "---") {
+                  menu.add_separator()
+                } else if item_id.has_prefix("__disabled:") {
+                  let sub = menu.add_action_item(
+                    item_label,
+                    fn(_) { () },
+                    enabled=false,
+                  )
+                  n.menu_subs.push(sub)
+                } else {
+                  let is_checked = !n.selected_id.is_empty() &&
+                    item_id == n.selected_id
+                  let sub = menu.add_action_item(
+                    item_label,
+                    fn(_) { self.emit_event(id, ChangeStr(item_id)) },
+                    checked=is_checked,
+                  )
+                  n.menu_subs.push(sub)
+                }
               }
               let h = b.as_nsview().bounds().size.height
               ignore(menu.popup_in_view(b.as_nsview(), 0.0, h + 4.0))
@@ -432,39 +480,7 @@ fn AppKitSurface::create_node(
       let tf = @AppKit.NSTextField::text_field_with_string("")
       host.add_subview(tf.as_nsview())
       let base = make_base_node(id, kind, host)
-      let applying = base.applying
-      base.subs.push(
-        tf.on_committed_change(fn(_, txt) {
-          if !applying.val {
-            match self.nodes.get(id) {
-              Some(n) => n.last_text_value = txt
-              None => ()
-            }
-            self.emit_event(id, Edit(txt))
-          }
-        }),
-      )
-      base.subs.push(
-        tf.on_submit(fn(txt) {
-          if !applying.val {
-            let changed = match self.nodes.get(id) {
-              Some(n) =>
-                if n.last_text_value != txt {
-                  n.last_text_value = txt
-                  true
-                } else {
-                  false
-                }
-              None => false
-            }
-            if changed {
-              self.emit_event(id, Edit(txt))
-            }
-            self.emit_event(id, KeyDown("Enter"))
-          }
-        }),
-      )
-      self.attach_field_focus_notifications(id, base, tf)
+      self.attach_text_field_callbacks(id, base, tf)
       base.field = Some(tf)
       base
     }
@@ -743,9 +759,12 @@ fn AppKitSurface::destroy_node_inner(
   node_id : Int32,
   node : AppKitNode,
 ) -> Unit {
+  set_view_window_drag(node.view, false)
   match node.popover {
     Some(pop) => {
       node.want_open = false
+      node.popover_prev_responder = None
+      node.popover_prev_focused_node = None
       if pop.is_shown() {
         node.applying.val = true
         pop.close()
@@ -786,6 +805,10 @@ fn AppKitSurface::destroy_node_inner(
     sub.cancel()
   }
   node.subs.clear()
+  for sub in node.field_subs {
+    sub.cancel()
+  }
+  node.field_subs.clear()
   for sub in node.menu_subs {
     sub.cancel()
   }

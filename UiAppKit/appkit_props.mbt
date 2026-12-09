@@ -49,7 +49,10 @@ fn sync_segmented_selection(
 }
 
 ///|
-fn try_open_popover(node : AppKitNode) -> Unit {
+fn AppKitSurface::try_open_popover(
+  self : AppKitSurface,
+  node : AppKitNode,
+) -> Unit {
   guard node.popover is Some(pop) else { return }
   guard node.button is Some(btn) else { return }
   if pop.is_shown() {
@@ -57,6 +60,8 @@ fn try_open_popover(node : AppKitNode) -> Unit {
   }
   let anchor = btn.as_nsview()
   guard anchor.window() is Some(_) else { return }
+  node.popover_prev_responder = self.window.first_responder()
+  node.popover_prev_focused_node = self.focused_node
   let w = if node.popover_width > 0.0 { node.popover_width } else { 240.0 }
   let h = if node.popover_height > 0.0 { node.popover_height } else { 120.0 }
   node.content_view.set_frame(@CoreFoundation.CGRect::new(0.0, 0.0, w, h))
@@ -66,6 +71,108 @@ fn try_open_popover(node : AppKitNode) -> Unit {
     of_view=anchor,
     preferred_edge=@Foundation.NSRectEdge::max_y(),
   )
+}
+
+///|
+fn AppKitSurface::restore_popover_focus(
+  self : AppKitSurface,
+  node : AppKitNode,
+) -> Unit {
+  let prev_resp = node.popover_prev_responder
+  let prev_focus_id = node.popover_prev_focused_node
+  node.popover_prev_responder = None
+  node.popover_prev_focused_node = None
+  if self.closed {
+    return
+  }
+  match prev_focus_id {
+    Some(fid) =>
+      match self.nodes.get(fid) {
+        Some(target_node) => {
+          let ok = self.window.make_first_responder(
+            Some(focusable_responder(target_node)),
+          )
+          if ok {
+            self.focused_node = Some(fid)
+            return
+          }
+        }
+        None => ()
+      }
+    None => ()
+  }
+  match prev_resp {
+    Some(resp) => ignore(self.window.make_first_responder(Some(resp)))
+    None => ()
+  }
+}
+
+///|
+fn AppKitSurface::swap_text_field_secure(
+  self : AppKitSurface,
+  node : AppKitNode,
+  is_secure : Bool,
+) -> Unit {
+  if node.kind != TextField || node.secure_field == is_secure {
+    return
+  }
+  node.secure_field = is_secure
+  for sub in node.field_subs {
+    sub.cancel()
+  }
+  node.field_subs.clear()
+  let mut was_bezeled = true
+  let mut was_bordered = false
+  let mut was_draws_bg = true
+  let mut old_bg : @AppKit.NSColor? = None
+  let mut old_focus_ring = @AppKit.NSFocusRingType::default()
+  let mut old_font : @AppKit.NSFont? = None
+  let mut old_color : @AppKit.NSColor? = None
+  let mut old_align = @AppKit.NSTextAlignment::left()
+  match node.field {
+    Some(old_tf) => {
+      was_bezeled = old_tf.is_bezeled()
+      was_bordered = old_tf.is_bordered()
+      was_draws_bg = old_tf.draws_background()
+      old_bg = old_tf.background_color()
+      old_focus_ring = old_tf.as_nsview().focus_ring_type()
+      old_font = old_tf.as_nscontrol().font()
+      old_color = old_tf.text_color()
+      old_align = old_tf.as_nscontrol().alignment()
+      old_tf.as_nsview().remove_from_superview()
+    }
+    None => ()
+  }
+  let new_tf = if is_secure {
+    @AppKit.NSSecureTextField::new().as_nstextfield()
+  } else {
+    @AppKit.NSTextField::text_field_with_string("")
+  }
+  new_tf.set_bezeled(was_bezeled)
+  new_tf.set_bordered(was_bordered)
+  new_tf.set_draws_background(was_draws_bg)
+  new_tf.set_background_color(old_bg)
+  new_tf.as_nsview().set_focus_ring_type(old_focus_ring)
+  if old_font is Some(f) {
+    new_tf.as_nscontrol().set_font(Some(f))
+  }
+  if old_color is Some(c) {
+    new_tf.set_text_color(Some(c))
+  }
+  new_tf.as_nscontrol().set_alignment(old_align)
+  new_tf.as_nscontrol().set_enabled(!node.disabled)
+  node.applying.val = true
+  if !node.last_text_value.is_empty() {
+    new_tf.set_text(node.last_text_value)
+  }
+  node.applying.val = false
+  node.view.add_subview(new_tf.as_nsview())
+  node.field = Some(new_tf)
+  self.attach_text_field_callbacks(node.id, node, new_tf)
+  sync_field_placeholder(node)
+  if node.last_frame.w > 0.0 || node.last_frame.h > 0.0 {
+    layout_text_child(node, node.last_frame.w, node.last_frame.h)
+  }
 }
 
 ///|
@@ -608,6 +715,7 @@ fn AppKitSurface::set_prop_on_node(
               pop.close()
             }
             node.applying.val = false
+            self.restore_popover_focus(node)
           }
         }
         None => ()
@@ -784,6 +892,12 @@ fn AppKitSurface::set_prop_on_node(
           }
         }
         sync_label_text(node)
+      }
+    CustomProp(ck, Bool(b)) =>
+      if ck == "__window_drag" {
+        set_view_window_drag(node.view, b)
+      } else if ck == "__secure" {
+        self.swap_text_field_secure(node, b)
       }
     CustomProp(_, _) => ()
   }

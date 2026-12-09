@@ -20,10 +20,73 @@ fn AppKitSurface::titlebar_safe_insets(
   self : AppKitSurface,
 ) -> @UiNative.Insets {
   let mask = self.window.style_mask()
-  if mask.contains(@AppKit.NSWindowStyleMask::full_size_content_view()) {
-    @UiNative.Insets::make(left=76.0)
+  if !mask.contains(@AppKit.NSWindowStyleMask::full_size_content_view()) ||
+    mask.contains(@AppKit.NSWindowStyleMask::full_screen()) {
+    return @UiNative.Insets::zero()
+  }
+  let content = match self.window.content_view() {
+    Some(cv) => cv
+    None => return @UiNative.Insets::make(left=76.0)
+  }
+  let content_w = content.bounds().size.width
+  let is_rtl = self.window.window_titlebar_layout_direction() ==
+    @AppKit.NSUserInterfaceLayoutDirection::right_to_left()
+  let buttons = [
+    @AppKit.NSWindowButton::close_button(),
+    @AppKit.NSWindowButton::miniaturize_button(),
+    @AppKit.NSWindowButton::zoom_button(),
+  ]
+  let mut max_right = 0.0
+  let mut min_left = content_w
+  let mut found = false
+  for kind in buttons {
+    match self.window.standard_window_button(kind) {
+      Some(btn) => {
+        let bv = btn.as_nsview()
+        if !bv.is_hidden() && bv.superview() is Some(_) {
+          let r = content.convert_rect_from_view(bv.bounds(), view=bv)
+          if r.size.width > 0.0 {
+            found = true
+            let rx = r.origin.x + r.size.width
+            if rx > max_right {
+              max_right = rx
+            }
+            if r.origin.x < min_left {
+              min_left = r.origin.x
+            }
+          }
+        }
+      }
+      None => ()
+    }
+  }
+  let custom_offset = traffic_light_baselines.contains(
+    self.window.as_object().raw_ptr().addr(),
+  )
+  if is_rtl {
+    let inset = if found && content_w > 0.0 {
+      let raw = (content_w - min_left + 8.0).ceil()
+      if custom_offset {
+        raw.max(0.0)
+      } else {
+        raw.max(76.0)
+      }
+    } else {
+      76.0
+    }
+    @UiNative.Insets::make(right=inset)
   } else {
-    @UiNative.Insets::zero()
+    let inset = if found && max_right > 0.0 {
+      let raw = (max_right + 8.0).ceil()
+      if custom_offset {
+        raw.max(0.0)
+      } else {
+        raw.max(76.0)
+      }
+    } else {
+      76.0
+    }
+    @UiNative.Insets::make(left=inset)
   }
 }
 
@@ -766,7 +829,43 @@ fn AppKitSurface::run_host_effect(
       "true"
     }
     "status_bar_style" => "true"
-    "accessibility_announce" => "true"
+    "accessibility_announce" => {
+      self.last_announcement = arg
+      if arg.is_empty() {
+        "false"
+      } else {
+        if @AppKit.ns_accessibility_post_notification_with_user_info_available() {
+          let info = @Foundation.NSMutableDictionary::new()
+          let msg_key = @AppKit.ns_accessibility_announcement_key().unwrap_or(
+            "NSAccessibilityAnnouncementKey",
+          )
+          let pri_key = @AppKit.ns_accessibility_priority_key().unwrap_or(
+            "NSAccessibilityPriorityKey",
+          )
+          info.set_object_for_key(
+            @Foundation.NSString::of(arg).as_nsobject(),
+            @Foundation.NSString::of(msg_key).as_nsobject(),
+          )
+          info.set_object_for_key(
+            @Foundation.NSNumber::number_with_integer(
+              @AppKit.NSAccessibilityPriorityLevel::medium().to_raw(),
+            ).as_nsobject(),
+            @Foundation.NSString::of(pri_key).as_nsobject(),
+          )
+          let note_name = @AppKit.ns_accessibility_announcement_requested_notification().unwrap_or(
+            "NSAccessibilityAnnouncementRequestedNotification",
+          )
+          @AppKit.ns_accessibility_post_notification_with_user_info(
+            self.window.as_object(),
+            note_name,
+            Some(info.as_nsdictionary()),
+          ) catch {
+            _ => ()
+          }
+        }
+        "true"
+      }
+    }
     "back_exit" => "true"
     _ => ""
   }

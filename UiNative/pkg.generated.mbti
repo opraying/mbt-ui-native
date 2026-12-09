@@ -159,7 +159,7 @@ pub fn[Msg, R] grid(columns~ : ArrayView[GridTrack], rows? : ArrayView[GridTrack
 
 pub fn has_active_animations() -> Bool
 
-pub fn[Msg, R] hstack(spacing? : Double, padding? : Insets, align? : Align, justify? : Justify, wrap? : WrapMode, fill_cross? : Bool, grow? : Bool, flex_grow? : Double, flex_shrink? : Double, width? : Double, height? : Double, min_width? : Double, max_width? : Double, min_height? : Double, max_height? : Double, surface? : SurfaceToken, corner_radius? : Double, border? : Bool, titlebar_safe_area? : Bool, class? : String, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String, ArrayView[@Ui.ViewNode[Msg, R]]) -> @Ui.ViewNode[Msg, R]
+pub fn[Msg, R] hstack(spacing? : Double, padding? : Insets, align? : Align, justify? : Justify, wrap? : WrapMode, fill_cross? : Bool, grow? : Bool, flex_grow? : Double, flex_shrink? : Double, width? : Double, height? : Double, min_width? : Double, max_width? : Double, min_height? : Double, max_height? : Double, surface? : SurfaceToken, corner_radius? : Double, border? : Bool, titlebar_safe_area? : Bool, window_drag? : Bool, class? : String, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String, ArrayView[@Ui.ViewNode[Msg, R]]) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R] icon(String, size? : Double, color? : ColorToken, width? : Double, height? : Double, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
 
@@ -201,7 +201,7 @@ pub fn lookup_image_bytes(String) -> Bytes?
 
 pub fn material_tonal_design_system() -> @TailwindTokens.DesignSystemSpec
 
-pub fn[Msg, R] menu_button(String, ArrayView[(String, String)], on_select~ : (String) -> Msg, symbol? : String, variant? : String, disabled? : Bool, width? : Double, height? : Double, class? : String, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
+pub fn[Msg, R] menu_button(String, ArrayView[(String, String)], on_select~ : (String) -> Msg, selected? : String, symbol? : String, variant? : String, disabled? : Bool, width? : Double, height? : Double, class? : String, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R] modal(open~ : Bool, on_dismiss~ : Msg, key? : String, testid? : String, ArrayView[@Ui.ViewNode[Msg, R]]) -> @Ui.ViewNode[Msg, R]
 
@@ -301,7 +301,7 @@ pub fn[Msg, R] tabs(ArrayView[(String, String)], active~ : String, design? : @Ta
 
 pub fn take_pending_animation() -> AnimTransition?
 
-pub fn[Msg, R] text_field(value~ : String, on_edit~ : (String) -> Msg, placeholder? : String, on_submit? : (String) -> Msg, on_key_down? : (String) -> Msg?, disabled? : Bool, width? : Double, height? : Double, min_width? : Double, grow? : Bool, class? : String, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
+pub fn[Msg, R] text_field(value~ : String, on_edit~ : (String) -> Msg, placeholder? : String, secure? : Bool, on_submit? : (String) -> Msg, on_key_down? : (String) -> Msg?, disabled? : Bool, width? : Double, height? : Double, min_width? : Double, grow? : Bool, class? : String, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn text_run(String, class? : String) -> TextRun
 
@@ -329,7 +329,7 @@ pub fn[Msg, R] virtual_list_view(VirtualListState, @Ui.VirtualizerProps, on_scro
 
 pub fn[T, Msg, R] virtual_scroll(items~ : ArrayView[T], item_height~ : (Int32, T) -> Double, scroll_y~ : Double, viewport_height~ : Double, on_scroll~ : (Double, Double) -> Msg, overscan? : Double, spacing? : Double, padding? : Insets, grow? : Bool, width? : Double, max_width? : Double, surface? : SurfaceToken, key? : String, testid? : String, render_item~ : (Int32, T) -> @Ui.ViewNode[Msg, R]) -> @Ui.ViewNode[Msg, R]
 
-pub fn[Msg, R] vstack(spacing? : Double, padding? : Insets, align? : Align, justify? : Justify, wrap? : WrapMode, fill_cross? : Bool, grow? : Bool, flex_grow? : Double, flex_shrink? : Double, width? : Double, height? : Double, min_width? : Double, max_width? : Double, min_height? : Double, max_height? : Double, surface? : SurfaceToken, corner_radius? : Double, border? : Bool, titlebar_safe_area? : Bool, class? : String, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String, ArrayView[@Ui.ViewNode[Msg, R]]) -> @Ui.ViewNode[Msg, R]
+pub fn[Msg, R] vstack(spacing? : Double, padding? : Insets, align? : Align, justify? : Justify, wrap? : WrapMode, fill_cross? : Bool, grow? : Bool, flex_grow? : Double, flex_shrink? : Double, width? : Double, height? : Double, min_width? : Double, max_width? : Double, min_height? : Double, max_height? : Double, surface? : SurfaceToken, corner_radius? : Double, border? : Bool, titlebar_safe_area? : Bool, window_drag? : Bool, class? : String, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String, ArrayView[@Ui.ViewNode[Msg, R]]) -> @Ui.ViewNode[Msg, R]
 
 pub fn[R] with_animation(AnimTransition, () -> R) -> R
 

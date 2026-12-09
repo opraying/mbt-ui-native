@@ -217,10 +217,82 @@ fn make_interactive_flipped_view(
 }
 
 ///|
+let flipped_container_decl : Ref[@Objc2Runtime.ClassDecl?] = { val: None, }
+
+///|
+let window_drag_views : Map[Int64, Bool] = Map([])
+
+///|
+fn set_view_window_drag(view : @AppKit.NSView, enabled : Bool) -> Unit {
+  let key = view.as_object().raw_ptr().addr()
+  if enabled {
+    window_drag_views[key] = true
+  } else {
+    window_drag_views.remove(key)
+  }
+}
+
+///|
+fn is_view_window_drag(view : @AppKit.NSView) -> Bool {
+  window_drag_views.contains(view.as_object().raw_ptr().addr())
+}
+
+///|
+fn handle_window_drag_event(
+  view : @AppKit.NSView,
+  ev : @AppKit.NSEvent,
+) -> Bool {
+  let key = view.as_object().raw_ptr().addr()
+  if !window_drag_views.contains(key) {
+    return false
+  }
+  guard view.window() is Some(win) else { return false }
+  if ev.click_count() >= 2L {
+    match
+      @Foundation.NSUserDefaults::standard_user_defaults().string_for_key(
+        "AppleActionOnDoubleClick",
+      ) {
+      Some("Minimize") => win.miniaturize()
+      _ => win.zoom()
+    }
+  } else {
+    win.perform_window_drag_with_event(ev)
+  }
+  true
+}
+
+///|
 fn make_flipped_container_view() -> @AppKit.NSView {
-  let v = @AppKit.NSView::flipped_with_frame(
-    @CoreFoundation.CGRect::new(0.0, 0.0, 0.0, 0.0),
-  )
+  let decl = match flipped_container_decl.val {
+    Some(d) => d
+    None => {
+      let d = @Objc2Runtime.ClassDecl::deriving(
+          "MbtUiAppKitContainerView_\{@Objc2Runtime.image_id()}",
+          @AppKit.NSView::static_class(),
+        ).with_const_bool("isFlipped", true)
+        |> @AppKit.NSResponder::on_mouse_down(fn(r, ev) {
+          let view = @AppKit.NSView::from_object(r.as_object())
+          if !handle_window_drag_event(view, ev) {
+            if flipped_container_decl.val is Some(cls) {
+              cls.call_super_void_id(
+                r.as_object(),
+                "mouseDown:",
+                Some(ev.as_object()),
+              )
+            }
+          }
+        })
+      flipped_container_decl.val = Some(d)
+      d
+    }
+  }
+  let v = match decl.instance() {
+    Some(obj) => @AppKit.NSView::from_object(obj)
+    None =>
+      @AppKit.NSView::flipped_with_frame(
+        @CoreFoundation.CGRect::new(0.0, 0.0, 0.0, 0.0),
+      )
+  }
   v.set_translates_autoresizing_mask_into_constraints(true)
   v
 }

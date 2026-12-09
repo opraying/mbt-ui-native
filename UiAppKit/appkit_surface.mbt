@@ -94,7 +94,11 @@ priv struct AppKitNode {
   mut listener : ((@UiNativeReconciler.NativeEvent) -> Unit)?
   applying : Ref[Bool]
   subs : Array[@Objc2Runtime.Subscription]
+  field_subs : Array[@Objc2Runtime.Subscription]
   menu_subs : Array[@Objc2Runtime.Subscription]
+  mut popover_prev_responder : @AppKit.NSResponder?
+  mut popover_prev_focused_node : Int32?
+  mut secure_field : Bool
   mut hover_enabled : Bool
   mut tracked_states : UInt32
   mut hover_sub : @Objc2Runtime.Subscription?
@@ -150,12 +154,14 @@ pub struct AppKitSurface {
   priv mut window_title : String
   priv mut last_clipboard : String
   priv mut last_shared : String
+  priv mut last_announcement : String
   priv mut vibrate_count : Int32
   priv mut focused_node : Int32?
   priv mut flush_cb : (() -> Unit)?
   priv mut flush_waker : @Objc2Runtime.MainLoopWaker?
   priv mut frame_cb : ((Double) -> Unit)?
   priv mut frame_sub : @Objc2Runtime.Subscription?
+  priv mut occluded : Bool
   priv font_cache : Map[AppKitFontKey, @AppKit.NSFont]
   priv custom_views : Map[String, @UiNativeReconciler.CustomViewSpec[Int32]]
   priv mut motion_ops : @UiNativeReconciler.MotionOps[Int32]?
@@ -252,7 +258,11 @@ fn make_base_node(
     listener: None,
     applying: { val: false, },
     subs: [],
+    field_subs: [],
     menu_subs: [],
+    popover_prev_responder: None,
+    popover_prev_focused_node: None,
+    secure_field: false,
     hover_enabled: false,
     tracked_states: 0U,
     hover_sub: None,
@@ -327,12 +337,14 @@ pub fn AppKitSurface::new(window : @AppKit.NSWindow) -> AppKitSurface {
     window_title: window.title(),
     last_clipboard: "",
     last_shared: "",
+    last_announcement: "",
     vibrate_count: 0,
     focused_node: None,
     flush_cb: None,
     flush_waker: None,
     frame_cb: None,
     frame_sub: None,
+    occluded: false,
     font_cache: Map([]),
     custom_views: Map([]),
     motion_ops: None,
@@ -468,6 +480,42 @@ pub fn AppKitSurface::vibrate_count(self : AppKitSurface) -> Int32 {
 }
 
 ///|
+/// Return `true` when `node_id`'s view is registered as a native macOS window
+/// drag region (`window_drag=true`).
+pub fn AppKitSurface::is_window_drag(
+  self : AppKitSurface,
+  node_id : Int32,
+) -> Bool {
+  match self.nodes.get(node_id) {
+    Some(n) => is_view_window_drag(n.view)
+    None => false
+  }
+}
+
+///|
+/// Return the last accessibility announcement dispatched via `announce_accessibility`.
+pub fn AppKitSurface::last_announcement(self : AppKitSurface) -> String {
+  self.last_announcement
+}
+
+///|
+/// Return `true` when the surface is currently paused due to window occlusion
+/// or miniaturization.
+pub fn AppKitSurface::is_occluded(self : AppKitSurface) -> Bool {
+  self.occluded
+}
+
+///|
+/// Release cached `NSFont` and memoized text measurement tables to reclaim
+/// memory while idle or occluded.
+pub fn AppKitSurface::trim_caches(self : AppKitSurface) -> Unit {
+  self.font_cache.clear()
+  for _, node in self.nodes {
+    node.label_measures.clear()
+  }
+}
+
+///|
 /// Return the underlying `NSWindow` managed by `self`.
 pub fn AppKitSurface::window(self : AppKitSurface) -> @AppKit.NSWindow {
   self.window
@@ -539,8 +587,10 @@ pub fn AppKitSurface::set_appearance(
       @AppKit.NSAppearance::appearance_named("NSAppearanceNameDarkAqua")
   }
   self.window.as_nsappearancecustomization().set_appearance(ap)
-  self.root_view.set_needs_display(true)
-  self.window.display_if_needed()
+  if self.window.is_visible() {
+    self.root_view.set_needs_display(true)
+    self.window.display_if_needed()
+  }
   self.sync_device_hub()
 }
 
@@ -571,8 +621,7 @@ fn AppKitSurface::sync_device_hub(self : AppKitSurface) -> Unit {
 }
 
 ///|
-fn AppKitSurface::stop_display_frame(self : AppKitSurface) -> Unit {
-  self.frame_cb = None
+fn AppKitSurface::pause_display_link_keeping_cb(self : AppKitSurface) -> Unit {
   match self.frame_sub {
     Some(sub) => {
       self.frame_sub = None
@@ -580,6 +629,42 @@ fn AppKitSurface::stop_display_frame(self : AppKitSurface) -> Unit {
     }
     None => ()
   }
+}
+
+///|
+fn AppKitSurface::stop_display_frame(self : AppKitSurface) -> Unit {
+  self.frame_cb = None
+  self.pause_display_link_keeping_cb()
+}
+
+///|
+fn AppKitSurface::apply_occlusion(
+  self : AppKitSurface,
+  is_occluded : Bool,
+) -> Unit {
+  if self.closed {
+    return
+  }
+  if is_occluded {
+    self.occluded = true
+    self.pause_display_link_keeping_cb()
+    self.trim_caches()
+  } else if self.occluded {
+    self.occluded = false
+    match self.frame_cb {
+      Some(cb) => self.schedule_frame(cb)
+      None => ()
+    }
+  }
+}
+
+///|
+fn AppKitSurface::handle_occlusion_change(self : AppKitSurface) -> Unit {
+  let visible = self.window
+    .occlusion_state()
+    .contains(@AppKit.NSWindowOcclusionState::visible()) &&
+    !self.window.is_miniaturized()
+  self.apply_occlusion(!visible)
 }
 
 ///|
@@ -591,6 +676,9 @@ fn AppKitSurface::schedule_frame(
     return
   }
   self.frame_cb = Some(frame_cb)
+  if self.occluded || self.window.is_miniaturized() {
+    return
+  }
   match self.frame_sub {
     Some(sub) if sub.is_active() => ()
     _ => {
@@ -661,9 +749,51 @@ fn AppKitSurface::commit(self : AppKitSurface) -> Unit {
   // Open any popovers requested open after layout_popover_subpass has sized them.
   for _, node in self.nodes {
     if node.kind == Popover && node.want_open {
-      try_open_popover(node)
+      self.try_open_popover(node)
     }
   }
+}
+
+///|
+fn AppKitSurface::attach_text_field_callbacks(
+  self : AppKitSurface,
+  id : Int32,
+  node : AppKitNode,
+  tf : @AppKit.NSTextField,
+) -> Unit {
+  let applying = node.applying
+  node.field_subs.push(
+    tf.on_committed_change(fn(_, txt) {
+      if !applying.val {
+        match self.nodes.get(id) {
+          Some(n) => n.last_text_value = txt
+          None => ()
+        }
+        self.emit_event(id, Edit(txt))
+      }
+    }),
+  )
+  node.field_subs.push(
+    tf.on_submit(fn(txt) {
+      if !applying.val {
+        let changed = match self.nodes.get(id) {
+          Some(n) =>
+            if n.last_text_value != txt {
+              n.last_text_value = txt
+              true
+            } else {
+              false
+            }
+          None => false
+        }
+        if changed {
+          self.emit_event(id, Edit(txt))
+        }
+        self.emit_event(id, KeyDown("Enter"))
+      }
+    }),
+  )
+  self.attach_field_focus_notifications(id, node, tf)
 }
 
 ///|
@@ -675,7 +805,7 @@ fn AppKitSurface::attach_field_focus_notifications(
 ) -> Unit {
   match @AppKit.ns_control_text_did_begin_editing_notification() {
     Some(name) =>
-      node.subs.push(
+      node.field_subs.push(
         @Foundation.NSNotificationCenter::default_center().on_notification(
           name,
           object=tf.as_nsobject(),
@@ -695,7 +825,7 @@ fn AppKitSurface::attach_field_focus_notifications(
   }
   match @AppKit.ns_control_text_did_end_editing_notification() {
     Some(name) =>
-      node.subs.push(
+      node.field_subs.push(
         @Foundation.NSNotificationCenter::default_center().on_notification(
           name,
           object=tf.as_nsobject(),
@@ -771,7 +901,8 @@ pub fn AppKitSurface::close(self : AppKitSurface) -> Unit {
     None => ()
   }
   self.stop_display_frame()
-  self.font_cache.clear()
+  clear_traffic_light_baseline(self.window)
+  self.trim_caches()
   for sub in self.window_subs {
     sub.cancel()
   }

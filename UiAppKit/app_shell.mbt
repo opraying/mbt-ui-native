@@ -1,12 +1,256 @@
 ///|
 /// High-level macOS AppKit application shell helpers: vibrant chromeless
-/// window construction, standard menu bar with Appearance & `⌘R` State Snapshot
-/// Reload, and one-line `mount_window` entry point.
+/// window construction, configurable window chrome (materials, toolbar style,
+/// separator style, traffic light position, window level, capture exclusion),
+/// standard menu bar with Appearance & `⌘R` State Snapshot Reload, and
+/// one-line `mount_window` entry point.
+
+///|
+/// Titlebar chrome style for `WindowChromeOptions`.
+#derive(Eq, Debug)
+pub(all) enum WindowTitlebarStyle {
+  Default
+  Hidden
+  Transparent
+}
+
+///|
+/// Window z-level presets matching AppKit (`NSNormalWindowLevel = 0`,
+/// `NSFloatingWindowLevel = 3`, `NSStatusWindowLevel = 25`).
+#derive(Eq, Debug)
+pub(all) enum WindowLevel {
+  Normal
+  Floating
+  Status
+}
+
+///|
+/// Declarative macOS window chrome configuration applied via `configure_window_chrome`
+/// or passed to `make_vibrant_window(..., chrome=...)`.
+pub(all) struct WindowChromeOptions {
+  titlebar_style : WindowTitlebarStyle?
+  transparent_window : Bool?
+  material : @AppKit.NSVisualEffectMaterial?
+  toolbar_style : @AppKit.NSWindowToolbarStyle?
+  titlebar_separator_style : @AppKit.NSTitlebarSeparatorStyle?
+  window_level : WindowLevel?
+  exclude_from_capture : Bool?
+  traffic_light_offset : (Double, Double)?
+  movable_by_window_background : Bool?
+}
+
+///|
+/// Return empty `WindowChromeOptions` with all fields `None`.
+pub fn WindowChromeOptions::default() -> WindowChromeOptions {
+  {
+    titlebar_style: None,
+    transparent_window: None,
+    material: None,
+    toolbar_style: None,
+    titlebar_separator_style: None,
+    window_level: None,
+    exclude_from_capture: None,
+    traffic_light_offset: None,
+    movable_by_window_background: None,
+  }
+}
+
+///|
+let traffic_light_baselines : Map[
+  Int64,
+  (@CoreFoundation.CGRect?, @CoreFoundation.CGRect?, @CoreFoundation.CGRect?),
+] = Map([])
+
+///|
+fn clear_traffic_light_baseline(window : @AppKit.NSWindow) -> Unit {
+  traffic_light_baselines.remove(window.as_object().raw_ptr().addr())
+}
+
+///|
+fn apply_traffic_light_offset(
+  window : @AppKit.NSWindow,
+  dx : Double,
+  dy : Double,
+) -> Unit {
+  let close_btn = window.standard_window_button(
+    @AppKit.NSWindowButton::close_button(),
+  )
+  let mini_btn = window.standard_window_button(
+    @AppKit.NSWindowButton::miniaturize_button(),
+  )
+  let zoom_btn = window.standard_window_button(
+    @AppKit.NSWindowButton::zoom_button(),
+  )
+  if close_btn is None && mini_btn is None && zoom_btn is None {
+    return
+  }
+  let key = window.as_object().raw_ptr().addr()
+  let (close_base, mini_base, zoom_base) = match
+    traffic_light_baselines.get(key) {
+    Some(base) => base
+    None => {
+      let captured = (
+        close_btn.map(fn(b) { b.as_nsview().frame() }),
+        mini_btn.map(fn(b) { b.as_nsview().frame() }),
+        zoom_btn.map(fn(b) { b.as_nsview().frame() }),
+      )
+      traffic_light_baselines[key] = captured
+      captured
+    }
+  }
+  match (close_btn, close_base) {
+    (Some(btn), Some(r)) =>
+      btn
+      .as_nsview()
+      .set_frame(
+        @CoreFoundation.CGRect::new(
+          r.origin.x + dx,
+          r.origin.y + dy,
+          r.size.width,
+          r.size.height,
+        ),
+      )
+    _ => ()
+  }
+  match (mini_btn, mini_base) {
+    (Some(btn), Some(r)) =>
+      btn
+      .as_nsview()
+      .set_frame(
+        @CoreFoundation.CGRect::new(
+          r.origin.x + dx,
+          r.origin.y + dy,
+          r.size.width,
+          r.size.height,
+        ),
+      )
+    _ => ()
+  }
+  match (zoom_btn, zoom_base) {
+    (Some(btn), Some(r)) =>
+      btn
+      .as_nsview()
+      .set_frame(
+        @CoreFoundation.CGRect::new(
+          r.origin.x + dx,
+          r.origin.y + dy,
+          r.size.width,
+          r.size.height,
+        ),
+      )
+    _ => ()
+  }
+}
+
+///|
+fn apply_window_material(
+  window : @AppKit.NSWindow,
+  material : @AppKit.NSVisualEffectMaterial,
+) -> Unit {
+  match window.content_view() {
+    Some(cv) => {
+      let subs = cv.subviews()
+      for i in 0..<subs.len() {
+        let opt_v : @AppKit.NSView? = subs.get_as(i)
+        match opt_v {
+          Some(v) =>
+            match @AppKit.NSVisualEffectView::cast(v) {
+              Some(fx) => {
+                fx.set_material(material)
+                fx.set_blending_mode(
+                  @AppKit.NSVisualEffectBlendingMode::behind_window(),
+                )
+                fx.set_state(
+                  @AppKit.NSVisualEffectState::follows_window_active_state(),
+                )
+                return
+              }
+              None => ()
+            }
+          None => ()
+        }
+      }
+      ignore(
+        @AppKit.install_vibrancy_view(
+          window,
+          material=material.to_raw().to_int(),
+        ),
+      )
+    }
+    None => ()
+  }
+}
+
+///|
+/// Apply macOS window chrome configuration (`WindowChromeOptions`) to `window`.
+/// Safe to call repeatedly; `traffic_light_offset` captures each button's
+/// default frame once so repeated offsets remain idempotent.
+pub fn configure_window_chrome(
+  window : @AppKit.NSWindow,
+  opts : WindowChromeOptions,
+) -> Unit {
+  match opts.titlebar_style {
+    Some(Hidden) | Some(Transparent) =>
+      window.configure_chromeless_titlebar(
+        hidden_titlebar=true,
+        transparent=true,
+        full_size_content=true,
+      )
+    Some(Default) =>
+      window.configure_chromeless_titlebar(
+        hidden_titlebar=false,
+        transparent=false,
+        full_size_content=false,
+      )
+    None => ()
+  }
+  match opts.transparent_window {
+    Some(true) => {
+      window.set_opaque(false)
+      window.set_background_color(@AppKit.NSColor::clear_color())
+    }
+    Some(false) => window.set_opaque(true)
+    None => ()
+  }
+  match opts.material {
+    Some(mat) => apply_window_material(window, mat)
+    None => ()
+  }
+  match opts.toolbar_style {
+    Some(st) => window.set_toolbar_style(st)
+    None => ()
+  }
+  match opts.titlebar_separator_style {
+    Some(st) => window.set_titlebar_separator_style(st)
+    None => ()
+  }
+  match opts.window_level {
+    Some(Normal) => window.set_level(0L)
+    Some(Floating) => window.set_level(3L)
+    Some(Status) => window.set_level(25L)
+    None => ()
+  }
+  match opts.exclude_from_capture {
+    Some(true) => window.set_sharing_type(@AppKit.NSWindowSharingType::none())
+    Some(false) =>
+      window.set_sharing_type(@AppKit.NSWindowSharingType::read_only())
+    None => ()
+  }
+  match opts.movable_by_window_background {
+    Some(b) => window.set_movable_by_window_background(b)
+    None => ()
+  }
+  match opts.traffic_light_offset {
+    Some((dx, dy)) => apply_traffic_light_offset(window, dx, dy)
+    None => ()
+  }
+}
 
 ///|
 /// Create a centered macOS `NSWindow` with optional chromeless full-bleed
-/// titlebar and behind-window vibrancy (`NSVisualEffectView`). The requested
-/// size is capped to the main screen's visible frame unless `fit_screen=false`.
+/// titlebar, behind-window vibrancy (`NSVisualEffectView`), and optional
+/// `WindowChromeOptions`. When `fit_screen=false`, skips synchronous
+/// `NSScreen.mainScreen` lookup and honors `(width, height)` directly.
 pub fn make_vibrant_window(
   title~ : String,
   width~ : Double = 1280.0,
@@ -15,28 +259,42 @@ pub fn make_vibrant_window(
   min_height~ : Double = 480.0,
   chromeless~ : Bool = true,
   fit_screen~ : Bool = true,
+  material? : @AppKit.NSVisualEffectMaterial,
+  chrome? : WindowChromeOptions,
 ) -> @AppKit.NSWindow {
   if !font_smoothing_configured.val {
     set_text_font_smoothing(false)
   }
-  let screen_sz = match @AppKit.NSScreen::main_screen() {
-    Some(sc) => sc.visible_frame().size
-    None => @CoreFoundation.CGSize::new(1440.0, 900.0)
-  }
-  let max_w = if screen_sz.width > 40.0 {
-    screen_sz.width - 40.0
+  let (win_w, win_h) = if !fit_screen {
+    (width, height)
   } else {
-    width
+    let screen_sz = match @AppKit.NSScreen::main_screen() {
+      Some(sc) => sc.visible_frame().size
+      None => @CoreFoundation.CGSize::new(1440.0, 900.0)
+    }
+    let max_w = if screen_sz.width > 40.0 {
+      screen_sz.width - 40.0
+    } else {
+      width
+    }
+    let max_h = if screen_sz.height > 60.0 {
+      screen_sz.height - 60.0
+    } else {
+      height
+    }
+    (
+      if width < max_w {
+        width
+      } else {
+        max_w
+      },
+      if height < max_h {
+        height
+      } else {
+        max_h
+      },
+    )
   }
-  let max_h = if screen_sz.height > 60.0 {
-    screen_sz.height - 60.0
-  } else {
-    height
-  }
-  // `fit_screen=false` keeps the requested size on a smaller display
-  // (reference-size captures, tests).
-  let win_w = if !fit_screen || width < max_w { width } else { max_w }
-  let win_h = if !fit_screen || height < max_h { height } else { max_h }
 
   let style = @AppKit.NSWindowStyleMask::titled() |
     @AppKit.NSWindowStyleMask::closable() |
@@ -61,14 +319,25 @@ pub fn make_vibrant_window(
     @CoreFoundation.CGRect::new(0.0, 0.0, win_w, win_h),
   )
   window.set_view(view=root_container)
-  ignore(@AppKit.install_vibrancy_view(window))
+  match material {
+    Some(mat) =>
+      ignore(
+        @AppKit.install_vibrancy_view(window, material=mat.to_raw().to_int()),
+      )
+    None => ignore(@AppKit.install_vibrancy_view(window))
+  }
+  match chrome {
+    Some(opts) => configure_window_chrome(window, opts)
+    None => ()
+  }
   window.center()
   window
 }
 
 ///|
 /// Switch `app`'s effective appearance (`None` = System, `Some(false)` = Light,
-/// `Some(true)` = Dark).
+/// `Some(true)` = Dark). Visible windows redraw lazily without forcing synchronous
+/// display flushes on offscreen windows.
 pub fn set_app_appearance(app : @AppKit.NSApplication, dark : Bool?) -> Unit {
   let ap : @AppKit.NSAppearance? = match dark {
     None => None
@@ -84,11 +353,13 @@ pub fn set_app_appearance(app : @AppKit.NSApplication, dark : Bool?) -> Unit {
     match opt_win {
       Some(win) => {
         win.as_nsappearancecustomization().set_appearance(ap)
-        match win.content_view() {
-          Some(cv) => cv.set_needs_display(true)
-          None => ()
+        if win.is_visible() {
+          match win.content_view() {
+            Some(cv) => cv.set_needs_display(true)
+            None => ()
+          }
+          win.display_if_needed()
         }
-        win.display_if_needed()
       }
       None => ()
     }
@@ -326,6 +597,51 @@ pub fn[Props, Model, Msg] mount_window(
       },
     ),
   )
+  match @AppKit.ns_window_did_enter_full_screen_notification() {
+    Some(name) =>
+      surface.add_window_sub(
+        @Foundation.NSNotificationCenter::default_center().on_notification(
+          name,
+          object=window.as_nsobject(),
+          fn(_) {
+            if !surface.closed {
+              surface.sync_root_frame()
+              surface.sync_device_hub()
+              root.relayout()
+            }
+          },
+        ),
+      )
+    None => ()
+  }
+  match @AppKit.ns_window_did_exit_full_screen_notification() {
+    Some(name) =>
+      surface.add_window_sub(
+        @Foundation.NSNotificationCenter::default_center().on_notification(
+          name,
+          object=window.as_nsobject(),
+          fn(_) {
+            if !surface.closed {
+              surface.sync_root_frame()
+              surface.sync_device_hub()
+              root.relayout()
+            }
+          },
+        ),
+      )
+    None => ()
+  }
+  match @AppKit.ns_window_did_change_occlusion_state_notification() {
+    Some(name) =>
+      surface.add_window_sub(
+        @Foundation.NSNotificationCenter::default_center().on_notification(
+          name,
+          object=window.as_nsobject(),
+          fn(_) { if !surface.closed { surface.handle_occlusion_change() } },
+        ),
+      )
+    None => ()
+  }
   (surface, root)
 }
 

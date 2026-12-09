@@ -2056,3 +2056,254 @@ test "AppKit mounts rich_text with mixed sans + mono runs and wraps cleanly" {
   root.dispose()
   surface.close()
 }
+
+///|
+test "AppKit titlebar_safe_insets and configure_window_chrome" {
+  // 1. fit_screen=false honors exact dimensions + explicit vibrancy material
+  let win = @UiAppKit.make_vibrant_window(
+    title="Chrome Matrix Test",
+    width=420.0,
+    height=240.0,
+    min_width=200.0,
+    min_height=160.0,
+    chromeless=true,
+    fit_screen=false,
+    material=@AppKit.NSVisualEffectMaterial::sidebar(),
+    chrome={
+      ..@UiAppKit.WindowChromeOptions::default(),
+      toolbar_style: Some(@AppKit.NSWindowToolbarStyle::unified_compact()),
+      titlebar_separator_style: Some(@AppKit.NSTitlebarSeparatorStyle::none()),
+      window_level: Some(@UiAppKit.WindowLevel::Floating),
+      exclude_from_capture: Some(true),
+    },
+  )
+  assert_eq(win.level(), 3L)
+  assert_eq(win.sharing_type(), @AppKit.NSWindowSharingType::none())
+  let close_btn = win
+    .standard_window_button(@AppKit.NSWindowButton::close_button())
+    .unwrap()
+  let orig_close_x = close_btn.as_nsview().frame().origin.x
+  // Applying traffic_light_offset twice must be idempotent against captured baseline.
+  @UiAppKit.configure_window_chrome(win, {
+    ..@UiAppKit.WindowChromeOptions::default(),
+    traffic_light_offset: Some((24.0, 0.0)),
+  })
+  let shifted_once = close_btn.as_nsview().frame().origin.x
+  @UiAppKit.configure_window_chrome(win, {
+    ..@UiAppKit.WindowChromeOptions::default(),
+    traffic_light_offset: Some((24.0, 0.0)),
+  })
+  let shifted_twice = close_btn.as_nsview().frame().origin.x
+  assert_true((shifted_once - (orig_close_x + 24.0)).abs() <= 0.5)
+  assert_true((shifted_twice - shifted_once).abs() <= 0.5)
+
+  let comp : @Ui.UiComp[Unit, Unit, Unit, @Ui.NoEnv] = @Ui.UiComp::make(
+    "ChromeSafeAreaComp",
+    init=fn(ctx) { ctx.set(()) },
+    update=fn(ctx, _) { ctx.set(()) },
+    view=fn(_ctx, _m) {
+      @UiNative.hstack(
+        padding=@UiNative.Insets::all(8.0),
+        titlebar_safe_area=true,
+        testid="chrome-tb",
+        [@UiNative.label("Titlebar", testid="chrome-lbl")],
+      )
+    },
+  )
+  let (surface, root) = @UiAppKit.mount_window(win, comp, ())
+  root.relayout()
+  let lbl_shifted = surface.frame_by_testid("chrome-lbl").unwrap()
+  assert_true(lbl_shifted.x >= 96.0)
+
+  // Non-chromeless window computes zero titlebar_safe_insets
+  let plain_win = @UiAppKit.make_vibrant_window(
+    title="Plain Window",
+    width=420.0,
+    height=240.0,
+    chromeless=false,
+    fit_screen=false,
+  )
+  let (plain_surface, plain_root) = @UiAppKit.mount_window(plain_win, comp, ())
+  plain_root.relayout()
+  let lbl_plain = plain_surface.frame_by_testid("chrome-lbl").unwrap()
+  assert_true((lbl_plain.x - 8.0).abs() <= 0.5)
+
+  plain_root.dispose()
+  plain_surface.close()
+  root.dispose()
+  surface.close()
+}
+
+///|
+test "AppKit accessibility_announce and window_drag region" {
+  let win = @UiAppKit.make_vibrant_window(
+    title="A11y and Drag Test",
+    width=380.0,
+    height=200.0,
+    chromeless=true,
+    fit_screen=false,
+  )
+  let comp : @Ui.UiComp[Unit, Unit, String, @Ui.NoEnv] = @Ui.UiComp::make(
+    "A11yDragComp",
+    init=fn(ctx) { ctx.set(()) },
+    update=fn(ctx, msg) {
+      match msg {
+        "announce" =>
+          ctx.run_one(@UiNative.announce_accessibility("Theme applied"))
+        "announce_empty" => ctx.run_one(@UiNative.announce_accessibility(""))
+        _ => ctx.set(())
+      }
+    },
+    view=fn(_ctx, _m) {
+      @UiNative.vstack(testid="a11y-root", [
+        @UiNative.hstack(height=36.0, window_drag=true, testid="drag-header", [
+          @UiNative.label("Header"),
+        ]),
+        @UiNative.button("Announce", on_press="announce", testid="announce-btn"),
+      ])
+    },
+  )
+  let (surface, root) = @UiAppKit.mount_window(win, comp, ())
+  root.relayout()
+  let drag_id = surface.node_by_testid("drag-header").unwrap()
+  assert_true(surface.is_window_drag(drag_id))
+  assert_false(
+    surface.is_window_drag(surface.node_by_testid("announce-btn").unwrap()),
+  )
+  assert_true(surface.frame_by_testid("drag-header").unwrap().height() >= 36.0)
+  assert_true(surface.click_testid("announce-btn"))
+  assert_eq(surface.last_announcement(), "Theme applied")
+  root.send("announce_empty")
+  root.flush()
+  assert_eq(surface.last_announcement(), "")
+  root.dispose()
+  surface.close()
+}
+
+///|
+test "AppKit popover focus restore, switch auto-size, cache trim, and secure field" {
+  let win = @UiAppKit.make_vibrant_window(
+    title="Controls Port Test",
+    width=460.0,
+    height=320.0,
+    chromeless=false,
+    fit_screen=false,
+  )
+  let input_ref : @Ui.ElemRef[Unit] = @Ui.elem_ref("controls-port-input")
+  // model: (pop_open, secure, text_val)
+  let comp : @Ui.UiComp[Unit, (Bool, Bool, String), String, @Ui.NoEnv] = @Ui.UiComp::make(
+    "ControlsPortComp",
+    init=fn(ctx) { ctx.set((false, true, "secret-token")) },
+    update=fn(ctx, msg) {
+      let (pop_open, sec, txt) = ctx.model()
+      match msg {
+        "toggle_pop" => ctx.set((!pop_open, sec, txt))
+        "dismiss_pop" => ctx.set((false, sec, txt))
+        "toggle_sec" => ctx.set((pop_open, !sec, txt))
+        "focus_input" => ctx.run_one(@UiNative.focus(input_ref))
+        _ => ctx.set((pop_open, sec, msg))
+      }
+    },
+    view=fn(_ctx, st) {
+      let (pop_open, sec, txt) = st
+      @UiNative.vstack(spacing=8.0, padding=@UiNative.Insets::all(12.0), [
+        @UiNative.text_field(
+          value=txt,
+          on_edit=fn(v) { v },
+          placeholder="Enter secret",
+          secure=sec,
+          ref_=input_ref,
+          testid="sec-field",
+        ),
+        @UiNative.hstack(spacing=8.0, [
+          @UiNative.switch(
+            checked=true,
+            on_change=fn(_) { "noop" },
+            class="w-[36px]",
+            testid="sw-mini",
+          ),
+          @UiNative.switch(
+            checked=true,
+            on_change=fn(_) { "noop" },
+            class="w-[44px]",
+            testid="sw-small",
+          ),
+          @UiNative.switch(
+            checked=true,
+            on_change=fn(_) { "noop" },
+            class="w-[64px]",
+            testid="sw-large",
+          ),
+        ]),
+        @UiNative.menu_button(
+          "Actions",
+          [
+            ("a", "Alpha"),
+            ("---", "---"),
+            ("__disabled:x", "Disabled"),
+            ("b", "Beta"),
+          ],
+          selected="b",
+          on_select=fn(s) { s },
+          testid="rich-menu",
+        ),
+        @UiNative.popover(
+          open=pop_open,
+          on_toggle="toggle_pop",
+          on_dismiss="dismiss_pop",
+          title="Pop",
+          testid="focus-pop",
+          [@UiNative.label("Inside popover")],
+        ),
+      ])
+    },
+  )
+  let (surface, root) = @UiAppKit.mount_window(win, comp, ())
+  root.relayout()
+
+  // 1. Switch auto-sizes to fit narrow/wide slots without clipping
+  let get_sw_size = fn(tid : String) {
+    let host = surface.view_of(surface.node_by_testid(tid).unwrap()).unwrap()
+    let sub : @AppKit.NSView = host.subviews().get_as(0).unwrap()
+    @AppKit.NSControl::from_object(sub.as_object()).control_size()
+  }
+  assert_eq(get_sw_size("sw-mini"), @AppKit.NSControlSize::mini())
+  assert_eq(get_sw_size("sw-small"), @AppKit.NSControlSize::small())
+  assert_eq(get_sw_size("sw-large"), @AppKit.NSControlSize::large())
+
+  // 2. Secure TextField mounts NSSecureTextField and preserves text on toggle
+  let get_tf = fn() {
+    let host = surface
+      .view_of(surface.node_by_testid("sec-field").unwrap())
+      .unwrap()
+    let sub : @AppKit.NSView = host.subviews().get_as(0).unwrap()
+    @AppKit.NSTextField::from_object(sub.as_object())
+  }
+  let tf_secure = get_tf()
+  assert_true(@AppKit.NSSecureTextField::cast(tf_secure.as_object()) is Some(_))
+  assert_eq(tf_secure.text(), "secret-token")
+
+  root.send("toggle_sec")
+  root.flush()
+  let tf_plain = get_tf()
+  assert_true(@AppKit.NSSecureTextField::cast(tf_plain.as_object()) is None)
+  assert_eq(tf_plain.text(), "secret-token")
+
+  // 3. Popover open -> programmatic dismiss keeps surface/focus state healthy
+  root.send("focus_input")
+  root.flush()
+  assert_true(surface.click_testid("focus-pop"))
+  assert_true(root.model().0)
+  root.send("dismiss_pop")
+  root.flush()
+  assert_false(root.model().0)
+
+  // 4. trim_caches succeeds and subsequent relayout remains intact
+  surface.trim_caches()
+  assert_false(surface.is_occluded())
+  root.relayout()
+  assert_true(surface.frame_by_testid("rich-menu").unwrap().width() > 0.0)
+
+  root.dispose()
+  surface.close()
+}
