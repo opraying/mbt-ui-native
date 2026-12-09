@@ -40,7 +40,7 @@ import {
   "opraying/tailwind@0.5.0",
   "opraying/fabric@0.5.6",
   "opraying/motion@0.3.6",
-  "opraying/objc2@0.8.0",
+  "opraying/objc2@0.9.1",
   "opraying/linux@0.1.11",
   "opraying/jni@0.1.12",
   "opraying/win32@0.1.18",
