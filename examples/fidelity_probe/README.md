@@ -5,8 +5,8 @@ are rendered by a browser (CSS compiled by `opraying/tailwind`) and by `UiAppKit
 border-box rects and glyph ink boxes are then diffed.
 
 ```sh
-# 1. generate cases.generated.mbt + probe.html (needs the color-system-studio JS bundle)
-node gen.mjs <mbt-tailwind>/examples/color-system-studio/studio.mjs /tmp/probe
+# 1. generate cases.generated.mbt + probe.html (needs the ColorStudio JS bundle)
+node gen.mjs <mbt-design-studio>/ColorStudio/studio.mjs /tmp/probe
 # 2. native: prints "RECT id x y w h" lines and captures the composited window
 moon build --target native examples/fidelity_probe
 ./_build/native/debug/build/examples/fidelity_probe/fidelity_probe.exe \

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Generates (1) cases.generated.mbt — the UiNative tree for spec.mjs, and (2) probe.html —
 // the browser twin styled by opraying/tailwind's compiled TailwindSheet.
-// Usage: node gen.mjs <path-to-color-system-studio/studio.mjs> <out-dir>
+// Usage: node gen.mjs <mbt-design-studio>/ColorStudio/studio.mjs <out-dir>
 import { writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -50,7 +50,7 @@ const r = JSON.parse(compile_tailwind_css_json([...classes].join(" "), "", ""));
 if (r.missed.length) console.error("tailwind missed:", r.missed.join(" "));
 const page = `<!doctype html><meta charset="utf-8"><title>fidelity probe</title>
 <style>${r.css}</style>
-<style>/* Same base layer as the Color System Studio page: no Tailwind preflight, so
+<style>/* Same base layer as ColorStudio/index.html: no Tailwind preflight, so
    line-height stays normal unless a utility sets it. */
 @layer base{*,::before,::after{box-sizing:border-box}
 p{margin:0}
