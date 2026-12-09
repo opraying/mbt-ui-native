@@ -9,7 +9,9 @@ let registry : Map[String, @MotionWidget.Controller] = Map([])
 
 ///|
 /// A ui-native view that plays `ctl`'s scene. Needs a `MotionHost` attached to
-/// the surface the app is mounted on.
+/// the surface the app is mounted on. Pointer hits on the view are forwarded
+/// into the scene (Press/Move/Release) unless inputs are driven only via the
+/// bind props below.
 ///
 /// - `props`: fit, alignment, autoplay, loop override, paused, rate,
 ///   essential, rest pose (see `@MotionWidget.Props`).

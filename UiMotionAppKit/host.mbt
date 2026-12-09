@@ -11,6 +11,15 @@ priv struct Live {
   mut stage : @MotionCa.Stage?
   mut last_events : Int32
   mut bounds : (Double, Double)
+  /// CA clock must be re-anchored (after remount or an external controller seek).
+  mut clock_dirty : Bool
+  /// Last mode pushed to the stage container (`play` vs `seek`).
+  mut clock_running : Bool
+  /// Last container `speed` applied while playing.
+  mut clock_rate : Double
+  /// Controller time at the end of the previous `step` for this view; used to
+  /// detect seeks/restarts that happen between ticks.
+  mut last_ctl_t : Double
 }
 
 ///|
@@ -26,6 +35,12 @@ pub struct MotionHost {
   priv mut auto_link : Bool
   priv mut reduce_override : Bool?
   priv mut visible_override : Bool?
+  /// Stages removed from the layer tree, kept alive until the next frame
+  /// begins (or `stop`) so their last reference is not dropped inside a
+  /// `CATransaction` commit.
+  priv retired_stages : Array[@MotionCa.Stage]
+  /// Window key notifications so InactivePause can resume forever loops.
+  priv key_subs : Array[@Objc2Runtime.Subscription]
 }
 
 ///|
@@ -40,6 +55,8 @@ pub fn MotionHost::attach(surface : @UiAppKit.AppKitSurface) -> MotionHost {
     auto_link: false,
     reduce_override: None,
     visible_override: None,
+    retired_stages: [],
+    key_subs: [],
   }
   surface.define_view(
     view_name,
@@ -89,6 +106,10 @@ fn MotionHost::create(self : MotionHost) -> Int32 {
     stage: None,
     last_events: -1,
     bounds: (-1.0, -1.0),
+    clock_dirty: true,
+    clock_running: false,
+    clock_rate: 1.0,
+    last_ctl_t: -1.0,
   }
   id
 }
@@ -109,22 +130,95 @@ fn MotionHost::on_frame(
 }
 
 ///|
+/// Outside-scene sentinel used when the pointer leaves the placed content
+/// (same idea as Preview/Verify sending Move/Release far off-stage for Leave).
+let pointer_outside : (Double, Double) = (-1.0e6, -1.0e6)
+
+///|
+/// Map a point in the flipped `motion_view` (top-left origin, y down — same
+/// space as `NativeEvent` from `create_custom_view`) into scene coordinates
+/// via `MotionWidget.placement` / `Placement::to_scene`. `None` when the point
+/// misses the placed content box (letterboxed / empty / zero scale).
+fn Live::view_to_scene(
+  self : Live,
+  ctl : @MotionWidget.Controller,
+  vx : Double,
+  vy : Double,
+) -> (Double, Double)? {
+  let b = self.view.bounds()
+  let bounds = (b.size.width, b.size.height)
+  let props = self.view_props()
+  let place = @MotionWidget.placement(
+    props.fit,
+    props.alignment,
+    content=ctl.scene.size,
+    bounds=bounds,
+  )
+  guard place.to_scene(vx, vy) is Some((sx, sy)) else { return None }
+  let (sw, sh) = ctl.scene.size
+  if sx < 0.0 || sy < 0.0 || sx > sw || sy > sh {
+    None
+  } else {
+    Some((sx, sy))
+  }
+}
+
+///|
+/// Forward AppKit pointer events into the scene (Press/Move/Release), matching
+/// Preview/Verify semantics. The custom view is flipped (top-left), and stage
+/// placement uses the same top-origin box, so no extra Y flip is applied.
 fn MotionHost::on_event(
   self : MotionHost,
   id : Int32,
   ev : @UiNativeReconciler.NativeEvent,
 ) -> Unit {
   guard self.views.get(id) is Some(live) else { return }
-  match ev {
-    PointerDown(_, _, _)
-    | PointerMove(_, _, _)
-    | PointerUp(_, _, _)
-    | Hover(_) => {
-      live.dirty = true
-      self.wake_if_needed()
-    }
-    _ => ()
+  // Ensure props/controller are bound before the first pointer on a fresh view.
+  if live.ctl is None && live.dirty {
+    self.apply(live)
   }
+  guard live.ctl is Some(ctl) else {
+    match ev {
+      PointerDown(_, _, _)
+      | PointerMove(_, _, _)
+      | PointerUp(_, _, _)
+      | PointerCancel
+      | Hover(_) => {
+        live.dirty = true
+        self.wake_if_needed()
+      }
+      _ => ()
+    }
+    return
+  }
+  let mapped : (@MotionCore.PointerKind, Double, Double)? = match ev {
+    PointerDown(x, y, _) => {
+      let (sx, sy) = live.view_to_scene(ctl, x, y).unwrap_or(pointer_outside)
+      Some((Press, sx, sy))
+    }
+    PointerMove(x, y, _) => {
+      let (sx, sy) = live.view_to_scene(ctl, x, y).unwrap_or(pointer_outside)
+      Some((Move, sx, sy))
+    }
+    PointerUp(x, y, _) => {
+      let (sx, sy) = live.view_to_scene(ctl, x, y).unwrap_or(pointer_outside)
+      Some((Release, sx, sy))
+    }
+    PointerCancel => {
+      let (ox, oy) = pointer_outside
+      Some((Release, ox, oy))
+    }
+    Hover(false) => {
+      let (ox, oy) = pointer_outside
+      Some((Move, ox, oy))
+    }
+    Hover(true) => None
+    _ => None
+  }
+  guard mapped is Some((kind, sx, sy)) else { return }
+  ctl.pointer(kind, sx, sy)
+  live.dirty = true
+  self.wake_if_needed()
 }
 
 ///|
@@ -159,7 +253,7 @@ fn MotionHost::measure(self : MotionHost, id : Int32) -> (Double, Double) {
 ///|
 fn MotionHost::destroy(self : MotionHost, id : Int32) -> Unit {
   if self.views.get(id) is Some(live) {
-    live.release()
+    self.release(live)
     self.views.remove(id)
   }
   if self.views.is_empty() {
@@ -168,15 +262,35 @@ fn MotionHost::destroy(self : MotionHost, id : Int32) -> Unit {
 }
 
 ///|
-fn Live::release(self : Live) -> Unit {
-  if self.stage is Some(stage) {
-    stage.container.remove_from_superlayer()
+fn MotionHost::retire_stage(self : MotionHost, stage : @MotionCa.Stage) -> Unit {
+  stage.container.remove_from_superlayer()
+  self.retired_stages.push(stage)
+}
+
+///|
+fn MotionHost::drop_retired(self : MotionHost) -> Unit {
+  self.retired_stages.clear()
+  for _, live in self.views {
+    if live.stage is Some(stage) {
+      stage.drop_retired_contents()
+    }
   }
-  self.stage = None
-  self.native = None
-  self.eff_scene = None
-  self.ctl = None
-  self.last_events = -1
+}
+
+///|
+fn MotionHost::release(self : MotionHost, live : Live) -> Unit {
+  if live.stage is Some(stage) {
+    self.retire_stage(stage)
+  }
+  live.stage = None
+  live.native = None
+  live.eff_scene = None
+  live.ctl = None
+  live.last_events = -1
+  live.clock_dirty = true
+  live.clock_running = false
+  live.clock_rate = 1.0
+  live.last_ctl_t = -1.0
 }
 
 ///|
@@ -232,7 +346,7 @@ fn MotionHost::mount_stage(
   reduce : Bool,
 ) -> Unit {
   if live.stage is Some(old_stage) {
-    old_stage.container.remove_from_superlayer()
+    self.retire_stage(old_stage)
   }
   let eff = ctl.effective_scene()
   let scale = self.surface.window().backing_scale_factor()
@@ -260,6 +374,8 @@ fn MotionHost::mount_stage(
   live.stage = Some(stage)
   live.last_events = ctl.event_count()
   live.bounds = (-1.0, -1.0)
+  live.clock_dirty = true
+  live.clock_running = false
 }
 
 ///|
@@ -273,7 +389,7 @@ fn MotionHost::apply(self : MotionHost, live : Live) -> Unit {
     None => true
   }
   if ctl_changed {
-    live.release()
+    self.release(live)
     live.ctl = Some(ctl)
   }
   let props = live.view_props()
@@ -329,7 +445,11 @@ fn MotionHost::reduce_motion(self : MotionHost) -> Bool {
 }
 
 ///|
-fn MotionHost::is_visible(self : MotionHost, live : Live) -> Bool {
+/// Whether the view is on-screen (size, hidden, window visible / not
+/// miniaturised / not occluded). Does **not** require the window to be key —
+/// forever loops still need a display link while shown-but-inactive so
+/// InactivePause can resume.
+fn MotionHost::is_shown(self : MotionHost, live : Live) -> Bool {
   if self.visible_override is Some(v) {
     return v
   }
@@ -350,13 +470,35 @@ fn MotionHost::is_visible(self : MotionHost, live : Live) -> Bool {
 }
 
 ///|
+/// Loom InactivePause: motion runs only while shown **and** the window is key
+/// (or `override_visibility` forces activity for headless tests).
+fn MotionHost::is_motion_active(self : MotionHost, live : Live) -> Bool {
+  if self.visible_override is Some(v) {
+    return v
+  }
+  if !self.is_shown(live) {
+    return false
+  }
+  match live.view.window() {
+    Some(w) => w.is_key_window()
+    None => false
+  }
+}
+
+///|
 /// Return `true` when at least one hosted `motion_view` still needs display ticks.
 pub fn MotionHost::has_active_views(self : MotionHost) -> Bool {
   for _, live in self.views {
     if live.dirty {
       return true
     }
-    if live.ctl is Some(ctl) && ctl.needs_frame() {
+    guard live.ctl is Some(ctl) else { continue }
+    if ctl.needs_frame() {
+      return true
+    }
+    // Keep the link while a forever loop is shown but not key, so resign/become
+    // key can resume without waiting for a prop change.
+    if ctl.loops_indefinitely() && self.is_shown(live) {
       return true
     }
   }
@@ -364,10 +506,55 @@ pub fn MotionHost::has_active_views(self : MotionHost) -> Bool {
 }
 
 ///|
+/// Max wall-clock delta applied to the controller from one display-link tick.
+/// Large enough to absorb typical main-thread stalls; small enough to avoid a
+/// multi-minute catch-up after the app sleeps.
+let max_tick_dt : Double = 1.0
+
+///|
+/// Push the stage container clock from the controller, but only when needed —
+/// like Preview `Ui::sync_native`, not every display tick.
+///
+/// While `ctl.is_running()`, Core Animation owns the clock between ticks
+/// (`play` + `speed = rate`). Re-anchor only after remount, run-state/rate
+/// changes, or an external controller seek. When not running, `seek(t)` each
+/// tick so pause/scrub/hide stay exact.
+fn MotionHost::sync_stage_clock(
+  _self : MotionHost,
+  live : Live,
+  ctl : @MotionWidget.Controller,
+  t : Double,
+) -> Unit {
+  guard live.stage is Some(stage) else { return }
+  let running = ctl.is_running()
+  let rate = live.num("rate", 1.0).max(0.0)
+  if running {
+    let need = live.clock_dirty ||
+      !live.clock_running ||
+      (rate - live.clock_rate).abs() > 1.0e-12
+    if need {
+      stage.play(from=t)
+      let timing = stage.container.as_camediatiming()
+      timing.set_speed(rate)
+      live.clock_running = true
+      live.clock_rate = rate
+      live.clock_dirty = false
+    }
+  } else {
+    stage.seek(t)
+    live.clock_running = false
+    live.clock_rate = rate
+    live.clock_dirty = false
+  }
+}
+
+///|
 /// Advances every view by `dt` seconds, lowering state-machine transitions onto
 /// Core Animation (`Native::react` + `Stage::apply`) and updating the stage clock.
 pub fn MotionHost::step(self : MotionHost, dt : Double) -> Unit {
   let reduce = self.reduce_motion()
+  // Drop objects retired on the previous frame before this frame's transaction.
+  self.drop_retired()
   @QuartzCore.CATransaction::begin()
   @QuartzCore.CATransaction::set_disable_actions(true)
   for _, live in self.views {
@@ -376,7 +563,7 @@ pub fn MotionHost::step(self : MotionHost, dt : Double) -> Unit {
     }
     guard live.ctl is Some(ctl) else { continue }
     ctl.set_motion(if reduce { Reduced } else { Full })
-    ctl.set_visible(self.is_visible(live))
+    ctl.set_visible(self.is_motion_active(live))
     let eff_before = ctl.effective_scene()
     if (match live.eff_scene {
         Some(prev) => !physical_equal(prev, eff_before)
@@ -388,6 +575,10 @@ pub fn MotionHost::step(self : MotionHost, dt : Double) -> Unit {
     }
     guard live.stage is Some(stage) else { continue }
     let prev_t = ctl.time()
+    // Controller APIs (`seek` / `restart`) can move the clock between ticks.
+    if live.last_ctl_t >= 0.0 && (prev_t - live.last_ctl_t).abs() > 1.0e-9 {
+      live.clock_dirty = true
+    }
     ctl.advance(dt)
     let t = ctl.time()
     match live.native {
@@ -406,12 +597,13 @@ pub fn MotionHost::step(self : MotionHost, dt : Double) -> Unit {
             live.last_events = ev_len
           }
         }
-        if live.stage is Some(cur_stage) {
-          cur_stage.seek(t)
+        if live.stage is Some(_) {
+          self.sync_stage_clock(live, ctl, t)
         }
       }
       None => ()
     }
+    live.last_ctl_t = t
     guard live.stage is Some(active_stage) else { continue }
     let b = live.view.bounds()
     let size = (b.size.width, b.size.height)
@@ -457,10 +649,15 @@ fn MotionHost::ensure_link(self : MotionHost) -> Unit {
     .root_nsview()
     .on_display_frame(
       fn(ts_ms) {
+        // Catch up after a main-thread stall so Controller stays aligned with
+        // the CA clock that kept running. Cap at 1s (not 0.1s): a tight cap
+        // permanently lags the controller behind CA after stalls when we no
+        // longer re-anchor every tick. Still capped so a long sleep/background
+        // does not dump a multi-minute jump of exit-time passes in one frame.
         let dt = if self.last_tick_ms < 0.0 {
           0.0
         } else {
-          ((ts_ms - self.last_tick_ms) / 1000.0).max(0.0).min(0.1)
+          ((ts_ms - self.last_tick_ms) / 1000.0).max(0.0).min(max_tick_dt)
         }
         self.last_tick_ms = ts_ms
         self.step(dt)
@@ -495,8 +692,31 @@ fn MotionHost::wake_if_needed(self : MotionHost) -> Unit {
 /// Starts unified 60–120 Hz `NSView::on_display_frame` pacing on the surface's
 /// root `NSView` (automatically suspends when all scenes settle and wakes on
 /// prop/pointer updates — zero `NSTimer` polling).
+fn MotionHost::ensure_key_watch(self : MotionHost) -> Unit {
+  if !self.key_subs.is_empty() {
+    return
+  }
+  let win = self.surface.window()
+  self.key_subs.push(
+    win.on_did_become_key(fn(_w) { self.wake_if_needed() }),
+  )
+  self.key_subs.push(
+    win.on_did_resign_key(fn(_w) { self.wake_if_needed() }),
+  )
+}
+
+///|
+fn MotionHost::clear_key_watch(self : MotionHost) -> Unit {
+  for sub in self.key_subs {
+    sub.cancel()
+  }
+  self.key_subs.clear()
+}
+
+///|
 pub fn MotionHost::start(self : MotionHost) -> Unit {
   self.auto_link = true
+  self.ensure_key_watch()
   self.ensure_link()
 }
 
@@ -505,4 +725,6 @@ pub fn MotionHost::start(self : MotionHost) -> Unit {
 pub fn MotionHost::stop(self : MotionHost) -> Unit {
   self.auto_link = false
   self.suspend_link()
+  self.clear_key_watch()
+  self.drop_retired()
 }
