@@ -184,6 +184,20 @@ fn AppKitSurface::set_prop(
 }
 
 ///|
+/// `NSSlider` clamps `doubleValue` into its current range, and a new node is
+/// created with `[0, 1]`: a `num_value` that arrives before `min` / `max`
+/// (the order `@UiKit.slider` emits them) would stick at the old bound and
+/// render the knob at 0%. Re-apply the declared value once the range moves.
+fn resync_slider_value(node : AppKitNode, sl : @AppKit.NSSlider) -> Unit {
+  guard node.props.get("num_value") is Some(NumValue(v)) else { return }
+  if sl.as_nscontrol().double_value() != v {
+    node.applying.val = true
+    sl.as_nscontrol().set_double_value(v)
+    node.applying.val = false
+  }
+}
+
+///|
 fn AppKitSurface::set_prop_on_node(
   self : AppKitSurface,
   node_id : Int32,
@@ -481,7 +495,10 @@ fn AppKitSurface::set_prop_on_node(
     Min(v) => {
       node.slider_min = v
       match node.slider {
-        Some(sl) => sl.set_min_value(v)
+        Some(sl) => {
+          sl.set_min_value(v)
+          resync_slider_value(node, sl)
+        }
         None => ()
       }
       match node.progress {
@@ -492,7 +509,10 @@ fn AppKitSurface::set_prop_on_node(
     Max(v) => {
       node.slider_max = v
       match node.slider {
-        Some(sl) => sl.set_max_value(v)
+        Some(sl) => {
+          sl.set_max_value(v)
+          resync_slider_value(node, sl)
+        }
         None => ()
       }
       match node.progress {

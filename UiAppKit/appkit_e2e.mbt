@@ -188,6 +188,73 @@ pub fn AppKitSurface::click_testid(
 }
 
 ///|
+/// Click the widget identified by `testid` the way the window would route a
+/// real mouse click: hit-test the centre of its frame from the window's
+/// content view and require the hit to land on the widget (or a subview of
+/// it), after scrolling it into view. Anything stacked above it that is not
+/// `pointer-events-none` (a texture overlay, a scrim) makes this return
+/// `false` without clicking. A
+/// pressable row then receives a synthesized mouse-down / mouse-up pair at that
+/// point; controls are clicked as in `click_testid`.
+pub fn AppKitSurface::click_through_window_testid(
+  self : AppKitSurface,
+  testid : String,
+) -> Bool {
+  guard self.by_testid.get(testid) is Some(id) else { return false }
+  guard self.nodes.get(id) is Some(node) else { return false }
+  let target = node.view
+  let b = target.bounds()
+  // A user scrolls the widget into view before clicking it.
+  ignore(target.scroll_rect_to_visible(b))
+  let in_window = target.convert_point_to_view(
+    @CoreFoundation.CGPoint::new(
+      b.origin.x + b.size.width / 2.0,
+      b.origin.y + b.size.height / 2.0,
+    ),
+  )
+  let top = match self.window.content_view() {
+    Some(cv) => cv
+    None => self.root_nsview()
+  }
+  let q = match top.superview() {
+    Some(sv) => sv.convert_point_from_view(in_window)
+    None => in_window
+  }
+  guard top.hit_test(q) is Some(hit) else { return false }
+  if !hit.is_descendant_of(target) {
+    return false
+  }
+  if node.kind == RowButton {
+    if node.disabled {
+      return false
+    }
+    let mouse = fn(ty : @AppKit.NSEventType) {
+      @AppKit.NSEvent::mouse_event_with_type(
+        ty,
+        location=in_window,
+        modifier_flags=@Objc2Runtime.Bitflags::empty(),
+        timestamp=0.0,
+        window_number=self.window.window_number(),
+        context=None,
+        event_number=0L,
+        click_count=1L,
+        pressure=1.0,
+      )
+    }
+    guard mouse(@AppKit.NSEventType::left_mouse_down()) is Some(down) else {
+      return false
+    }
+    guard mouse(@AppKit.NSEventType::left_mouse_up()) is Some(up) else {
+      return false
+    }
+    hit.as_nsresponder().mouse_down(down)
+    hit.as_nsresponder().mouse_up(up)
+    return true
+  }
+  self.click_testid(testid)
+}
+
+///|
 /// Programmatically edit a `TextField` or `SearchField` identified by `testid`.
 pub fn AppKitSurface::edit_testid(
   self : AppKitSurface,

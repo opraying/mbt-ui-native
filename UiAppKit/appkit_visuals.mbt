@@ -102,7 +102,13 @@ fn sync_appkit_corner_radius(node : AppKitNode, w : Double, h : Double) -> Unit 
     None => ()
   }
   match node.backdrop_view {
-    Some(bv) => bv.set_corner_radius(eff)
+    Some(bv) => {
+      bv.set_corner_radius(eff)
+      match bv.layer() {
+        Some(layer) => apply_appkit_corner_curve(layer, node.corner_curve)
+        None => ()
+      }
+    }
     None => ()
   }
   match node.border_box {
@@ -991,38 +997,55 @@ fn AppKitSurface::apply_visuals_on_node(
         }
         target.set_clips_to_bounds(clips)
         match node.backdrop_view {
-          Some(bv) => bv.set_corner_radius(eff_rad)
+          Some(bv) => {
+            bv.set_corner_radius(eff_rad)
+            match bv.layer() {
+              Some(layer) => apply_appkit_corner_curve(layer, curve)
+              None => ()
+            }
+          }
           None => ()
         }
       }
       if full || !(patch.backdrop_filter is Keep) {
-        let want_blur = match visuals.view.backdrop_filter {
-          Some(f) =>
-            match f.blur_px {
-              Some(b) => b > 0.0
-              None => false
+        let amounts = backdrop_filter_amounts(visuals.view.backdrop_filter)
+        if amounts is Some((blur, sat)) {
+          // A changed amount rebuilds the backdrop (theme switches only).
+          if node.has_backdrop_blur && node.backdrop_amounts != (blur, sat) {
+            match node.backdrop_view {
+              Some(old_bv) => {
+                old_bv.remove_from_superview()
+                node.backdrop_view = None
+              }
+              None => ()
             }
-          None => false
-        }
-        if want_blur {
+          }
           if node.backdrop_view is None {
             let eff_rad = clamp_appkit_corner_radius(
               node.corner_radius,
               node_layout_size(node).0,
               node_layout_size(node).1,
             )
-            let vev = @AppKit.make_visual_effect_view(
-              target.bounds(),
-              material=@AppKit.NSVisualEffectMaterial::popover(),
-              blending_mode=@AppKit.NSVisualEffectBlendingMode::within_window(),
-              passthrough_hit_test=true,
-            )
-            if eff_rad > 0.0 {
-              vev.set_corner_radius(eff_rad)
+            let bv = match
+              make_backdrop_filter_view(target.bounds(), blur, sat) {
+              Some(v) => v
+              None =>
+                @AppKit.make_visual_effect_view(
+                  target.bounds(),
+                  material=@AppKit.NSVisualEffectMaterial::popover(),
+                  blending_mode=@AppKit.NSVisualEffectBlendingMode::within_window(),
+                  passthrough_hit_test=true,
+                )
             }
-            insert_backdrop_behind(target, vev)
-            node.backdrop_view = Some(vev)
+            bv.set_corner_radius(eff_rad)
+            match bv.layer() {
+              Some(layer) => apply_appkit_corner_curve(layer, node.corner_curve)
+              None => ()
+            }
+            insert_backdrop_behind(target, bv)
+            node.backdrop_view = Some(bv)
           }
+          node.backdrop_amounts = (blur, sat)
           node.has_backdrop_blur = true
         } else if node.has_backdrop_blur {
           match node.backdrop_view {

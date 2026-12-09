@@ -72,6 +72,8 @@ priv struct AppKitNode {
   mut paint_scroll_sub : @Objc2Runtime.Subscription?
   mut hit_passthrough : Bool
   mut has_backdrop_blur : Bool
+  /// `(blur px, saturate)` the current `backdrop_view` was built with.
+  mut backdrop_amounts : (Double, Double)
   mut image_intrinsic_w : Double
   mut image_intrinsic_h : Double
   mut parent_id : Int32
@@ -227,6 +229,7 @@ fn make_base_node(
     paint_scroll_sub: None,
     hit_passthrough: false,
     has_backdrop_blur: false,
+    backdrop_amounts: (0.0, 1.0),
     image_intrinsic_w: 0.0,
     image_intrinsic_h: 0.0,
     parent_id: -1,
