@@ -389,8 +389,8 @@ fn[Node] fabric_base_layout(live : LiveNode[Node]) -> @Taffy.LayoutStyle {
   let props = live.props
   let base = @FabricStyle.to_taffy_style(
     @Tailwind.ResolvedStyle::default(),
-    base_patch=base_patch_from_legacy_props(live.kind, props),
-    default_row=live.kind == HStack || live.kind == RowButton,
+    base_patch?=base_patch_from_legacy_props(live.kind, props),
+    default_row=default_row_for_kind(live.kind, props),
   )
   let mut display = base.display
   let mut width = base.width

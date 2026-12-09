@@ -127,6 +127,7 @@ pub struct AppKitSurface {
   priv mut share_handler : ((String) -> Bool)?
   priv mut device_hub : @UiNative.DeviceHub?
   priv window_subs : Array[@Objc2Runtime.Subscription]
+  priv pending_attaches : Array[(Int32, Int32)]
   priv mut closed : Bool
 }
 
@@ -278,6 +279,7 @@ pub fn AppKitSurface::new(window : @AppKit.NSWindow) -> AppKitSurface {
     share_handler: None,
     device_hub: None,
     window_subs: [],
+    pending_attaches: [],
     closed: false,
   }
 }
@@ -591,6 +593,7 @@ fn AppKitSurface::commit(self : AppKitSurface) -> Unit {
   if self.closed {
     return
   }
+  self.flush_pending_attaches()
   // Open any popovers requested open after layout_popover_subpass has sized them.
   for _, node in self.nodes {
     if node.kind == Popover && node.want_open {
@@ -709,6 +712,7 @@ pub fn AppKitSurface::close(self : AppKitSurface) -> Unit {
     sub.cancel()
   }
   self.window_subs.clear()
+  self.pending_attaches.clear()
   let ids : Array[Int32] = []
   for id, _ in self.nodes {
     if id != 0 {

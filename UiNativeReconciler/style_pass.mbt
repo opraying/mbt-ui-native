@@ -221,7 +221,9 @@ fn default_row_for_kind(
   props : Map[String, NativeProp],
 ) -> Bool {
   match kind {
-    HStack | RowButton => true
+    HStack => true
+    RowButton =>
+      !(props.get("custom:__box_col") is Some(CustomProp(_, Str("1"))))
     Scroll =>
       match props.get("horizontal") {
         Some(Horizontal(true)) => true
@@ -275,7 +277,8 @@ fn map_wrap_to_tw(w : @UiNative.WrapMode) -> @TailwindTokens.FlexWrap {
 fn base_patch_from_legacy_props(
   kind : @UiNative.NativeKind,
   props : Map[String, NativeProp],
-) -> @FabricStyle.StylePatch {
+) -> @FabricStyle.StylePatch? {
+  let mut has_any = false
   let mut width : @FabricStyle.PropOverride[@TailwindTokens.CssLength] = Unchanged
   let mut height : @FabricStyle.PropOverride[@TailwindTokens.CssLength] = Unchanged
   let mut min_width : @FabricStyle.PropOverride[@TailwindTokens.CssLength] = Unchanged
@@ -299,21 +302,27 @@ fn base_patch_from_legacy_props(
   let mut transform : @FabricStyle.PropOverride[@FabricStyle.Transform2D] = Unchanged
   if props.get("width") is Some(Width(v)) && v > 0.0 {
     width = Override(Points(v))
+    has_any = true
   }
   if props.get("height") is Some(Height(v)) && v > 0.0 {
     height = Override(Points(v))
+    has_any = true
   }
   if props.get("min_width") is Some(MinWidth(v)) && v > 0.0 {
     min_width = Override(Points(v))
+    has_any = true
   }
   if props.get("max_width") is Some(MaxWidth(v)) && v > 0.0 {
     max_width = Override(Points(v))
+    has_any = true
   }
   if props.get("min_height") is Some(MinHeight(v)) && v > 0.0 {
     min_height = Override(Points(v))
+    has_any = true
   }
   if props.get("max_height") is Some(MaxHeight(v)) && v > 0.0 {
     max_height = Override(Points(v))
+    has_any = true
   }
   if props.get("padding") is Some(Padding(ins)) {
     padding = Override({
@@ -322,52 +331,74 @@ fn base_patch_from_legacy_props(
       bottom: ins.bottom,
       left: ins.left,
     })
+    has_any = true
   }
   if props.get("spacing") is Some(Spacing(v)) {
     gap_row = Override(v)
     gap_col = Override(v)
+    has_any = true
   }
   if props.get("row_gap") is Some(RowGap(v)) {
     gap_row = Override(v)
+    has_any = true
   }
   if props.get("column_gap") is Some(ColumnGap(v)) {
     gap_col = Override(v)
+    has_any = true
   }
   match props.get("flex_grow") {
-    Some(FlexGrow(v)) => flex_grow = Override(v)
-    _ => if props.get("grow") is Some(Grow(true)) { flex_grow = Override(1.0) }
+    Some(FlexGrow(v)) => {
+      flex_grow = Override(v)
+      has_any = true
+    }
+    _ =>
+      if props.get("grow") is Some(Grow(true)) {
+        flex_grow = Override(1.0)
+        has_any = true
+      }
   }
   if props.get("flex_shrink") is Some(FlexShrink(v)) {
     flex_shrink = Override(v)
+    has_any = true
   }
   if props.get("align") is Some(Align(a)) {
     align_items = Override(map_align_to_tw(a))
-  } else if kind == RowButton {
+    has_any = true
+  } else if kind == RowButton &&
+    !(props.get("custom:__box_col") is Some(CustomProp(_, Str("1")))) {
     align_items = match props.get("fill_cross") {
       Some(FillCross(true)) => Override(Stretch)
       _ => Override(Center)
     }
+    has_any = true
   } else if (kind == VStack || kind == HStack) &&
     props.get("fill_cross") is Some(FillCross(false)) {
     align_items = Override(FlexStart)
+    has_any = true
   }
   if props.get("justify") is Some(Justify(j)) {
     justify_content = Override(map_justify_to_tw(j))
+    has_any = true
   }
   if props.get("wrap") is Some(Wrap(w)) {
     flex_wrap = Override(map_wrap_to_tw(w))
+    has_any = true
   }
   if props.get("corner_radius") is Some(CornerRadius(r)) && r > 0.0 {
     corner_radius = Override(r)
+    has_any = true
   }
   if props.get("opacity") is Some(Opacity(op)) {
     opacity = Override(op)
+    has_any = true
   }
   if props.get("font_size") is Some(FontSize(sz)) && sz > 0.0 {
     font_size = Override(sz)
+    has_any = true
   }
   if props.get("font_weight") is Some(FontWeight(w)) {
     font_weight = Override(map_font_weight_num(w))
+    has_any = true
   }
   let mut has_tr = false
   let mut tx = 0.0
@@ -392,8 +423,12 @@ fn base_patch_from_legacy_props(
   }
   if has_tr {
     transform = Override({ tx, ty, sx, sy, rotate_deg: 0.0, })
+    has_any = true
   }
-  {
+  if !has_any {
+    return None
+  }
+  Some({
     ..@FabricStyle.StylePatch::empty(),
     width,
     height,
@@ -414,7 +449,7 @@ fn base_patch_from_legacy_props(
     font_size,
     font_weight,
     transform,
-  }
+  })
 }
 
 ///|
@@ -557,10 +592,185 @@ fn taffy_geometry_equal(
 }
 
 ///|
+fn[Node] resolve_single_styled_node(
+  host : HostOps[Node],
+  style_state : StyleState,
+  node_engine : @FabricStyle.StyleEngine,
+  node_scope : String?,
+  mark_needs_layout : (() -> Unit)?,
+  ensure_listener : (LiveNode[Node]) -> Unit,
+  live : LiveNode[Node],
+  node_inherited : @FabricStyle.InheritedContext,
+  pos_mask : UInt32,
+  focus_within : Bool,
+) -> (Bool, @FabricStyle.InheritedContext) {
+  let mut layout_changed = false
+  live.last_node_inherited = Some(node_inherited)
+  live.last_pos_mask = pos_mask
+  live.last_scope = node_scope
+  let self_styled = !live.class_name.is_empty() ||
+    live.chrome_override is Some(_)
+  let data_attrs : Map[String, String]? = if live.data_state.is_empty() {
+    None
+  } else {
+    Some(Map([("state", live.data_state)]))
+  }
+  let resolved = node_engine.resolve(
+    class_str=live.class_name,
+    base_patch?=base_patch_from_legacy_props(live.kind, live.props),
+    inherited=node_inherited,
+    states=node_state_mask(live, style_state.window_active, focus_within),
+    position=pos_mask,
+    data_attrs?,
+    default_chrome=default_chrome_for_kind(live.kind, live.props),
+    chrome_override?=live.chrome_override,
+    default_row=default_row_for_kind(live.kind, live.props),
+  )
+  live.last_child_inherited = Some(resolved.child_inherited)
+  if live.tracked_states != resolved.tracked_states {
+    live.tracked_states = resolved.tracked_states
+    (host.set_tracked_states)(live.node, resolved.tracked_states)
+    ensure_listener(live)
+  }
+  let prev_visuals = live.committed_visuals
+  let pan_tracking = style_state.active_pan_id == Some(live.id)
+  let (effective_visuals, vpatch, vchanged, delegated_tr) = match host.motion {
+    Some(_) => {
+      style_state.transitions.remove_node(live.id)
+      let target_vis = resolved.visuals
+      let (vp, vc) = @FabricStyle.diff_visuals(prev_visuals, target_vis)
+      let tr = match prev_visuals {
+        Some(_) if vc =>
+          resolve_effective_visual_transition(
+            live.props,
+            target_vis,
+            style_state.pending_tx_anim,
+            style_state.reduce_motion,
+            pan_tracking,
+          )
+        _ => None
+      }
+      (target_vis, vp, vc, tr)
+    }
+    None => {
+      let target_vis = match
+        (
+          prev_visuals,
+          resolve_effective_visual_transition(
+            live.props,
+            resolved.visuals,
+            style_state.pending_tx_anim,
+            style_state.reduce_motion,
+            pan_tracking,
+          ),
+        ) {
+        (Some(_), Some(tr)) if resolved.visuals.transition is None =>
+          match tr {
+            Immediate => resolved.visuals
+            Timing(duration_ms~, delay_ms~, easing~) => {
+              let spec : @TailwindTokens.TransitionSpec = match easing {
+                Spring(stiffness~, damping~, mass~) =>
+                  {
+                    duration_ms,
+                    delay_ms,
+                    spring: Some((stiffness, damping, mass)),
+                  }
+                _ => { duration_ms, delay_ms, spring: None, }
+              }
+              {
+                ..resolved.visuals,
+                transition: Some(spec),
+                transition_property: Some("all"),
+              }
+            }
+            Spring(stiffness~, damping~, mass~, ..) => {
+              let spec : @TailwindTokens.TransitionSpec = {
+                duration_ms: 0.0,
+                delay_ms: 0.0,
+                spring: Some((stiffness, damping, mass)),
+              }
+              {
+                ..resolved.visuals,
+                transition: Some(spec),
+                transition_property: Some("all"),
+              }
+            }
+          }
+        _ => resolved.visuals
+      }
+      let eff = style_state.transitions.sync_target(
+        live.id,
+        prev_visuals,
+        target_vis,
+        reduce_motion=style_state.reduce_motion || pan_tracking,
+      )
+      let (vp, vc) = @FabricStyle.diff_visuals(prev_visuals, eff)
+      (eff, vp, vc, None)
+    }
+  }
+  if vchanged {
+    live.committed_visuals = Some(effective_visuals)
+    style_state.patches_applied += 1
+    (host.apply_visuals)(live.node, effective_visuals, vpatch)
+    match (host.motion, prev_visuals, delegated_tr) {
+      (Some(m), Some(prev_vis), Some(tr)) =>
+        (m.animate_visuals)(live.node, prev_vis, effective_visuals, vpatch, tr)
+      _ => ()
+    }
+  }
+  let visual_only = if !vchanged {
+    true
+  } else {
+    match prev_visuals {
+      Some(_) => vpatch.is_visual_only_from(prev_visuals)
+      None => {
+        let baseline : @FabricStyle.NodeVisuals = {
+          ..@FabricStyle.NodeVisuals::default(),
+          chrome_mode: default_chrome_for_kind(live.kind, live.props),
+        }
+        let (init_patch, init_changed) = @FabricStyle.diff_visuals(
+          Some(baseline),
+          effective_visuals,
+        )
+        !init_changed || init_patch.is_visual_only_from(Some(baseline))
+      }
+    }
+  }
+  let next_layout : @Taffy.LayoutStyle? = if self_styled {
+    Some(resolved.layout)
+  } else {
+    None
+  }
+  let geom_changed = if live.resolved_layout != next_layout {
+    let gc = !taffy_geometry_equal(live.resolved_layout, next_layout)
+    live.resolved_layout = next_layout
+    if gc || !host.engine_layout {
+      (host.apply_layout)(live.node, next_layout)
+    }
+    gc
+  } else {
+    false
+  }
+  if geom_changed || !visual_only {
+    live.style_dirty = true
+    if !visual_only {
+      live.content_dirty = true
+    }
+    layout_changed = true
+    match mark_needs_layout {
+      Some(f) => f()
+      None => ()
+    }
+  }
+  (layout_changed, resolved.child_inherited)
+}
+
+///|
 fn[Node] resolve_style_subtree(
   host : HostOps[Node],
   style_state : StyleState,
   active_engine : @FabricStyle.StyleEngine,
+  active_scope : String?,
   mark_needs_layout : (() -> Unit)?,
   ensure_listener : (LiveNode[Node]) -> Unit,
   nodes : Array[LiveNode[Node]],
@@ -577,7 +787,7 @@ fn[Node] resolve_style_subtree(
     if live.disposed {
       continue
     }
-    let (node_engine, node_inherited) = match live.theme_scope {
+    let (node_engine, node_inherited, node_scope) = match live.theme_scope {
       Some(scope) =>
         match style_state.scoped_engines.get(scope) {
           Some((scoped_eng, dark_opt)) => {
@@ -585,11 +795,11 @@ fn[Node] resolve_style_subtree(
               Some(d) => { ..inherited, dark: d, }
               None => inherited
             }
-            (scoped_eng, eff_inh)
+            (scoped_eng, eff_inh, Some(scope))
           }
-          None => (active_engine, inherited)
+          None => (active_engine, inherited, active_scope)
         }
-      None => (active_engine, inherited)
+      None => (active_engine, inherited, active_scope)
     }
     let self_styled = !live.class_name.is_empty() ||
       live.chrome_override is Some(_)
@@ -597,6 +807,9 @@ fn[Node] resolve_style_subtree(
       has_inherited_text &&
       (live.kind == Label || live.kind == Paragraph)
     if !self_styled && !apply_inherited_label {
+      live.last_node_inherited = None
+      live.last_child_inherited = None
+      live.last_scope = node_scope
       let mut reset_affects_layout = false
       if live.committed_visuals is Some(prev_vis) {
         style_state.transitions.remove_node(live.id)
@@ -653,6 +866,7 @@ fn[Node] resolve_style_subtree(
             host,
             style_state,
             node_engine,
+            node_scope,
             mark_needs_layout,
             ensure_listener,
             live.children,
@@ -680,177 +894,31 @@ fn[Node] resolve_style_subtree(
     } else {
       pos_mask = pos_mask | @Tailwind.TW_POS_EVEN
     }
-    let data_attrs : Map[String, String]? = if live.data_state.is_empty() {
-      None
-    } else {
-      Some(Map([("state", live.data_state)]))
-    }
-    let resolved = node_engine.resolve(
-      class_str=live.class_name,
-      base_patch=base_patch_from_legacy_props(live.kind, live.props),
-      inherited=node_inherited,
-      states=node_state_mask(
-        live,
-        style_state.window_active,
-        focus_within_ids.get(live.id).unwrap_or(false),
-      ),
-      position=pos_mask,
-      data_attrs?,
-      default_chrome=default_chrome_for_kind(live.kind, live.props),
-      chrome_override?=live.chrome_override,
-      default_row=default_row_for_kind(live.kind, live.props),
+    let (node_layout_changed, child_inherited) = resolve_single_styled_node(
+      host,
+      style_state,
+      node_engine,
+      node_scope,
+      mark_needs_layout,
+      ensure_listener,
+      live,
+      node_inherited,
+      pos_mask,
+      focus_within_ids.get(live.id).unwrap_or(false),
     )
-    if live.tracked_states != resolved.tracked_states {
-      live.tracked_states = resolved.tracked_states
-      (host.set_tracked_states)(live.node, resolved.tracked_states)
-      ensure_listener(live)
-    }
-    let prev_visuals = live.committed_visuals
-    let pan_tracking = style_state.active_pan_id == Some(live.id)
-    let (effective_visuals, vpatch, vchanged, delegated_tr) = match
-      host.motion {
-      Some(_) => {
-        style_state.transitions.remove_node(live.id)
-        let target_vis = resolved.visuals
-        let (vp, vc) = @FabricStyle.diff_visuals(prev_visuals, target_vis)
-        let tr = match prev_visuals {
-          Some(_) if vc =>
-            resolve_effective_visual_transition(
-              live.props,
-              target_vis,
-              style_state.pending_tx_anim,
-              style_state.reduce_motion,
-              pan_tracking,
-            )
-          _ => None
-        }
-        (target_vis, vp, vc, tr)
-      }
-      None => {
-        let target_vis = match
-          (
-            prev_visuals,
-            resolve_effective_visual_transition(
-              live.props,
-              resolved.visuals,
-              style_state.pending_tx_anim,
-              style_state.reduce_motion,
-              pan_tracking,
-            ),
-          ) {
-          (Some(_), Some(tr)) if resolved.visuals.transition is None =>
-            match tr {
-              Immediate => resolved.visuals
-              Timing(duration_ms~, delay_ms~, easing~) => {
-                let spec : @TailwindTokens.TransitionSpec = match easing {
-                  Spring(stiffness~, damping~, mass~) =>
-                    {
-                      duration_ms,
-                      delay_ms,
-                      spring: Some((stiffness, damping, mass)),
-                    }
-                  _ => { duration_ms, delay_ms, spring: None, }
-                }
-                {
-                  ..resolved.visuals,
-                  transition: Some(spec),
-                  transition_property: Some("all"),
-                }
-              }
-              Spring(stiffness~, damping~, mass~, ..) => {
-                let spec : @TailwindTokens.TransitionSpec = {
-                  duration_ms: 0.0,
-                  delay_ms: 0.0,
-                  spring: Some((stiffness, damping, mass)),
-                }
-                {
-                  ..resolved.visuals,
-                  transition: Some(spec),
-                  transition_property: Some("all"),
-                }
-              }
-            }
-          _ => resolved.visuals
-        }
-        let eff = style_state.transitions.sync_target(
-          live.id,
-          prev_visuals,
-          target_vis,
-          reduce_motion=style_state.reduce_motion || pan_tracking,
-        )
-        let (vp, vc) = @FabricStyle.diff_visuals(prev_visuals, eff)
-        (eff, vp, vc, None)
-      }
-    }
-    if vchanged {
-      live.committed_visuals = Some(effective_visuals)
-      style_state.patches_applied += 1
-      (host.apply_visuals)(live.node, effective_visuals, vpatch)
-      match (host.motion, prev_visuals, delegated_tr) {
-        (Some(m), Some(prev_vis), Some(tr)) =>
-          (m.animate_visuals)(
-            live.node,
-            prev_vis,
-            effective_visuals,
-            vpatch,
-            tr,
-          )
-        _ => ()
-      }
-    }
-    let visual_only = if !vchanged {
-      true
-    } else {
-      match prev_visuals {
-        Some(_) => vpatch.is_visual_only_from(prev_visuals)
-        None => {
-          let baseline : @FabricStyle.NodeVisuals = {
-            ..@FabricStyle.NodeVisuals::default(),
-            chrome_mode: default_chrome_for_kind(live.kind, live.props),
-          }
-          let (init_patch, init_changed) = @FabricStyle.diff_visuals(
-            Some(baseline),
-            effective_visuals,
-          )
-          !init_changed || init_patch.is_visual_only_from(Some(baseline))
-        }
-      }
-    }
-    let next_layout : @Taffy.LayoutStyle? = if self_styled {
-      Some(resolved.layout)
-    } else {
-      None
-    }
-    let geom_changed = if live.resolved_layout != next_layout {
-      let gc = !taffy_geometry_equal(live.resolved_layout, next_layout)
-      live.resolved_layout = next_layout
-      if gc || !host.engine_layout {
-        (host.apply_layout)(live.node, next_layout)
-      }
-      gc
-    } else {
-      false
-    }
-    if geom_changed || !visual_only {
-      live.style_dirty = true
-      if !visual_only {
-        live.content_dirty = true
-      }
+    if node_layout_changed {
       layout_changed = true
-      match mark_needs_layout {
-        Some(f) => f()
-        None => ()
-      }
     }
     if !live.children.is_empty() {
       if resolve_style_subtree(
           host,
           style_state,
           node_engine,
+          node_scope,
           mark_needs_layout,
           ensure_listener,
           live.children,
-          resolved.child_inherited,
+          child_inherited,
           true,
           focus_within_ids,
         ) {
@@ -859,6 +927,67 @@ fn[Node] resolve_style_subtree(
     }
   }
   layout_changed
+}
+
+///|
+fn[Node] run_targeted_style_pass(
+  host : HostOps[Node],
+  style_state : StyleState,
+  mark_needs_layout : (() -> Unit)?,
+  ensure_listener : (LiveNode[Node]) -> Unit,
+  live : LiveNode[Node],
+) -> Bool {
+  if live.disposed {
+    return false
+  }
+  guard live.last_node_inherited is Some(node_inherited) else { return false }
+  let self_styled = !live.class_name.is_empty() ||
+    live.chrome_override is Some(_)
+  let apply_inherited_label = !self_styled &&
+    inherited_has_text_overrides(node_inherited) &&
+    (live.kind == Label || live.kind == Paragraph)
+  if !self_styled && !apply_inherited_label {
+    return false
+  }
+  let node_engine = match live.last_scope {
+    Some(scope) =>
+      match style_state.scoped_engines.get(scope) {
+        Some((scoped_eng, _)) => scoped_eng
+        None => style_state.engine
+      }
+    None => style_state.engine
+  }
+  let prev_child_inherited = live.last_child_inherited
+  let (layout_changed, child_inherited) = resolve_single_styled_node(
+    host,
+    style_state,
+    node_engine,
+    live.last_scope,
+    mark_needs_layout,
+    ensure_listener,
+    live,
+    node_inherited,
+    live.last_pos_mask,
+    live.focused,
+  )
+  let mut any_layout_changed = layout_changed
+  if !live.children.is_empty() && prev_child_inherited != Some(child_inherited) {
+    if resolve_style_subtree(
+        host,
+        style_state,
+        node_engine,
+        live.last_scope,
+        mark_needs_layout,
+        ensure_listener,
+        live.children,
+        child_inherited,
+        true,
+        Map([]),
+      ) {
+      any_layout_changed = true
+    }
+  }
+  any_layout_changed
 }
 
 ///|
@@ -891,6 +1020,7 @@ fn[Node] run_style_pass(
     host,
     style_state,
     style_state.engine,
+    None,
     mark_needs_layout,
     ensure_listener,
     root_children,

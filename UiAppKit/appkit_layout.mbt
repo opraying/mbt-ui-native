@@ -237,55 +237,76 @@ fn AppKitSurface::set_frame(
   h : Double,
 ) -> Unit {
   guard self.nodes.get(node_id) is Some(node) else { return }
+  let prev = node.last_frame
+  let size_changed = prev.w != w ||
+    prev.h != h ||
+    prev.w <= 0.0 ||
+    prev.h <= 0.0
+  let pos_changed = prev.x != x || prev.y != y
   node.last_frame = @Taffy.Rect::new(x~, y~, w~, h~)
-  match node.view.layer() {
-    Some(layer) =>
-      @QuartzCore.CATransaction::without_actions(fn() {
-        layer.set_affine_transform(
-          @CoreFoundation.CGAffineTransform::identity(),
-        )
-      })
-    None => ()
-  }
-  node.view.set_frame(@CoreFoundation.CGRect::new(x, y, w, h))
-  apply_node_transform(node)
-  if node.kind != Popover {
-    sync_appkit_corner_radius(node, w, h)
-    match node.backdrop_view {
-      Some(bv) => bv.set_frame(@CoreFoundation.CGRect::new(0.0, 0.0, w, h))
-      None => ()
-    }
-    match node.border_box {
-      Some(bx) =>
-        bx.as_nsview().set_frame(@CoreFoundation.CGRect::new(0.0, 0.0, w, h))
-      None => ()
-    }
-    if node.border_sides_spec is Some(_) {
-      sync_appkit_border_layers(node)
-    }
-    sync_appkit_shadows(node)
-    sync_appkit_outline(node)
-    sync_appkit_gradient(node)
-    match node.cover_layer {
-      Some(cl) =>
+  let has_transform = appkit_node_has_transform(node)
+  if has_transform {
+    match node.view.layer() {
+      Some(layer) =>
         @QuartzCore.CATransaction::without_actions(fn() {
-          cl.set_frame_rect(0.0, 0.0, w.max(0.0), h.max(0.0))
+          layer.set_affine_transform(
+            @CoreFoundation.CGAffineTransform::identity(),
+          )
         })
       None => ()
     }
   }
-  if node.kind == RowButton {
-    match node.button {
-      Some(hit) =>
-        hit.as_nsview().set_frame(@CoreFoundation.CGRect::new(0.0, 0.0, w, h))
-      None => ()
+  if pos_changed || size_changed {
+    node.view.set_frame(@CoreFoundation.CGRect::new(x, y, w, h))
+  }
+  if has_transform {
+    apply_node_transform(node)
+  }
+  if node.kind != Popover {
+    if size_changed {
+      sync_appkit_corner_radius(node, w, h)
+      match node.backdrop_view {
+        Some(bv) => bv.set_frame(@CoreFoundation.CGRect::new(0.0, 0.0, w, h))
+        None => ()
+      }
+      match node.border_box {
+        Some(bx) =>
+          bx.as_nsview().set_frame(@CoreFoundation.CGRect::new(0.0, 0.0, w, h))
+        None => ()
+      }
+      if node.border_sides_spec is Some(_) {
+        sync_appkit_border_layers(node)
+      }
+      sync_appkit_shadows(node)
+      sync_appkit_outline(node)
+      sync_appkit_gradient(node)
+      match node.cover_layer {
+        Some(cl) =>
+          @QuartzCore.CATransaction::without_actions(fn() {
+            cl.set_frame_rect(0.0, 0.0, w.max(0.0), h.max(0.0))
+          })
+        None => ()
+      }
+    } else if pos_changed &&
+      node_should_clip_bounds(node) &&
+      !node.shadows_spec.is_empty() {
+      sync_appkit_shadows(node)
     }
-  } else if node.kind == Label ||
-    node.kind == Paragraph ||
-    node.kind == TextField {
-    layout_text_child(node, w, h)
-  } else if node.kind == Switch {
-    layout_switch_children(node, w, h)
+  }
+  if size_changed {
+    if node.kind == RowButton {
+      match node.button {
+        Some(hit) =>
+          hit.as_nsview().set_frame(@CoreFoundation.CGRect::new(0.0, 0.0, w, h))
+        None => ()
+      }
+    } else if node.kind == Label ||
+      node.kind == Paragraph ||
+      node.kind == TextField {
+      layout_text_child(node, w, h)
+    } else if node.kind == Switch {
+      layout_switch_children(node, w, h)
+    }
   }
 }
 

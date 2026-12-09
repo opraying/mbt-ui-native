@@ -219,9 +219,13 @@ pub fn[Msg, R] box(
   tooltip? : String,
   children : ArrayView[@Ui.ViewNode[Msg, R]],
 ) -> @Ui.ViewNode[Msg, R] {
+  let tag = match on_press {
+    Some(_) => RowButton.tag()
+    Option::None => VStack.tag()
+  }
   let mut b = apply_style_props(
     apply_identity(
-      @Ui.ViewBuilder::make(VStack.tag()),
+      @Ui.ViewBuilder::make(tag),
       key,
       testid,
       ref_,
@@ -231,7 +235,8 @@ pub fn[Msg, R] box(
     class?,
   ).prop_str("chrome", encode_chrome_mode(Styled))
   match on_press {
-    Some(msg) => b = b.on_click(msg)
+    Some(msg) =>
+      b = b.attr("role", "button").prop_str("__box_col", "1").on_click(msg)
     Option::None => ()
   }
   b.children(children)

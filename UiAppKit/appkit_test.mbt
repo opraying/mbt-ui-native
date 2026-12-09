@@ -1589,3 +1589,78 @@ test "AppKitSurface centers and pads Styled TextField inside rounded-full host v
   root.dispose()
   surface.close()
 }
+
+///|
+test "AppKitSurface clickable box preserves column layout, targeted hover restyle, and deferred attach" {
+  let win = @UiAppKit.make_vibrant_window(
+    title="Box Press & Targeted Hover",
+    width=400.0,
+    height=300.0,
+    chromeless=false,
+  )
+  let hub = @UiNative.DeviceHub::new()
+  let comp : @Ui.UiComp[Unit, Int32, Bool, @Ui.NoEnv] = @Ui.UiComp::make(
+    "BoxPressTest",
+    init=fn(ctx) { ctx.set(0) },
+    update=fn(ctx, show) { ctx.set(if show { ctx.model() + 1 } else { 0 }) },
+    view=fn(_ctx, count) {
+      let children : Array[@Ui.ViewNode[Bool, @Ui.NoEnv]] = [
+        @UiNative.box(
+          class="p-2 gap-1 bg-slate-200 hover:bg-slate-300",
+          on_press=true,
+          testid="press-box",
+          [
+            @UiNative.label("top", testid="top-lbl"),
+            @UiNative.label("bot", testid="bot-lbl"),
+          ],
+        ),
+        @UiNative.label("idle-1"),
+        @UiNative.label("idle-2"),
+      ]
+      if count > 0 {
+        children.push(
+          @UiNative.box(class="p-2", [
+            @UiNative.row_button(on_press=false, testid="nested-deferred-btn", [
+              @UiNative.label("Reset"),
+            ]),
+          ]),
+        )
+      }
+      @UiNative.box(class="p-4 gap-2", children)
+    },
+  )
+  let (surface, root) = @UiAppKit.mount_window(win, comp, (), device_hub=hub)
+  root.relayout()
+
+  // 1. box(on_press=...) preserves Column layout (top above bot) and fires Press via click_testid
+  let top_fr = surface
+    .view_of(surface.node_by_testid("top-lbl").unwrap())
+    .unwrap()
+    .frame()
+  let bot_fr = surface
+    .view_of(surface.node_by_testid("bot-lbl").unwrap())
+    .unwrap()
+    .frame()
+  assert_true(bot_fr.origin.y >= top_fr.origin.y + top_fr.size.height)
+
+  // 2. Targeted hover restyle patches <= 1 node and skips layout
+  let box_id = surface.node_by_testid("press-box").unwrap()
+  surface.dispatch_event(box_id, Hover(true))
+  let stats = root.frame_profiler().latest().unwrap()
+  assert_true(stats.nodes_patched <= 1)
+  assert_true(stats.layout_skipped)
+  surface.dispatch_event(box_id, Hover(false))
+
+  // 3. Clicking box mounts deferred multi-level subtree cleanly after commit
+  assert_true(surface.click_testid("press-box"))
+  assert_eq(root.model(), 1)
+  let nested_id = surface.node_by_testid("nested-deferred-btn").unwrap()
+  let nested_view = surface.view_of(nested_id).unwrap()
+  assert_true(nested_view.superview() is Some(_))
+  assert_true(nested_view.window() is Some(_))
+  assert_true(surface.click_testid("nested-deferred-btn"))
+  assert_eq(root.model(), 0)
+
+  root.dispose()
+  surface.close()
+}

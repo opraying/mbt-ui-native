@@ -590,6 +590,85 @@ fn AppKitSurface::insert_before(
 }
 
 ///|
+fn AppKitSurface::attach_child_view_to_parent(
+  self : AppKitSurface,
+  parent : AppKitNode,
+  child : AppKitNode,
+  logical_idx : Int32,
+) -> Unit {
+  let host = parent.content_view
+  let mut relative_view : @AppKit.NSView? = None
+  for i = logical_idx + 1; i < parent.children.length(); i = i + 1 {
+    match self.nodes.get(parent.children[i]) {
+      Some(next_node) =>
+        if next_node.view.superview() is Some(_) {
+          relative_view = Some(next_node.view)
+          break
+        }
+      None => ()
+    }
+  }
+  if relative_view is None {
+    relative_view = if parent.kind == RowButton {
+      match parent.button {
+        Some(hit) => Some(hit.as_nsview())
+        None => None
+      }
+    } else if parent.kind != Scroll {
+      match parent.border_box {
+        Some(bx) => Some(bx.as_nsview())
+        None => None
+      }
+    } else {
+      None
+    }
+  }
+  match relative_view {
+    Some(rel) =>
+      host.add_subview_positioned(
+        child.view,
+        @AppKit.NSWindowOrderingMode::below(),
+        relative_to=rel,
+      )
+    None => host.add_subview(child.view)
+  }
+  if !host.wants_layer() {
+    host.set_wants_layer(true)
+  }
+}
+
+///|
+fn AppKitSurface::flush_pending_attaches(self : AppKitSurface) -> Unit {
+  if self.pending_attaches.is_empty() {
+    return
+  }
+  let pending = self.pending_attaches.copy()
+  self.pending_attaches.clear()
+  for pair in pending {
+    let (parent_id, child_id) = pair
+    guard self.nodes.get(parent_id) is Some(parent) else { continue }
+    guard self.nodes.get(child_id) is Some(child) else { continue }
+    if child.parent_id != parent_id || child.view.superview() is Some(_) {
+      continue
+    }
+    let mut logical_idx = -1
+    for i in 0..<parent.children.length() {
+      if parent.children[i] == child_id {
+        logical_idx = i
+        break
+      }
+    }
+    if logical_idx < 0 {
+      continue
+    }
+    self.attach_child_view_to_parent(parent, child, logical_idx)
+    if node_should_clip_bounds(child) && !child.shadows_spec.is_empty() {
+      sync_appkit_shadows(child)
+    }
+  }
+}
+
+///|
 fn AppKitSurface::insert_before_nodes(
   self : AppKitSurface,
   parent_id : Int32,
@@ -619,39 +698,12 @@ fn AppKitSurface::insert_before_nodes(
     parent.children.push(child_id)
   }
 
-  let host = parent.content_view
-  let relative_view : @AppKit.NSView? = match before_id {
-    Some(bid) =>
-      match self.nodes.get(bid) {
-        Some(before_node) => Some(before_node.view)
-        None => None
-      }
-    None =>
-      if parent.kind == RowButton {
-        match parent.button {
-          Some(hit) => Some(hit.as_nsview())
-          None => None
-        }
-      } else if parent.kind != Scroll {
-        match parent.border_box {
-          Some(bx) => Some(bx.as_nsview())
-          None => None
-        }
-      } else {
-        None
-      }
-  }
-  match relative_view {
-    Some(rel) =>
-      host.add_subview_positioned(
-        child.view,
-        @AppKit.NSWindowOrderingMode::below(),
-        relative_to=rel,
-      )
-    None => host.add_subview(child.view)
-  }
-  host.set_wants_layer(true)
   child.parent_id = parent_id
+  if child.view.window() is None && parent.content_view.window() is Some(_) {
+    self.pending_attaches.push((parent_id, child_id))
+  } else {
+    self.attach_child_view_to_parent(parent, child, logical_idx)
+  }
   if appkit_node_has_transform(child) {
     apply_node_transform(child)
   }

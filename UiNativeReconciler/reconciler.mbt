@@ -41,6 +41,10 @@ priv struct LiveNode[Node] {
   mut tracked_states : UInt32
   mut resolved_layout : @Taffy.LayoutStyle?
   mut committed_visuals : @FabricStyle.NodeVisuals?
+  mut last_node_inherited : @FabricStyle.InheritedContext?
+  mut last_child_inherited : @FabricStyle.InheritedContext?
+  mut last_pos_mask : UInt32
+  mut last_scope : String?
 }
 
 ///|
@@ -566,7 +570,7 @@ fn[Node] ensure_node_listener(
             @Tailwind.TW_STATE_FOCUS_VISIBLE |
             @Tailwind.TW_STATE_FOCUS_WITHIN
           let mut changed = false
-          let mut needs_restyle = false
+          let mut prev_to_restyle : LiveNode[Node]? = None
           if is_focused {
             match active_focused.val {
               Some(prev) if prev.id != live.id =>
@@ -575,7 +579,7 @@ fn[Node] ensure_node_listener(
                   prev.focus_visible = false
                   changed = true
                   if (prev.tracked_states & focus_mask) != 0U {
-                    needs_restyle = true
+                    prev_to_restyle = Some(prev)
                   }
                 }
               _ => ()
@@ -597,9 +601,12 @@ fn[Node] ensure_node_listener(
               _ => ()
             }
           }
+          match prev_to_restyle {
+            Some(prev) => on_state_change(prev)
+            None => ()
+          }
           if changed &&
             (
-              needs_restyle ||
               (live.tracked_states & focus_mask) != 0U ||
               has_focus_within_tracked()
             ) {
@@ -1240,6 +1247,10 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
     tracked_states: 0U,
     resolved_layout: None,
     committed_visuals: None,
+    last_node_inherited: None,
+    last_child_inherited: None,
+    last_pos_mask: 0U,
+    last_scope: None,
   }
   let mark_needs_layout : (() -> Unit)? = match layout_driver {
     Some(d) => Some(d.mark_needs_layout)
@@ -1523,6 +1534,53 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
     }
     false
   }
+  fn restyle_node_and_commit(changed : LiveNode[Node]) -> Unit {
+    if disposed.val {
+      return
+    }
+    if style_state.dirty ||
+      changed.last_node_inherited is None ||
+      has_focus_within_tracked() {
+      restyle_and_commit()
+      return
+    }
+    let inp_us = take_input_us()
+    style_state.patches_applied = 0
+    let t_sty0 = now_us()
+    let layout_changed = run_targeted_style_pass(
+      host,
+      style_state,
+      mark_needs_layout,
+      fn(n) { (ensure_listener_ref.val)(n) },
+      changed,
+    )
+    let t_sty1 = now_us()
+    let prev_passes = current_layout_passes()
+    if layout_changed {
+      match layout_driver {
+        Some(d) => if (d.sync_and_layout)(root_live) { schedule_anim_tick() }
+        None => ()
+      }
+    }
+    let layout_ran = current_layout_passes() != prev_passes
+    let t_lay1 = if layout_ran { now_us() } else { t_sty1 }
+    if style_state.transitions.has_active() {
+      schedule_anim_tick()
+    }
+    (host.commit)()
+    let t_com1 = now_us()
+    let patched = style_state.patches_applied
+    style_state.patches_applied = 0
+    frame_profiler.record(
+      input_us=inp_us,
+      style_us=elapsed_us(t_sty0, t_sty1),
+      layout_us=elapsed_us(t_sty1, t_lay1),
+      commit_us=elapsed_us(t_lay1, t_com1),
+      total_us=inp_us + elapsed_us(t_sty0, t_com1),
+      layout_skipped=!layout_ran,
+      nodes_patched=patched,
+    )
+  }
   fn apply_sticky(live : LiveNode[Node]) -> Unit {
     match layout_driver {
       Some(d) => (d.apply_sticky_headers)(live)
@@ -1540,7 +1598,7 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
       has_focus_within_tracked,
       live,
       flush_if_dirty,
-      fn(_changed) { restyle_and_commit() },
+      fn(changed) { restyle_node_and_commit(changed) },
       apply_sticky,
       ev_input_start_us,
       now_us,
@@ -1629,6 +1687,10 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
         tracked_states: 0U,
         resolved_layout: None,
         committed_visuals: None,
+        last_node_inherited: None,
+        last_child_inherited: None,
+        last_pos_mask: 0U,
+        last_scope: None,
       }
       nodes_by_id[id] = live
       match layout_driver {
@@ -2377,7 +2439,12 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
           let next_dark = scheme == Dark
           if style_state.dark != next_dark {
             style_state.dark = next_dark
-            restyle_and_commit()
+            if in_send.val {
+              style_state.dirty = true
+              dirty.val = true
+            } else {
+              restyle_and_commit()
+            }
           }
         }),
       )
@@ -2385,14 +2452,24 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
         hub.on_window_active(fn(active) {
           if style_state.window_active != active {
             style_state.window_active = active
-            restyle_and_commit()
+            if in_send.val {
+              style_state.dirty = true
+              dirty.val = true
+            } else {
+              restyle_and_commit()
+            }
           }
         }),
       )
       device_unsubs.push(
         hub.on_design_system(fn(d) {
           style_state.engine.set_design(d)
-          restyle_and_commit()
+          if in_send.val {
+            style_state.dirty = true
+            dirty.val = true
+          } else {
+            restyle_and_commit()
+          }
         }),
       )
       for entry in hub.scoped_designs_snapshot() {
@@ -2415,14 +2492,24 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
                 dark_opt,
               )
           }
-          restyle_and_commit()
+          if in_send.val {
+            style_state.dirty = true
+            dirty.val = true
+          } else {
+            restyle_and_commit()
+          }
         }),
       )
       device_unsubs.push(
         hub.on_accessibility(fn(acc) {
           if style_state.reduce_motion != acc.reduce_motion {
             style_state.reduce_motion = acc.reduce_motion
-            restyle_and_commit()
+            if in_send.val {
+              style_state.dirty = true
+              dirty.val = true
+            } else {
+              restyle_and_commit()
+            }
           }
         }),
       )
@@ -2431,7 +2518,12 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
           let next_rtl = dir == Rtl
           if style_state.rtl != next_rtl {
             style_state.rtl = next_rtl
-            restyle_and_commit()
+            if in_send.val {
+              style_state.dirty = true
+              dirty.val = true
+            } else {
+              restyle_and_commit()
+            }
           }
         }),
       )
@@ -2440,7 +2532,12 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
           let next = clamp_safe_area_insets(ins)
           if style_state.safe_area != next {
             style_state.safe_area = next
-            restyle_and_commit()
+            if in_send.val {
+              style_state.dirty = true
+              dirty.val = true
+            } else {
+              restyle_and_commit()
+            }
           }
         }),
       )
