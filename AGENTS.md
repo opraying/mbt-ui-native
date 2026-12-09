@@ -14,7 +14,7 @@ Native UI hosts for `opraying/ui` (`opraying/ui-native`): one MoonBit view tree 
 | `UiMotionCommon/`, `UiMotionAppKit/`, `UiMotionUIKit/`, `UiMotionDom/`, `UiMotionSampler/` | Compositor-first `MotionOps` bridges over `opraying/motion` (shared zero-FFI lowering, Core Animation on macOS/iOS, WAAPI on Web, zero-FFI `SamplerBackend` on `native+js`) |
 | `examples/` | `examples/notebook`, `examples/motion_demo`, `examples/motion_web_demo` |
 | `scripts/` | `ui-native.sh`, `setup-env.sh`, `verify-web-motion.sh`, `record-motion-qa.sh` |
-| `DESIGN.md`, `README.md` | Host architecture design and human introduction |
+| `README.md` | Host architecture design and human introduction |
 
 ## Invariants
 
