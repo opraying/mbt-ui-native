@@ -22,9 +22,18 @@ pub using @FabricStyle {
 pub using @TailwindTokens {
   type DesignSystemSpec,
   type RgbaColor,
+  type StyleRecipe,
+  type SurfaceStyle,
+  type ThemeShape,
   default_design_system,
   shadcn_design_system,
   eightbit_design_system,
+  joyful_tactile_design_system,
+  vaporwave_pixel_design_system,
+  material_tonal_design_system,
+  cupertino_glass_design_system,
+  fluent_mica_design_system,
+  style_recipes,
 }
 
 ///|

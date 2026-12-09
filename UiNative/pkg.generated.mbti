@@ -78,6 +78,8 @@ pub fn[Msg, R] configure_next_layout_animation(LayoutAnimationConfig) -> @Ui.Iss
 
 pub fn[Msg, R] copy_clipboard(String, on_done? : (String) -> Msg) -> @Ui.IssuedCmd[Msg, R]
 
+pub fn cupertino_glass_design_system() -> @TailwindTokens.DesignSystemSpec
+
 pub fn[Msg, R] custom_view(String, props? : ArrayView[(String, @Ui.PropValue)], spacing? : Double, padding? : Insets, align? : Align, justify? : Justify, width? : Double, height? : Double, min_width? : Double, max_width? : Double, min_height? : Double, max_height? : Double, grow? : Bool, surface? : SurfaceToken, corner_radius? : Double, border? : Bool, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String, children? : ArrayView[@Ui.ViewNode[Msg, R]]) -> @Ui.ViewNode[Msg, R]
 
 pub fn decode_chrome_mode(String) -> @FabricStyle.ChromeMode?
@@ -110,6 +112,8 @@ pub fn encode_grid_tracks(ArrayView[GridTrack]) -> String
 
 pub fn encode_items(ArrayView[(String, String)]) -> String
 
+pub fn fluent_mica_design_system() -> @TailwindTokens.DesignSystemSpec
+
 pub fn[Msg, R, N] focus(@Ui.ElemRef[N], on_done? : (Bool) -> Msg) -> @Ui.IssuedCmd[Msg, R]
 
 pub fn[Msg, R] grid(columns~ : ArrayView[GridTrack], rows? : ArrayView[GridTrack], row_gap? : Double, column_gap? : Double, padding? : Insets, align? : Align, justify? : Justify, grow? : Bool, flex_grow? : Double, flex_shrink? : Double, width? : Double, height? : Double, min_width? : Double, max_width? : Double, min_height? : Double, max_height? : Double, surface? : SurfaceToken, corner_radius? : Double, border? : Bool, titlebar_safe_area? : Bool, class? : String, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String, ArrayView[@Ui.ViewNode[Msg, R]]) -> @Ui.ViewNode[Msg, R]
@@ -126,6 +130,8 @@ pub fn[Msg, R] image_background(ImageSource, fit? : ImageFit, corner_radius? : D
 
 pub fn interpolate(Double, ArrayView[Double], ArrayView[Double], extrapolate? : Extrapolate) -> Double
 
+pub fn joyful_tactile_design_system() -> @TailwindTokens.DesignSystemSpec
+
 pub fn[Msg, R] keyboard_avoiding_view(keyboard~ : KeyboardState, behavior? : KeyboardAvoidingBehavior, enabled? : Bool, vertical_offset? : Double, spacing? : Double, padding? : Insets, align? : Align, justify? : Justify, grow? : Bool, surface? : SurfaceToken, key? : String, testid? : String, ArrayView[@Ui.ViewNode[Msg, R]]) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R] label(String, role? : TextRole, font_size? : Double, weight? : FontWeight, color? : ColorToken, surface? : SurfaceToken, padding? : Insets, corner_radius? : Double, align? : Align, justify? : Justify, wrap? : WrapMode, grow? : Bool, flex_grow? : Double, flex_shrink? : Double, width? : Double, min_width? : Double, max_width? : Double, max_height? : Double, titlebar_safe_area? : Bool, class? : String, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
@@ -133,6 +139,8 @@ pub fn[Msg, R] label(String, role? : TextRole, font_size? : Double, weight? : Fo
 pub fn[Msg, R] link(String, href~ : String, on_navigate~ : (String) -> Msg, disabled? : Bool, key? : String, testid? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn lookup_image_bytes(String) -> Bytes?
+
+pub fn material_tonal_design_system() -> @TailwindTokens.DesignSystemSpec
 
 pub fn[Msg, R] menu_button(String, ArrayView[(String, String)], on_select~ : (String) -> Msg, symbol? : String, variant? : String, disabled? : Bool, width? : Double, height? : Double, class? : String, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
 
@@ -202,6 +210,8 @@ pub fn stack_transition_fade(duration_ms? : Double) -> StackTransition
 
 pub fn stack_transition_slide(duration_ms? : Double, under_parallax? : Double) -> StackTransition
 
+pub fn style_recipes() -> Array[@TailwindTokens.StyleRecipe]
+
 pub fn[Msg, R] styled_button(String, on_press~ : Msg, class? : String, disabled? : Bool, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R] switch(checked~ : Bool, on_change~ : (Bool) -> Msg, title? : String, disabled? : Bool, class? : String, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
@@ -209,6 +219,8 @@ pub fn[Msg, R] switch(checked~ : Bool, on_change~ : (Bool) -> Msg, title? : Stri
 pub fn take_pending_animation() -> AnimTransition?
 
 pub fn[Msg, R] text_field(value~ : String, on_edit~ : (String) -> Msg, placeholder? : String, on_submit? : (String) -> Msg, on_key_down? : (String) -> Msg?, disabled? : Bool, width? : Double, height? : Double, min_width? : Double, grow? : Bool, class? : String, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
+
+pub fn vaporwave_pixel_design_system() -> @TailwindTokens.DesignSystemSpec
 
 pub fn[Msg, R] vibrate(style? : HapticStyle, on_done? : (Bool) -> Msg) -> @Ui.IssuedCmd[Msg, R]
 
@@ -814,6 +826,10 @@ pub using @TailwindTokens {type RgbaColor}
 
 pub using @FabricStyle {type StylePatch}
 
+pub using @TailwindTokens {type StyleRecipe}
+
+pub using @TailwindTokens {type SurfaceStyle}
+
 pub using @FabricStyle {type SystemButtonBezel}
 
 pub using @FabricStyle {type SystemChromeSpec}
@@ -823,6 +839,8 @@ pub using @FabricStyle {type SystemWidgetKind}
 pub using @FabricStyle {type SystemWidgetVisuals}
 
 pub using @FabricStyle {type TextVisuals}
+
+pub using @TailwindTokens {type ThemeShape}
 
 pub using @FabricStyle {type Transform2D}
 
