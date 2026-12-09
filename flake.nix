@@ -1,5 +1,5 @@
 {
-  description = "ui-native (mbt-ui-native) — MoonBit native UI framework (AppKit, GTK4, DOM)";
+  description = "mbt-ui-native — MoonBit UI hosts for AppKit, UIKit, GTK, Android, Win32, WinUI, and the DOM";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/ef34387ddd751e1ab8857adf4676492d32eb24ec";
