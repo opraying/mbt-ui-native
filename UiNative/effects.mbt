@@ -96,6 +96,33 @@ pub fn[Msg, R, N] set_selection(
 }
 
 ///|
+/// Issue a `HostEffect` command asking the native host to scroll the nearest
+/// enclosing `scroll` so the widget bound to `target` starts `margin` points
+/// below the top of the viewport (DOM `scrollIntoView()` + `scroll-margin-top`).
+pub fn[Msg, R, N] scroll_into_view(
+  target : @Ui.ElemRef[N],
+  margin~ : Double = 0.0,
+  on_done? : (Bool) -> Msg,
+) -> @Ui.IssuedCmd[Msg, R] {
+  let arg = margin.to_string()
+  match on_done {
+    Some(f) =>
+      @Ui.IssuedCmd::host_effect(
+        kind="scroll_into_view",
+        target=target.name(),
+        arg~,
+        on_done=fn(res) { Some(f(res == "true")) },
+      )
+    Option::None =>
+      @Ui.IssuedCmd::host_effect(
+        kind="scroll_into_view",
+        target=target.name(),
+        arg~,
+      )
+  }
+}
+
+///|
 /// Issue a `HostEffect` command asking the native host to clear the text of a referenced `TextField` / `SearchField`.
 pub fn[Msg, R, N] clear_text(
   target : @Ui.ElemRef[N],

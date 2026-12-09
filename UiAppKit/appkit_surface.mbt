@@ -88,6 +88,10 @@ priv struct AppKitNode {
   mut text_decoration : Int32
   /// CSS `text-transform`: `0` none, `1` uppercase, `2` lowercase, `3` capitalize.
   mut text_transform : Int32
+  /// CSS `text-shadow` layers (first on top). Layer 0 is an `NSShadow` text
+  /// attribute, layer 1 the label layer's own `CALayer` shadow; more are dropped.
+  mut text_shadows : Array[@FabricStyle.TextShadow]
+  mut label_layer_shadow : Bool
   /// Line-box height actually applied by `sync_label_text` (`0.0` = natural font metrics).
   mut text_eff_line_height : Double
   mut placeholder_text : String
@@ -140,6 +144,7 @@ pub struct AppKitSurface {
   priv window_subs : Array[@Objc2Runtime.Subscription]
   priv pending_attaches : Array[(Int32, Int32)]
   priv pending_scrolls : Array[(Int32, Double, Double)]
+  priv pending_reveals : Array[(Int32, Double)]
   priv mut closed : Bool
 }
 
@@ -231,6 +236,8 @@ fn make_base_node(
     text_max_lines: 0,
     text_decoration: 0,
     text_transform: 0,
+    text_shadows: [],
+    label_layer_shadow: false,
     text_eff_line_height: 0.0,
     placeholder_text: "",
     placeholder_color: None,
@@ -306,6 +313,7 @@ pub fn AppKitSurface::new(window : @AppKit.NSWindow) -> AppKitSurface {
     window_subs: [],
     pending_attaches: [],
     pending_scrolls: [],
+    pending_reveals: [],
     closed: false,
   }
 }

@@ -417,7 +417,44 @@ fn AppKitSurface::set_scroll_offset(
 }
 
 ///|
+/// Scroll the nearest enclosing `Scroll` so `node_id` starts `margin` points
+/// below the top of the viewport (CSS `scrollIntoView()` + `scroll-margin-top`).
+fn AppKitSurface::reveal_node(
+  self : AppKitSurface,
+  node_id : Int32,
+  margin : Double,
+) -> Bool {
+  guard self.nodes.get(node_id) is Some(node) else { return false }
+  let mut pid = node.parent_id
+  for _ in 0..<256 {
+    guard self.nodes.get(pid) is Some(p) else { return false }
+    if p.kind == Scroll {
+      guard p.clip_view is Some(clip) else { return false }
+      let r = node.view.convert_rect_to_view(
+        node.view.bounds(),
+        view=p.content_view,
+      )
+      let cur = clip.as_nsview().bounds().origin
+      self.set_scroll_offset_on_node(p, cur.x, r.origin.y - margin)
+      return true
+    }
+    if p.parent_id == pid {
+      return false
+    }
+    pid = p.parent_id
+  }
+  false
+}
+
+///|
 fn AppKitSurface::flush_pending_scrolls(self : AppKitSurface) -> Unit {
+  if !self.pending_reveals.is_empty() {
+    let reveals = self.pending_reveals.copy()
+    self.pending_reveals.clear()
+    for entry in reveals {
+      ignore(self.reveal_node(entry.0, entry.1))
+    }
+  }
   if self.pending_scrolls.is_empty() {
     return
   }
@@ -649,6 +686,22 @@ fn AppKitSurface::run_host_effect(
               }
             None => "false"
           }
+        None => "false"
+      }
+    "scroll_into_view" =>
+      match target {
+        Some(id) => {
+          let margin = @UiNative.parse_double_wire(arg).unwrap_or(0.0)
+          // Now for an already laid-out target, and again after the flush in
+          // flight (the same update may have changed the content above it).
+          let ok = self.reveal_node(id, margin)
+          self.pending_reveals.push((id, margin))
+          if ok {
+            "true"
+          } else {
+            "false"
+          }
+        }
         None => "false"
       }
     "dismiss_keyboard" => {

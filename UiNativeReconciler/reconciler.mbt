@@ -988,6 +988,28 @@ pub fn[Node, Model, Msg] MountedNativeRoot::set_safe_area(
 }
 
 ///|
+/// Distinct non-empty utility class lists of the currently mounted nodes, in
+/// first-seen document order (the native counterpart of collecting every DOM
+/// `class` attribute, e.g. to feed a `TailwindSheet`).
+pub fn[Node, Model, Msg] MountedNativeRoot::class_lists(
+  self : MountedNativeRoot[Node, Model, Msg],
+) -> Array[String] {
+  let seen : Map[String, Unit] = Map([])
+  let out : Array[String] = []
+  let stack : Array[LiveNode[Node]] = [self.root_live]
+  while stack.pop() is Some(live) {
+    if !live.class_name.is_empty() && !seen.contains(live.class_name) {
+      seen[live.class_name] = ()
+      out.push(live.class_name)
+    }
+    for i = live.children.length() - 1; i >= 0; i = i - 1 {
+      stack.push(live.children[i])
+    }
+  }
+  out
+}
+
+///|
 /// Return the number of full Taffy layout passes executed since mount (`0` when `engine_layout == false`).
 pub fn[Node, Model, Msg] MountedNativeRoot::layout_pass_count(
   self : MountedNativeRoot[Node, Model, Msg],

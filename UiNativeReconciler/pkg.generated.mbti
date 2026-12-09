@@ -83,6 +83,7 @@ pub struct MountedNativeRoot[Node, Model, Msg] {
   // private fields
 }
 pub fn[Node, Model, Msg] MountedNativeRoot::advance_frame_ms(Self[Node, Model, Msg], Double) -> Bool
+pub fn[Node, Model, Msg] MountedNativeRoot::class_lists(Self[Node, Model, Msg]) -> Array[String]
 pub fn[Node, Model, Msg] MountedNativeRoot::configure_next_animation(Self[Node, Model, Msg], @UiNative.AnimTransition) -> Unit
 pub fn[Node, Model, Msg] MountedNativeRoot::configure_next_layout_animation(Self[Node, Model, Msg], @UiNative.LayoutAnimationConfig) -> Unit
 pub fn[Node, Model, Msg] MountedNativeRoot::dispose(Self[Node, Model, Msg]) -> Unit

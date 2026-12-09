@@ -229,6 +229,17 @@ fn rebuild_label_text(node : AppKitNode) -> Unit {
     )
     vals.push(@Foundation.NSNumber::number_with_integer(1L).as_nsobject())
   }
+  if node.text_shadows.length() > 0 {
+    let s = node.text_shadows[0]
+    let sh = @AppKit.NSShadow::new()
+    // NSShadow offsets are in the base (y-up) space even inside flipped views.
+    sh.set_shadow_offset(@CoreFoundation.CGSize::new(s.dx, -s.dy))
+    sh.set_shadow_blur_radius(s.blur)
+    sh.set_shadow_color(Some(rgba_to_nscolor(s.color)))
+    keys.push(ns_attr_key(@AppKit.ns_shadow_attribute_name(), "NSShadow"))
+    vals.push(sh.as_nsobject())
+  }
+  sync_label_shadow_layer(node)
   let attrs = @Foundation.NSDictionary::from_objects(keys, vals)
   // `text-transform` rewrites only the displayed copy; `label_text` keeps the source.
   let shown = appkit_apply_text_transform(node.label_text, node.text_transform)
@@ -634,5 +645,32 @@ fn appkit_apply_text_transform(text : String, mode : Int32) -> String {
       buf.to_string()
     }
     _ => text
+  }
+}
+
+///|
+/// Second `text-shadow` layer: the label's own layer shadow, which follows the
+/// alpha of the drawn glyphs.
+fn sync_label_shadow_layer(node : AppKitNode) -> Unit {
+  guard node.view.layer() is Some(layer) else { return }
+  if node.text_shadows.length() > 1 {
+    let s = node.text_shadows[1]
+    let c = s.color
+    node.view.set_clips_to_bounds(false)
+    layer.set_masks_to_bounds(false)
+    layer.set_shadow(
+      r=c.r().to_double() / 255.0,
+      g=c.g().to_double() / 255.0,
+      b=c.b().to_double() / 255.0,
+      a=1.0,
+      opacity=c.a().to_double() / 255.0,
+      offset_x=s.dx,
+      offset_y=s.dy,
+      radius=(s.blur * 0.5).max(0.0),
+    )
+    node.label_layer_shadow = true
+  } else if node.label_layer_shadow {
+    layer.set_shadow_opacity(0.0)
+    node.label_layer_shadow = false
   }
 }

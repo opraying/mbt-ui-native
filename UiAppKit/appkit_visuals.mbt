@@ -1129,9 +1129,11 @@ fn AppKitSurface::apply_visuals_on_node(
           !(patch.letter_spacing is Keep) ||
           !(patch.max_lines is Keep) ||
           !(patch.text_decoration is Keep) ||
-          !(patch.text_transform is Keep)
+          !(patch.text_transform is Keep) ||
+          !(patch.text_shadows is Keep)
         if text_dirty {
           node.text_transform = visuals.text.text_transform
+          node.text_shadows = visuals.text.text_shadows
           node.text_line_height = visuals.text.line_height
           node.text_letter_spacing = visuals.text.letter_spacing
           node.text_max_lines = visuals.text.max_lines
@@ -1177,8 +1179,10 @@ fn AppKitSurface::apply_visuals_on_node(
           node.text_letter_spacing != 0.0 ||
           node.text_max_lines != 0 ||
           node.text_transform != 0 ||
+          node.text_shadows.length() > 0 ||
           node.text_decoration != 0 {
           node.text_transform = 0
+          node.text_shadows = []
           node.text_line_height = 0.0
           node.text_letter_spacing = 0.0
           node.text_max_lines = 0

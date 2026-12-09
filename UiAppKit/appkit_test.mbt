@@ -1754,3 +1754,92 @@ test "AppKit pressable box: mouse-down / mouse-up drive PressIn, PressOut and Pr
   root.dispose()
   surface.close()
 }
+
+///|
+test "text-shadow layers, scroll_into_view and class_lists on a mounted AppKit tree" {
+  let win = @UiAppKit.make_vibrant_window(
+    title="Text shadow + reveal",
+    width=320.0,
+    height=200.0,
+    chromeless=false,
+  )
+  let hub = @UiNative.DeviceHub::new()
+  let target : @Ui.ElemRef[Unit] = @Ui.elem_ref("reveal-target")
+  let comp : @Ui.UiComp[Unit, Int32, Int32, @Ui.NoEnv] = @Ui.UiComp::make(
+    "TextShadowRevealTest",
+    init=fn(ctx) { ctx.set(0) },
+    update=fn(ctx, _n) {
+      ctx.run_one(@UiNative.scroll_into_view(target, margin=16.0))
+    },
+    view=fn(_ctx, _n) {
+      @UiNative.box(class="flex flex-col w-[320px] h-[200px] bg-white", [
+        @UiNative.scroll(grow=true, testid="ts-scroll", [
+          @UiNative.label(
+            "Hard edge",
+            testid="ts-title",
+            class="text-2xl font-bold text-black [text-shadow:2px_2px_0_#ff0000,-1px_-1px_0_#00ffff]",
+          ),
+          @UiNative.box(class="h-[600px] w-[100px] shrink-0 bg-slate-100", []),
+          @UiNative.box(
+            ref_=target,
+            testid="ts-target",
+            class="h-[80px] w-[100px] shrink-0 bg-slate-100",
+            [],
+          ),
+          @UiNative.box(class="h-[600px] w-[100px] shrink-0 bg-slate-100", []),
+        ]),
+        @UiNative.box(
+          testid="ts-go",
+          class="h-[24px] w-[100px] shrink-0 bg-slate-100",
+          on_press=1,
+          [],
+        ),
+      ])
+    },
+  )
+  let (surface, root) = @UiAppKit.mount_window(win, comp, (), device_hub=hub)
+  root.relayout()
+
+  // Layer 2 of the text-shadow list rides the label's CALayer shadow (layer 1
+  // is the NSShadow attribute of the attributed string).
+  let title = surface
+    .view_of(surface.node_by_testid("ts-title").unwrap())
+    .unwrap()
+  let layer = title.layer().unwrap()
+  assert_true(layer.shadow_opacity() > 0.99)
+  assert_eq(layer.shadow_radius(), 0.0)
+  let off = layer.shadow_offset()
+  assert_eq((off.width, off.height), (-1.0, -1.0))
+
+  // Mounted class lists are reported once each, in document order.
+  let lists = root.class_lists()
+  assert_eq(lists[0], "flex flex-col w-[320px] h-[200px] bg-white")
+  let mut tall = 0
+  for c in lists {
+    if c == "h-[600px] w-[100px] shrink-0 bg-slate-100" {
+      tall += 1
+    }
+  }
+  assert_eq(tall, 1)
+
+  // scroll_into_view brings the referenced node to the top of its scroller,
+  // keeping the requested margin.
+  let target_view = surface
+    .view_of(surface.node_by_testid("ts-target").unwrap())
+    .unwrap()
+  let scroll_view = surface
+    .view_of(surface.node_by_testid("ts-scroll").unwrap())
+    .unwrap()
+  // Window coordinates are y-up: distance from the scroller's top edge down
+  // to the target's top edge.
+  let gap = fn() {
+    let top = scroll_view.convert_rect_to_view(scroll_view.bounds())
+    let tgt = target_view.convert_rect_to_view(target_view.bounds())
+    top.origin.y + top.size.height - (tgt.origin.y + tgt.size.height)
+  }
+  assert_true(gap() > 600.0)
+  assert_true(surface.click_testid("ts-go"))
+  assert_eq(gap(), 16.0)
+  root.dispose()
+  surface.close()
+}
