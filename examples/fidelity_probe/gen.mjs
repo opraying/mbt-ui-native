@@ -5,7 +5,10 @@
 import { writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { cases } from "./spec.mjs";
+import { cases as allCases } from "./spec.mjs";
+// PROBE_ONLY=case-id[,case-id] narrows the run to a few cases while debugging.
+const only = (process.env.PROBE_ONLY || "").split(",").filter(Boolean);
+const cases = only.length ? allCases.filter((c) => only.includes(c.id)) : allCases;
 
 const here = dirname(fileURLToPath(import.meta.url));
 const [studioMjs, outDir = join(here, "out")] = process.argv.slice(2);
@@ -47,10 +50,11 @@ const r = JSON.parse(compile_tailwind_css_json([...classes].join(" "), "", ""));
 if (r.missed.length) console.error("tailwind missed:", r.missed.join(" "));
 const page = `<!doctype html><meta charset="utf-8"><title>fidelity probe</title>
 <style>${r.css}</style>
-<style>@layer base{*,::before,::after{box-sizing:border-box;border:0 solid;margin:0;padding:0}
-html{line-height:1.5;-webkit-text-size-adjust:100%;font-family:ui-sans-serif,system-ui,sans-serif}
-[class~=font-mono]{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
-body{color:#111;background:#fff}}</style>
+<style>/* Same base layer as the Color System Studio page: no Tailwind preflight, so
+   line-height stays normal unless a utility sets it. */
+@layer base{*,::before,::after{box-sizing:border-box}
+p{margin:0}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;color:#111;background:#fff}}</style>
 <body><div id="probe-root" class="flex flex-col gap-6 p-4 items-start">
 ${h}</div></body>`;
 writeFileSync(join(outDir, "probe.html"), page);

@@ -101,4 +101,44 @@ export const cases = [
     ]),
     B("cp2", "flex flex-col gap-1.5", [L("cp2a", "text-sm font-medium", "Workspace name"), B("cp2b", "flex flex-row items-center h-10 px-3 rounded-full border", [L("cp2c", "text-sm", "herdr-moonbit-migration")]), L("cp2d", "text-xs", "Managed by your organization.")]),
   ] },
+  { id: "layout-min", w: 520, k: [
+    B("lm0", "flex flex-row min-h-[200px] w-full", [
+      B("lm0n", "w-[120px] bg-[#eeeeee]", []),
+      B("lm0c", "flex flex-col min-w-0 flex-1 bg-white", [
+        B("lm0h", "h-12 px-5 border-b flex flex-row items-center", [L("lm0t", "text-sm font-semibold truncate", "Fix on-color solver")]),
+        B("lm0m", "flex-1 p-5 flex flex-col gap-4 max-h-[560px]", [
+          B("lm0b", "self-end max-w-[80%] px-4 py-2.5 rounded-xl bg-[#6750a4]", [P("lm0bp", "text-sm text-white", LOREM)]),
+          B("lm0r", "flex flex-row gap-3 max-w-[92%]", [
+            B("lm0i", "w-7 h-7 rounded-lg border shrink-0", []),
+            B("lm0x", "flex flex-col gap-3 min-w-0 flex-1", [
+              P("lm0p", "text-sm", LOREM),
+              B("lm0k", "p-3.5 rounded-xl border flex flex-col gap-2.5", [L("lm0l", "text-xs font-semibold uppercase tracking-wider", "Plan"), P("lm0q", "text-sm", LOREM)]),
+            ]),
+          ]),
+        ]),
+        B("lm0f", "p-3 border-t flex flex-col", [L("lm0g", "text-xs", "composer")]),
+      ]),
+    ]),
+    B("lm1", "flex flex-col w-[300px] border", [
+      B("lm1a", "flex-1 p-3 flex flex-col gap-2 max-h-[400px]", [P("lm1p", "text-sm", LOREM), P("lm1q", "text-sm", LOREM)]),
+      B("lm1b", "h-8 bg-[#eeeeee]", []),
+    ]),
+    B("lm2", "relative w-40 h-10 rounded-full bg-[#eeeeee]", [B("lm2a", "absolute left-0 top-2 bottom-2 w-0.5 rounded-full bg-[#6750a4]", [])]),
+    B("lm3", "flex flex-row items-center gap-2", [L("lm3a", "text-xs", "Net volume"), B("lm3b", "flex px-1.5 py-0.5 -my-[3px] rounded border", [L("lm3c", "text-[10.5px] font-medium", "+18.4%")])]),
+    L("lm4", "text-[11px] leading-[1.3333]", "Unitless leading"),
+    B("lm5", "flex flex-row items-center -space-x-1", [B("lm5d0", "w-3 h-3 rounded-full border bg-[#6750a4]", []), B("lm5d1", "w-3 h-3 rounded-full border bg-[#6750a4]", []), B("lm5d2", "w-3 h-3 rounded-full border bg-[#6750a4]", []), B("lm5d3", "w-3 h-3 rounded-full border bg-[#6750a4]", []), B("lm5d4", "w-3 h-3 rounded-full border bg-[#6750a4]", [])]),
+    B("lm6", "w-[300px]", [P("lm6p", "text-[11px] leading-snug", LOREM)]),
+    B("lm7", "flex flex-col text-xs", [L("lm7a", "text-[10.5px]", "Length inherited"), L("lm7b", "", "Plain inherited")]),
+    B("lm7r", "flex flex-col text-sm leading-snug", [L("lm7c", "text-[11px]", "Ratio inherited")]),
+    B("lm8", "flex flex-row flex-wrap items-start gap-1.5", [
+      B("lm8a", "inline-flex items-center px-2 py-0.5 rounded-full border", [L("lm8b", "text-[11px] font-semibold", "TailwindSheet: 1125 rules")]),
+      B("lm8c", "inline-flex items-center px-2 py-0.5 rounded-full border", [L("lm8d", "text-[11px] font-mono", "compute 30.4 ms")]),
+      B("lm8e", "flex px-2 py-1.5 rounded-lg border", [L("lm8f", "text-[11px] font-semibold", "Save copy")]),
+    ]),
+    B("lm9", "grid grid-cols-2 gap-6 w-full", [
+      B("lm9a", "flex flex-col border", [P("lm9p", "text-sm", LOREM), L("lm9l", "text-xs", "after")]),
+      B("lm9b", "flex flex-col border", [B("lm9w", "flex flex-row flex-wrap gap-2", ["Alpha release", "Beta channel", "Gamma ray", "Delta force", "Epsilon"].map((t, i) => B("lm9w" + i, "flex px-2 py-1 border", [L("lm9t" + i, "text-xs", t)]))), L("lm9m", "text-xs", "after")]),
+    ]),
+    B("lma", "flex flex-row w-full", [L("lma0", "w-1/3 text-xs text-left", "left"), L("lma1", "w-1/3 text-xs text-center", "center"), L("lma2", "w-1/3 text-xs text-right", "right")]),
+  ] },
 ];

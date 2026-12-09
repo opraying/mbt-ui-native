@@ -288,11 +288,53 @@ fn resolve_font(
 }
 
 ///|
+/// `NSTextAlignment` raw values differ by ABI: arm64 macOS uses the iOS numbering
+/// (center = 1, right = 2) while x86_64 macOS keeps the classic one (right = 1,
+/// center = 2).
+let appkit_text_alignment_ios_values : Ref[Int32] = { val: -1, }
+
+///|
+fn appkit_text_alignment_uses_ios_values() -> Bool {
+  if appkit_text_alignment_ios_values.val < 0 {
+    // NSBundleExecutableArchitectureARM64 = 0x0100000c
+    let arch = @AppKit.NSRunningApplication::current_application().executable_architecture()
+    appkit_text_alignment_ios_values.val = if arch == 0x0100000cL {
+      1
+    } else {
+      0
+    }
+  }
+  appkit_text_alignment_ios_values.val == 1
+}
+
+///|
+fn appkit_text_alignment_center() -> @AppKit.NSTextAlignment {
+  @AppKit.NSTextAlignment(
+    if appkit_text_alignment_uses_ios_values() {
+      1L
+    } else {
+      2L
+    },
+  )
+}
+
+///|
+fn appkit_text_alignment_right() -> @AppKit.NSTextAlignment {
+  @AppKit.NSTextAlignment(
+    if appkit_text_alignment_uses_ios_values() {
+      2L
+    } else {
+      1L
+    },
+  )
+}
+
+///|
 fn resolve_text_alignment(align : @UiNative.Align) -> @AppKit.NSTextAlignment {
   match align {
     Start => @AppKit.NSTextAlignment::left()
-    Center => @AppKit.NSTextAlignment(2L)
-    End => @AppKit.NSTextAlignment(1L)
+    Center => appkit_text_alignment_center()
+    End => appkit_text_alignment_right()
     Stretch => @AppKit.NSTextAlignment::justified()
   }
 }

@@ -933,8 +933,8 @@ fn AppKitSurface::apply_visuals_on_node(
         match node.field {
           Some(tf) => {
             let align = match visuals.text.text_align {
-              1 => @AppKit.NSTextAlignment(2L)
-              2 => @AppKit.NSTextAlignment(1L)
+              1 => appkit_text_alignment_center()
+              2 => appkit_text_alignment_right()
               3 => @AppKit.NSTextAlignment::justified()
               _ => @AppKit.NSTextAlignment::left()
             }

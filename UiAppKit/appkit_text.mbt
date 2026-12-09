@@ -41,9 +41,14 @@ fn appkit_font_natural_line_height(font : @AppKit.NSFont) -> Double {
 }
 
 ///|
-/// Effective CSS `line-height` in points: the resolved Tailwind value, else the
-/// Tailwind preflight default (`1.5`) for class-styled text, else `0.0` (natural
-/// AppKit metrics for native-first labels without any Tailwind class).
+/// Effective CSS `line-height` in points: the resolved (own or inherited) value,
+/// else CSS `line-height: normal` for class-styled text, else `0.0` (plain AppKit
+/// metrics for native-first labels without any Tailwind class).
+///
+/// `normal` follows the browser: ascent, descent and line gap are each rounded to
+/// whole pixels before being summed (11px system font -> 13px, 10px -> 12px).
+/// There is no implicit Tailwind-preflight `1.5`: an app that wants it puts
+/// `leading-normal` on its root and lets the ratio inherit, exactly like CSS.
 fn appkit_effective_line_height(
   node : AppKitNode,
   font : @AppKit.NSFont,
@@ -51,7 +56,9 @@ fn appkit_effective_line_height(
   if node.text_line_height > 0.0 {
     node.text_line_height
   } else if appkit_node_has_class(node) {
-    font.point_size() * 1.5
+    font.ascender().round() +
+    (-font.descender()).round() +
+    font.leading().round()
   } else {
     0.0
   }
