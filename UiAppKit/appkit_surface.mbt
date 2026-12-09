@@ -63,6 +63,7 @@ priv struct AppKitNode {
   mut outer_shadow_layer : @QuartzCore.CALayer?
   mut outline_spec : @TailwindTokens.OutlineSpec?
   mut outline_layer : @QuartzCore.CAShapeLayer?
+  mut border_dash_layer : @QuartzCore.CAShapeLayer?
   mut gradient_spec : @TailwindTokens.GradientSpec?
   mut gradient_layer : @QuartzCore.CAGradientLayer?
   mut has_backdrop_blur : Bool
@@ -87,12 +88,22 @@ priv struct AppKitNode {
   mut text_decoration : Int32
   /// CSS `text-transform`: `0` none, `1` uppercase, `2` lowercase, `3` capitalize.
   mut text_transform : Int32
-  /// Untransformed label text (what the app set); the field shows the transformed copy.
-  mut raw_text : String
   /// Line-box height actually applied by `sync_label_text` (`0.0` = natural font metrics).
   mut text_eff_line_height : Double
   mut placeholder_text : String
   mut placeholder_color : @TailwindTokens.RgbaColor?
+  /// `Label` / `Paragraph` state. The node's own view draws the text (display-only
+  /// `NSView::static_text`); `field` is only set for a selectable label.
+  mut label_text : String
+  /// Displayed copy of `label_text` after `text-transform`.
+  mut label_shown : String
+  mut label_font : @AppKit.NSFont?
+  mut label_color : @AppKit.NSColor?
+  mut label_align : @AppKit.NSTextAlignment
+  mut label_attr : @Foundation.NSAttributedString?
+  mut label_dirty : Bool
+  /// Memoized `(constraint, width, height)` measurements of `label_attr`.
+  label_measures : Array[(Double, Double, Double)]
 }
 
 ///|
@@ -128,6 +139,7 @@ pub struct AppKitSurface {
   priv mut device_hub : @UiNative.DeviceHub?
   priv window_subs : Array[@Objc2Runtime.Subscription]
   priv pending_attaches : Array[(Int32, Int32)]
+  priv pending_scrolls : Array[(Int32, Double, Double)]
   priv mut closed : Bool
 }
 
@@ -196,6 +208,7 @@ fn make_base_node(
     outer_shadow_layer: None,
     outline_spec: None,
     outline_layer: None,
+    border_dash_layer: None,
     gradient_spec: None,
     gradient_layer: None,
     has_backdrop_blur: false,
@@ -218,10 +231,17 @@ fn make_base_node(
     text_max_lines: 0,
     text_decoration: 0,
     text_transform: 0,
-    raw_text: "",
     text_eff_line_height: 0.0,
     placeholder_text: "",
     placeholder_color: None,
+    label_text: "",
+    label_shown: "",
+    label_font: None,
+    label_color: None,
+    label_align: @AppKit.NSTextAlignment::left(),
+    label_attr: None,
+    label_dirty: false,
+    label_measures: [],
   }
 }
 
@@ -243,6 +263,11 @@ pub fn AppKitSurface::new(window : @AppKit.NSWindow) -> AppKitSurface {
   content.add_subview(root_view)
   root_view.set_wants_layer(true)
   root_view.fill_superview()
+  // Without an initial first responder AppKit focuses the first text field
+  // (select-all highlight included) when the window is first shown. The root
+  // container refuses first responder, so nothing is focused until the user
+  // or the app asks, like a web page.
+  window.set_initial_first_responder(Some(root_view))
   let b = content.bounds()
 
   let root_base = make_base_node(0, Root, root_view)
@@ -280,6 +305,7 @@ pub fn AppKitSurface::new(window : @AppKit.NSWindow) -> AppKitSurface {
     device_hub: None,
     window_subs: [],
     pending_attaches: [],
+    pending_scrolls: [],
     closed: false,
   }
 }
@@ -593,7 +619,9 @@ fn AppKitSurface::commit(self : AppKitSurface) -> Unit {
   if self.closed {
     return
   }
+  flush_pending_label_syncs()
   self.flush_pending_attaches()
+  self.flush_pending_scrolls()
   // Open any popovers requested open after layout_popover_subpass has sized them.
   for _, node in self.nodes {
     if node.kind == Popover && node.want_open {

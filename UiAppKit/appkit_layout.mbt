@@ -59,7 +59,14 @@ fn measure_leaf_node(
           let (tw, th) = measure_label_text(node, tf, inner_avail_w)
           (tw + pad_w, th + pad_h)
         }
-        None => (pad_w, pad_h)
+        None => {
+          let inner_avail_w = match avail_w {
+            Some(v) => Some((v - pad_w).max(1.0))
+            None => None
+          }
+          let (tw, th) = measure_static_label(node, inner_avail_w)
+          (tw + pad_w, th + pad_h)
+        }
       }
     Icon => {
       let sz = if node.font_size > 0.0 { node.font_size } else { 16.0 }
@@ -375,7 +382,13 @@ fn AppKitSurface::set_scroll_offset_on_node(
   }
   guard node.scroll_view is Some(sv) else { return }
   guard node.clip_view is Some(clip) else { return }
-  let cur = clip.as_nsview().bounds().origin
+  // Clamp to the scrollable range like CSS `scrollTop` / `scrollLeft`: a caller
+  // may ask for "the end" with a large offset.
+  let clip_bounds = clip.as_nsview().bounds()
+  let doc_size = node.content_view.frame().size
+  let x = x.min((doc_size.width - clip_bounds.size.width).max(0.0)).max(0.0)
+  let y = y.min((doc_size.height - clip_bounds.size.height).max(0.0)).max(0.0)
+  let cur = clip_bounds.origin
   let scale = self.window.backing_scale_factor().max(1.0)
   let same_x = (cur.x * scale).round() == (x * scale).round()
   let same_y = (cur.y * scale).round() == (y * scale).round()
@@ -397,6 +410,26 @@ fn AppKitSurface::set_scroll_offset(
 ) -> Unit {
   guard self.nodes.get(node_id) is Some(node) else { return }
   self.set_scroll_offset_on_node(node, x, y)
+  // The offset usually arrives with the patch that also grows the content
+  // (new rows, a revealed section): apply it again once this flush has laid
+  // the document view out, so the clamp sees the final content size.
+  self.pending_scrolls.push((node_id, x, y))
+}
+
+///|
+fn AppKitSurface::flush_pending_scrolls(self : AppKitSurface) -> Unit {
+  if self.pending_scrolls.is_empty() {
+    return
+  }
+  let pending = self.pending_scrolls.copy()
+  self.pending_scrolls.clear()
+  for entry in pending {
+    let (node_id, x, y) = entry
+    match self.nodes.get(node_id) {
+      Some(node) => self.set_scroll_offset_on_node(node, x, y)
+      None => ()
+    }
+  }
 }
 
 ///|

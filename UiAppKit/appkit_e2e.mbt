@@ -108,13 +108,18 @@ pub fn AppKitSurface::text_by_testid(
     Some(id) =>
       match self.nodes.get(id) {
         Some(node) =>
-          match node.field {
-            Some(tf) => Some(tf.text())
-            None =>
-              match node.button {
-                Some(btn) => Some(btn.title())
-                None => None
-              }
+          if appkit_node_is_label(node) {
+            flush_label_text(node)
+            Some(node.label_shown)
+          } else {
+            match node.field {
+              Some(tf) => Some(tf.text())
+              None =>
+                match node.button {
+                  Some(btn) => Some(btn.title())
+                  None => None
+                }
+            }
           }
         None => None
       }
@@ -155,6 +160,17 @@ pub fn AppKitSurface::click_testid(
 ) -> Bool {
   guard self.by_testid.get(testid) is Some(id) else { return false }
   guard self.nodes.get(id) is Some(node) else { return false }
+  if node.kind == RowButton {
+    // A pressable row is a plain view: run the same PressIn / PressOut / Press
+    // sequence a mouse click produces.
+    if node.disabled {
+      return false
+    }
+    self.emit_event(id, PressIn)
+    self.emit_event(id, PressOut)
+    self.emit_event(id, Press)
+    return true
+  }
   match node.button {
     Some(btn) => {
       if !btn.as_nscontrol().is_enabled() {
@@ -463,9 +479,14 @@ pub fn AppKitSurface::snapshot_json(self : AppKitSurface) -> @json.Json {
           @json.Json::number(fr.size.width),
           @json.Json::number(fr.size.height),
         ])
-        match n.field {
-          Some(tf) => native_obj["text"] = @json.Json::string(tf.text())
-          None => ()
+        if appkit_node_is_label(n) {
+          flush_label_text(n)
+          native_obj["text"] = @json.Json::string(n.label_shown)
+        } else {
+          match n.field {
+            Some(tf) => native_obj["text"] = @json.Json::string(tf.text())
+            None => ()
+          }
         }
         match n.button {
           Some(btn) => {

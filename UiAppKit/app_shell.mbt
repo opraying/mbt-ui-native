@@ -261,6 +261,26 @@ pub fn[Props, Model, Msg] mount_window(
       },
     ),
   )
+  // AppKit focuses the first text field of a window when it first becomes key
+  // (select-all highlight included). Like a web page, nothing is focused until
+  // the user or the app asks: drop that automatic focus once.
+  let auto_focus_cleared = Ref(false)
+  surface.add_window_sub(
+    @Foundation.NSNotificationCenter::default_center().on_notification(
+      @AppKit.ns_window_did_become_key_notification().unwrap_or(
+        "NSWindowDidBecomeKeyNotification",
+      ),
+      object=window.as_nsobject(),
+      fn(_) {
+        if !auto_focus_cleared.val && !surface.closed {
+          auto_focus_cleared.val = true
+          if surface.focused_node is None {
+            ignore(window.make_first_responder(None))
+          }
+        }
+      },
+    ),
+  )
   let resize_name = @AppKit.ns_window_did_resize_notification().unwrap_or(
     "NSWindowDidResizeNotification",
   )

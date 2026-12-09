@@ -90,6 +90,8 @@ fn dispatch_interactive_mouse(
 ///|
 fn make_interactive_flipped_view(
   on_event : (@UiNativeReconciler.NativeEvent) -> Unit,
+  track_pointer~ : Bool = true,
+  role_button~ : Bool = false,
 ) -> (@AppKit.NSView, @Objc2Runtime.Subscription) {
   let decl = match interactive_view_decl.val {
     Some(d) => d
@@ -98,8 +100,8 @@ fn make_interactive_flipped_view(
           "MbtUiAppKitInteractiveView_\{@Objc2Runtime.image_id()}",
           @AppKit.NSView::static_class(),
         )
-        |> @AppKit.NSView::on_is_flipped(fn(_v) { true })
-        |> @AppKit.NSView::on_mouse_down_can_move_window(fn(_v) { false })
+        .with_const_bool("isFlipped", true)
+        .with_const_bool("mouseDownCanMoveWindow", false)
         |> @AppKit.NSView::on_accepts_first_mouse(fn(_v, _ev) { true })
         |> @AppKit.NSResponder::on_mouse_down(fn(r, ev) {
           if !dispatch_interactive_mouse(
@@ -162,16 +164,33 @@ fn make_interactive_flipped_view(
     dragged: false,
     cancelled: false,
   }
-  let weak_view = @Objc2Runtime.WeakRef::new(view)
-  let track_sub = view.on_mouse_tracking(
-    on_moved=fn(ev) {
-      guard weak_view.get() is Some(v) else { return }
-      let pt = v.convert_point_from_view(ev.location_in_window())
-      on_event(PointerMove(pt.x, pt.y, ev.timestamp()))
-    },
-    on_entered=fn(_) { on_event(Hover(true)) },
-    on_exited=fn(_) { on_event(Hover(false)) },
-  )
+  if role_button {
+    let ax = @AppKit.NSAccessibility::from_object(view.as_object())
+    ax.set_accessibility_element(true)
+    ax.set_accessibility_role(
+      Some(
+        @Foundation.NSString::of(
+          @AppKit.ns_accessibility_button_role().unwrap_or("AXButton"),
+        ),
+      ),
+    )
+  }
+  // A plain pressable row needs no tracking area (hover tracking is attached
+  // on demand by `sync_hover_tracking`); custom views get pointer moves.
+  let track_sub = if track_pointer {
+    let weak_view = @Objc2Runtime.WeakRef::new(view)
+    view.on_mouse_tracking(
+      on_moved=fn(ev) {
+        guard weak_view.get() is Some(v) else { return }
+        let pt = v.convert_point_from_view(ev.location_in_window())
+        on_event(PointerMove(pt.x, pt.y, ev.timestamp()))
+      },
+      on_entered=fn(_) { on_event(Hover(true)) },
+      on_exited=fn(_) { on_event(Hover(false)) },
+    )
+  } else {
+    @Objc2Runtime.Subscription::empty()
+  }
   let cleaned = Ref(false)
   let dealloc_slot : Ref[@Objc2Runtime.Subscription?] = { val: None, }
   let cleanup = fn() {

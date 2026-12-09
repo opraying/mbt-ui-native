@@ -16,6 +16,10 @@ priv struct LayoutEngine[Node] {
   root_id : @Taffy.NodeId
   node_by_layout : Map[@Taffy.NodeId, LiveNode[Node]]
   mut needs_layout : Bool
+  /// Drop every container's layout cache on the next pass: the tree was last
+  /// computed for something other than the viewport (`measure_content_size`),
+  /// or the caller forces a relayout for a change Taffy was not told about.
+  mut caches_poisoned : Bool
   mut children_dirty : Bool
   mut last_vw : Double
   mut last_vh : Double
@@ -50,6 +54,7 @@ fn[Node] LayoutEngine::new(host : HostOps[Node]) -> LayoutEngine[Node] {
     root_id,
     node_by_layout: Map([]),
     needs_layout: true,
+    caches_poisoned: true,
     children_dirty: true,
     last_vw: vw,
     last_vh: vh,
@@ -1672,6 +1677,7 @@ fn[Node] run_layout_pass(
     vh != engine.last_vh ||
     scale != engine.last_scale
   let safe_changed = safe_insets != engine.last_safe_insets
+  let scale_changed = scale != engine.last_scale
   if !force && !engine.needs_layout && !viewport_changed && !safe_changed {
     return false
   }
@@ -1693,12 +1699,20 @@ fn[Node] run_layout_pass(
   }
   engine.tree.set_style(engine.root_id, root_style)
   engine.tree.cache_clear(engine.root_id)
-  for lid, live in engine.node_by_layout {
-    if live.kind.is_container() {
-      engine.tree.cache_clear(lid)
-      match live.sub_layout_id {
-        Some(sid) => engine.tree.cache_clear(sid)
-        None => ()
+  // Incremental by default: `set_style` / `set_children` / `set_node_context`
+  // already invalidate exactly the dirty paths (style, child list, text and
+  // text-metric changes all arrive as `style_dirty` / `content_dirty`), so an
+  // unchanged subtree answers from its cache. A forced relayout, a scale or
+  // safe-area change, or a preceding content measurement still clears all.
+  if force || safe_changed || scale_changed || engine.caches_poisoned {
+    engine.caches_poisoned = false
+    for lid, live in engine.node_by_layout {
+      if live.kind.is_container() {
+        engine.tree.cache_clear(lid)
+        match live.sub_layout_id {
+          Some(sid) => engine.tree.cache_clear(sid)
+          None => ()
+        }
       }
     }
   }
@@ -1799,6 +1813,7 @@ fn[Node] measure_content_size(
     live.style_dirty = true
   }
   engine.needs_layout = true
+  engine.caches_poisoned = true
   (box_.width.ceil(), box_.height.ceil())
 }
 

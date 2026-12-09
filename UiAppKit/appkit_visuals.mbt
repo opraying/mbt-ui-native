@@ -479,7 +479,140 @@ fn clear_appkit_border_layers(node : AppKitNode) -> Unit {
     }
     None => ()
   }
+  clear_appkit_dashed_border(node)
   node.border_sides_spec = None
+}
+
+///|
+fn clear_appkit_dashed_border(node : AppKitNode) -> Unit {
+  match node.border_dash_layer {
+    Some(l) => {
+      l.as_calayer().remove_from_superlayer()
+      node.border_dash_layer = None
+    }
+    None => ()
+  }
+}
+
+///|
+/// `border-dashed` / `border-dotted`: one stroked `CAShapeLayer`. Dash metrics
+/// follow Chromium (`3w 2w` below 3px, `2w 1w` from 3px; dots are `w w`).
+fn sync_appkit_dashed_border(
+  node : AppKitNode,
+  bs : @TailwindTokens.BorderSides,
+  parent_layer : @QuartzCore.CALayer,
+  w : Double,
+  h : Double,
+  flipped : Bool,
+) -> Unit {
+  let widths = [bs.top_width, bs.right_width, bs.bottom_width, bs.left_width]
+  let colors = [bs.top_color, bs.right_color, bs.bottom_color, bs.left_color]
+  let mut lw = 0.0
+  let mut color = 0U
+  for i in 0..<4 {
+    if widths[i] > lw && (colors[i] & 0xFFU) > 0U {
+      lw = widths[i]
+      color = colors[i]
+    }
+  }
+  if lw <= 0.0 || w <= 0.0 || h <= 0.0 {
+    clear_appkit_dashed_border(node)
+    return
+  }
+  let all_sides = widths[0] > 0.0 &&
+    widths[1] > 0.0 &&
+    widths[2] > 0.0 &&
+    widths[3] > 0.0
+  @QuartzCore.CATransaction::without_actions(fn() {
+    let sl = match node.border_dash_layer {
+      Some(existing) => {
+        if existing.as_calayer().superlayer() != Some(parent_layer) {
+          parent_layer.add_sublayer(existing.as_calayer())
+        }
+        existing
+      }
+      None => {
+        let l = @QuartzCore.CAShapeLayer::layer()
+        l.as_calayer().set_z_position(1.0)
+        parent_layer.add_sublayer(l.as_calayer())
+        node.border_dash_layer = Some(l)
+        l
+      }
+    }
+    sl.as_calayer().set_frame_rect(0.0, 0.0, w, h)
+    sl.set_fill_color(None)
+    sl.set_line_width(lw)
+    let c = @TailwindTokens.RgbaColor::from_u32(color)
+    match
+      @CoreGraphics.cg_color_srgb(
+        c.r().to_double() / 255.0,
+        c.g().to_double() / 255.0,
+        c.b().to_double() / 255.0,
+        c.a().to_double() / 255.0,
+      ) {
+      Some(cg_col) =>
+        cg_col.with_raw(fn(raw) { sl.set_stroke_color(Some(raw)) })
+      None => ()
+    }
+    let (dash, gap) = match bs.style {
+      Dotted => (lw, lw)
+      _ => if lw >= 3.0 { (lw * 2.0, lw) } else { (lw * 3.0, lw * 2.0) }
+    }
+    sl.set_line_dash_pattern(
+      Some(
+        @Foundation.NSArrayOf::from_nsarray(
+          @Foundation.NSArray::from_objects([
+            @Foundation.NSNumber::number_with_double(dash).as_nsobject(),
+            @Foundation.NSNumber::number_with_double(gap).as_nsobject(),
+          ]),
+        ),
+      ),
+    )
+    let half = lw * 0.5
+    if all_sides {
+      let rw = (w - lw).max(0.0)
+      let rh = (h - lw).max(0.0)
+      let eff = clamp_appkit_corner_radius(node.corner_radius, w, h)
+      let pr = clamp_appkit_corner_radius((eff - half).max(0.0), rw, rh)
+      match
+        @CoreGraphics.cg_path_with_rounded_rect(
+          @CoreFoundation.CGRect::new(half, half, rw, rh),
+          pr,
+          pr,
+        ) {
+        Some(p) => p.with_raw(fn(raw_p) { sl.set_path(Some(raw_p)) })
+        None => sl.set_path(None)
+      }
+    } else {
+      match @CoreGraphics.cg_path_mutable() {
+        Some(mp) => {
+          mp.with_raw(fn(raw) {
+            let line = fn(x0 : Double, y0 : Double, x1 : Double, y1 : Double) {
+              @CoreGraphics.cg_path_move_to_point(Some(raw), None, x0, y0)
+              @CoreGraphics.cg_path_add_line_to_point(Some(raw), None, x1, y1)
+            }
+            let top_y = if flipped { half } else { h - half }
+            let bot_y = if flipped { h - half } else { half }
+            if widths[0] > 0.0 {
+              line(0.0, top_y, w, top_y)
+            }
+            if widths[1] > 0.0 {
+              line(w - half, 0.0, w - half, h)
+            }
+            if widths[2] > 0.0 {
+              line(0.0, bot_y, w, bot_y)
+            }
+            if widths[3] > 0.0 {
+              line(half, 0.0, half, h)
+            }
+          })
+          let p : @Objc2Runtime.CFRetained[@CoreGraphics.CGPath] = mp.cast_unchecked()
+          p.with_raw(fn(raw_p) { sl.set_path(Some(raw_p)) })
+        }
+        None => sl.set_path(None)
+      }
+    }
+  })
 }
 
 ///|
@@ -535,6 +668,16 @@ fn sync_appkit_border_layers(node : AppKitNode) -> Unit {
   guard node.border_sides_spec is Some(bs) else { return }
   let target = surface_target_view(node)
   guard target.ensure_layer() is Some(parent_layer) else { return }
+  if bs.style is (Dashed | Dotted) {
+    let (w, h) = if node.kind == Popover {
+      (node.popover_width.max(0.0), node.popover_height.max(0.0))
+    } else {
+      (node.last_frame.w.max(0.0), node.last_frame.h.max(0.0))
+    }
+    sync_appkit_dashed_border(node, bs, parent_layer, w, h, target.is_flipped())
+    return
+  }
+  clear_appkit_dashed_border(node)
   let slots = match node.border_layers {
     Some(arr) => arr
     None => {
@@ -607,7 +750,8 @@ fn apply_appkit_border_sides(
   let target = surface_target_view(node)
   match border_sides {
     Some(bs) if bs.is_visible() => {
-      let uniform = bs.top_width > 0.0 &&
+      let uniform = !(bs.style is (Dashed | Dotted)) &&
+        bs.top_width > 0.0 &&
         (bs.top_color & 0xFFU) > 0U &&
         bs.top_width == bs.right_width &&
         bs.top_width == bs.bottom_width &&
@@ -629,6 +773,13 @@ fn apply_appkit_border_sides(
       } else {
         target.set_border_rgba(0.0, 0.0, 0.0, 0.0, width=0.0)
         node.has_border = true
+        if bs.style is (Dashed | Dotted) {
+          // Solid edge layers of a previous style must not show through.
+          let keep = node.border_dash_layer
+          node.border_dash_layer = None
+          clear_appkit_border_layers(node)
+          node.border_dash_layer = keep
+        }
         node.border_sides_spec = Some(bs.copy())
         sync_appkit_border_layers(node)
       }
@@ -683,7 +834,9 @@ fn AppKitSurface::resolve_cached_font(
 
 ///|
 fn appkit_node_has_text_control(node : AppKitNode) -> Bool {
-  node.field is Some(_) || (node.button is Some(_) && node.kind != RowButton)
+  appkit_node_is_label(node) ||
+  node.field is Some(_) ||
+  (node.button is Some(_) && node.kind != RowButton)
 }
 
 ///|
@@ -905,9 +1058,13 @@ fn AppKitSurface::apply_visuals_on_node(
           visuals.text.font_family,
           visuals.text.italic,
         )
-        match node.field {
-          Some(tf) => tf.as_nscontrol().set_font(Some(ns_font))
-          None => ()
+        if appkit_node_is_label(node) {
+          appkit_label_set_font(node, ns_font)
+        } else {
+          match node.field {
+            Some(tf) => tf.as_nscontrol().set_font(Some(ns_font))
+            None => ()
+          }
         }
         match node.button {
           Some(btn) if node.kind != RowButton =>
@@ -918,14 +1075,18 @@ fn AppKitSurface::apply_visuals_on_node(
       if (full || !(patch.text_color is Keep)) && has_text_ctl {
         let has_text_col = visuals.text.color_explicit ||
           visuals.text.color.a() > 0
-        match node.field {
-          Some(tf) =>
-            if has_text_col {
-              tf.set_text_color(Some(rgba_to_nscolor(visuals.text.color)))
-            } else {
-              tf.set_text_color(Some(resolve_color(node.color)))
-            }
-          None => ()
+        let text_col = if has_text_col {
+          rgba_to_nscolor(visuals.text.color)
+        } else {
+          resolve_color(node.color)
+        }
+        if appkit_node_is_label(node) {
+          appkit_label_set_color(node, text_col)
+        } else {
+          match node.field {
+            Some(tf) => tf.set_text_color(Some(text_col))
+            None => ()
+          }
         }
         match node.button {
           Some(btn) if node.kind != RowButton =>
@@ -940,17 +1101,19 @@ fn AppKitSurface::apply_visuals_on_node(
         }
       }
       if full || !(patch.text_align is Keep) {
-        match node.field {
-          Some(tf) => {
-            let align = match visuals.text.text_align {
-              1 => appkit_text_alignment_center()
-              2 => appkit_text_alignment_right()
-              3 => @AppKit.NSTextAlignment::justified()
-              _ => @AppKit.NSTextAlignment::left()
-            }
-            tf.as_nscontrol().set_alignment(align)
+        let align = match visuals.text.text_align {
+          1 => appkit_text_alignment_center()
+          2 => appkit_text_alignment_right()
+          3 => @AppKit.NSTextAlignment::justified()
+          _ => @AppKit.NSTextAlignment::left()
+        }
+        if appkit_node_is_label(node) {
+          appkit_label_set_alignment(node, align)
+        } else {
+          match node.field {
+            Some(tf) => tf.as_nscontrol().set_alignment(align)
+            None => ()
           }
-          None => ()
         }
       }
       if node.kind == TextField &&
@@ -1141,8 +1304,21 @@ fn AppKitSurface::apply_visuals_on_node(
               }
               None => ()
             }
+            if appkit_node_is_label(node) {
+              if sys.font_size > 0.0 {
+                appkit_label_set_font(node, sys_font)
+              }
+              appkit_label_set_color(
+                node,
+                match sys.text_color {
+                  Some(tc) => rgba_to_nscolor(tc)
+                  None => @AppKit.NSColor::label_color()
+                },
+              )
+              sync_label_text(node)
+            }
             match node.field {
-              Some(tf) => {
+              Some(tf) if !appkit_node_is_label(node) => {
                 if node.kind == SearchField || node.kind == TextField {
                   tf.as_nscontrol().set_control_size(cs)
                 }
@@ -1155,7 +1331,7 @@ fn AppKitSurface::apply_visuals_on_node(
                     tf.set_text_color(Some(@AppKit.NSColor::label_color()))
                 }
               }
-              None => ()
+              _ => ()
             }
           }
           None => ()

@@ -13,7 +13,13 @@ fn refresh_button_tint(node : AppKitNode) -> Unit {
 
 ///|
 fn layout_text_child(node : AppKitNode, w : Double, h : Double) -> Unit {
-  guard node.field is Some(tf) else { return }
+  guard node.field is Some(tf) else {
+    if appkit_node_is_label(node) {
+      layout_static_label(node, w, h)
+    }
+    return
+  }
+  flush_label_text(node)
   let pad = node.insets
   let inner_w = (w - pad.left - pad.right).max(0.0)
   let inner_h = (h - pad.top - pad.bottom).max(0.0)
@@ -153,6 +159,11 @@ fn AppKitSurface::create_node(
       let sv = @AppKit.NSScrollView::new()
       sv.set_autohides_scrollers(true)
       sv.set_draws_background(false)
+      // Layout owns every inset (`titlebar_safe_area`, padding). Under a
+      // full-size content view AppKit would otherwise add the title-bar height
+      // as an automatic top content inset to any scroll view that reaches the
+      // top edge, pushing the content 32pt down from where CSS puts it.
+      sv.set_automatically_adjusts_content_insets(false)
       let clip = make_flipped_clip_view()
       clip.set_draws_background(false)
       sv.set_content_view(clip)
@@ -227,24 +238,16 @@ fn AppKitSurface::create_node(
       base
     }
     Label => {
-      let host = make_flipped_container_view()
-      let tf = @AppKit.NSTextField::label("")
-      tf.set_maximum_number_of_lines(1L)
-      tf
-      .as_nscontrol()
-      .set_line_break_mode(@AppKit.NSLineBreakMode::by_truncating_tail())
-      host.add_subview(tf.as_nsview())
-      let base = make_base_node(id, kind, host)
-      base.field = Some(tf)
-      base
+      // Display-only text view: the node's own view draws the string. A
+      // selectable label swaps in an NSTextField (`upgrade_label_to_field`).
+      let v = @AppKit.NSView::static_text()
+      v.set_translates_autoresizing_mask_into_constraints(true)
+      make_base_node(id, kind, v)
     }
     Paragraph => {
-      let host = make_flipped_container_view()
-      let tf = @AppKit.NSTextField::wrapping_label_with_string("")
-      tf.set_selectable(true)
-      host.add_subview(tf.as_nsview())
-      let base = make_base_node(id, kind, host)
-      base.field = Some(tf)
+      let v = @AppKit.NSView::static_text()
+      v.set_translates_autoresizing_mask_into_constraints(true)
+      let base = make_base_node(id, kind, v)
       base.wrap_mode = Wrap
       base
     }
@@ -267,13 +270,24 @@ fn AppKitSurface::create_node(
       base
     }
     RowButton => {
-      let host = make_flipped_container_view()
-      let hit = @AppKit.NSButton::button_with_title("")
-      hit.set_bordered(false)
-      host.add_subview(hit.as_nsview())
-      let base = make_base_node(id, kind, host)
-      base.subs.push(hit.on_click(fn(_) { self.emit_event(id, Press) }))
-      base.button = Some(hit)
+      // One pointer-interactive view, no NSButton: mouse-down / mouse-up drive
+      // PressIn / PressOut / Press, so `active:` styles follow the mouse.
+      let (view, sub) = make_interactive_flipped_view(
+        fn(ev) {
+          match ev {
+            Press | PressIn | PressOut =>
+              match self.nodes.get(id) {
+                Some(n) if !n.disabled => self.emit_event(id, ev)
+                _ => ()
+              }
+            _ => ()
+          }
+        },
+        track_pointer=false,
+        role_button=true,
+      )
+      let base = make_base_node(id, kind, view)
+      base.subs.push(sub)
       base
     }
     Checkbox => {
@@ -609,12 +623,7 @@ fn AppKitSurface::attach_child_view_to_parent(
     }
   }
   if relative_view is None {
-    relative_view = if parent.kind == RowButton {
-      match parent.button {
-        Some(hit) => Some(hit.as_nsview())
-        None => None
-      }
-    } else if parent.kind != Scroll {
+    relative_view = if parent.kind != Scroll {
       match parent.border_box {
         Some(bx) => Some(bx.as_nsview())
         None => None

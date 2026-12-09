@@ -70,46 +70,112 @@ fn ns_attr_key(name : String?, fallback : String) -> @Foundation.NSObject {
 }
 
 ///|
-/// Rebuild the label's attributed string from the control's current font, colour,
-/// alignment and the node's CSS typography state. Idempotent; call after any change
-/// to text, font, colour, alignment, line-height, tracking, clamp or decoration.
-fn sync_label_text(node : AppKitNode) -> Unit {
-  if node.kind != Label && node.kind != Paragraph {
-    return
-  }
-  guard node.field is Some(tf) else { return }
-  let ctl = tf.as_nscontrol()
-  let font = match ctl.font() {
+fn appkit_node_is_label(node : AppKitNode) -> Bool {
+  node.kind == Label || node.kind == Paragraph
+}
+
+///|
+/// Font of a `Label` / `Paragraph` (the node owns it; a selectable label's
+/// `NSTextField` mirrors it).
+fn appkit_label_font(node : AppKitNode) -> @AppKit.NSFont {
+  match node.label_font {
     Some(f) => f
     None => @AppKit.NSFont::system_font_of_size(13.0)
   }
+}
+
+///|
+fn appkit_label_set_font(node : AppKitNode, font : @AppKit.NSFont) -> Unit {
+  node.label_font = Some(font)
+  match node.field {
+    Some(tf) => tf.as_nscontrol().set_font(Some(font))
+    None => ()
+  }
+}
+
+///|
+fn appkit_label_set_color(node : AppKitNode, color : @AppKit.NSColor) -> Unit {
+  node.label_color = Some(color)
+  match node.field {
+    Some(tf) => tf.set_text_color(Some(color))
+    None => ()
+  }
+}
+
+///|
+fn appkit_label_set_alignment(
+  node : AppKitNode,
+  align : @AppKit.NSTextAlignment,
+) -> Unit {
+  node.label_align = align
+  match node.field {
+    Some(tf) => tf.as_nscontrol().set_alignment(align)
+    None => ()
+  }
+}
+
+///|
+/// Labels whose attributed string is stale. Typography arrives as several
+/// independent props and style patches while a node is being built; the string
+/// is rebuilt once, when the label is next measured, laid out or committed.
+let pending_label_syncs : Array[AppKitNode] = []
+
+///|
+/// Mark the label's attributed string stale (font, colour, alignment, text or
+/// CSS typography changed). Cheap and idempotent; `flush_label_text` rebuilds.
+fn sync_label_text(node : AppKitNode) -> Unit {
+  if !appkit_node_is_label(node) {
+    return
+  }
+  if !node.label_dirty {
+    node.label_dirty = true
+    pending_label_syncs.push(node)
+  }
+}
+
+///|
+fn flush_label_text(node : AppKitNode) -> Unit {
+  if node.label_dirty {
+    node.label_dirty = false
+    rebuild_label_text(node)
+  }
+}
+
+///|
+fn flush_pending_label_syncs() -> Unit {
+  if pending_label_syncs.is_empty() {
+    return
+  }
+  let pending = pending_label_syncs.copy()
+  pending_label_syncs.clear()
+  for node in pending {
+    if node.label_dirty {
+      node.label_dirty = false
+      rebuild_label_text(node)
+      if node.last_frame.w > 0.0 || node.last_frame.h > 0.0 {
+        layout_text_child(node, node.last_frame.w, node.last_frame.h)
+      }
+    }
+  }
+}
+
+///|
+/// Rebuild the label's attributed string from the node's font, colour, alignment
+/// and CSS typography state, and hand it to the display-only text view (or to
+/// the `NSTextField` of a selectable label).
+fn rebuild_label_text(node : AppKitNode) -> Unit {
+  let font = appkit_label_font(node)
   let single = appkit_label_single_line(node)
   let lh = appkit_effective_line_height(node, font)
   node.text_eff_line_height = lh
-  tf.set_maximum_number_of_lines(
-    if single {
-      1L
-    } else if node.text_max_lines > 1 {
-      node.text_max_lines.to_int64()
-    } else {
-      0L
-    },
-  )
-  match ctl.cell() {
-    Some(cell) => {
-      cell.set_wraps(!single)
-      cell.set_truncates_last_visible_line(!single && node.text_max_lines > 1)
-    }
-    None => ()
-  }
+  node.label_measures.clear()
   let break_mode = if single {
     @AppKit.NSLineBreakMode::by_truncating_tail()
   } else {
     @AppKit.NSLineBreakMode::by_word_wrapping()
   }
-  ctl.set_line_break_mode(break_mode)
   let ps = @AppKit.NSMutableParagraphStyle::new()
-  ps.set_alignment(ctl.alignment())
+  ps.set_alignment(node.label_align)
   ps.set_line_break_mode(break_mode)
   if lh > 0.0 {
     ps.set_minimum_line_height(lh)
@@ -118,20 +184,16 @@ fn sync_label_text(node : AppKitNode) -> Unit {
   let keys : Array[@Foundation.NSObject] = [
     ns_attr_key(@AppKit.ns_font_attribute_name(), "NSFont"),
     ns_attr_key(@AppKit.ns_paragraph_style_attribute_name(), "NSParagraphStyle"),
+    ns_attr_key(@AppKit.ns_foreground_color_attribute_name(), "NSColor"),
   ]
   let vals : Array[@Foundation.NSObject] = [
     font.as_nsobject(),
     ps.as_nsobject(),
+    (match node.label_color {
+      Some(c) => c
+      None => @AppKit.NSColor::label_color()
+    }).as_nsobject(),
   ]
-  match tf.text_color() {
-    Some(c) => {
-      keys.push(
-        ns_attr_key(@AppKit.ns_foreground_color_attribute_name(), "NSColor"),
-      )
-      vals.push(c.as_nsobject())
-    }
-    None => ()
-  }
   if lh > 0.0 {
     // TextKit bottom-aligns glyphs inside a taller line fragment; CSS centres the
     // content area (half-leading above and below). Shift the baseline to match.
@@ -168,24 +230,168 @@ fn sync_label_text(node : AppKitNode) -> Unit {
     vals.push(@Foundation.NSNumber::number_with_integer(1L).as_nsobject())
   }
   let attrs = @Foundation.NSDictionary::from_objects(keys, vals)
-  // `text-transform` rewrites only the displayed copy; `raw_text` keeps the source.
-  if node.raw_text == "" && node.text_transform != 0 {
-    node.raw_text = tf.text()
-  }
-  let shown = if node.raw_text != "" {
-    appkit_apply_text_transform(node.raw_text, node.text_transform)
-  } else {
-    tf.text()
-  }
+  // `text-transform` rewrites only the displayed copy; `label_text` keeps the source.
+  let shown = appkit_apply_text_transform(node.label_text, node.text_transform)
+  node.label_shown = shown
   let attributed = @Foundation.NSMutableAttributedString::new_with_string_attributes(
     shown,
     attrs~,
-  )
-  ctl.set_attributed_string_value(attributed.as_nsattributedstring())
+  ).as_nsattributedstring()
+  match node.field {
+    Some(tf) => {
+      let ctl = tf.as_nscontrol()
+      tf.set_maximum_number_of_lines(
+        if single {
+          1L
+        } else if node.text_max_lines > 1 {
+          node.text_max_lines.to_int64()
+        } else {
+          0L
+        },
+      )
+      match ctl.cell() {
+        Some(cell) => {
+          cell.set_wraps(!single)
+          cell.set_truncates_last_visible_line(
+            !single && node.text_max_lines > 1,
+          )
+        }
+        None => ()
+      }
+      ctl.set_line_break_mode(break_mode)
+      ctl.set_attributed_string_value(attributed)
+      node.label_attr = None
+    }
+    None => node.label_attr = Some(attributed)
+  }
 }
 
 ///|
-/// Measure a `Label` / `Paragraph` as a CSS box: glyph-advance width (cell padding
+/// Swap a display-only label for a selectable `NSTextField` hosted inside the
+/// same view (`selectable=true`); the text view stops drawing.
+fn upgrade_label_to_field(node : AppKitNode) -> Unit {
+  if node.field is Some(_) || !appkit_node_is_label(node) {
+    return
+  }
+  let tf = if node.kind == Paragraph {
+    @AppKit.NSTextField::wrapping_label_with_string("")
+  } else {
+    @AppKit.NSTextField::label("")
+  }
+  tf.as_nscontrol().set_font(Some(appkit_label_font(node)))
+  match node.label_color {
+    Some(c) => tf.set_text_color(Some(c))
+    None => ()
+  }
+  tf.as_nscontrol().set_alignment(node.label_align)
+  node.view.set_static_text(
+    None,
+    @CoreFoundation.CGRect::new(0.0, 0.0, 0.0, 0.0),
+  )
+  node.view.add_subview(tf.as_nsview())
+  node.field = Some(tf)
+  node.label_attr = None
+  sync_label_text(node)
+  flush_label_text(node)
+  if node.last_frame.w > 0.0 || node.last_frame.h > 0.0 {
+    layout_text_child(node, node.last_frame.w, node.last_frame.h)
+  }
+}
+
+///|
+/// Place a display-only label's text inside its border box: the content box
+/// for wrapping text, a vertically centred line box for single-line text.
+fn layout_static_label(node : AppKitNode, w : Double, h : Double) -> Unit {
+  flush_label_text(node)
+  let pad = node.insets
+  let inner_w = (w - pad.left - pad.right).max(0.0)
+  let inner_h = (h - pad.top - pad.bottom).max(0.0)
+  let lh = node.text_eff_line_height
+  if appkit_label_single_line(node) {
+    let fit_h = if lh > 0.0 {
+      lh
+    } else {
+      appkit_font_natural_line_height(appkit_label_font(node)).ceil()
+    }
+    let y_off = pad.top + ((inner_h - fit_h) / 2.0).max(0.0)
+    node.view.set_static_text(
+      node.label_attr,
+      @CoreFoundation.CGRect::new(pad.left, y_off, inner_w, fit_h + 0.5),
+    )
+  } else {
+    let clamped = node.text_max_lines > 1
+    // Unclamped text may overflow its box (CSS `overflow: visible`): let one more
+    // line start so a partially visible last line still paints.
+    let text_h = if clamped { inner_h + 0.5 } else { inner_h + lh.max(16.0) }
+    node.view.set_static_text(
+      node.label_attr,
+      @CoreFoundation.CGRect::new(pad.left, pad.top, inner_w, text_h),
+      truncates_last_line=clamped,
+    )
+  }
+}
+
+///|
+/// Measure a display-only `Label` / `Paragraph` as a CSS box: glyph-advance
+/// width and `lines × line-height` height. `inner_avail_w` is the content-box
+/// width constraint (`None` = max-content). Memoized per constraint until the
+/// attributed string changes: one layout pass asks for the same box several
+/// times (min-content, max-content, final).
+fn measure_static_label(
+  node : AppKitNode,
+  inner_avail_w : Double?,
+) -> (Double, Double) {
+  flush_label_text(node)
+  let single = appkit_label_single_line(node)
+  let key = if single {
+    -1.0
+  } else {
+    match inner_avail_w {
+      Some(v) => v.max(1.0)
+      None => -1.0
+    }
+  }
+  for e in node.label_measures {
+    if e.0 == key {
+      return (e.1, e.2)
+    }
+  }
+  let lh = node.text_eff_line_height
+  let (raw_w, raw_h) = match node.label_attr {
+    Some(attr) if !node.label_shown.is_empty() => {
+      let sz = if key > 0.0 {
+        @AppKit.static_text_size(attr, width=key)
+      } else {
+        @AppKit.static_text_size(attr)
+      }
+      (sz.width, sz.height)
+    }
+    _ => (0.0, 0.0)
+  }
+  let w = raw_w.ceil()
+  let h = if lh > 0.0 {
+    let mut lines = (raw_h / lh).round().max(1.0)
+    if !single && node.text_max_lines > 1 {
+      lines = lines.min(node.text_max_lines.to_double())
+    }
+    if single {
+      lines = 1.0
+    }
+    lines * lh
+  } else if raw_h > 0.0 {
+    raw_h.ceil()
+  } else {
+    appkit_font_natural_line_height(appkit_label_font(node)).ceil()
+  }
+  if node.label_measures.length() >= 8 {
+    node.label_measures.clear()
+  }
+  node.label_measures.push((key, w, h))
+  (w, h)
+}
+
+///|
+/// Measure a selectable `Label` / `Paragraph` (`NSTextField`) as a CSS box: glyph-advance width (cell padding
 /// removed) and `lines × line-height` height. `inner_avail_w` is the content-box width
 /// constraint (`None` = max-content).
 fn measure_label_text(
@@ -193,6 +399,7 @@ fn measure_label_text(
   tf : @AppKit.NSTextField,
   inner_avail_w : Double?,
 ) -> (Double, Double) {
+  flush_label_text(node)
   let cell_pad = appkit_text_cell_pad * 2.0
   let single = appkit_label_single_line(node)
   let constraint = match inner_avail_w {
@@ -391,8 +598,7 @@ fn appkit_label_first_baseline(node : AppKitNode) -> Double? {
   if node.kind != Label && node.kind != Paragraph {
     return None
   }
-  guard node.field is Some(tf) else { return None }
-  guard tf.as_nscontrol().font() is Some(font) else { return None }
+  let font = appkit_label_font(node)
   let natural = appkit_font_natural_line_height(font)
   let lh = appkit_effective_line_height(node, font)
   let half_leading = if lh > 0.0 { (lh - natural) * 0.5 } else { 0.0 }

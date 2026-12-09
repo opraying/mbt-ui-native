@@ -1664,3 +1664,93 @@ test "AppKitSurface clickable box preserves column layout, targeted hover restyl
   root.dispose()
   surface.close()
 }
+
+///|
+test "AppKit pressable box: mouse-down / mouse-up drive PressIn, PressOut and Press on one plain view" {
+  let win = @UiAppKit.make_vibrant_window(
+    title="Press states",
+    width=320.0,
+    height=200.0,
+    chromeless=false,
+  )
+  let hub = @UiNative.DeviceHub::new()
+  let comp : @Ui.UiComp[Unit, Int32, Unit, @Ui.NoEnv] = @Ui.UiComp::make(
+    "PressStates",
+    init=fn(ctx) { ctx.set(0) },
+    update=fn(ctx, _m) { ctx.set(ctx.model() + 1) },
+    view=fn(_ctx, count) {
+      @UiNative.box(class="p-4 gap-2", [
+        @UiNative.box(
+          class="p-2 bg-slate-200 active:bg-slate-400",
+          on_press=(),
+          testid="press-row",
+          [@UiNative.label("count \{count}", testid="press-count")],
+        ),
+        @UiNative.paragraph(
+          "Selectable body copy",
+          selectable=true,
+          testid="sel-par",
+        ),
+        @UiNative.paragraph("Static body copy", testid="static-par"),
+      ])
+    },
+  )
+  let (surface, root) = @UiAppKit.mount_window(win, comp, (), device_hub=hub)
+  root.relayout()
+  let row_id = surface.node_by_testid("press-row").unwrap()
+  let row_view = surface.view_of(row_id).unwrap()
+  // One view per pressable row: no hidden NSButton, the label is its only subview.
+  assert_eq(row_view.subviews().count().to_int(), 1)
+  assert_true(row_view.is_flipped())
+  // Labels are display-only text views unless selectable.
+  let lbl_view = surface
+    .view_of(surface.node_by_testid("press-count").unwrap())
+    .unwrap()
+  assert_true(lbl_view.is_static_text())
+  assert_eq(lbl_view.subviews().count().to_int(), 0)
+  assert_eq(surface.text_by_testid("press-count"), Some("count 0"))
+  let static_par = surface
+    .view_of(surface.node_by_testid("static-par").unwrap())
+    .unwrap()
+  assert_eq(static_par.subviews().count().to_int(), 0)
+  let sel_par = surface
+    .view_of(surface.node_by_testid("sel-par").unwrap())
+    .unwrap()
+  assert_eq(sel_par.subviews().count().to_int(), 1)
+  assert_eq(surface.text_by_testid("sel-par"), Some("Selectable body copy"))
+  let lbl_fr = lbl_view.frame()
+  assert_true(lbl_fr.size.width > 20.0 && lbl_fr.size.height >= 12.0)
+  // A real mouse click inside the row.
+  let fr = row_view.frame()
+  let in_window = row_view.convert_point_to_view(
+    @CoreFoundation.CGPoint::new(fr.size.width / 2.0, fr.size.height / 2.0),
+  )
+  let mouse = fn(ty : @AppKit.NSEventType) {
+    @AppKit.NSEvent::mouse_event_with_type(
+      ty,
+      location=in_window,
+      modifier_flags=@Objc2Runtime.Bitflags::empty(),
+      timestamp=0.0,
+      window_number=win.window_number(),
+      context=None,
+      event_number=0L,
+      click_count=1L,
+      pressure=1.0,
+    ).unwrap()
+  }
+  row_view
+  .as_nsresponder()
+  .mouse_down(mouse(@AppKit.NSEventType::left_mouse_down()))
+  // PressIn restyles only this node (active:bg-*), no layout.
+  let stats = root.frame_profiler().latest().unwrap()
+  assert_eq(stats.nodes_patched, 1)
+  assert_true(stats.layout_skipped)
+  assert_eq(root.model(), 0)
+  row_view
+  .as_nsresponder()
+  .mouse_up(mouse(@AppKit.NSEventType::left_mouse_up()))
+  assert_eq(root.model(), 1)
+  assert_eq(surface.text_by_testid("press-count"), Some("count 1"))
+  root.dispose()
+  surface.close()
+}

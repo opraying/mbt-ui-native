@@ -1,5 +1,17 @@
 ///|
 fn refresh_text_style(node : AppKitNode) -> Unit {
+  if appkit_node_is_label(node) {
+    appkit_label_set_font(
+      node,
+      resolve_font(node.text_role, node.font_size, node.font_weight),
+    )
+    appkit_label_set_color(node, resolve_color(node.color))
+    sync_label_text(node)
+    if node.last_frame.w > 0.0 || node.last_frame.h > 0.0 {
+      layout_text_child(node, node.last_frame.w, node.last_frame.h)
+    }
+    return
+  }
   guard node.field is Some(tf) else { return }
   tf
   .as_nscontrol()
@@ -210,12 +222,9 @@ fn AppKitSurface::set_prop_on_node(
       }
     }
     Align(a) =>
-      match node.field {
-        Some(tf) if node.kind == Label || node.kind == Paragraph => {
-          tf.as_nscontrol().set_alignment(resolve_text_alignment(a))
-          sync_label_text(node)
-        }
-        _ => ()
+      if appkit_node_is_label(node) {
+        appkit_label_set_alignment(node, resolve_text_alignment(a))
+        sync_label_text(node)
       }
     Wrap(w) => {
       node.wrap_mode = w
@@ -350,33 +359,29 @@ fn AppKitSurface::set_prop_on_node(
       }
     }
     Selectable(sel) =>
-      match node.field {
-        Some(tf) if node.kind == Label || node.kind == Paragraph =>
-          tf.set_selectable(sel)
-        _ => ()
+      if appkit_node_is_label(node) {
+        if sel {
+          upgrade_label_to_field(node)
+        }
+        match node.field {
+          Some(tf) => tf.set_selectable(sel)
+          None => ()
+        }
       }
     Text(txt) =>
-      match node.field {
-        Some(tf) => {
-          let is_label = node.kind == Label || node.kind == Paragraph
-          let current = if is_label && node.text_transform != 0 {
-            node.raw_text
-          } else {
-            tf.text()
-          }
-          if is_label {
-            node.raw_text = txt
-          }
-          if current != txt {
-            tf.set_text(txt)
-            sync_label_text(node)
-            if (node.kind == Label || node.kind == Paragraph) &&
-              (node.last_frame.w > 0.0 || node.last_frame.h > 0.0) {
-              layout_text_child(node, node.last_frame.w, node.last_frame.h)
-            }
+      if appkit_node_is_label(node) {
+        if node.label_text != txt {
+          node.label_text = txt
+          sync_label_text(node)
+          if node.last_frame.w > 0.0 || node.last_frame.h > 0.0 {
+            layout_text_child(node, node.last_frame.w, node.last_frame.h)
           }
         }
-        None => ()
+      } else {
+        match node.field {
+          Some(tf) => if tf.text() != txt { tf.set_text(txt) }
+          None => ()
+        }
       }
     Title(t) =>
       if node.kind == Switch {
