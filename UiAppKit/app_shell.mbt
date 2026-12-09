@@ -5,7 +5,8 @@
 
 ///|
 /// Create a centered macOS `NSWindow` with optional chromeless full-bleed
-/// titlebar and behind-window vibrancy (`NSVisualEffectView`).
+/// titlebar and behind-window vibrancy (`NSVisualEffectView`). The requested
+/// size is capped to the main screen's visible frame unless `fit_screen=false`.
 pub fn make_vibrant_window(
   title~ : String,
   width~ : Double = 1280.0,
@@ -13,6 +14,7 @@ pub fn make_vibrant_window(
   min_width~ : Double = 720.0,
   min_height~ : Double = 480.0,
   chromeless~ : Bool = true,
+  fit_screen~ : Bool = true,
 ) -> @AppKit.NSWindow {
   if !font_smoothing_configured.val {
     set_text_font_smoothing(false)
@@ -31,8 +33,10 @@ pub fn make_vibrant_window(
   } else {
     height
   }
-  let win_w = if width < max_w { width } else { max_w }
-  let win_h = if height < max_h { height } else { max_h }
+  // `fit_screen=false` keeps the requested size on a smaller display
+  // (reference-size captures, tests).
+  let win_w = if !fit_screen || width < max_w { width } else { max_w }
+  let win_h = if !fit_screen || height < max_h { height } else { max_h }
 
   let style = @AppKit.NSWindowStyleMask::titled() |
     @AppKit.NSWindowStyleMask::closable() |

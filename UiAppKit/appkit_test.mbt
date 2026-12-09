@@ -1843,3 +1843,160 @@ test "text-shadow layers, scroll_into_view and class_lists on a mounted AppKit t
   root.dispose()
   surface.close()
 }
+
+///|
+test "background-image layers, repeat tiles and pointer-events-none on a mounted AppKit tree" {
+  let win = @UiAppKit.make_vibrant_window(
+    title="Background paint",
+    width=320.0,
+    height=200.0,
+    chromeless=false,
+  )
+  let hub = @UiNative.DeviceHub::new()
+  let comp : @Ui.UiComp[Unit, Int32, Int32, @Ui.NoEnv] = @Ui.UiComp::make(
+    "BackgroundPaintTest",
+    init=fn(ctx) { ctx.set(0) },
+    update=fn(ctx, msg) { ctx.set(msg) },
+    view=fn(_ctx, n) {
+      let pass = if n == 0 { "pointer-events-none " } else { "" }
+      @UiNative.box(class="relative w-[320px] h-[200px] bg-white", [
+        @UiNative.box(
+          testid="bp-canvas",
+          class="pointer-events-none absolute inset-0 rounded-[12px] [background-image:radial-gradient(40%_30%_at_25%_50%,#ff0000,transparent_100%),linear-gradient(90deg,rgba(0,0,255,0.5),transparent_50%)]",
+          [],
+        ),
+        @UiNative.box(
+          testid="bp-under",
+          class="absolute left-[20px] top-[20px] w-[100px] h-[40px] bg-slate-200",
+          on_press=1,
+          [],
+        ),
+        @UiNative.box(
+          testid="bp-texture",
+          class="\{pass}absolute inset-0 [background-image:repeating-linear-gradient(0deg,rgba(0,0,0,0.9)_0px,rgba(0,0,0,0.9)_1px,transparent_1px,transparent_3px)] [opacity:0.25] [mix-blend-mode:multiply]",
+          [],
+        ),
+      ])
+    },
+  )
+  let (surface, root) = @UiAppKit.mount_window(win, comp, (), device_hub=hub)
+  root.relayout()
+  let view = fn(id : String) {
+    surface.view_of(surface.node_by_testid(id).unwrap()).unwrap()
+  }
+  let paint_layers = fn(v : @AppKit.NSView) {
+    v.layer().unwrap().sublayer_list().filter(fn(l) { l.z_position() == -0.5 })
+  }
+
+  // Full-box layers: one CAGradientLayer each, last CSS layer first (bottom).
+  let canvas = paint_layers(view("bp-canvas"))
+  assert_eq(canvas.length(), 2)
+  let linear = @QuartzCore.CAGradientLayer::from_object(canvas[0].as_object())
+  let radial = @QuartzCore.CAGradientLayer::from_object(canvas[1].as_object())
+  assert_eq(linear.type_(), "axial")
+  assert_eq(radial.type_(), "radial")
+  let f = canvas[1].frame()
+  assert_eq((f.size.width, f.size.height), (320.0, 200.0))
+  assert_eq(canvas[1].corner_radius(), 12.0)
+  // 40% x 30% ellipse centred at 25% / 50% of a 320 x 200 box (flipped view).
+  let s = radial.start_point()
+  let e = radial.end_point()
+  assert_eq((s.x, s.y), (0.25, 0.5))
+  assert_true((e.x - 0.65).abs() < 1.0e-9 && (e.y - 0.8).abs() < 1.0e-9)
+  // 90deg runs left to right across the whole width.
+  let ls = linear.start_point()
+  let le = linear.end_point()
+  assert_true(ls.x.abs() < 1.0e-9 && (le.x - 1.0).abs() < 1.0e-9)
+  assert_true((ls.y - 0.5).abs() < 1.0e-9 && (le.y - 0.5).abs() < 1.0e-9)
+
+  // Repeat tile: one pattern-filled layer with the blend filter; the node's
+  // own alpha carries [opacity:...].
+  let texture_view = view("bp-texture")
+  let texture = paint_layers(texture_view)
+  assert_eq(texture.length(), 1)
+  assert_true(texture[0].compositing_filter() is Some(_))
+  assert_eq(texture_view.alpha_value(), 0.25)
+
+  // pointer-events-none: both overlays are skipped by hit testing, so the box
+  // under them takes the click.
+  let under = view("bp-under")
+  let hit = fn() {
+    let p = under.convert_point_to_view(
+      @CoreFoundation.CGPoint::new(10.0, 10.0),
+    )
+    let root_view = surface.root_nsview()
+    let q = match root_view.superview() {
+      Some(sv) => sv.convert_point_from_view(p)
+      None => p
+    }
+    root_view.hit_test(q)
+  }
+  let is_view = fn(a : @AppKit.NSView?, b : @AppKit.NSView) {
+    match a {
+      Some(v) => @Objc2Runtime.object_is_equal(v.as_object(), b.as_object())
+      None => false
+    }
+  }
+  assert_true(is_view(hit(), under))
+  assert_eq(root.model(), 0)
+  // Dropping the class makes the texture a hit target again.
+  surface.dispatch_event(surface.node_by_testid("bp-under").unwrap(), Press)
+  assert_eq(root.model(), 1)
+  assert_true(is_view(hit(), texture_view))
+  root.dispose()
+  surface.close()
+}
+
+///|
+test "background-attachment: fixed keeps the image box in the scroll viewport" {
+  let win = @UiAppKit.make_vibrant_window(
+    title="Fixed canvas",
+    width=320.0,
+    height=200.0,
+    chromeless=false,
+  )
+  let hub = @UiNative.DeviceHub::new()
+  let comp : @Ui.UiComp[Unit, Int32, Int32, @Ui.NoEnv] = @Ui.UiComp::make(
+    "FixedCanvasTest",
+    init=fn(ctx) { ctx.set(0) },
+    update=fn(ctx, msg) { ctx.set(msg) },
+    view=fn(_ctx, _n) {
+      @UiNative.box(class="flex flex-col w-[320px] h-[200px] bg-white", [
+        @UiNative.scroll(grow=true, testid="fx-scroll", [
+          @UiNative.box(class="h-[50px] w-[100px] shrink-0", []),
+          @UiNative.box(class="relative h-[900px] w-[300px] shrink-0", [
+            @UiNative.box(
+              testid="fx-canvas",
+              class="pointer-events-none absolute inset-0 overflow-hidden [background-image:radial-gradient(50%_50%_at_50%_50%,#ff0000,transparent_100%)] [background-attachment:fixed]",
+              [],
+            ),
+          ]),
+        ]),
+      ])
+    },
+  )
+  let (surface, root) = @UiAppKit.mount_window(win, comp, (), device_hub=hub)
+  root.relayout()
+  let canvas = surface
+    .view_of(surface.node_by_testid("fx-canvas").unwrap())
+    .unwrap()
+  let scroll_h = surface.frame_by_testid("fx-scroll").unwrap().height()
+  let box = fn() {
+    let layers = canvas
+      .layer()
+      .unwrap()
+      .sublayer_list()
+      .filter(fn(l) { l.z_position() == -0.5 })
+    let f = layers[0].frame()
+    (layers.length(), f.origin.y, f.size.width, f.size.height)
+  }
+  // At rest the node starts 50pt into the viewport: the box sits at its top,
+  // one viewport tall and as wide as the node.
+  assert_eq(box(), (1, 0.0, 300.0, scroll_h))
+  // Scrolled 250pt, the node's top is 200pt above the viewport: the box
+  // follows so it stays where the viewport is.
+  assert_true(surface.scroll_testid("fx-scroll", 0.0, 250.0))
+  assert_eq(box(), (1, 200.0, 300.0, scroll_h))
+  root.dispose()
+  surface.close()
+}

@@ -287,6 +287,7 @@ fn AppKitSurface::set_frame(
       sync_appkit_shadows(node)
       sync_appkit_outline(node)
       sync_appkit_gradient(node)
+      sync_appkit_paint(node)
       match node.cover_layer {
         Some(cl) =>
           @QuartzCore.CATransaction::without_actions(fn() {
@@ -519,6 +520,7 @@ fn AppKitSurface::set_popover_frame(
   sync_appkit_shadows(node)
   sync_appkit_outline(node)
   sync_appkit_gradient(node)
+  sync_appkit_paint(node)
   match node.popover {
     Some(pop) => pop.set_content_size(@CoreFoundation.CGSize::new(w, h))
     None => ()

@@ -66,6 +66,11 @@ priv struct AppKitNode {
   mut border_dash_layer : @QuartzCore.CAShapeLayer?
   mut gradient_spec : @TailwindTokens.GradientSpec?
   mut gradient_layer : @QuartzCore.CAGradientLayer?
+  mut paint_spec : @FabricStyle.BackgroundPaint?
+  mut paint_layers : Array[@QuartzCore.CALayer]
+  mut paint_tiled : Bool
+  mut paint_scroll_sub : @Objc2Runtime.Subscription?
+  mut hit_passthrough : Bool
   mut has_backdrop_blur : Bool
   mut image_intrinsic_w : Double
   mut image_intrinsic_h : Double
@@ -216,6 +221,11 @@ fn make_base_node(
     border_dash_layer: None,
     gradient_spec: None,
     gradient_layer: None,
+    paint_spec: None,
+    paint_layers: [],
+    paint_tiled: false,
+    paint_scroll_sub: None,
+    hit_passthrough: false,
     has_backdrop_blur: false,
     image_intrinsic_w: 0.0,
     image_intrinsic_h: 0.0,

@@ -875,6 +875,14 @@ fn AppKitSurface::apply_visuals_on_node(
     node.opacity = op
     sync_node_alpha(node)
   }
+  if full || !(patch.pointer_events is Keep) {
+    // CSS `pointer-events: none`: the node (and its subtree) stops being a hit
+    // target, so clicks and scrolls reach whatever is behind it.
+    let pass = visuals.view.pointer_events is Some(None_)
+    if pass != node.hit_passthrough && node.view.set_hit_test_passthrough(pass) {
+      node.hit_passthrough = pass
+    }
+  }
   if full || !(patch.transform is Keep) {
     let tr = visuals.view.transform
     if node.translate_x != tr.tx ||
@@ -953,6 +961,10 @@ fn AppKitSurface::apply_visuals_on_node(
       }
       if full || !(patch.gradient is Keep) {
         node.gradient_spec = visuals.view.gradient
+      }
+      let paint_changed = full || !(patch.background_paint is Keep)
+      if paint_changed {
+        node.paint_spec = visuals.view.background_paint
       }
       if full ||
         !(patch.corner_radii is Keep) ||
@@ -1044,6 +1056,9 @@ fn AppKitSurface::apply_visuals_on_node(
       }
       if full || !(patch.gradient is Keep) || !(patch.corner_radii is Keep) {
         sync_appkit_gradient(node)
+      }
+      if paint_changed || !(patch.corner_radii is Keep) {
+        sync_appkit_paint(node, rebuild=paint_changed)
       }
       let has_text_ctl = appkit_node_has_text_control(node)
       let font_dirty = full ||
@@ -1174,6 +1189,7 @@ fn AppKitSurface::apply_visuals_on_node(
         node.shadows_spec = []
         node.outline_spec = None
         node.gradient_spec = None
+        node.paint_spec = None
         node.has_backdrop_blur = false
         if node.text_line_height != 0.0 ||
           node.text_letter_spacing != 0.0 ||
@@ -1197,6 +1213,7 @@ fn AppKitSurface::apply_visuals_on_node(
         clear_appkit_inset_shadow(node)
         clear_appkit_outline(node)
         clear_appkit_gradient(node)
+        clear_appkit_paint(node)
         let sys_clips = node.kind == Image || node.kind == Scroll
         target.set_corner_radius(0.0, masks_to_bounds=sys_clips)
         match target.layer() {

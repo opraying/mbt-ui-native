@@ -766,6 +766,7 @@ fn AppKitSurface::destroy_node_inner(
   clear_appkit_inset_shadow(node)
   clear_appkit_outline(node)
   clear_appkit_gradient(node)
+  clear_appkit_paint(node)
   match node.cover_layer {
     Some(cl) => {
       cl.remove_from_superlayer()
