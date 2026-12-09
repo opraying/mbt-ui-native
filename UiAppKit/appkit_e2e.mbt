@@ -38,6 +38,7 @@ pub fn AppKitSurface::host_ops(
       self.set_popover_frame(id, pop_w, pop_h)
     },
     apply_visuals=fn(id, vis, patch) { self.apply_visuals(id, vis, patch) },
+    apply_layout=fn(id, layout) { self.apply_layout(id, layout) },
     set_tracked_states=fn(id, mask) { self.set_tracked_states(id, mask) },
     custom_views=self.custom_views,
     motion?=self.motion_ops,

@@ -1059,6 +1059,11 @@ fn AppKitSurface::apply_visuals_on_node(
           None => ()
         }
       }
+      if node.kind == TextField &&
+        (full || font_dirty) &&
+        (node.last_frame.w > 0.0 || node.last_frame.h > 0.0) {
+        layout_text_child(node, node.last_frame.w, node.last_frame.h)
+      }
     }
     System(_) => {
       if full {
@@ -1106,6 +1111,10 @@ fn AppKitSurface::apply_visuals_on_node(
             node.border_box = None
           }
           None => ()
+        }
+        if node.kind == TextField &&
+          (node.last_frame.w > 0.0 || node.last_frame.h > 0.0) {
+          layout_text_child(node, node.last_frame.w, node.last_frame.h)
         }
       }
       if full || !(patch.system is Keep) {

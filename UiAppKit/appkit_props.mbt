@@ -201,7 +201,9 @@ fn AppKitSurface::set_prop_on_node(
       }
     Padding(insets) => {
       node.insets = insets
-      if (node.kind == Label || node.kind == Paragraph) &&
+      if (
+          node.kind == Label || node.kind == Paragraph || node.kind == TextField
+        ) &&
         (node.last_frame.w > 0.0 || node.last_frame.h > 0.0) {
         layout_text_child(node, node.last_frame.w, node.last_frame.h)
       }

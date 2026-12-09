@@ -127,8 +127,8 @@ fn measure_leaf_node(
             Some(v) => 120.0.min(v)
             None => 120.0
           }
-          let w = sz.width.ceil().max(min_w)
-          let h = sz.height.ceil().max(22.0)
+          let w = (sz.width.ceil() + pad_w).max(min_w)
+          let h = (sz.height.ceil() + pad_h).max(22.0)
           (w, h)
         }
         None => (120.0, 22.0)
@@ -293,10 +293,44 @@ fn AppKitSurface::set_frame(
         hit.as_nsview().set_frame(@CoreFoundation.CGRect::new(0.0, 0.0, w, h))
       None => ()
     }
-  } else if node.kind == Label || node.kind == Paragraph {
+  } else if node.kind == Label ||
+    node.kind == Paragraph ||
+    node.kind == TextField {
     layout_text_child(node, w, h)
   } else if node.kind == Switch {
     layout_switch_children(node, w, h)
+  }
+}
+
+///|
+fn AppKitSurface::apply_layout(
+  self : AppKitSurface,
+  node_id : Int32,
+  layout : @Taffy.LayoutStyle?,
+) -> Unit {
+  guard self.nodes.get(node_id) is Some(node) else { return }
+  if node.kind != Label && node.kind != Paragraph && node.kind != TextField {
+    return
+  }
+  let next_insets = match layout {
+    Some(st) =>
+      @UiNative.Insets::make(
+        top=st.padding.top + st.border.top,
+        right=st.padding.right + st.border.right,
+        bottom=st.padding.bottom + st.border.bottom,
+        left=st.padding.left + st.border.left,
+      )
+    None =>
+      match node.props.get("padding") {
+        Some(Padding(ins)) => ins
+        _ => @UiNative.Insets::zero()
+      }
+  }
+  if node.insets != next_insets {
+    node.insets = next_insets
+    if node.last_frame.w > 0.0 || node.last_frame.h > 0.0 {
+      layout_text_child(node, node.last_frame.w, node.last_frame.h)
+    }
   }
 }
 

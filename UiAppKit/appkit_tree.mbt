@@ -17,7 +17,31 @@ fn layout_text_child(node : AppKitNode, w : Double, h : Double) -> Unit {
   let pad = node.insets
   let inner_w = (w - pad.left - pad.right).max(0.0)
   let inner_h = (h - pad.top - pad.bottom).max(0.0)
-  if node.kind == Label && node.wrap_mode != Wrap {
+  if node.kind == TextField {
+    if tf.is_bezeled() {
+      tf.as_nsview().set_frame(@CoreFoundation.CGRect::new(0.0, 0.0, w, h))
+    } else if inner_h >= 54.0 {
+      tf
+      .as_nsview()
+      .set_frame(
+        @CoreFoundation.CGRect::new(pad.left, pad.top, inner_w, inner_h),
+      )
+    } else {
+      tf.set_preferred_max_layout_width(0.0)
+      let fit = tf
+        .as_nscontrol()
+        .size_that_fits(@CoreFoundation.CGSize::new(inner_w.max(1.0), 10000.0))
+      let text_h = if inner_h > 0.0 {
+        fit.height.ceil().max(18.0).min(inner_h)
+      } else {
+        0.0
+      }
+      let y_off = pad.top + ((inner_h - text_h) / 2.0).max(0.0)
+      tf
+      .as_nsview()
+      .set_frame(@CoreFoundation.CGRect::new(pad.left, y_off, inner_w, text_h))
+    }
+  } else if node.kind == Label && node.wrap_mode != Wrap {
     tf.set_preferred_max_layout_width(0.0)
     let fit = tf
       .as_nscontrol()
@@ -373,8 +397,10 @@ fn AppKitSurface::create_node(
       base
     }
     TextField => {
+      let host = make_flipped_container_view()
       let tf = @AppKit.NSTextField::text_field_with_string("")
-      let base = make_base_node(id, kind, tf.as_nsview())
+      host.add_subview(tf.as_nsview())
+      let base = make_base_node(id, kind, host)
       let applying = base.applying
       base.subs.push(
         tf.on_committed_change(fn(_, txt) {

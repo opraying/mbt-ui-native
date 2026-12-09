@@ -989,7 +989,13 @@ test "UI-P0-2, UI-P1-1 & UI-P1-4: AppKit dark:* sync, VisualPatch incremental up
   let card_view = surface.view_of(card_id).unwrap()
   let tf_id = surface.node_by_testid("vp-tf").unwrap()
   let tf_view = surface.view_of(tf_id).unwrap()
-  let tf = @AppKit.NSTextField::cast(tf_view).unwrap()
+  let tf = match @AppKit.NSTextField::cast(tf_view) {
+    Some(t) => t
+    None => {
+      let sub : @AppKit.NSView = tf_view.subviews().get_as(0).unwrap()
+      @AppKit.NSTextField::cast(sub).unwrap()
+    }
+  }
 
   // 1. Styled border uses CALayer directly (zero NSBox subview!)
   let card_layer = card_view.layer().unwrap()
@@ -997,6 +1003,7 @@ test "UI-P0-2, UI-P1-1 & UI-P1-4: AppKit dark:* sync, VisualPatch incremental up
   assert_eq(card_view.subviews().len(), 1)
   assert_false(tf.is_bezeled())
   assert_false(tf.draws_background())
+  assert_true(tf.as_nsview().frame().origin.x >= 0.0)
 
   // 2. italic + font-mono resolved an actual italic NSFont via FontDescriptor
   let init_font = tf.as_nscontrol().font().unwrap()
@@ -1529,6 +1536,45 @@ test "AppKitSurface renders shadow, cornerCurve continuous, outline, and linear 
   assert_eq(card_layer.sublayer_list().length(), 0)
   assert_eq(grad_layer.sublayer_list().length(), 0)
 
+  root.dispose()
+  surface.close()
+}
+
+///|
+test "AppKitSurface centers and pads Styled TextField inside rounded-full host via apply_layout" {
+  let win = @UiAppKit.make_vibrant_window(
+    title="Padded TextField",
+    width=320.0,
+    height=180.0,
+    chromeless=false,
+  )
+  let hub = @UiNative.DeviceHub::new()
+  let comp : @Ui.UiComp[Unit, Unit, Unit, @Ui.NoEnv] = @Ui.UiComp::make(
+    "PaddedTextFieldTest",
+    init=fn(ctx) { ctx.set(()) },
+    update=fn(ctx, _msg) { ctx.set(()) },
+    view=fn(_ctx, _m) {
+      @UiNative.box(class="p-4 bg-white", [
+        @UiNative.text_field(
+          value="hello",
+          on_edit=fn(_) { () },
+          class="w-[180] h-9 px-3 bg-slate-900 text-white rounded-full",
+          testid="padded-tf",
+        ),
+      ])
+    },
+  )
+  let (surface, root) = @UiAppKit.mount_window(win, comp, (), device_hub=hub)
+  root.relayout()
+  let host_view = surface
+    .view_of(surface.node_by_testid("padded-tf").unwrap())
+    .unwrap()
+  let sub_view : @AppKit.NSView = host_view.subviews().get_as(0).unwrap()
+  let tf = @AppKit.NSTextField::cast(sub_view).unwrap()
+  let fr = tf.as_nsview().frame()
+  assert_true(fr.origin.x >= 12.0)
+  assert_true(fr.origin.y > 0.0)
+  assert_true(fr.origin.y + fr.size.height < 36.0)
   root.dispose()
   surface.close()
 }
