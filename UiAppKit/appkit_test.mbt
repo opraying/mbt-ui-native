@@ -995,6 +995,8 @@ test "UI-P0-2, UI-P1-1 & UI-P1-4: AppKit dark:* sync, VisualPatch incremental up
   let card_layer = card_view.layer().unwrap()
   assert_eq(card_layer.border_width(), 2.0)
   assert_eq(card_view.subviews().len(), 1)
+  assert_false(tf.is_bezeled())
+  assert_false(tf.draws_background())
 
   // 2. italic + font-mono resolved an actual italic NSFont via FontDescriptor
   let init_font = tf.as_nscontrol().font().unwrap()

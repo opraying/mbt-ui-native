@@ -863,6 +863,16 @@ fn AppKitSurface::apply_visuals_on_node(
           }
           _ => ()
         }
+        match node.field {
+          Some(tf) if node.kind == TextField || node.kind == SearchField => {
+            tf.set_bezeled(false)
+            tf.set_bordered(false)
+            tf.set_draws_background(false)
+            tf.set_background_color(Some(@AppKit.NSColor::clear_color()))
+            tf.as_nsview().set_focus_ring_type(@AppKit.NSFocusRingType::none())
+          }
+          _ => ()
+        }
         match node.backdrop_view {
           Some(old_bv) => {
             old_bv.remove_from_superview()
@@ -1054,6 +1064,17 @@ fn AppKitSurface::apply_visuals_on_node(
       if full {
         // Suppress conflicting outer box fills & borders so OS controls never get double bezels.
         target.set_background_rgba(0.0, 0.0, 0.0, 0.0)
+        match node.field {
+          Some(tf) if node.kind == TextField || node.kind == SearchField => {
+            tf.set_bezeled(true)
+            tf.set_draws_background(true)
+            tf.set_background_color(None)
+            tf
+            .as_nsview()
+            .set_focus_ring_type(@AppKit.NSFocusRingType::default())
+          }
+          _ => ()
+        }
         node.corner_radius = 0.0
         node.corner_curve = Circular
         node.has_border = false
