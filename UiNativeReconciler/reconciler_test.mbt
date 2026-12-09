@@ -613,3 +613,83 @@ test "retargeted LayoutAnimation starts from in-flight interpolated frame" {
   assert_eq(frames.get(id).unwrap().1, 0.0)
   root.dispose()
 }
+
+///|
+test "style_pass inherits leading/transform/tracking to unstyled child and resolves rich_text runs" {
+  let mut next_id : Int32 = 1
+  let props_map : Map[Int32, Map[String, @UiNativeReconciler.NativeProp]] = Map([
+      (0, Map([])),
+    ],
+  )
+  let visuals_map : Map[Int32, @FabricStyle.NodeVisuals] = Map([])
+  let testid_map : Map[String, Int32] = Map([])
+  let host : @UiNativeReconciler.HostOps[Int32] = @UiNativeReconciler.HostOps::make(
+    root_node=fn() { 0 },
+    create_node=fn(_kind) {
+      let id = next_id
+      next_id += 1
+      props_map[id] = Map([])
+      id
+    },
+    insert_before=fn(_p, _c, _b) { () },
+    detach_node=fn(_id) { () },
+    destroy_node=fn(id) {
+      props_map.remove(id)
+      visuals_map.remove(id)
+    },
+    set_prop=fn(id, prop) {
+      match props_map.get(id) {
+        Some(m) => m[prop.key()] = prop
+        None => ()
+      }
+      match prop {
+        TestId(s) => testid_map[s] = id
+        _ => ()
+      }
+    },
+    set_listener=fn(_id, _cb) { () },
+    apply_visuals=fn(id, vis, _patch) { visuals_map[id] = vis },
+  )
+  let comp : @Ui.UiComp[Unit, Int32, Int32, @Ui.NoEnv] = @Ui.UiComp::make(
+    "InheritRichTest",
+    init=fn(ctx) { ctx.set(0) },
+    update=fn(ctx, m) { ctx.set(m) },
+    view=fn(_ctx, _m) {
+      @UiNative.box(
+        class="flex flex-col leading-[22px] uppercase tracking-wider",
+        [
+          @UiNative.label("Plan", testid="inh-lbl"),
+          @UiNative.rich_text(
+            [
+              @UiNative.text_run("Add "),
+              @UiNative.text_run("solve_fill", class="font-mono text-xs"),
+            ],
+            class="text-sm text-muted-foreground line-through",
+            testid="rich-p",
+          ),
+        ],
+      )
+    },
+  )
+  let root = @UiNativeReconciler.mount_root(host, comp, ())
+  let inh_id = testid_map.get("inh-lbl").unwrap()
+  let inh_vis = visuals_map.get(inh_id).unwrap()
+  assert_eq(inh_vis.text.line_height, 22.0)
+  assert_eq(inh_vis.text.text_transform, 1)
+  assert_true(inh_vis.text.letter_spacing > 0.0)
+
+  let rich_id = testid_map.get("rich-p").unwrap()
+  let rich_props = props_map.get(rich_id).unwrap()
+  guard rich_props.get("custom:__rich_resolved")
+    is Some(CustomProp("__rich_resolved", Str(encoded))) else {
+    fail("expected __rich_resolved custom prop")
+  }
+  let resolved_runs = @UiNative.decode_resolved_rich_runs(encoded)
+  assert_eq(resolved_runs.length(), 2)
+  assert_eq(resolved_runs[0].font_size, 14.0)
+  assert_eq(resolved_runs[0].decoration, 2)
+  assert_eq(resolved_runs[1].font_size, 12.0)
+  assert_eq(resolved_runs[1].decoration, 2)
+  assert_true(!resolved_runs[1].font_family.is_empty())
+  root.dispose()
+}

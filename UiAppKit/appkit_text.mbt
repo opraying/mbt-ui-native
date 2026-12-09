@@ -240,14 +240,116 @@ fn rebuild_label_text(node : AppKitNode) -> Unit {
     vals.push(sh.as_nsobject())
   }
   sync_label_shadow_layer(node)
-  let attrs = @Foundation.NSDictionary::from_objects(keys, vals)
-  // `text-transform` rewrites only the displayed copy; `label_text` keeps the source.
-  let shown = appkit_apply_text_transform(node.label_text, node.text_transform)
-  node.label_shown = shown
-  let attributed = @Foundation.NSMutableAttributedString::new_with_string_attributes(
-    shown,
-    attrs~,
-  ).as_nsattributedstring()
+  let attributed = if !node.rich_runs.is_empty() {
+    let out = @Foundation.NSMutableAttributedString::new_with_string("")
+    let shown_buf = StringBuilder()
+    let base_off = if lh > 0.0 {
+      (lh - appkit_font_natural_line_height(font)) / 2.0
+    } else {
+      0.0
+    }
+    let default_fg = match node.label_color {
+      Some(c) => c
+      None => @AppKit.NSColor::label_color()
+    }
+    for r in node.rich_runs {
+      let seg = appkit_apply_text_transform(r.text, r.text_transform)
+      shown_buf.write_string(seg)
+      let rkeys : Array[@Foundation.NSObject] = [
+        ns_attr_key(@AppKit.ns_font_attribute_name(), "NSFont"),
+        ns_attr_key(
+          @AppKit.ns_paragraph_style_attribute_name(),
+          "NSParagraphStyle",
+        ),
+        ns_attr_key(@AppKit.ns_foreground_color_attribute_name(), "NSColor"),
+      ]
+      let rvals : Array[@Foundation.NSObject] = [
+        r.font.as_nsobject(),
+        ps.as_nsobject(),
+        (match r.color {
+          Some(c) => c
+          None => default_fg
+        }).as_nsobject(),
+      ]
+      if base_off != 0.0 {
+        rkeys.push(
+          ns_attr_key(
+            @AppKit.ns_baseline_offset_attribute_name(),
+            "NSBaselineOffset",
+          ),
+        )
+        rvals.push(
+          @Foundation.NSNumber::number_with_double(base_off).as_nsobject(),
+        )
+      }
+      if r.letter_spacing != 0.0 {
+        rkeys.push(ns_attr_key(@AppKit.ns_kern_attribute_name(), "NSKern"))
+        rvals.push(
+          @Foundation.NSNumber::number_with_double(r.letter_spacing).as_nsobject(),
+        )
+      }
+      if r.decoration == 1 || r.decoration == 4 {
+        rkeys.push(
+          ns_attr_key(
+            @AppKit.ns_underline_style_attribute_name(),
+            "NSUnderline",
+          ),
+        )
+        rvals.push(@Foundation.NSNumber::number_with_integer(1L).as_nsobject())
+      }
+      if r.decoration == 2 || r.decoration == 4 {
+        rkeys.push(
+          ns_attr_key(
+            @AppKit.ns_strikethrough_style_attribute_name(),
+            "NSStrikethrough",
+          ),
+        )
+        rvals.push(@Foundation.NSNumber::number_with_integer(1L).as_nsobject())
+      }
+      match r.bg_color {
+        Some(bg) => {
+          rkeys.push(
+            ns_attr_key(
+              @AppKit.ns_background_color_attribute_name(),
+              "NSBackgroundColor",
+            ),
+          )
+          rvals.push(bg.as_nsobject())
+        }
+        None => ()
+      }
+      if node.text_shadows.length() > 0 {
+        let s = node.text_shadows[0]
+        let sh = @AppKit.NSShadow::new()
+        sh.set_shadow_offset(@CoreFoundation.CGSize::new(s.dx, -s.dy))
+        sh.set_shadow_blur_radius(s.blur)
+        sh.set_shadow_color(Some(rgba_to_nscolor(s.color)))
+        rkeys.push(ns_attr_key(@AppKit.ns_shadow_attribute_name(), "NSShadow"))
+        rvals.push(sh.as_nsobject())
+      }
+      let rattrs = @Foundation.NSDictionary::from_objects(rkeys, rvals)
+      out.append_attributed_string(
+        @Foundation.NSMutableAttributedString::new_with_string_attributes(
+          seg,
+          attrs=rattrs,
+        ).as_nsattributedstring(),
+      )
+    }
+    node.label_shown = shown_buf.to_string()
+    out.as_nsattributedstring()
+  } else {
+    let attrs = @Foundation.NSDictionary::from_objects(keys, vals)
+    // `text-transform` rewrites only the displayed copy; `label_text` keeps the source.
+    let shown = appkit_apply_text_transform(
+      node.label_text,
+      node.text_transform,
+    )
+    node.label_shown = shown
+    @Foundation.NSMutableAttributedString::new_with_string_attributes(
+      shown,
+      attrs~,
+    ).as_nsattributedstring()
+  }
   match node.field {
     Some(tf) => {
       let ctl = tf.as_nscontrol()

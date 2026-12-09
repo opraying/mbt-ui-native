@@ -726,8 +726,66 @@ fn AppKitSurface::set_prop_on_node(
     | ScrollOffsetX(_)
     | ScrollOffsetY(_)
     | ClassName(_)
-    | Chrome(_)
-    | CustomProp(_, _) => ()
+    | Chrome(_) => ()
+    CustomProp(ck, Str(raw)) =>
+      if ck == "__rich_resolved" && raw != node.rich_raw {
+        node.rich_raw = raw
+        node.rich_runs.clear()
+        if !raw.is_empty() {
+          for r in @UiNative.decode_resolved_rich_runs(raw) {
+            let fam = if r.font_family.is_empty() {
+              None
+            } else {
+              Some(r.font_family)
+            }
+            let rfont = self.resolve_cached_font(
+              r.font_size,
+              r.font_weight,
+              fam,
+              r.italic,
+            )
+            let fg_col : @AppKit.NSColor? = if r.fg_a > 0 {
+              Some(
+                rgba_to_nscolor(
+                  @TailwindTokens.RgbaColor::rgba(
+                    r.fg_r,
+                    r.fg_g,
+                    r.fg_b,
+                    a=r.fg_a,
+                  ),
+                ),
+              )
+            } else {
+              None
+            }
+            let bg_col : @AppKit.NSColor? = if r.bg_a > 0 {
+              Some(
+                rgba_to_nscolor(
+                  @TailwindTokens.RgbaColor::rgba(
+                    r.bg_r,
+                    r.bg_g,
+                    r.bg_b,
+                    a=r.bg_a,
+                  ),
+                ),
+              )
+            } else {
+              None
+            }
+            node.rich_runs.push({
+              text: r.text,
+              font: rfont,
+              color: fg_col,
+              bg_color: bg_col,
+              decoration: r.decoration,
+              letter_spacing: r.letter_spacing,
+              text_transform: r.text_transform,
+            })
+          }
+        }
+        sync_label_text(node)
+      }
+    CustomProp(_, _) => ()
   }
 }
 

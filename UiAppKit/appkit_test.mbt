@@ -2000,3 +2000,59 @@ test "background-attachment: fixed keeps the image box in the scroll viewport" {
   root.dispose()
   surface.close()
 }
+
+///|
+test "AppKit mounts rich_text with mixed sans + mono runs and wraps cleanly" {
+  let win = @UiAppKit.make_vibrant_window(
+    title="Rich text test",
+    width=360.0,
+    height=200.0,
+    chromeless=false,
+  )
+  let hub = @UiNative.DeviceHub::new()
+  let comp : @Ui.UiComp[Unit, Int32, Int32, @Ui.NoEnv] = @Ui.UiComp::make(
+    "RichTextAppKitTest",
+    init=fn(ctx) { ctx.set(0) },
+    update=fn(ctx, msg) { ctx.set(msg) },
+    view=fn(_ctx, _n) {
+      @UiNative.box(class="flex flex-col w-[260px] p-4 gap-2 bg-white", [
+        @UiNative.rich_text(
+          [
+            @UiNative.text_run("One "),
+            @UiNative.text_run(
+              "DesignSystemSpec ",
+              class="font-mono text-sm leading-6 text-foreground",
+            ),
+            @UiNative.text_run("drives everything below compiled live by "),
+            @UiNative.text_run(
+              "TailwindSheet",
+              class="font-mono text-sm leading-6 text-foreground",
+            ),
+            @UiNative.text_run("."),
+          ],
+          class="text-base text-muted-foreground",
+          testid="rt-para",
+        ),
+        @UiNative.rich_text(
+          [
+            @UiNative.text_run("Add "),
+            @UiNative.text_run("solve_fill_pair", class="font-mono text-xs"),
+            @UiNative.text_run(" to ColorsDesign"),
+          ],
+          class="text-sm text-muted-foreground line-through",
+          testid="rt-strike",
+        ),
+      ])
+    },
+  )
+  let (surface, root) = @UiAppKit.mount_window(win, comp, (), device_hub=hub)
+  root.relayout()
+  let pf = surface.frame_by_testid("rt-para").unwrap()
+  let sf = surface.frame_by_testid("rt-strike").unwrap()
+  assert_true(pf.width() > 150.0)
+  assert_true(pf.height() >= 48.0)
+  assert_true(sf.width() > 100.0)
+  assert_true(sf.height() >= 18.0)
+  root.dispose()
+  surface.close()
+}

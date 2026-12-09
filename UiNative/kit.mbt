@@ -12,7 +12,12 @@ pub using @UiKitBehaviors {
 }
 
 ///|
-pub using @UiKitRecipes {type KitPreset, kit_design_system, part_class}
+pub using @UiKitRecipes {
+  type KitPreset,
+  kit_design_system,
+  with_kit_parts,
+  part_class,
+}
 
 ///|
 pub using @UiKitSpec {type ComponentSpec, type SlotSpec, component_catalog_json}
@@ -64,7 +69,10 @@ pub fn[Msg, R] kit_button(
   size~ : String = "md",
   disabled~ : Bool = false,
   on_press? : Msg,
+  label_class~ : String = "",
+  trailing~ : String = "",
   extra_class~ : String = "",
+  testid? : String,
   key? : String,
 ) -> @Ui.ViewNode[Msg, R] {
   @UiKit.button(
@@ -74,7 +82,10 @@ pub fn[Msg, R] kit_button(
     size~,
     disabled~,
     on_press?,
+    label_class~,
+    trailing~,
     extra_class~,
+    testid?,
     key?,
   )
 }
@@ -87,8 +98,10 @@ pub fn[Msg, R] kit_input(
   input_type~ : String = "text",
   design~ : DesignSystemSpec = kit_design_system(Default),
   disabled~ : Bool = false,
+  invalid~ : Bool = false,
   on_input? : (String) -> Msg,
   extra_class~ : String = "",
+  testid? : String,
   key? : String,
 ) -> @Ui.ViewNode[Msg, R] {
   @UiKit.input(
@@ -97,8 +110,10 @@ pub fn[Msg, R] kit_input(
     input_type~,
     design~,
     disabled~,
+    invalid~,
     on_input?,
     extra_class~,
+    testid?,
     key?,
   )
 }
@@ -115,6 +130,7 @@ pub fn[Msg, R] kit_slider(
   label~ : String = "",
   on_change? : (Double) -> Msg,
   extra_class~ : String = "",
+  testid? : String,
   key? : String,
 ) -> @Ui.ViewNode[Msg, R] {
   @UiKit.slider(
@@ -127,6 +143,7 @@ pub fn[Msg, R] kit_slider(
     label~,
     on_change?,
     extra_class~,
+    testid?,
     key?,
   )
 }
@@ -139,9 +156,18 @@ pub fn[Msg, R] kit_progress(
   label~ : String = "",
   design~ : DesignSystemSpec = kit_design_system(Default),
   extra_class~ : String = "",
+  testid? : String,
   key? : String,
 ) -> @Ui.ViewNode[Msg, R] {
-  @UiKit.progress(value~, indeterminate~, label~, design~, extra_class~, key?)
+  @UiKit.progress(
+    value~,
+    indeterminate~,
+    label~,
+    design~,
+    extra_class~,
+    testid?,
+    key?,
+  )
 }
 
 ///|
@@ -153,6 +179,7 @@ pub fn[Msg, R] kit_switch(
   label~ : String = "",
   on_toggle? : Msg,
   extra_class~ : String = "",
+  testid? : String,
   key? : String,
 ) -> @Ui.ViewNode[Msg, R] {
   @UiKit.switch_toggle(
@@ -162,6 +189,7 @@ pub fn[Msg, R] kit_switch(
     label~,
     on_toggle?,
     extra_class~,
+    testid?,
     key?,
   )
 }
@@ -174,7 +202,9 @@ pub fn[Msg, R] kit_checkbox(
   design~ : DesignSystemSpec = kit_design_system(Default),
   disabled~ : Bool = false,
   on_toggle? : Msg,
+  label_class~ : String = "",
   extra_class~ : String = "",
+  testid? : String,
   key? : String,
 ) -> @Ui.ViewNode[Msg, R] {
   @UiKit.checkbox(
@@ -183,7 +213,9 @@ pub fn[Msg, R] kit_checkbox(
     design~,
     disabled~,
     on_toggle?,
+    label_class~,
     extra_class~,
+    testid?,
     key?,
   )
 }
@@ -196,9 +228,10 @@ pub fn[Msg, R] kit_popover(
   phase? : PresencePhase,
   design~ : DesignSystemSpec = kit_design_system(Default),
   extra_class~ : String = "",
+  testid? : String,
   key? : String,
 ) -> @Ui.ViewNode[Msg, R] {
-  @UiKit.popover(children, open~, phase?, design~, extra_class~, key?)
+  @UiKit.popover(children, open~, phase?, design~, extra_class~, testid?, key?)
 }
 
 ///|
@@ -210,6 +243,7 @@ pub fn[Msg, R] kit_menu(
   design~ : DesignSystemSpec = kit_design_system(Default),
   on_select? : (String) -> Msg,
   extra_class~ : String = "",
+  testid? : String,
   key? : String,
 ) -> @Ui.ViewNode[Msg, R] {
   @UiKit.menu(
@@ -219,6 +253,7 @@ pub fn[Msg, R] kit_menu(
     design~,
     on_select?,
     extra_class~,
+    testid?,
     key?,
   )
 }

@@ -401,3 +401,91 @@ test "encode_items and decode_items RFC 8259 escapes, surrogates, and edge cases
   assert_eq(@UiNative.decode_items("[[\"a\",\"b\"] trailing]"), [])
   assert_eq(@UiNative.decode_items("not-json"), [])
 }
+
+///|
+test "rich_text encodes/decodes TextRun and ResolvedRichRun and kit_button forwards slots" {
+  let runs = [
+    @UiNative.text_run("Hello: "),
+    @UiNative.text_run("🚀\ncode", class="font-mono text-xs"),
+    @UiNative.text_run("!", class="text-foreground"),
+  ]
+  let raw = @UiNative.encode_rich_runs(runs)
+  let decoded = @UiNative.decode_rich_runs(raw)
+  assert_eq(decoded.length(), 3)
+  assert_eq(decoded[0].text, "Hello: ")
+  assert_eq(decoded[0].class, "")
+  assert_eq(decoded[1].text, "🚀\ncode")
+  assert_eq(decoded[1].class, "font-mono text-xs")
+  assert_eq(decoded[2].text, "!")
+
+  let r_runs : Array[@UiNative.ResolvedRichRun] = [
+    {
+      text: "Add ",
+      font_size: 14.0,
+      font_weight: 400,
+      italic: false,
+      font_family: "",
+      fg_r: 0,
+      fg_g: 0,
+      fg_b: 0,
+      fg_a: 0,
+      bg_r: 0,
+      bg_g: 0,
+      bg_b: 0,
+      bg_a: 0,
+      decoration: 2,
+      letter_spacing: 0.25,
+      text_transform: 1,
+    },
+    {
+      text: "solve_fill",
+      font_size: 12.0,
+      font_weight: 600,
+      italic: true,
+      font_family: "Menlo, monospace",
+      fg_r: 10,
+      fg_g: 20,
+      fg_b: 30,
+      fg_a: 255,
+      bg_r: 240,
+      bg_g: 240,
+      bg_b: 240,
+      bg_a: 255,
+      decoration: 2,
+      letter_spacing: 0.0,
+      text_transform: 0,
+    },
+  ]
+  let enc_r = @UiNative.encode_resolved_rich_runs(r_runs)
+  assert_eq(@UiNative.decode_resolved_rich_runs(enc_r), r_runs)
+
+  let node : @Ui.ViewNode[String, @Ui.NoEnv] = @UiNative.rich_text(
+    runs,
+    class="text-sm text-muted-foreground",
+    testid="rich-node",
+  )
+  match node.to_vnode() {
+    Element(tag~, props~, ..) => {
+      assert_eq(tag, "ui:paragraph")
+      assert_true(props.contains(("text", Str("Hello: 🚀\ncode!"))))
+      assert_true(props.contains(("__rich_runs", Str(raw))))
+      assert_true(props.contains(("testid", Str("rich-node"))))
+    }
+    _ => fail("expected paragraph vnode")
+  }
+
+  let btn : @Ui.ViewNode[String, @Ui.NoEnv] = @UiNative.kit_button(
+    "+",
+    size="icon",
+    trailing="↗",
+    label_class="font-mono",
+    testid="kit-plus",
+  )
+  match btn.to_vnode() {
+    Element(props~, children~, ..) => {
+      assert_true(props.contains(("testid", Str("kit-plus"))))
+      assert_eq(children.length(), 2)
+    }
+    _ => fail("expected kit_button vnode")
+  }
+}

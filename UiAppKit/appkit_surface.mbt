@@ -5,6 +5,17 @@
 /// `NativeProp`s, plus E2E inspection helpers and TCC-free Retina PNG capture.
 
 ///|
+priv struct AppKitRichRun {
+  text : String
+  font : @AppKit.NSFont
+  color : @AppKit.NSColor?
+  bg_color : @AppKit.NSColor?
+  decoration : Int32
+  letter_spacing : Double
+  text_transform : Int32
+}
+
+///|
 priv struct AppKitNode {
   id : Int32
   kind : @UiNative.NativeKind
@@ -115,6 +126,8 @@ priv struct AppKitNode {
   mut label_dirty : Bool
   /// Memoized `(constraint, width, height)` measurements of `label_attr`.
   label_measures : Array[(Double, Double, Double)]
+  rich_runs : Array[AppKitRichRun]
+  mut rich_raw : String
 }
 
 ///|
@@ -262,6 +275,8 @@ fn make_base_node(
     label_attr: None,
     label_dirty: false,
     label_measures: [],
+    rich_runs: [],
+    rich_raw: "",
   }
 }
 

@@ -258,6 +258,8 @@ fn is_layout_content_prop(key : String) -> Bool {
     | "text_role"
     | "font_size"
     | "font_weight"
+    | "custom:__rich_runs"
+    | "custom:__rich_resolved"
     | "chrome" => true
     _ => false
   }

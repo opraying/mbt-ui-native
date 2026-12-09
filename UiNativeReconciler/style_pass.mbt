@@ -576,7 +576,12 @@ fn inherited_has_text_overrides(
   inherited.font_size > 0.0 ||
   inherited.font_weight > 0 ||
   inherited.italic ||
-  inherited.font_family is Some(_)
+  inherited.font_family is Some(_) ||
+  inherited.line_height > 0.0 ||
+  inherited.line_height_ratio > 0.0 ||
+  inherited.letter_spacing != 0.0 ||
+  inherited.text_align != 0 ||
+  inherited.text_transform != 0
 }
 
 ///|
@@ -762,6 +767,80 @@ fn[Node] resolve_single_styled_node(
       None => ()
     }
   }
+  match live.props.get("custom:__rich_runs") {
+    Some(CustomProp(_, Str(raw))) if !raw.is_empty() => {
+      let decoded = @UiNative.decode_rich_runs(raw)
+      let out : Array[@UiNative.ResolvedRichRun] = []
+      let cur_states = node_state_mask(
+        live,
+        style_state.window_active,
+        focus_within,
+      )
+      for r in decoded {
+        let run_res = node_engine.resolve(
+          class_str=r.class,
+          inherited=resolved.child_inherited,
+          states=cur_states,
+          position=0U,
+          default_chrome=Styled,
+          default_row=false,
+        )
+        let fg = if run_res.visuals.text.color_explicit {
+          run_res.visuals.text.color
+        } else {
+          @TailwindTokens.RgbaColor::transparent()
+        }
+        let bg = run_res.visuals.view.background
+        let deco = if run_res.visuals.text.text_decoration != 0 {
+          run_res.visuals.text.text_decoration
+        } else {
+          resolved.visuals.text.text_decoration
+        }
+        out.push({
+          text: r.text,
+          font_size: run_res.visuals.text.font_size,
+          font_weight: run_res.visuals.text.font_weight,
+          italic: run_res.visuals.text.italic,
+          font_family: run_res.visuals.text.font_family.unwrap_or(""),
+          fg_r: fg.r(),
+          fg_g: fg.g(),
+          fg_b: fg.b(),
+          fg_a: fg.a(),
+          bg_r: bg.r(),
+          bg_g: bg.g(),
+          bg_b: bg.b(),
+          bg_a: bg.a(),
+          decoration: deco,
+          letter_spacing: run_res.visuals.text.letter_spacing,
+          text_transform: run_res.visuals.text.text_transform,
+        })
+      }
+      let encoded = @UiNative.encode_resolved_rich_runs(out)
+      if encoded != live.last_rich_resolved {
+        live.last_rich_resolved = encoded
+        (host.set_prop)(live.node, CustomProp("__rich_resolved", Str(encoded)))
+        live.content_dirty = true
+        live.style_dirty = true
+        layout_changed = true
+        match mark_needs_layout {
+          Some(f) => f()
+          None => ()
+        }
+      }
+    }
+    _ =>
+      if !live.last_rich_resolved.is_empty() {
+        live.last_rich_resolved = ""
+        (host.set_prop)(live.node, CustomProp("__rich_resolved", Str("")))
+        live.content_dirty = true
+        live.style_dirty = true
+        layout_changed = true
+        match mark_needs_layout {
+          Some(f) => f()
+          None => ()
+        }
+      }
+  }
   (layout_changed, resolved.child_inherited)
 }
 
@@ -801,8 +880,13 @@ fn[Node] resolve_style_subtree(
         }
       None => (active_engine, inherited, active_scope)
     }
+    let has_rich = live.props.get("custom:__rich_runs")
+      is Some(CustomProp(_, Str(raw_rich))) &&
+      !raw_rich.is_empty()
     let self_styled = !live.class_name.is_empty() ||
-      live.chrome_override is Some(_)
+      live.chrome_override is Some(_) ||
+      has_rich ||
+      !live.last_rich_resolved.is_empty()
     let apply_inherited_label = !self_styled &&
       has_inherited_text &&
       (live.kind == Label || live.kind == Paragraph)
@@ -941,8 +1025,13 @@ fn[Node] run_targeted_style_pass(
     return false
   }
   guard live.last_node_inherited is Some(node_inherited) else { return false }
+  let has_rich = live.props.get("custom:__rich_runs")
+    is Some(CustomProp(_, Str(raw_rich))) &&
+    !raw_rich.is_empty()
   let self_styled = !live.class_name.is_empty() ||
-    live.chrome_override is Some(_)
+    live.chrome_override is Some(_) ||
+    has_rich ||
+    !live.last_rich_resolved.is_empty()
   let apply_inherited_label = !self_styled &&
     inherited_has_text_overrides(node_inherited) &&
     (live.kind == Label || live.kind == Paragraph)

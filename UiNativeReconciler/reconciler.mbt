@@ -45,6 +45,7 @@ priv struct LiveNode[Node] {
   mut last_child_inherited : @FabricStyle.InheritedContext?
   mut last_pos_mask : UInt32
   mut last_scope : String?
+  mut last_rich_resolved : String
 }
 
 ///|
@@ -1273,6 +1274,7 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
     last_child_inherited: None,
     last_pos_mask: 0U,
     last_scope: None,
+    last_rich_resolved: "",
   }
   let mark_needs_layout : (() -> Unit)? = match layout_driver {
     Some(d) => Some(d.mark_needs_layout)
@@ -1713,6 +1715,7 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
         last_child_inherited: None,
         last_pos_mask: 0U,
         last_scope: None,
+        last_rich_resolved: "",
       }
       nodes_by_id[id] = live
       match layout_driver {
@@ -1875,7 +1878,7 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
               }
               _ => ()
             }
-          } else if ck.has_prefix("__motion") {
+          } else if ck.has_prefix("__motion") || ck == "__rich_runs" {
             style_state.dirty = true
           }
         _ => if is_style_trigger_prop(key) { style_state.dirty = true }
