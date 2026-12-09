@@ -35,7 +35,7 @@ pub fn[Msg, R] avatar(String, size? : String, tone? : String, design? : @Tailwin
 
 pub fn[Msg, R] back_exit(on_done? : (Bool) -> Msg) -> @Ui.IssuedCmd[Msg, R]
 
-pub fn[Msg, R] badge(String, design? : @TailwindTokens.DesignSystemSpec, tone? : String, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
+pub fn[Msg, R] badge(String, design? : @TailwindTokens.DesignSystemSpec, tone? : String, dot? : Bool, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R] bind_anim_style(@Ui.ViewNode[Msg, R], opacity? : () -> Double, translate_x? : () -> Double, translate_y? : () -> Double, scale? : () -> Double, scale_x? : () -> Double, scale_y? : () -> Double) -> @Ui.ViewNode[Msg, R]
 

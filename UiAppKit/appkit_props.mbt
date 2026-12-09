@@ -280,24 +280,26 @@ fn AppKitSurface::set_prop_on_node(
     CornerRadius(r) =>
       if node.kind != Spacer {
         node.corner_radius = if r > 0.0 { r } else { 0.0 }
+        let (fw, fh) = node_layout_size(node)
+        let eff_rad = clamp_appkit_corner_radius(node.corner_radius, fw, fh)
         let target = surface_target_view(node)
         let clip = node.corner_radius > 0.0 ||
           node.clips_to_bounds ||
           node.kind == Image ||
           node.kind == Scroll ||
           node.image_fit == Cover
-        target.set_corner_radius(node.corner_radius, masks_to_bounds=clip)
+        target.set_corner_radius(eff_rad, masks_to_bounds=clip)
         match target.layer() {
           Some(layer) => layer.set_masked_corners(all_ca_corners())
           None => ()
         }
         target.set_clips_to_bounds(clip)
         match node.backdrop_view {
-          Some(bv) => bv.set_corner_radius(node.corner_radius)
+          Some(bv) => bv.set_corner_radius(eff_rad)
           None => ()
         }
         match node.border_box {
-          Some(bx) => bx.set_corner_radius(node.corner_radius)
+          Some(bx) => bx.set_corner_radius(eff_rad)
           None => ()
         }
       }

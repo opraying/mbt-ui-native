@@ -8,11 +8,60 @@ fn surface_target_view(node : AppKitNode) -> @AppKit.NSView {
 }
 
 ///|
+fn clamp_appkit_corner_radius(raw : Double, w : Double, h : Double) -> Double {
+  let r = if raw > 0.0 { raw } else { 0.0 }
+  if r <= 0.0 {
+    return 0.0
+  }
+  if w > 0.0 && h > 0.0 {
+    r.min(w * 0.5).min(h * 0.5)
+  } else if r >= 999.0 {
+    0.0
+  } else {
+    r
+  }
+}
+
+///|
+fn node_layout_size(node : AppKitNode) -> (Double, Double) {
+  if node.kind == Popover {
+    (node.popover_width, node.popover_height)
+  } else {
+    (node.last_frame.w, node.last_frame.h)
+  }
+}
+
+///|
+fn sync_appkit_corner_radius(node : AppKitNode, w : Double, h : Double) -> Unit {
+  if node.kind == Spacer || node.corner_radius <= 0.0 {
+    return
+  }
+  let eff = clamp_appkit_corner_radius(node.corner_radius, w, h)
+  let target = surface_target_view(node)
+  let clips = node.corner_radius > 0.0 ||
+    node.clips_to_bounds ||
+    node.kind == Image ||
+    node.kind == Scroll ||
+    node.image_fit == Cover
+  target.set_corner_radius(eff, masks_to_bounds=clips)
+  match node.backdrop_view {
+    Some(bv) => bv.set_corner_radius(eff)
+    None => ()
+  }
+  match node.border_box {
+    Some(bx) => bx.set_corner_radius(eff)
+    None => ()
+  }
+}
+
+///|
 fn apply_surface_and_chrome(node : AppKitNode) -> Unit {
   if node.kind == Spacer {
     return
   }
   let target = surface_target_view(node)
+  let (fw, fh) = node_layout_size(node)
+  let eff_rad = clamp_appkit_corner_radius(node.corner_radius, fw, fh)
   match node.backdrop_view {
     Some(old_bv) => {
       old_bv.remove_from_superview()
@@ -32,8 +81,8 @@ fn apply_surface_and_chrome(node : AppKitNode) -> Unit {
         blending_mode=@AppKit.NSVisualEffectBlendingMode::within_window(),
         passthrough_hit_test=true,
       )
-      if node.corner_radius > 0.0 {
-        vev.set_corner_radius(node.corner_radius)
+      if eff_rad > 0.0 {
+        vev.set_corner_radius(eff_rad)
       }
       insert_backdrop_behind(target, vev)
       node.backdrop_view = Some(vev)
@@ -53,8 +102,8 @@ fn apply_surface_and_chrome(node : AppKitNode) -> Unit {
           blending_mode=@AppKit.NSVisualEffectBlendingMode::within_window(),
           passthrough_hit_test=true,
         )
-        if node.corner_radius > 0.0 {
-          vev.set_corner_radius(node.corner_radius)
+        if eff_rad > 0.0 {
+          vev.set_corner_radius(eff_rad)
         }
         insert_backdrop_behind(target, vev)
         node.backdrop_view = Some(vev)
@@ -65,7 +114,7 @@ fn apply_surface_and_chrome(node : AppKitNode) -> Unit {
     node.kind == Image ||
     node.kind == Scroll ||
     node.image_fit == Cover
-  target.set_corner_radius(node.corner_radius, masks_to_bounds=chrome_clips)
+  target.set_corner_radius(eff_rad, masks_to_bounds=chrome_clips)
   target.set_clips_to_bounds(chrome_clips)
   match target.layer() {
     Some(layer) => layer.set_masked_corners(all_ca_corners())
@@ -75,11 +124,11 @@ fn apply_surface_and_chrome(node : AppKitNode) -> Unit {
   if node.has_border {
     match node.border_box {
       Some(bx) => {
-        bx.set_corner_radius(node.corner_radius)
+        bx.set_corner_radius(eff_rad)
         bx.as_nsview().set_frame(target.bounds())
       }
       None => {
-        let bx = make_passthrough_border_box(node.corner_radius)
+        let bx = make_passthrough_border_box(eff_rad)
         bx.as_nsview().set_frame(target.bounds())
         target.add_subview(bx.as_nsview())
         node.border_box = Some(bx)
@@ -503,9 +552,11 @@ fn AppKitSurface::apply_visuals_on_node(
           node.kind == Image ||
           node.kind == Scroll ||
           node.image_fit == Cover
+        let (fw, fh) = node_layout_size(node)
+        let eff_rad = clamp_appkit_corner_radius(rad, fw, fh)
         node.corner_radius = rad
         node.clips_to_bounds = visuals.view.clips
-        target.set_corner_radius(rad, masks_to_bounds=clips)
+        target.set_corner_radius(eff_rad, masks_to_bounds=clips)
         match target.layer() {
           Some(layer) => layer.set_masked_corners(mask)
           None => ()

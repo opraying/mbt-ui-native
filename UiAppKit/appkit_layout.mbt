@@ -263,6 +263,7 @@ fn AppKitSurface::set_frame(
   node.view.set_frame(@CoreFoundation.CGRect::new(x, y, w, h))
   apply_node_transform(node)
   if node.kind != Popover {
+    sync_appkit_corner_radius(node, w, h)
     match node.backdrop_view {
       Some(bv) => bv.set_frame(@CoreFoundation.CGRect::new(0.0, 0.0, w, h))
       None => ()
@@ -386,6 +387,7 @@ fn AppKitSurface::set_popover_frame(
   let h = if pop_h > 0.0 { pop_h } else { 1.0 }
   node.popover_width = w
   node.popover_height = h
+  sync_appkit_corner_radius(node, w, h)
   node.content_view.set_frame(@CoreFoundation.CGRect::new(0.0, 0.0, w, h))
   match node.backdrop_view {
     Some(bv) => bv.set_frame(@CoreFoundation.CGRect::new(0.0, 0.0, w, h))

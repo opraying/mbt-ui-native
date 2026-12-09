@@ -1420,3 +1420,49 @@ test "AppKit Scroll clipping, DeviceHub zero safe-area, and cancel gesture invar
   root.dispose()
   surface.close()
 }
+
+///|
+test "AppKitSurface clamps rounded-full cornerRadius to half min side on CALayer" {
+  let win = @UiAppKit.make_vibrant_window(
+    title="Pill Clamp",
+    width=320.0,
+    height=200.0,
+    chromeless=false,
+  )
+  let hub = @UiNative.DeviceHub::new()
+  let comp : @Ui.UiComp[Unit, Unit, Unit, @Ui.NoEnv] = @Ui.UiComp::make(
+    "PillClamp",
+    init=fn(ctx) { ctx.set(()) },
+    update=fn(ctx, _msg) { ctx.set(()) },
+    view=fn(_ctx, _m) {
+      @UiNative.box(class="flex flex-row items-center gap-3 p-4 bg-white", [
+        @UiNative.box(
+          testid="ak-pill-box",
+          class="w-[40] h-[24] rounded-full bg-blue-500 border border-blue-700",
+          [],
+        ),
+        @UiNative.box(
+          testid="ak-circle-dot",
+          class="w-[10] h-[10] rounded-full bg-red-500",
+          [],
+        ),
+      ])
+    },
+  )
+  let (surface, root) = @UiAppKit.mount_window(win, comp, (), device_hub=hub)
+  root.relayout()
+  let pill_layer = surface
+    .view_of(surface.node_by_testid("ak-pill-box").unwrap())
+    .unwrap()
+    .layer()
+    .unwrap()
+  let dot_layer = surface
+    .view_of(surface.node_by_testid("ak-circle-dot").unwrap())
+    .unwrap()
+    .layer()
+    .unwrap()
+  assert_eq(pill_layer.corner_radius(), 12.0)
+  assert_eq(dot_layer.corner_radius(), 5.0)
+  root.dispose()
+  surface.close()
+}
