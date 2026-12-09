@@ -276,6 +276,9 @@ fn AppKitSurface::set_frame(
     if node.border_sides_spec is Some(_) {
       sync_appkit_border_layers(node)
     }
+    sync_appkit_shadows(node)
+    sync_appkit_outline(node)
+    sync_appkit_gradient(node)
     match node.cover_layer {
       Some(cl) =>
         @QuartzCore.CATransaction::without_actions(fn() {
@@ -401,6 +404,9 @@ fn AppKitSurface::set_popover_frame(
   if node.border_sides_spec is Some(_) {
     sync_appkit_border_layers(node)
   }
+  sync_appkit_shadows(node)
+  sync_appkit_outline(node)
+  sync_appkit_gradient(node)
   match node.popover {
     Some(pop) => pop.set_content_size(@CoreFoundation.CGSize::new(w, h))
     None => ()

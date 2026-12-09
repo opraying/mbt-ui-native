@@ -299,7 +299,7 @@ pub fn[Msg, R] toast(title~ : String, body? : String, design? : @TailwindTokens.
 
 pub fn[Msg, R] toast_region(ArrayView[@Ui.ViewNode[Msg, R]], placement? : String, design? : @TailwindTokens.DesignSystemSpec, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
 
-pub fn[Msg, R] toggle_group(ArrayView[(String, String)], active~ : String, design? : @TailwindTokens.DesignSystemSpec, disabled? : Bool, on_toggle? : (String) -> Msg, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
+pub fn[Msg, R] toggle_group(ArrayView[(String, String)], active~ : String, design? : @TailwindTokens.DesignSystemSpec, disabled? : Bool, fill? : Bool, on_toggle? : (String) -> Msg, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R] tooltip(String, open? : Bool, design? : @TailwindTokens.DesignSystemSpec, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
 

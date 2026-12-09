@@ -1466,3 +1466,67 @@ test "AppKitSurface clamps rounded-full cornerRadius to half min side on CALayer
   root.dispose()
   surface.close()
 }
+
+///|
+test "AppKitSurface renders shadow, cornerCurve continuous, outline, and linear gradient" {
+  let win = @UiAppKit.make_vibrant_window(
+    title="Visual FX",
+    width=360.0,
+    height=240.0,
+    chromeless=false,
+  )
+  let hub = @UiNative.DeviceHub::new()
+  let show_fx = Ref(true)
+  let comp : @Ui.UiComp[Unit, Bool, Bool, @Ui.NoEnv] = @Ui.UiComp::make(
+    "VisualFxTest",
+    init=fn(ctx) { ctx.set(show_fx.val) },
+    update=fn(ctx, v) { ctx.set(v) },
+    view=fn(_ctx, on) {
+      let card_cls = if on {
+        "w-[160] h-[64] rounded-xl corner-continuous bg-white shadow-md outline-2 outline-offset-2 outline-blue-500"
+      } else {
+        "w-[160] h-[64] rounded-xl bg-white"
+      }
+      let grad_cls = if on {
+        "w-[160] h-[32] rounded-lg bg-gradient-to-r from-blue-500 to-purple-500"
+      } else {
+        "w-[160] h-[32] rounded-lg bg-slate-200"
+      }
+      @UiNative.box(class="flex flex-col gap-4 p-4 bg-white", [
+        @UiNative.box(testid="fx-card", class=card_cls, []),
+        @UiNative.box(testid="fx-grad", class=grad_cls, []),
+      ])
+    },
+  )
+  let (surface, root) = @UiAppKit.mount_window(win, comp, (), device_hub=hub)
+  root.relayout()
+  let card_view = surface
+    .view_of(surface.node_by_testid("fx-card").unwrap())
+    .unwrap()
+  let card_layer = card_view.layer().unwrap()
+  assert_true(card_layer.shadow_opacity() > 0.0)
+  assert_true(card_layer.shadow_radius() > 0.0)
+  assert_true(card_layer.with_shadow_path(fn(sp) { sp is Some(_) }))
+  assert_true(!card_layer.masks_to_bounds())
+  match @QuartzCore.k_ca_corner_curve_continuous() {
+    Some(cur) => assert_eq(card_layer.corner_curve(), cur)
+    None => ()
+  }
+  assert_true(card_layer.sublayer_list().length() >= 1)
+
+  let grad_layer = surface
+    .view_of(surface.node_by_testid("fx-grad").unwrap())
+    .unwrap()
+    .layer()
+    .unwrap()
+  assert_true(grad_layer.sublayer_list().length() >= 1)
+
+  root.send(false)
+  root.flush()
+  assert_eq(card_layer.shadow_opacity(), 0.0)
+  assert_eq(card_layer.sublayer_list().length(), 0)
+  assert_eq(grad_layer.sublayer_list().length(), 0)
+
+  root.dispose()
+  surface.close()
+}

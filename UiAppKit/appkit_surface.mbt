@@ -24,6 +24,7 @@ priv struct AppKitNode {
   mut border_box : @AppKit.NSBox?
   mut surface_token : @UiNative.SurfaceToken
   mut corner_radius : Double
+  mut corner_curve : @TailwindTokens.CornerCurve
   mut has_border : Bool
   mut insets : @UiNative.Insets
   mut wrap_mode : @UiNative.WrapMode
@@ -57,6 +58,13 @@ priv struct AppKitNode {
   mut cover_layer : @QuartzCore.CALayer?
   mut border_sides_spec : @TailwindTokens.BorderSides?
   mut border_layers : FixedArray[@QuartzCore.CALayer?]?
+  mut shadows_spec : Array[@TailwindTokens.BoxShadowSpec]
+  mut inset_shadow_layer : @QuartzCore.CALayer?
+  mut outline_spec : @TailwindTokens.OutlineSpec?
+  mut outline_layer : @QuartzCore.CAShapeLayer?
+  mut gradient_spec : @TailwindTokens.GradientSpec?
+  mut gradient_layer : @QuartzCore.CAGradientLayer?
+  mut has_backdrop_blur : Bool
   mut image_intrinsic_w : Double
   mut image_intrinsic_h : Double
   mut parent_id : Int32
@@ -134,6 +142,7 @@ fn make_base_node(
     border_box: None,
     surface_token: None,
     corner_radius: 0.0,
+    corner_curve: Circular,
     has_border: false,
     insets: @UiNative.Insets::zero(),
     wrap_mode: NoWrap,
@@ -167,6 +176,13 @@ fn make_base_node(
     cover_layer: None,
     border_sides_spec: None,
     border_layers: None,
+    shadows_spec: [],
+    inset_shadow_layer: None,
+    outline_spec: None,
+    outline_layer: None,
+    gradient_spec: None,
+    gradient_layer: None,
+    has_backdrop_blur: false,
     image_intrinsic_w: 0.0,
     image_intrinsic_h: 0.0,
     parent_id: -1,
