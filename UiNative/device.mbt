@@ -279,6 +279,11 @@ pub struct DeviceHub {
   priv safe_area_subs : Map[Int32, (Insets) -> Unit]
   priv window_active_subs : Map[Int32, (Bool) -> Unit]
   priv design_system_subs : Map[Int32, (DesignSystemSpec) -> Unit]
+  priv scoped_designs : Map[String, (DesignSystemSpec, Bool?)]
+  priv scoped_design_subs : Map[
+    Int32,
+    (String, DesignSystemSpec, Bool?) -> Unit,
+  ]
   priv back_handlers : Array[(Int32, Bool, () -> Bool)]
 }
 
@@ -303,6 +308,8 @@ pub fn DeviceHub::new(
     safe_area_subs: Map([]),
     window_active_subs: Map([]),
     design_system_subs: Map([]),
+    scoped_designs: Map([]),
+    scoped_design_subs: Map([]),
     back_handlers: [],
   }
 }
@@ -652,6 +659,56 @@ pub fn DeviceHub::set_design_system(
   for cb in snap {
     cb(design)
   }
+}
+
+///|
+/// Read a named subtree theme override (`DesignSystemSpec` and optional forced dark mode).
+pub fn DeviceHub::scoped_design(
+  self : DeviceHub,
+  scope : String,
+) -> (DesignSystemSpec, Bool?)? {
+  self.scoped_designs.get(scope)
+}
+
+///|
+/// Snapshot all registered subtree theme overrides as `(scope, design, dark_opt)`.
+pub fn DeviceHub::scoped_designs_snapshot(
+  self : DeviceHub,
+) -> Array[(String, DesignSystemSpec, Bool?)] {
+  let out : Array[(String, DesignSystemSpec, Bool?)] = []
+  self.scoped_designs.each(fn(scope, entry) {
+    out.push((scope, entry.0, entry.1))
+  })
+  out
+}
+
+///|
+/// Register or update a named subtree `DesignSystemSpec` override and notify listeners.
+pub fn DeviceHub::set_scoped_design(
+  self : DeviceHub,
+  scope : String,
+  design : DesignSystemSpec,
+  dark? : Bool,
+) -> Unit {
+  self.scoped_designs[scope] = (design, dark)
+  let snap : Array[(String, DesignSystemSpec, Bool?) -> Unit] = []
+  for _, cb in self.scoped_design_subs {
+    snap.push(cb)
+  }
+  for cb in snap {
+    cb(scope, design, dark)
+  }
+}
+
+///|
+/// Subscribe to named subtree `DesignSystemSpec` changes on `hub`.
+pub fn DeviceHub::on_scoped_design(
+  self : DeviceHub,
+  cb : (String, DesignSystemSpec, Bool?) -> Unit,
+) -> () -> Unit {
+  let id = @Ui.alloc_id()
+  self.scoped_design_subs[id] = cb
+  () => self.scoped_design_subs.remove(id)
 }
 
 ///|

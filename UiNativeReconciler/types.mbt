@@ -498,6 +498,8 @@ fn decode_native_prop(name : String, val : @Ui.PropValue) -> NativeProp? {
     ("disabled", Bool(b)) => Some(Disabled(b))
     ("testid", Str(s)) => Some(TestId(s))
     ("tooltip", Str(s)) => Some(Tooltip(s))
+    ("theme_scope", Str(s)) => Some(CustomProp("theme_scope", Str(s)))
+    ("data_state", Str(s)) => Some(CustomProp("data_state", Str(s)))
     (k, v) if k.has_prefix("__") => Some(CustomProp(k, v))
     _ => None
   }

@@ -181,6 +181,24 @@ pub fn[Msg, R] with_class(
 }
 
 ///|
+/// Attach or replace a `testid` on any native or UiKit `ViewNode`.
+pub fn[Msg, R] with_testid(
+  node : @Ui.ViewNode[Msg, R],
+  testid : String,
+) -> @Ui.ViewNode[Msg, R] {
+  with_props_and_events(node, [("testid", Str(testid))], [])
+}
+
+///|
+/// Attach or replace `data_state` (`"checked"|"selected"|"open"|"disabled"|"idle"`) on any `ViewNode`.
+pub fn[Msg, R] with_data_state(
+  node : @Ui.ViewNode[Msg, R],
+  state : String,
+) -> @Ui.ViewNode[Msg, R] {
+  with_props_and_events(node, [("data_state", Str(state))], [])
+}
+
+///|
 /// Mark a keyed native `ViewNode` with `keep_alive` so `UiNativeReconciler` parks
 /// its physical widget instead of destroying it when temporarily unmounted.
 pub fn[Msg, R] with_keep_alive(
@@ -232,4 +250,32 @@ pub fn[Msg, R] styled_button(
   tooltip? : String,
 ) -> @Ui.ViewNode[Msg, R] {
   button(title, on_press~, class?, disabled?, key?, testid?, ref_?, tooltip?)
+}
+
+///|
+/// Scoped theme container (`ui:vstack` with `theme_scope = scope`).
+/// Subtree nodes inside this container resolve styles against the scoped
+/// `DesignSystemSpec` (and optional dark-mode override) registered via
+/// `DeviceHub::set_scoped_design` or `MountedNativeRoot::set_scoped_design_system`.
+pub fn[Msg, R] theme_scope(
+  scope : String,
+  class? : String,
+  key? : String,
+  testid? : String,
+  children : ArrayView[@Ui.ViewNode[Msg, R]],
+) -> @Ui.ViewNode[Msg, R] {
+  let b = apply_style_props(
+      apply_identity(
+        @Ui.ViewBuilder::make(VStack.tag()),
+        key,
+        testid,
+        Option::None,
+        Option::None,
+        Option::None,
+      ),
+      class?,
+    )
+    .prop_str("chrome", encode_chrome_mode(Styled))
+    .prop_str("theme_scope", scope)
+  b.children(children)
 }

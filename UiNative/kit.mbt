@@ -1,0 +1,224 @@
+///|
+/// Portable `opraying/ui-kit` component re-exports & styled wrappers layered over
+/// `UiNative` + `DesignSystemSpec`. Use these when building cross-platform
+/// Tailwind-styled UIs (`ChromeMode::Styled`), alongside OS-native controls in
+/// `widgets.mbt` / `UiNativeSystem`.
+
+///|
+pub using @UiKitBehaviors {
+  type PresencePhase,
+  type OpenChangeReason,
+  type OverlayKind,
+}
+
+///|
+pub using @UiKitRecipes {type KitPreset, kit_design_system, part_class}
+
+///|
+pub using @UiKitSpec {type ComponentSpec, type SlotSpec, component_catalog_json}
+
+///|
+pub using @UiKit {
+  type AccordionItem,
+  type MenuItemSpec,
+  type DataTableColumn,
+  type DataTableRow,
+  type TreeViewRow,
+  type SidebarNavSection,
+  badge,
+  card,
+  tabs,
+  callout,
+  skeleton,
+  avatar,
+  kbd,
+  accordion,
+  dialog,
+  sheet,
+  tooltip,
+  select,
+  toast,
+  toast_region,
+  breadcrumb,
+  pagination,
+  empty_state,
+  combobox,
+  command_palette,
+  data_table,
+  tree_view,
+  split_view,
+  sidebar_shell,
+  radio_group,
+  toggle_group,
+  field,
+  textarea,
+  separator,
+}
+
+///|
+/// Styled cross-platform Button (`@UiKit.button` wrapper; avoids collision with OS-native `@UiNative.button`).
+pub fn[Msg, R] kit_button(
+  label : String,
+  design~ : DesignSystemSpec = kit_design_system(Default),
+  variant~ : String = "primary",
+  size~ : String = "md",
+  disabled~ : Bool = false,
+  on_press? : Msg,
+  extra_class~ : String = "",
+  key? : String,
+) -> @Ui.ViewNode[Msg, R] {
+  @UiKit.button(
+    label,
+    design~,
+    variant~,
+    size~,
+    disabled~,
+    on_press?,
+    extra_class~,
+    key?,
+  )
+}
+
+///|
+/// Styled single-line input (`@UiKit.input` wrapper; avoids collision with OS-native `@UiNative.text_field`).
+pub fn[Msg, R] kit_input(
+  value~ : String = "",
+  placeholder~ : String = "",
+  input_type~ : String = "text",
+  design~ : DesignSystemSpec = kit_design_system(Default),
+  disabled~ : Bool = false,
+  on_input? : (String) -> Msg,
+  extra_class~ : String = "",
+  key? : String,
+) -> @Ui.ViewNode[Msg, R] {
+  @UiKit.input(
+    value~,
+    placeholder~,
+    input_type~,
+    design~,
+    disabled~,
+    on_input?,
+    extra_class~,
+    key?,
+  )
+}
+
+///|
+/// Styled Slider (`@UiKit.slider` wrapper; avoids collision with OS-native `@UiNative.slider`).
+pub fn[Msg, R] kit_slider(
+  value~ : Double,
+  min~ : Double = 0.0,
+  max~ : Double = 100.0,
+  step? : Double,
+  design~ : DesignSystemSpec = kit_design_system(Default),
+  disabled~ : Bool = false,
+  label~ : String = "",
+  on_change? : (Double) -> Msg,
+  extra_class~ : String = "",
+  key? : String,
+) -> @Ui.ViewNode[Msg, R] {
+  @UiKit.slider(
+    value~,
+    min~,
+    max~,
+    step?,
+    design~,
+    disabled~,
+    label~,
+    on_change?,
+    extra_class~,
+    key?,
+  )
+}
+
+///|
+/// Styled Progress bar (`@UiKit.progress` wrapper; avoids collision with OS-native `@UiNative.progress`).
+pub fn[Msg, R] kit_progress(
+  value~ : Double = 0.0,
+  indeterminate~ : Bool = false,
+  label~ : String = "",
+  design~ : DesignSystemSpec = kit_design_system(Default),
+  extra_class~ : String = "",
+  key? : String,
+) -> @Ui.ViewNode[Msg, R] {
+  @UiKit.progress(value~, indeterminate~, label~, design~, extra_class~, key?)
+}
+
+///|
+/// Styled Switch toggle (`@UiKit.switch_toggle` wrapper).
+pub fn[Msg, R] kit_switch(
+  checked~ : Bool,
+  design~ : DesignSystemSpec = kit_design_system(Default),
+  disabled~ : Bool = false,
+  label~ : String = "",
+  on_toggle? : Msg,
+  extra_class~ : String = "",
+  key? : String,
+) -> @Ui.ViewNode[Msg, R] {
+  @UiKit.switch_toggle(
+    checked~,
+    design~,
+    disabled~,
+    label~,
+    on_toggle?,
+    extra_class~,
+    key?,
+  )
+}
+
+///|
+/// Styled Checkbox (`@UiKit.checkbox` wrapper).
+pub fn[Msg, R] kit_checkbox(
+  checked~ : Bool,
+  label~ : String,
+  design~ : DesignSystemSpec = kit_design_system(Default),
+  disabled~ : Bool = false,
+  on_toggle? : Msg,
+  extra_class~ : String = "",
+  key? : String,
+) -> @Ui.ViewNode[Msg, R] {
+  @UiKit.checkbox(
+    checked~,
+    label~,
+    design~,
+    disabled~,
+    on_toggle?,
+    extra_class~,
+    key?,
+  )
+}
+
+///|
+/// Styled Popover (`@UiKit.popover` wrapper; avoids collision with OS-native `@UiNative.popover`).
+pub fn[Msg, R] kit_popover(
+  children : ArrayView[@Ui.ViewNode[Msg, R]],
+  open~ : Bool,
+  phase? : PresencePhase,
+  design~ : DesignSystemSpec = kit_design_system(Default),
+  extra_class~ : String = "",
+  key? : String,
+) -> @Ui.ViewNode[Msg, R] {
+  @UiKit.popover(children, open~, phase?, design~, extra_class~, key?)
+}
+
+///|
+/// Styled Menu popup (`@UiKit.menu` wrapper; avoids collision with `@UiNative.menu_button`).
+pub fn[Msg, R] kit_menu(
+  items : ArrayView[MenuItemSpec],
+  open~ : Bool = true,
+  highlighted~ : String = "",
+  design~ : DesignSystemSpec = kit_design_system(Default),
+  on_select? : (String) -> Msg,
+  extra_class~ : String = "",
+  key? : String,
+) -> @Ui.ViewNode[Msg, R] {
+  @UiKit.menu(
+    items,
+    open~,
+    highlighted~,
+    design~,
+    on_select?,
+    extra_class~,
+    key?,
+  )
+}

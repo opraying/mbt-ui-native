@@ -169,6 +169,7 @@ fn resolve_effective_visual_transition(
 ///|
 priv struct StyleState {
   engine : @FabricStyle.StyleEngine
+  scoped_engines : Map[String, (@FabricStyle.StyleEngine, Bool?)]
   transitions : @FabricStyle.TransitionTracker
   mut dark : Bool
   mut window_active : Bool
@@ -192,6 +193,7 @@ fn StyleState::new(
 ) -> StyleState {
   {
     engine: @FabricStyle.StyleEngine::new(design?),
+    scoped_engines: Map([]),
     transitions: @FabricStyle.TransitionTracker::new(),
     dark,
     window_active,
@@ -477,6 +479,16 @@ fn[Node] node_state_mask(
         _ => ()
       }
   }
+  match live.data_state {
+    "checked" => mask = mask | @Tailwind.TW_STATE_CHECKED
+    "selected" | "active" => mask = mask | @Tailwind.TW_STATE_SELECTED
+    "disabled" => mask = mask | @Tailwind.TW_STATE_DISABLED
+    "open" =>
+      mask = mask | @Tailwind.TW_STATE_OPEN | @Tailwind.TW_STATE_EXPANDED
+    "indeterminate" => mask = mask | @Tailwind.TW_STATE_INDETERMINATE
+    "invalid" => mask = mask | @Tailwind.TW_STATE_INVALID
+    _ => ()
+  }
   if !window_active {
     mask = mask | @FabricStyle.STATE_WINDOW_INACTIVE
   }
@@ -548,6 +560,7 @@ fn taffy_geometry_equal(
 fn[Node] resolve_style_subtree(
   host : HostOps[Node],
   style_state : StyleState,
+  active_engine : @FabricStyle.StyleEngine,
   mark_needs_layout : (() -> Unit)?,
   ensure_listener : (LiveNode[Node]) -> Unit,
   nodes : Array[LiveNode[Node]],
@@ -563,6 +576,20 @@ fn[Node] resolve_style_subtree(
     let live = nodes[idx]
     if live.disposed {
       continue
+    }
+    let (node_engine, node_inherited) = match live.theme_scope {
+      Some(scope) =>
+        match style_state.scoped_engines.get(scope) {
+          Some((scoped_eng, dark_opt)) => {
+            let eff_inh = match dark_opt {
+              Some(d) => { ..inherited, dark: d, }
+              None => inherited
+            }
+            (scoped_eng, eff_inh)
+          }
+          None => (active_engine, inherited)
+        }
+      None => (active_engine, inherited)
     }
     let self_styled = !live.class_name.is_empty() ||
       live.chrome_override is Some(_)
@@ -625,10 +652,11 @@ fn[Node] resolve_style_subtree(
         if resolve_style_subtree(
             host,
             style_state,
+            node_engine,
             mark_needs_layout,
             ensure_listener,
             live.children,
-            inherited,
+            node_inherited,
             ancestor_styled,
             focus_within_ids,
           ) {
@@ -652,16 +680,22 @@ fn[Node] resolve_style_subtree(
     } else {
       pos_mask = pos_mask | @Tailwind.TW_POS_EVEN
     }
-    let resolved = style_state.engine.resolve(
+    let data_attrs : Map[String, String]? = if live.data_state.is_empty() {
+      None
+    } else {
+      Some(Map([("state", live.data_state)]))
+    }
+    let resolved = node_engine.resolve(
       class_str=live.class_name,
       base_patch=base_patch_from_legacy_props(live.kind, live.props),
-      inherited~,
+      inherited=node_inherited,
       states=node_state_mask(
         live,
         style_state.window_active,
         focus_within_ids.get(live.id).unwrap_or(false),
       ),
       position=pos_mask,
+      data_attrs?,
       default_chrome=default_chrome_for_kind(live.kind, live.props),
       chrome_override?=live.chrome_override,
       default_row=default_row_for_kind(live.kind, live.props),
@@ -812,6 +846,7 @@ fn[Node] resolve_style_subtree(
       if resolve_style_subtree(
           host,
           style_state,
+          node_engine,
           mark_needs_layout,
           ensure_listener,
           live.children,
@@ -853,8 +888,15 @@ fn[Node] run_style_pass(
   let focus_within_ids : Map[Int32, Bool] = Map([])
   ignore(collect_focus_within(root_children, focus_within_ids))
   resolve_style_subtree(
-    host, style_state, mark_needs_layout, ensure_listener, root_children, base_inherited,
-    false, focus_within_ids,
+    host,
+    style_state,
+    style_state.engine,
+    mark_needs_layout,
+    ensure_listener,
+    root_children,
+    base_inherited,
+    false,
+    focus_within_ids,
   )
 }
 

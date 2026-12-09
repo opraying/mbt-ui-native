@@ -32,6 +32,8 @@ priv struct LiveNode[Node] {
   mut pan_recognizer : @UiNative.PanRecognizer?
   mut class_name : String
   mut chrome_override : @FabricStyle.ChromeMode?
+  mut theme_scope : String?
+  mut data_state : String
   mut hovered : Bool
   mut pressed : Bool
   mut focused : Bool
@@ -143,6 +145,7 @@ fn[Node] flatten_rendered(
         capacity=props.length() + 1,
       )
       let mut has_testid = false
+      let mut has_data_state = false
       let mut keep_alive = false
       let mut has_pad_nums = false
       let mut pad_top = 0.0
@@ -175,6 +178,9 @@ fn[Node] flatten_rendered(
                 if k == "testid" {
                   has_testid = true
                 }
+                if k == "custom:data_state" {
+                  has_data_state = true
+                }
                 decoded_props.push((k, np))
               }
               None =>
@@ -201,11 +207,18 @@ fn[Node] flatten_rendered(
           ),
         )
       }
-      if !has_testid {
+      if !has_testid || !has_data_state {
         for pair in attrs {
-          if pair.0 == "data-testid" && !pair.1.is_empty() {
+          if !has_testid && pair.0 == "data-testid" && !pair.1.is_empty() {
+            has_testid = true
             decoded_props.push(("testid", TestId(pair.1)))
-            break
+          } else if !has_data_state &&
+            pair.0 == "data-state" &&
+            !pair.1.is_empty() {
+            has_data_state = true
+            decoded_props.push(
+              ("custom:data_state", CustomProp("data_state", Str(pair.1))),
+            )
           }
         }
       }
@@ -802,6 +815,11 @@ pub struct MountedNativeRoot[Node, Model, Msg] {
   priv configure_tx_anim_fn : (@UiNative.AnimTransition) -> Unit
   priv has_active_anims_fn : () -> Bool
   priv set_design_system_fn : (@TailwindTokens.DesignSystemSpec) -> Unit
+  priv set_scoped_design_system_fn : (
+    String,
+    @TailwindTokens.DesignSystemSpec,
+    Bool?,
+  ) -> Unit
   priv set_dark_mode_fn : (Bool) -> Unit
   priv set_window_active_fn : (Bool) -> Unit
   priv set_reduce_motion_fn : (Bool) -> Unit
@@ -904,6 +922,17 @@ pub fn[Node, Model, Msg] MountedNativeRoot::set_design_system(
   design : @TailwindTokens.DesignSystemSpec,
 ) -> Unit {
   (self.set_design_system_fn)(design)
+}
+
+///|
+/// Register or update a scoped Fabric `DesignSystemSpec` (and optional forced dark mode) for `@UiNative.theme_scope(scope, ...)` subtrees and restyle immediately.
+pub fn[Node, Model, Msg] MountedNativeRoot::set_scoped_design_system(
+  self : MountedNativeRoot[Node, Model, Msg],
+  scope : String,
+  design : @TailwindTokens.DesignSystemSpec,
+  dark? : Bool,
+) -> Unit {
+  (self.set_scoped_design_system_fn)(scope, design, dark)
 }
 
 ///|
@@ -1202,6 +1231,8 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
     pan_recognizer: None,
     class_name: "",
     chrome_override: None,
+    theme_scope: None,
+    data_state: "",
     hovered: false,
     pressed: false,
     focused: false,
@@ -1589,6 +1620,8 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
         pan_recognizer: None,
         class_name: "",
         chrome_override: None,
+        theme_scope: None,
+        data_state: "",
         hovered: false,
         pressed: false,
         focused: false,
@@ -1741,8 +1774,24 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
           live.chrome_override = Some(m)
           style_state.dirty = true
         }
-        CustomProp(ck, _) =>
-          if ck.has_prefix("__motion") {
+        CustomProp(ck, cv) =>
+          if ck == "theme_scope" {
+            match cv {
+              Str(s) => {
+                live.theme_scope = if s.is_empty() { None } else { Some(s) }
+                style_state.dirty = true
+              }
+              _ => ()
+            }
+          } else if ck == "data_state" {
+            match cv {
+              Str(s) => {
+                live.data_state = s
+                style_state.dirty = true
+              }
+              _ => ()
+            }
+          } else if ck.has_prefix("__motion") {
             style_state.dirty = true
           }
         _ => if is_style_trigger_prop(key) { style_state.dirty = true }
@@ -1800,6 +1849,12 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
         style_state.dirty = true
       } else if key == "chrome" {
         live.chrome_override = None
+        style_state.dirty = true
+      } else if key == "custom:theme_scope" {
+        live.theme_scope = None
+        style_state.dirty = true
+      } else if key == "custom:data_state" {
+        live.data_state = ""
         style_state.dirty = true
       } else if is_style_trigger_prop(key) {
         style_state.dirty = true
@@ -2340,6 +2395,29 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
           restyle_and_commit()
         }),
       )
+      for entry in hub.scoped_designs_snapshot() {
+        let (scope, d, dark_opt) = entry
+        style_state.scoped_engines[scope] = (
+          @FabricStyle.StyleEngine::new(design=d),
+          dark_opt,
+        )
+      }
+      device_unsubs.push(
+        hub.on_scoped_design(fn(scope, d, dark_opt) {
+          match style_state.scoped_engines.get(scope) {
+            Some((eng, _)) => {
+              eng.set_design(d)
+              style_state.scoped_engines[scope] = (eng, dark_opt)
+            }
+            None =>
+              style_state.scoped_engines[scope] = (
+                @FabricStyle.StyleEngine::new(design=d),
+                dark_opt,
+              )
+          }
+          restyle_and_commit()
+        }),
+      )
       device_unsubs.push(
         hub.on_accessibility(fn(acc) {
           if style_state.reduce_motion != acc.reduce_motion {
@@ -2421,6 +2499,20 @@ fn[Node, Props, Model, Msg] mount_root_with_driver(
     has_active_anims_fn: has_active_anims,
     set_design_system_fn: fn(d) {
       style_state.engine.set_design(d)
+      restyle_and_commit()
+    },
+    set_scoped_design_system_fn: fn(scope, d, dark_opt) {
+      match style_state.scoped_engines.get(scope) {
+        Some((eng, _)) => {
+          eng.set_design(d)
+          style_state.scoped_engines[scope] = (eng, dark_opt)
+        }
+        None =>
+          style_state.scoped_engines[scope] = (
+            @FabricStyle.StyleEngine::new(design=d),
+            dark_opt,
+          )
+      }
       restyle_and_commit()
     },
     set_dark_mode_fn: fn(dark) {

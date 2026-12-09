@@ -5,6 +5,10 @@ import {
   "opraying/tailwind/TailwindTokens",
   "opraying/fabric/Fabric",
   "opraying/fabric/FabricStyle",
+  "opraying/ui-kit/UiKit",
+  "opraying/ui-kit/UiKitRecipes",
+  "opraying/ui-kit/UiKitBehaviors",
+  "opraying/ui-kit/UiKitSpec",
   "opraying/motion/MotionCore",
   "opraying/motion/MotionCurve",
 }

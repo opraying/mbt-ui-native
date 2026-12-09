@@ -3,13 +3,20 @@ package "opraying/ui-native/UiNative"
 
 import {
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
   "opraying/fabric/FabricStyle",
   "opraying/reactive/Reactive",
   "opraying/tailwind/TailwindTokens",
+  "opraying/ui-kit/UiKit",
+  "opraying/ui-kit/UiKitBehaviors",
+  "opraying/ui-kit/UiKitRecipes",
+  "opraying/ui-kit/UiKitSpec",
   "opraying/ui/Ui",
 }
 
 // Values
+pub fn[Msg, R] accordion(ArrayView[@UiKit.AccordionItem[Msg, R]], design? : @TailwindTokens.DesignSystemSpec, on_toggle? : (String) -> Msg, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
+
 pub fn[Msg, R] activity_indicator(animating? : Bool, key? : String, testid? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn advance_animations_ms(Double) -> Bool
@@ -24,7 +31,11 @@ pub fn anim_timing(duration_ms? : Double, easing? : Easing, delay_ms? : Double) 
 
 pub fn[Msg, R] announce_accessibility(String, on_done? : (Bool) -> Msg) -> @Ui.IssuedCmd[Msg, R]
 
+pub fn[Msg, R] avatar(String, size? : String, tone? : String, design? : @TailwindTokens.DesignSystemSpec, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
+
 pub fn[Msg, R] back_exit(on_done? : (Bool) -> Msg) -> @Ui.IssuedCmd[Msg, R]
+
+pub fn[Msg, R] badge(String, design? : @TailwindTokens.DesignSystemSpec, tone? : String, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R] bind_anim_style(@Ui.ViewNode[Msg, R], opacity? : () -> Double, translate_x? : () -> Double, translate_y? : () -> Double, scale? : () -> Double, scale_x? : () -> Double, scale_y? : () -> Double) -> @Ui.ViewNode[Msg, R]
 
@@ -62,13 +73,25 @@ pub fn[Msg, R, N] blur(@Ui.ElemRef[N], on_done? : (Bool) -> Msg) -> @Ui.IssuedCm
 
 pub fn[Msg, R] box(class? : String, on_press? : Msg, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String, ArrayView[@Ui.ViewNode[Msg, R]]) -> @Ui.ViewNode[Msg, R]
 
+pub fn[Msg, R] breadcrumb(ArrayView[(String, String)], design? : @TailwindTokens.DesignSystemSpec, on_navigate? : (String) -> Msg, separator_text? : String, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
+
 pub fn[Msg, R] button(String, on_press~ : Msg, symbol? : String, variant? : String, color? : ColorToken, surface? : SurfaceToken, corner_radius? : Double, width? : Double, height? : Double, min_width? : Double, min_height? : Double, grow? : Bool, disabled? : Bool, class? : String, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] callout(ArrayView[@Ui.ViewNode[Msg, R]], title? : String, tone? : String, design? : @TailwindTokens.DesignSystemSpec, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] card(ArrayView[@Ui.ViewNode[Msg, R]], design? : @TailwindTokens.DesignSystemSpec, title? : String, detail? : String, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R] checkbox(String, checked~ : Bool, on_change~ : (Bool) -> Msg, font_size? : Double, color? : ColorToken, disabled? : Bool, class? : String, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R, N] clear_text(@Ui.ElemRef[N], on_done? : (Bool) -> Msg) -> @Ui.IssuedCmd[Msg, R]
 
+pub fn[Msg, R] combobox(ArrayView[(String, String)], query? : String, selected? : String, open? : Bool, placeholder? : String, design? : @TailwindTokens.DesignSystemSpec, on_query? : (String) -> Msg, on_select? : (String) -> Msg, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] command_palette(ArrayView[@UiKit.MenuItemSpec], open~ : Bool, query? : String, highlighted? : String, placeholder? : String, design? : @TailwindTokens.DesignSystemSpec, on_query? : (String) -> Msg, on_select? : (String) -> Msg, on_dismiss? : Msg, key? : String) -> @Ui.ViewNode[Msg, R]
+
 pub fn[Props, Model, Msg, R] component(String, init~ : (@Ui.InitCtx[Props, Model, Msg, R]) -> @Ui.UpdateStep[Model, Msg, R], update~ : (@Ui.UpdateCtx[Props, Model, Msg, R], Msg) -> @Ui.UpdateStep[Model, Msg, R], view~ : (@Ui.ViewCtx[Props], Model) -> @Ui.ViewNode[Msg, R], subscriptions? : (Model, Props) -> Array[@Ui.SubItem[Msg, R]], queries? : ArrayView[@Ui.CompQuery[Props, Model]], shares? : ArrayView[@Ui.SharedBinding[Model, Msg]], props_eq? : (Props, Props) -> Bool, model_codec? : @Ui.Codec[Model]) -> @Ui.UiComp[Props, Model, Msg, R]
+
+pub fn component_catalog_json() -> @json.Json
 
 pub fn compute_virtual_window(ArrayView[Double], scroll_y~ : Double, viewport_h~ : Double, overscan? : Double) -> VirtualWindow
 
@@ -82,6 +105,8 @@ pub fn cupertino_glass_design_system() -> @TailwindTokens.DesignSystemSpec
 
 pub fn[Msg, R] custom_view(String, props? : ArrayView[(String, @Ui.PropValue)], spacing? : Double, padding? : Insets, align? : Align, justify? : Justify, width? : Double, height? : Double, min_width? : Double, max_width? : Double, min_height? : Double, max_height? : Double, grow? : Bool, surface? : SurfaceToken, corner_radius? : Double, border? : Bool, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String, children? : ArrayView[@Ui.ViewNode[Msg, R]]) -> @Ui.ViewNode[Msg, R]
 
+pub fn[Msg, R] data_table(ArrayView[@UiKit.DataTableColumn], ArrayView[@UiKit.DataTableRow], selected_id? : String, design? : @TailwindTokens.DesignSystemSpec, on_sort? : (String) -> Msg, on_select_row? : (String) -> Msg, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
+
 pub fn decode_chrome_mode(String) -> @FabricStyle.ChromeMode?
 
 pub fn decode_grid_tracks(String) -> Array[GridTrack]
@@ -89,6 +114,8 @@ pub fn decode_grid_tracks(String) -> Array[GridTrack]
 pub fn decode_items(String) -> Array[(String, String)]
 
 pub fn default_design_system() -> @TailwindTokens.DesignSystemSpec
+
+pub fn[Msg, R] dialog(ArrayView[@Ui.ViewNode[Msg, R]], open~ : Bool, phase? : @UiKitBehaviors.PresencePhase, title? : String, design? : @TailwindTokens.DesignSystemSpec, on_dismiss? : Msg, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R] dismiss_keyboard(on_done? : (Bool) -> Msg) -> @Ui.IssuedCmd[Msg, R]
 
@@ -106,11 +133,15 @@ pub fn eightbit_design_system() -> @TailwindTokens.DesignSystemSpec
 
 pub fn[Props, Model, Msg, Ev, R] emit_component(String, init~ : (@Ui.EmitInitCtx[Props, Model, Msg, Ev, R]) -> @Ui.EmitStep[Model, Msg, Ev, R], update~ : (@Ui.EmitUpdateCtx[Props, Model, Msg, Ev, R], Msg) -> @Ui.EmitStep[Model, Msg, Ev, R], view~ : (@Ui.ViewCtx[Props], Model) -> @Ui.ViewNode[Msg, R], subscriptions? : (Model, Props) -> Array[@Ui.SubItem[Msg, R]], queries? : ArrayView[@Ui.CompQuery[Props, Model]], shares? : ArrayView[@Ui.SharedBinding[Model, Msg]], props_eq? : (Props, Props) -> Bool, model_codec? : @Ui.Codec[Model]) -> @Ui.UiEmitComp[Props, Model, Msg, Ev, R]
 
+pub fn[Msg, R] empty_state(title~ : String, detail? : String, action? : @Ui.ViewNode[Msg, R], design? : @TailwindTokens.DesignSystemSpec, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
+
 pub fn encode_chrome_mode(@FabricStyle.ChromeMode) -> String
 
 pub fn encode_grid_tracks(ArrayView[GridTrack]) -> String
 
 pub fn encode_items(ArrayView[(String, String)]) -> String
+
+pub fn[Msg, R] field(@Ui.ViewNode[Msg, R], label? : String, hint? : String, error? : String, design? : @TailwindTokens.DesignSystemSpec, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn fluent_mica_design_system() -> @TailwindTokens.DesignSystemSpec
 
@@ -132,7 +163,27 @@ pub fn interpolate(Double, ArrayView[Double], ArrayView[Double], extrapolate? : 
 
 pub fn joyful_tactile_design_system() -> @TailwindTokens.DesignSystemSpec
 
+pub fn[Msg, R] kbd(String, design? : @TailwindTokens.DesignSystemSpec, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
+
 pub fn[Msg, R] keyboard_avoiding_view(keyboard~ : KeyboardState, behavior? : KeyboardAvoidingBehavior, enabled? : Bool, vertical_offset? : Double, spacing? : Double, padding? : Insets, align? : Align, justify? : Justify, grow? : Bool, surface? : SurfaceToken, key? : String, testid? : String, ArrayView[@Ui.ViewNode[Msg, R]]) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] kit_button(String, design? : @TailwindTokens.DesignSystemSpec, variant? : String, size? : String, disabled? : Bool, on_press? : Msg, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] kit_checkbox(checked~ : Bool, label~ : String, design? : @TailwindTokens.DesignSystemSpec, disabled? : Bool, on_toggle? : Msg, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
+
+pub fn kit_design_system(@UiKitRecipes.KitPreset) -> @TailwindTokens.DesignSystemSpec
+
+pub fn[Msg, R] kit_input(value? : String, placeholder? : String, input_type? : String, design? : @TailwindTokens.DesignSystemSpec, disabled? : Bool, on_input? : (String) -> Msg, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] kit_menu(ArrayView[@UiKit.MenuItemSpec], open? : Bool, highlighted? : String, design? : @TailwindTokens.DesignSystemSpec, on_select? : (String) -> Msg, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] kit_popover(ArrayView[@Ui.ViewNode[Msg, R]], open~ : Bool, phase? : @UiKitBehaviors.PresencePhase, design? : @TailwindTokens.DesignSystemSpec, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] kit_progress(value? : Double, indeterminate? : Bool, label? : String, design? : @TailwindTokens.DesignSystemSpec, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] kit_slider(value~ : Double, min? : Double, max? : Double, step? : Double, design? : @TailwindTokens.DesignSystemSpec, disabled? : Bool, label? : String, on_change? : (Double) -> Msg, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] kit_switch(checked~ : Bool, design? : @TailwindTokens.DesignSystemSpec, disabled? : Bool, label? : String, on_toggle? : Msg, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R] label(String, role? : TextRole, font_size? : Double, weight? : FontWeight, color? : ColorToken, surface? : SurfaceToken, padding? : Insets, corner_radius? : Double, align? : Align, justify? : Justify, wrap? : WrapMode, grow? : Bool, flex_grow? : Double, flex_shrink? : Double, width? : Double, min_width? : Double, max_width? : Double, max_height? : Double, titlebar_safe_area? : Bool, class? : String, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
 
@@ -156,11 +207,15 @@ pub fn[Msg, R] on_layout(@Ui.ViewNode[Msg, R], (Double, Double, Double, Double) 
 
 pub fn[Msg, R] open_url(String, on_done? : (Bool) -> Msg) -> @Ui.IssuedCmd[Msg, R]
 
+pub fn[Msg, R] pagination(page~ : Int32, total_pages~ : Int32, design? : @TailwindTokens.DesignSystemSpec, on_page? : (Int32) -> Msg, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
+
 pub fn[Msg, R] pan(@Ui.ViewNode[Msg, R], threshold? : Double, axis? : PanAxis, capture? : Bool, cancelable? : Bool, on_start? : (PanGesture) -> Msg?, on_move? : (PanGesture) -> Msg, on_end? : (PanGesture) -> Msg, on_end_opt? : (PanGesture) -> Msg?, on_cancel? : (PanGesture) -> Msg) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R] paragraph(String, role? : TextRole, font_size? : Double, weight? : FontWeight, color? : ColorToken, selectable? : Bool, align? : Align, justify? : Justify, wrap? : WrapMode, grow? : Bool, flex_grow? : Double, flex_shrink? : Double, width? : Double, min_width? : Double, max_width? : Double, max_height? : Double, titlebar_safe_area? : Bool, class? : String, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn parse_double_wire(StringView) -> Double?
+
+pub fn part_class(@TailwindTokens.DesignSystemSpec, String, extra? : String) -> String
 
 pub fn path_of(ArrayView[String], String) -> String?
 
@@ -169,6 +224,8 @@ pub fn[Msg, R] popover(open~ : Bool, on_toggle~ : Msg, on_dismiss~ : Msg, title?
 pub fn[Msg, R] pressable(on_press~ : Msg, on_press_in? : Msg, on_press_out? : Msg, on_hover? : (Bool) -> Msg, selected? : Bool, disabled? : Bool, pressed_surface? : SurfaceToken, hover_surface? : SurfaceToken, pressed_opacity? : Double, spacing? : Double, padding? : Insets, align? : Align, justify? : Justify, surface? : SurfaceToken, corner_radius? : Double, border? : Bool, width? : Double, height? : Double, min_width? : Double, max_width? : Double, min_height? : Double, max_height? : Double, grow? : Bool, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String, ArrayView[@Ui.ViewNode[Msg, R]]) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R] progress(value? : Double, min? : Double, max? : Double, indeterminate? : Bool, width? : Double, height? : Double, grow? : Bool, class? : String, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] radio_group(ArrayView[(String, String)], value~ : String, design? : @TailwindTokens.DesignSystemSpec, disabled? : Bool, on_change? : (String) -> Msg, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R] refresh_control(refreshing~ : Bool, on_refresh~ : Msg, title? : String, tint? : ColorToken, key? : String, testid? : String) -> @Ui.ViewNode[Msg, R]
 
@@ -186,6 +243,10 @@ pub fn[Msg, R] search_field(value~ : String, on_edit~ : (String) -> Msg, placeho
 
 pub fn[Msg, R] segmented(ArrayView[(String, String)], selected~ : String, on_change~ : (String) -> Msg, disabled? : Bool, width? : Double, height? : Double, grow? : Bool, class? : String, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
 
+pub fn[Msg, R] select(ArrayView[(String, String)], value? : String, placeholder? : String, open? : Bool, highlighted? : String, design? : @TailwindTokens.DesignSystemSpec, disabled? : Bool, on_toggle? : Msg, on_select? : (String) -> Msg, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] separator(vertical? : Bool, design? : @TailwindTokens.DesignSystemSpec, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
+
 pub fn[Msg, R, N] set_selection(@Ui.ElemRef[N], start~ : Int32, end~ : Int32, on_done? : (Bool) -> Msg) -> @Ui.IssuedCmd[Msg, R]
 
 pub fn[Msg, R] set_status_bar_style(StatusBarStyle, on_done? : (Bool) -> Msg) -> @Ui.IssuedCmd[Msg, R]
@@ -196,9 +257,17 @@ pub fn shadcn_design_system() -> @TailwindTokens.DesignSystemSpec
 
 pub fn[Msg, R] share(String, title? : String, url? : String, on_done? : (Bool) -> Msg) -> @Ui.IssuedCmd[Msg, R]
 
+pub fn[Msg, R] sheet(ArrayView[@Ui.ViewNode[Msg, R]], open~ : Bool, side? : String, phase? : @UiKitBehaviors.PresencePhase, design? : @TailwindTokens.DesignSystemSpec, on_dismiss? : Msg, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] sidebar_shell(ArrayView[@UiKit.SidebarNavSection], @Ui.ViewNode[Msg, R], active_id? : String, design? : @TailwindTokens.DesignSystemSpec, on_select? : (String) -> Msg, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] skeleton(variant? : String, design? : @TailwindTokens.DesignSystemSpec, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
+
 pub fn[Msg, R] slider(value~ : Double, on_change~ : (Double) -> Msg, min? : Double, max? : Double, step? : Double, disabled? : Bool, width? : Double, grow? : Bool, class? : String, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R] spacer(grow? : Bool, width? : Double, height? : Double, min_width? : Double, min_height? : Double, key? : String, testid? : String) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] split_view(@Ui.ViewNode[Msg, R], @Ui.ViewNode[Msg, R], design? : @TailwindTokens.DesignSystemSpec, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn spring_settle_ms(stiffness~ : Double, damping~ : Double, mass? : Double) -> Double
 
@@ -216,9 +285,25 @@ pub fn[Msg, R] styled_button(String, on_press~ : Msg, class? : String, disabled?
 
 pub fn[Msg, R] switch(checked~ : Bool, on_change~ : (Bool) -> Msg, title? : String, disabled? : Bool, class? : String, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
 
+pub fn[Msg, R] tabs(ArrayView[(String, String)], active~ : String, design? : @TailwindTokens.DesignSystemSpec, on_select? : (String) -> Msg, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
+
 pub fn take_pending_animation() -> AnimTransition?
 
 pub fn[Msg, R] text_field(value~ : String, on_edit~ : (String) -> Msg, placeholder? : String, on_submit? : (String) -> Msg, on_key_down? : (String) -> Msg?, disabled? : Bool, width? : Double, height? : Double, min_width? : Double, grow? : Bool, class? : String, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] textarea(value? : String, placeholder? : String, design? : @TailwindTokens.DesignSystemSpec, disabled? : Bool, on_input? : (String) -> Msg, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] theme_scope(String, class? : String, key? : String, testid? : String, ArrayView[@Ui.ViewNode[Msg, R]]) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] toast(title~ : String, body? : String, design? : @TailwindTokens.DesignSystemSpec, on_dismiss? : Msg, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] toast_region(ArrayView[@Ui.ViewNode[Msg, R]], placement? : String, design? : @TailwindTokens.DesignSystemSpec, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] toggle_group(ArrayView[(String, String)], active~ : String, design? : @TailwindTokens.DesignSystemSpec, disabled? : Bool, on_toggle? : (String) -> Msg, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] tooltip(String, open? : Bool, design? : @TailwindTokens.DesignSystemSpec, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] tree_view(ArrayView[@UiKit.TreeViewRow], selected_id? : String, design? : @TailwindTokens.DesignSystemSpec, on_toggle? : (String) -> Msg, on_select? : (String) -> Msg, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn vaporwave_pixel_design_system() -> @TailwindTokens.DesignSystemSpec
 
@@ -236,6 +321,8 @@ pub fn[R] with_animation(AnimTransition, () -> R) -> R
 
 pub fn[Msg, R] with_class(@Ui.ViewNode[Msg, R], String) -> @Ui.ViewNode[Msg, R]
 
+pub fn[Msg, R] with_data_state(@Ui.ViewNode[Msg, R], String) -> @Ui.ViewNode[Msg, R]
+
 pub fn[Msg, R] with_keep_alive(@Ui.ViewNode[Msg, R], enabled? : Bool) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R] with_matched_geometry(@Ui.ViewNode[Msg, R], String, transition? : AnimTransition) -> @Ui.ViewNode[Msg, R]
@@ -249,6 +336,8 @@ pub fn[Msg, R] with_presence(@Ui.ViewNode[Msg, R], enter? : PresenceEffect, exit
 pub fn[Msg, R] with_scroll_offset(@Ui.ViewNode[Msg, R], x? : Double, y? : Double) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R] with_sticky(@Ui.ViewNode[Msg, R], sticky? : Bool) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] with_testid(@Ui.ViewNode[Msg, R], String) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R] with_transform(@Ui.ViewNode[Msg, R], translate_x? : Double, translate_y? : Double, scale? : Double, scale_x? : Double, scale_y? : Double) -> @Ui.ViewNode[Msg, R]
 
@@ -359,10 +448,13 @@ pub fn DeviceHub::on_color_scheme(Self, (ColorScheme) -> Unit) -> () -> Unit
 pub fn DeviceHub::on_design_system(Self, (@TailwindTokens.DesignSystemSpec) -> Unit) -> () -> Unit
 pub fn DeviceHub::on_direction(Self, (LayoutDirection) -> Unit) -> () -> Unit
 pub fn DeviceHub::on_safe_area(Self, (Insets) -> Unit) -> () -> Unit
+pub fn DeviceHub::on_scoped_design(Self, (String, @TailwindTokens.DesignSystemSpec, Bool?) -> Unit) -> () -> Unit
 pub fn DeviceHub::on_window_active(Self, (Bool) -> Unit) -> () -> Unit
 pub fn DeviceHub::register_back_handler(Self, () -> Bool, bottom? : Bool) -> () -> Unit
 pub fn DeviceHub::resolve_color(Self, PlatformColor) -> ColorToken
 pub fn[Msg, R] DeviceHub::safe_area_sub(Self, (Insets) -> Msg, key? : String) -> @Ui.SubItem[Msg, R]
+pub fn DeviceHub::scoped_design(Self, String) -> (@TailwindTokens.DesignSystemSpec, Bool?)?
+pub fn DeviceHub::scoped_designs_snapshot(Self) -> Array[(String, @TailwindTokens.DesignSystemSpec, Bool?)]
 pub fn DeviceHub::set_accessibility(Self, AccessibilityState) -> Unit
 pub fn DeviceHub::set_app_state(Self, AppLifecycleState) -> Unit
 pub fn DeviceHub::set_color_scheme(Self, ColorScheme) -> Unit
@@ -371,6 +463,7 @@ pub fn DeviceHub::set_dimensions(Self, WindowDimensions) -> Unit
 pub fn DeviceHub::set_keyboard(Self, KeyboardState) -> Unit
 pub fn DeviceHub::set_layout_direction(Self, LayoutDirection) -> Unit
 pub fn DeviceHub::set_safe_area(Self, Insets) -> Unit
+pub fn DeviceHub::set_scoped_design(Self, String, @TailwindTokens.DesignSystemSpec, dark? : Bool) -> Unit
 pub fn DeviceHub::set_status_bar_style(Self, StatusBarStyle) -> Unit
 pub fn DeviceHub::set_window_active(Self, Bool) -> Unit
 pub fn DeviceHub::state(Self) -> DeviceState
@@ -810,19 +903,41 @@ pub fn WrapMode::to_token(Self) -> String
 pub impl Show for WrapMode
 
 // Type aliases
+pub using @UiKit {type AccordionItem}
+
 pub using @FabricStyle {type ChromeMode}
+
+pub using @UiKitSpec {type ComponentSpec}
 
 pub using @FabricStyle {type ControlSize}
 
+pub using @UiKit {type DataTableColumn}
+
+pub using @UiKit {type DataTableRow}
+
 pub using @TailwindTokens {type DesignSystemSpec}
+
+pub using @UiKitRecipes {type KitPreset}
+
+pub using @UiKit {type MenuItemSpec}
 
 pub using @FabricStyle {type NodeVisuals}
 
+pub using @UiKitBehaviors {type OpenChangeReason}
+
+pub using @UiKitBehaviors {type OverlayKind}
+
 pub using @FabricStyle {type PatchVal}
+
+pub using @UiKitBehaviors {type PresencePhase}
 
 pub using @FabricStyle {type PropOverride}
 
 pub using @TailwindTokens {type RgbaColor}
+
+pub using @UiKit {type SidebarNavSection}
+
+pub using @UiKitSpec {type SlotSpec}
 
 pub using @FabricStyle {type StylePatch}
 
@@ -843,6 +958,8 @@ pub using @FabricStyle {type TextVisuals}
 pub using @TailwindTokens {type ThemeShape}
 
 pub using @FabricStyle {type Transform2D}
+
+pub using @UiKit {type TreeViewRow}
 
 pub using @FabricStyle {type ViewVisuals}
 
