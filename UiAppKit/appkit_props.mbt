@@ -7,6 +7,7 @@ fn refresh_text_style(node : AppKitNode) -> Unit {
     Some(resolve_font(node.text_role, node.font_size, node.font_weight)),
   )
   tf.set_text_color(Some(resolve_color(node.color)))
+  sync_label_text(node)
   if (node.kind == Label || node.kind == Paragraph) &&
     (node.last_frame.w > 0.0 || node.last_frame.h > 0.0) {
     layout_text_child(node, node.last_frame.w, node.last_frame.h)
@@ -210,35 +211,16 @@ fn AppKitSurface::set_prop_on_node(
     }
     Align(a) =>
       match node.field {
-        Some(tf) if node.kind == Label || node.kind == Paragraph =>
+        Some(tf) if node.kind == Label || node.kind == Paragraph => {
           tf.as_nscontrol().set_alignment(resolve_text_alignment(a))
+          sync_label_text(node)
+        }
         _ => ()
       }
     Wrap(w) => {
       node.wrap_mode = w
       if node.kind == Label {
-        match node.field {
-          Some(tf) =>
-            match w {
-              Wrap => {
-                tf.set_maximum_number_of_lines(0L)
-                tf
-                .as_nscontrol()
-                .set_line_break_mode(
-                  @AppKit.NSLineBreakMode::by_word_wrapping(),
-                )
-              }
-              NoWrap => {
-                tf.set_maximum_number_of_lines(1L)
-                tf
-                .as_nscontrol()
-                .set_line_break_mode(
-                  @AppKit.NSLineBreakMode::by_truncating_tail(),
-                )
-              }
-            }
-          None => ()
-        }
+        sync_label_text(node)
         if node.last_frame.w > 0.0 || node.last_frame.h > 0.0 {
           layout_text_child(node, node.last_frame.w, node.last_frame.h)
         }
@@ -375,14 +357,25 @@ fn AppKitSurface::set_prop_on_node(
       }
     Text(txt) =>
       match node.field {
-        Some(tf) =>
-          if tf.text() != txt {
+        Some(tf) => {
+          let is_label = node.kind == Label || node.kind == Paragraph
+          let current = if is_label && node.text_transform != 0 {
+            node.raw_text
+          } else {
+            tf.text()
+          }
+          if is_label {
+            node.raw_text = txt
+          }
+          if current != txt {
             tf.set_text(txt)
+            sync_label_text(node)
             if (node.kind == Label || node.kind == Paragraph) &&
               (node.last_frame.w > 0.0 || node.last_frame.h > 0.0) {
               layout_text_child(node, node.last_frame.w, node.last_frame.h)
             }
           }
+        }
         None => ()
       }
     Title(t) =>
@@ -522,16 +515,21 @@ fn AppKitSurface::set_prop_on_node(
         None => ()
       }
     Placeholder(ph) =>
-      match node.field {
-        Some(tf) =>
-          tf.set_placeholder_string(
-            if ph.is_empty() {
-              None
-            } else {
-              Some(@Foundation.NSString::of(ph))
-            },
-          )
-        None => ()
+      if node.kind == TextField || node.kind == SearchField {
+        node.placeholder_text = ph
+        sync_field_placeholder(node)
+      } else {
+        match node.field {
+          Some(tf) =>
+            tf.set_placeholder_string(
+              if ph.is_empty() {
+                None
+              } else {
+                Some(@Foundation.NSString::of(ph))
+              },
+            )
+          None => ()
+        }
       }
     Symbol(sym) => {
       match node.image_view {

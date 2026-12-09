@@ -60,6 +60,7 @@ priv struct AppKitNode {
   mut border_layers : FixedArray[@QuartzCore.CALayer?]?
   mut shadows_spec : Array[@TailwindTokens.BoxShadowSpec]
   mut inset_shadow_layer : @QuartzCore.CALayer?
+  mut outer_shadow_layer : @QuartzCore.CALayer?
   mut outline_spec : @TailwindTokens.OutlineSpec?
   mut outline_layer : @QuartzCore.CAShapeLayer?
   mut gradient_spec : @TailwindTokens.GradientSpec?
@@ -79,6 +80,19 @@ priv struct AppKitNode {
   mut tracked_states : UInt32
   mut hover_sub : @Objc2Runtime.Subscription?
   mut visuals_applied : Bool
+  /// CSS typography resolved from `FabricStyle.TextVisuals` (`0.0` / `0` = unset).
+  mut text_line_height : Double
+  mut text_letter_spacing : Double
+  mut text_max_lines : Int32
+  mut text_decoration : Int32
+  /// CSS `text-transform`: `0` none, `1` uppercase, `2` lowercase, `3` capitalize.
+  mut text_transform : Int32
+  /// Untransformed label text (what the app set); the field shows the transformed copy.
+  mut raw_text : String
+  /// Line-box height actually applied by `sync_label_text` (`0.0` = natural font metrics).
+  mut text_eff_line_height : Double
+  mut placeholder_text : String
+  mut placeholder_color : @TailwindTokens.RgbaColor?
 }
 
 ///|
@@ -178,6 +192,7 @@ fn make_base_node(
     border_layers: None,
     shadows_spec: [],
     inset_shadow_layer: None,
+    outer_shadow_layer: None,
     outline_spec: None,
     outline_layer: None,
     gradient_spec: None,
@@ -197,6 +212,15 @@ fn make_base_node(
     tracked_states: 0U,
     hover_sub: None,
     visuals_applied: false,
+    text_line_height: 0.0,
+    text_letter_spacing: 0.0,
+    text_max_lines: 0,
+    text_decoration: 0,
+    text_transform: 0,
+    raw_text: "",
+    text_eff_line_height: 0.0,
+    placeholder_text: "",
+    placeholder_color: None,
   }
 }
 

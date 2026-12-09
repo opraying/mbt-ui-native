@@ -1513,9 +1513,20 @@ test "AppKitSurface renders shadow, cornerCurve continuous, outline, and linear 
     .view_of(surface.node_by_testid("fx-card").unwrap())
     .unwrap()
   let card_layer = card_view.layer().unwrap()
-  assert_true(card_layer.shadow_opacity() > 0.0)
-  assert_true(card_layer.shadow_radius() > 0.0)
-  assert_true(card_layer.with_shadow_path(fn(sp) { sp is Some(_) }))
+  // CSS box-shadow layers are composited as sublayers of a masked host (one per
+  // `BoxShadowSpec`; `shadow-md` = 2 layers), never as the layer's own native shadow.
+  assert_eq(card_layer.shadow_opacity(), 0.0)
+  let mut shadow_layers = 0
+  for host in card_layer.sublayer_list() {
+    for sl in host.sublayer_list() {
+      if sl.shadow_opacity() > 0.0 &&
+        sl.shadow_radius() > 0.0 &&
+        sl.with_shadow_path(fn(sp) { sp is Some(_) }) {
+        shadow_layers += 1
+      }
+    }
+  }
+  assert_eq(shadow_layers, 2)
   assert_true(!card_layer.masks_to_bounds())
   match @QuartzCore.k_ca_corner_curve_continuous() {
     Some(cur) => assert_eq(card_layer.corner_curve(), cur)

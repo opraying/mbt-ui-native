@@ -26,6 +26,12 @@ pub fn AppKitSurface::host_ops(
     measure_leaf=fn(id, avail_w, avail_h) {
       self.measure_leaf(id, avail_w, avail_h)
     },
+    leaf_baseline=fn(id) {
+      match self.nodes.get(id) {
+        Some(node) => appkit_label_first_baseline(node)
+        None => None
+      }
+    },
     set_frame=fn(id, x, y, w, h) { self.set_frame(id, x, y, w, h) },
     set_scroll_content_size=fn(id, doc_w, doc_h) {
       self.set_scroll_content_size(id, doc_w, doc_h)
@@ -567,4 +573,53 @@ pub fn AppKitSurface::capture_window_png(
     return false
   }
   png_data.write_to_file(path, atomically=true)
+}
+
+///|
+/// Capture the window exactly as WindowServer composites it (masks, per-layer
+/// shadows, backdrop blur / vibrancy, filters) into a Retina PNG at `path`.
+///
+/// `capture_window_png` renders through `-[CALayer renderInContext:]`, which skips
+/// layer masks, content-less shadow layers and backdrop materials; use this variant
+/// for visual-fidelity QA. A process may always read back its own windows, so no
+/// Screen-Recording (TCC) permission is involved. The window must be on screen.
+/// Returns `false` when `CGWindowListCreateImage` is unavailable on the running OS.
+#warnings("-deprecated")
+pub fn AppKitSurface::capture_window_composited_png(
+  self : AppKitSurface,
+  path : String,
+) -> Bool {
+  if !@CoreGraphics.cg_window_list_create_image_available() {
+    return false
+  }
+  let wid = self.window.window_number()
+  if wid <= 0L {
+    return false
+  }
+  self.window.display_if_needed()
+  @QuartzCore.CATransaction::flush()
+  // `CGRectNull`: capture the window's own bounds.
+  let inf = 1.0 / 0.0
+  let null_rect = @CoreFoundation.CGRect::new(inf, inf, 0.0, 0.0)
+  let img = @CoreGraphics.cg_window_list_create_image(
+    null_rect,
+    @CoreGraphics.CGWindowListOption::including_window(),
+    wid.to_int().reinterpret_as_uint(),
+    @CoreGraphics.CGWindowImageOption::bounds_ignore_framing() |
+    @CoreGraphics.CGWindowImageOption::best_resolution(),
+  ) catch {
+    _ => None
+  }
+  guard img is Some(cg) else { return false }
+  cg.with_raw(fn(raw) {
+    let rep = @AppKit.NSBitmapImageRep::new_with_cg_image(raw)
+    match
+      rep.representation_using_type(
+        @AppKit.NSBitmapImageFileType::png(),
+        properties=@Foundation.NSDictionary::new(),
+      ) {
+      Some(png_data) => png_data.write_to_file(path, atomically=true)
+      None => false
+    }
+  })
 }

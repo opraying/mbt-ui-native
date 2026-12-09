@@ -65,8 +65,16 @@ fn apply_appkit_corner_curve(
   layer : @QuartzCore.CALayer,
   curve : @TailwindTokens.CornerCurve,
 ) -> Unit {
+  // A continuous (squircle) corner needs ~1.528x its radius of straight edge on each
+  // side. Pills and near-pills (`rounded-full`, large radii on short boxes) cannot
+  // provide that and CoreAnimation flattens them into a lozenge, so they stay
+  // circular — exactly the capsule CSS draws.
+  let b = layer.bounds()
+  let short_side = b.size.width.min(b.size.height)
+  let fits_continuous = short_side <= 0.0 ||
+    layer.corner_radius() * 3.056 <= short_side
   let curve_name = match curve {
-    Continuous => @QuartzCore.k_ca_corner_curve_continuous()
+    Continuous if fits_continuous => @QuartzCore.k_ca_corner_curve_continuous()
     _ => @QuartzCore.k_ca_corner_curve_circular()
   }
   match curve_name {
@@ -245,6 +253,13 @@ fn clear_appkit_inset_shadow(node : AppKitNode) -> Unit {
     }
     None => ()
   }
+  match node.outer_shadow_layer {
+    Some(l) => {
+      l.remove_from_superlayer()
+      node.outer_shadow_layer = None
+    }
+    None => ()
+  }
 }
 
 ///|
@@ -266,137 +281,6 @@ fn clear_appkit_gradient(node : AppKitNode) -> Unit {
       node.gradient_layer = None
     }
     None => ()
-  }
-}
-
-///|
-fn select_primary_outer_shadow(
-  shadows : Array[@TailwindTokens.BoxShadowSpec],
-) -> @TailwindTokens.BoxShadowSpec? {
-  let mut best : @TailwindTokens.BoxShadowSpec? = None
-  let mut best_score = -1.0
-  for s in shadows {
-    if !s.inset && s.is_visible() {
-      let alpha = (s.color & 0xFFU).to_double() / 255.0
-      let score = alpha *
-        (1.0 + s.dx.abs() + s.dy.abs() + s.blur * 0.25 + s.spread.abs())
-      if score > best_score {
-        best_score = score
-        best = Some(s)
-      }
-    }
-  }
-  best
-}
-
-///|
-fn select_primary_inset_shadow(
-  shadows : Array[@TailwindTokens.BoxShadowSpec],
-) -> @TailwindTokens.BoxShadowSpec? {
-  for s in shadows {
-    if s.inset && s.is_visible() && s.dy.abs() > 0.0 {
-      return Some(s)
-    }
-  }
-  None
-}
-
-///|
-fn sync_appkit_shadows(node : AppKitNode) -> Unit {
-  if node.kind == Spacer {
-    return
-  }
-  let target = surface_target_view(node)
-  let (fw, fh) = node_layout_size(node)
-  let eff_rad = clamp_appkit_corner_radius(node.corner_radius, fw, fh)
-  match target.ensure_layer() {
-    Some(layer) =>
-      @QuartzCore.CATransaction::without_actions(fn() {
-        match select_primary_outer_shadow(node.shadows_spec) {
-          Some(s) if fw > 0.0 && fh > 0.0 => {
-            let c = @TailwindTokens.RgbaColor::from_u32(s.color)
-            let alpha = c.a().to_double() / 255.0
-            let offset_y = -s.dy
-            layer.set_shadow(
-              r=c.r().to_double() / 255.0,
-              g=c.g().to_double() / 255.0,
-              b=c.b().to_double() / 255.0,
-              a=1.0,
-              opacity=alpha,
-              offset_x=s.dx,
-              offset_y~,
-              radius=(s.blur * 0.5).max(0.0),
-            )
-            let exp_w = (fw + s.spread * 2.0).max(0.0)
-            let exp_h = (fh + s.spread * 2.0).max(0.0)
-            let path_r = clamp_appkit_corner_radius(
-              (eff_rad + s.spread).max(0.0),
-              exp_w,
-              exp_h,
-            )
-            let rect = @CoreFoundation.CGRect::new(
-              -s.spread,
-              -s.spread,
-              exp_w,
-              exp_h,
-            )
-            match
-              @CoreGraphics.cg_path_with_rounded_rect(rect, path_r, path_r) {
-              Some(p) =>
-                p.with_raw(fn(raw_p) { layer.set_shadow_path(Some(raw_p)) })
-              None => layer.set_shadow_path(None)
-            }
-          }
-          _ => {
-            layer.set_shadow_opacity(0.0)
-            layer.set_shadow_path(None)
-          }
-        }
-        match select_primary_inset_shadow(node.shadows_spec) {
-          Some(ins) if fw > 2.0 && fh > 2.0 => {
-            let hl = match node.inset_shadow_layer {
-              Some(existing) => {
-                if existing.superlayer() != Some(layer) {
-                  layer.add_sublayer(existing)
-                }
-                existing
-              }
-              None => {
-                let l = @QuartzCore.CALayer::layer()
-                l.set_z_position(0.5)
-                layer.add_sublayer(l)
-                node.inset_shadow_layer = Some(l)
-                l
-              }
-            }
-            let bar_h = ins.dy.abs().min(2.0).max(1.0)
-            let inset_x = eff_rad.min(fw * 0.25)
-            let bar_w = (fw - inset_x * 2.0).max(0.0)
-            let flipped = target.is_flipped()
-            let bar_y = if ins.dy > 0.0 {
-              if flipped {
-                0.0
-              } else {
-                (fh - bar_h).max(0.0)
-              }
-            } else if flipped {
-              (fh - bar_h).max(0.0)
-            } else {
-              0.0
-            }
-            let c = @TailwindTokens.RgbaColor::from_u32(ins.color)
-            hl.set_frame_rect(inset_x, bar_y, bar_w, bar_h)
-            hl.set_background_rgba(
-              c.r().to_double() / 255.0,
-              c.g().to_double() / 255.0,
-              c.b().to_double() / 255.0,
-              c.a().to_double() / 255.0,
-            )
-          }
-          _ => clear_appkit_inset_shadow(node)
-        }
-      })
-    None => clear_appkit_inset_shadow(node)
   }
 }
 
@@ -785,11 +669,11 @@ fn AppKitSurface::resolve_cached_font(
       if self.font_cache.length() >= 256 {
         self.font_cache.clear()
       }
-      let resolved = @AppKit.NSFont::resolve_styled(
-        size=font_sz,
-        weight=appkit_weight_from_css(weight),
-        family?,
-        italic~,
+      let resolved = appkit_resolve_font_stack(
+        font_sz,
+        appkit_weight_from_css(weight),
+        family,
+        italic,
       )
       self.font_cache[key] = resolved
       resolved
@@ -1064,6 +948,34 @@ fn AppKitSurface::apply_visuals_on_node(
         (node.last_frame.w > 0.0 || node.last_frame.h > 0.0) {
         layout_text_child(node, node.last_frame.w, node.last_frame.h)
       }
+      if node.kind == Label || node.kind == Paragraph {
+        let text_dirty = font_dirty ||
+          !(patch.text_color is Keep) ||
+          !(patch.text_align is Keep) ||
+          !(patch.line_height is Keep) ||
+          !(patch.letter_spacing is Keep) ||
+          !(patch.max_lines is Keep) ||
+          !(patch.text_decoration is Keep) ||
+          !(patch.text_transform is Keep)
+        if text_dirty {
+          node.text_transform = visuals.text.text_transform
+          node.text_line_height = visuals.text.line_height
+          node.text_letter_spacing = visuals.text.letter_spacing
+          node.text_max_lines = visuals.text.max_lines
+          node.text_decoration = visuals.text.text_decoration
+          sync_label_text(node)
+          if node.last_frame.w > 0.0 || node.last_frame.h > 0.0 {
+            layout_text_child(node, node.last_frame.w, node.last_frame.h)
+          }
+        }
+      } else if node.kind == TextField || node.kind == SearchField {
+        if font_dirty ||
+          !(patch.text_color is Keep) ||
+          !(patch.placeholder_color is Keep) {
+          node.placeholder_color = visuals.text.placeholder_color
+          sync_field_placeholder(node)
+        }
+      }
     }
     System(_) => {
       if full {
@@ -1088,6 +1000,22 @@ fn AppKitSurface::apply_visuals_on_node(
         node.outline_spec = None
         node.gradient_spec = None
         node.has_backdrop_blur = false
+        if node.text_line_height != 0.0 ||
+          node.text_letter_spacing != 0.0 ||
+          node.text_max_lines != 0 ||
+          node.text_transform != 0 ||
+          node.text_decoration != 0 {
+          node.text_transform = 0
+          node.text_line_height = 0.0
+          node.text_letter_spacing = 0.0
+          node.text_max_lines = 0
+          node.text_decoration = 0
+          sync_label_text(node)
+        }
+        if node.placeholder_color is Some(_) {
+          node.placeholder_color = None
+          sync_field_placeholder(node)
+        }
         clear_appkit_border_layers(node)
         clear_appkit_inset_shadow(node)
         clear_appkit_outline(node)

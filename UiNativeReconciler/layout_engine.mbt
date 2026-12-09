@@ -897,7 +897,7 @@ fn[Node] measure_live_node(
       @Taffy.LayoutOutput::new(
         width=clamp_axis(w, min_w, max_w),
         height=clamp_axis(h, min_h, max_h),
-      )
+      ).with_first_baseline((host.leaf_baseline)(live.node))
     }
   }
 }

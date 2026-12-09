@@ -41,25 +41,42 @@ fn layout_text_child(node : AppKitNode, w : Double, h : Double) -> Unit {
       .as_nsview()
       .set_frame(@CoreFoundation.CGRect::new(pad.left, y_off, inner_w, text_h))
     }
-  } else if node.kind == Label && node.wrap_mode != Wrap {
+  } else if appkit_label_single_line(node) {
+    // Outset by the cell's own text padding so glyphs start at the CSS content edge.
+    let cp = appkit_text_cell_pad
     tf.set_preferred_max_layout_width(0.0)
-    let fit = tf
-      .as_nscontrol()
-      .size_that_fits(@CoreFoundation.CGSize::new(inner_w.max(1.0), 10000.0))
-    let text_h = if inner_h > 0.0 {
-      fit.height.ceil().min(inner_h)
+    let fit_h = if node.text_eff_line_height > 0.0 {
+      node.text_eff_line_height
     } else {
-      0.0
+      tf
+      .as_nscontrol()
+      .size_that_fits(@CoreFoundation.CGSize::new(10000.0, 10000.0)).height.ceil()
     }
+    let text_h = if inner_h > 0.0 { fit_h.min(inner_h) } else { 0.0 }
     let y_off = pad.top + ((inner_h - text_h) / 2.0).max(0.0)
     tf
     .as_nsview()
-    .set_frame(@CoreFoundation.CGRect::new(pad.left, y_off, inner_w, text_h))
+    .set_frame(
+      @CoreFoundation.CGRect::new(
+        pad.left - cp,
+        y_off,
+        inner_w + cp * 2.0,
+        text_h,
+      ),
+    )
   } else {
-    tf.set_preferred_max_layout_width(inner_w.max(1.0))
+    let cp = appkit_text_cell_pad
+    tf.set_preferred_max_layout_width((inner_w + cp * 2.0).max(1.0))
     tf
     .as_nsview()
-    .set_frame(@CoreFoundation.CGRect::new(pad.left, pad.top, inner_w, inner_h))
+    .set_frame(
+      @CoreFoundation.CGRect::new(
+        pad.left - cp,
+        pad.top,
+        inner_w + cp * 2.0,
+        inner_h,
+      ),
+    )
   }
 }
 

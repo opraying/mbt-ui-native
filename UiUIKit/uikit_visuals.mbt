@@ -378,6 +378,21 @@ fn UIKitSurface::resolve_cached_font(
       if self.font_cache.length() >= 256 {
         self.font_cache.clear()
       }
+      // A normalized stack ("Noto Sans, Roboto, sans") ends in the generic token;
+      // UIKit resolves that token until per-family stack walking lands here.
+      let family : String? = match family {
+        Some(stack) if stack.contains(",") => {
+          let mut last = ""
+          for part in stack.split(",") {
+            let name = part.trim().to_owned()
+            if name != "" {
+              last = name
+            }
+          }
+          Some(last)
+        }
+        other => other
+      }
       match
         @UIKit.UIFont::resolve_styled(
           size=font_sz,

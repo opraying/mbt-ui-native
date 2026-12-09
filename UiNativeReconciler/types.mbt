@@ -803,6 +803,9 @@ pub struct HostOps[Node] {
   viewport_size : () -> (Double, Double, Double)
   titlebar_safe_insets : () -> @UiNative.Insets
   measure_leaf : (Node, Double?, Double?) -> (Double, Double)
+  /// First text baseline of a measured leaf, as an offset from the top of its
+  /// border box (CSS `align-items: baseline`). `None` = synthesize from the box.
+  leaf_baseline : (Node) -> Double?
   set_frame : (Node, Double, Double, Double, Double) -> Unit
   set_scroll_content_size : (Node, Double, Double) -> Unit
   set_scroll_offset : (Node, Double, Double) -> Unit
@@ -834,6 +837,7 @@ pub fn[Node] HostOps::make(
   viewport_size? : () -> (Double, Double, Double),
   titlebar_safe_insets? : () -> @UiNative.Insets,
   measure_leaf? : (Node, Double?, Double?) -> (Double, Double),
+  leaf_baseline? : (Node) -> Double?,
   set_frame? : (Node, Double, Double, Double, Double) -> Unit,
   set_scroll_content_size? : (Node, Double, Double) -> Unit,
   set_scroll_offset? : (Node, Double, Double) -> Unit,
@@ -864,6 +868,7 @@ pub fn[Node] HostOps::make(
       @UiNative.Insets::zero()
     }),
     measure_leaf: measure_leaf.unwrap_or(fn(_node, _w, _h) { (0.0, 0.0) }),
+    leaf_baseline: leaf_baseline.unwrap_or(fn(_node) { None }),
     set_frame: set_frame.unwrap_or(fn(_node, _x, _y, _w, _h) { () }),
     set_scroll_content_size: set_scroll_content_size.unwrap_or(fn(
       _node,

@@ -14,6 +14,9 @@ pub fn make_vibrant_window(
   min_height~ : Double = 480.0,
   chromeless~ : Bool = true,
 ) -> @AppKit.NSWindow {
+  if !font_smoothing_configured.val {
+    set_text_font_smoothing(false)
+  }
   let screen_sz = match @AppKit.NSScreen::main_screen() {
     Some(sc) => sc.visible_frame().size
     None => @CoreFoundation.CGSize::new(1440.0, 900.0)
@@ -301,3 +304,42 @@ pub fn[Props, Model, Msg] mount_window(
   )
   (surface, root)
 }
+
+///|
+/// Match CSS `-webkit-font-smoothing: antialiased` (the Tailwind preflight /
+/// design-system default on the Web): plain grayscale antialiasing without
+/// CoreText's stem-darkening "font smoothing" pass, which renders every weight
+/// visibly heavier than the browser does.
+///
+/// Sets `AppleFontSmoothing = 0` in the process' volatile argument domain (nothing
+/// is persisted; an explicit `-AppleFontSmoothing N` launch argument wins). Must
+/// run before the first text is drawn; `make_vibrant_window` calls it for you.
+/// Pass `enabled=true` before creating a window to keep AppKit's default look.
+pub fn set_text_font_smoothing(enabled : Bool) -> Unit {
+  font_smoothing_configured.val = true
+  if enabled {
+    return
+  }
+  // CoreText reads the flag through CFPreferences, which consults the volatile
+  // argument domain (same as launching with `-AppleFontSmoothing 0`) but not
+  // NSUserDefaults' registration domain.
+  let defaults = @Foundation.NSUserDefaults::standard_user_defaults()
+  let args = @Foundation.NSMutableDictionary::new_with_dictionary(
+    defaults.volatile_domain_for_name("NSArgumentDomain").as_nsdictionary(),
+  )
+  let key = @Foundation.NSString::of("AppleFontSmoothing").as_nsobject()
+  if args.as_nsdictionary().object_for_key(key) is Some(_) {
+    return
+  }
+  args.set_object_for_key(
+    @Foundation.NSNumber::number_with_integer(0L).as_nsobject(),
+    key,
+  )
+  defaults.set_volatile_domain(
+    args.as_nsdictionary(),
+    for_name="NSArgumentDomain",
+  )
+}
+
+///|
+let font_smoothing_configured : Ref[Bool] = Ref(false)

@@ -52,25 +52,12 @@ fn measure_leaf_node(
     Label | Paragraph =>
       match node.field {
         Some(tf) => {
-          let is_wrapping = node.kind == Paragraph || node.wrap_mode == Wrap
           let inner_avail_w = match avail_w {
-            Some(v) => (v - pad_w).max(1.0)
-            None => 10000.0
+            Some(v) => Some((v - pad_w).max(1.0))
+            None => None
           }
-          if is_wrapping {
-            tf.set_preferred_max_layout_width(
-              match avail_w {
-                Some(_) => inner_avail_w
-                None => 0.0
-              },
-            )
-          } else {
-            tf.set_preferred_max_layout_width(0.0)
-          }
-          let sz = tf
-            .as_nscontrol()
-            .size_that_fits(@CoreFoundation.CGSize::new(inner_avail_w, 10000.0))
-          (sz.width.ceil() + pad_w, sz.height.ceil() + pad_h)
+          let (tw, th) = measure_label_text(node, tf, inner_avail_w)
+          (tw + pad_w, th + pad_h)
         }
         None => (pad_w, pad_h)
       }
