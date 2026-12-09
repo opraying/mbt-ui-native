@@ -411,7 +411,7 @@ cmd_demo_android() {
   local ndk_target_dir="${REPO_ROOT}/_build/android-ndk"
   local so_out="${ndk_target_dir}/libmbt_notebook.${abi}.so"
   local apk_out="${ndk_target_dir}/notebook-debug.apk"
-  local jni_env_script="${JNI_ANDROID_ENV:-/Users/kee/Workspace/ai-stack/android-debug-research/scripts/env-android.sh}"
+  local jni_env_script="${JNI_ANDROID_ENV:-}"
   if [[ -f "${jni_env_script}" ]]; then
     # shellcheck disable=SC1090
     source "${jni_env_script}"
@@ -568,7 +568,7 @@ cmd_verify_isolation() {
   echo "==> [verify-isolation] checking upstream dependency repos"
   local dirty=0
   for dep in mbt-ui mbt-reactive mbt-reconciler mbt-taffy mbt-objc2 mbt-linux mbt-jni mbt-win32 mbt-js; do
-    local d="/Users/kee/Workspace/github/${dep}"
+    local d="${REPO_ROOT}/../${dep}"
     [[ ! -d "${d}/.git" ]] && continue
     local st
     st="$(git -C "${d}" status --short)"
@@ -581,8 +581,8 @@ cmd_verify_isolation() {
   if [[ "${dirty}" -ne 0 ]]; then
     exit 1
   fi
-  echo "==> [verify-isolation] sibling /Users/kee/Workspace/github/mbt-* summary"
-  for d in /Users/kee/Workspace/github/mbt-*; do
+  echo "==> [verify-isolation] sibling mbt-* summary"
+  for d in "${REPO_ROOT}/.."/mbt-*; do
     [[ "${d}" == "${REPO_ROOT}" ]] && continue
     [[ ! -d "${d}/.git" ]] && continue
     local cnt

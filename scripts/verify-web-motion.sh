@@ -12,7 +12,7 @@ SC_DIR="${OUT_ROOT}/web-showcase"
 NB_DIR="${OUT_ROOT}/web-notebook"
 VIDEO_DIR="${OUT_ROOT}/web-videos"
 
-PW_DIR="${PLAYWRIGHT_CORE_DIR:-/Users/kee/Workspace/github/mbt-playwright/node_modules/playwright-core}"
+PW_DIR="${PLAYWRIGHT_CORE_DIR:-${REPO_ROOT}/../mbt-playwright/node_modules/playwright-core}"
 if [[ ! -d "${PW_DIR}" ]]; then
   echo "[verify-web-motion] FAIL: playwright-core not found at ${PW_DIR}" >&2
   exit 1
