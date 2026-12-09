@@ -6,6 +6,8 @@ import {
   "opraying/jni/AndroidApp",
   "opraying/jni/AndroidView",
   "opraying/reactive/Reactive",
+  "opraying/ui-host/HostAndroid",
+  "opraying/ui-host/UiHostCore",
   "opraying/ui-native/UiNative",
   "opraying/ui-native/UiNativeReconciler",
   "opraying/ui/Ui",
@@ -16,7 +18,7 @@ pub fn border_argb(dark? : Bool) -> Int32
 
 pub fn clamp_double(Double, Double, Double) -> Double
 
-pub fn color_argb(@UiNative.ColorToken, dark? : Bool) -> Int32
+pub fn color_argb(@UiHostCore.ColorToken, dark? : Bool) -> Int32
 
 pub fn dp_to_px(Double, Double) -> Int32
 
@@ -44,7 +46,7 @@ pub fn sanitize_density(Double) -> Double
 
 pub fn sf_symbol_to_glyph(StringView) -> String
 
-pub fn surface_argb(@UiNative.SurfaceToken, dark? : Bool) -> Int32
+pub fn surface_argb(@UiHostCore.SurfaceToken, dark? : Bool) -> Int32
 
 // Errors
 
@@ -65,9 +67,10 @@ pub fn AndroidSurface::node_by_testid(Self, String) -> Int32?
 pub fn AndroidSurface::on_pause(Self) -> Unit
 pub fn AndroidSurface::on_resume(Self) -> Unit
 pub fn AndroidSurface::on_stop(Self) -> Unit
+pub fn AndroidSurface::raw(Self) -> @HostAndroid.AndroidSurface
 pub fn AndroidSurface::register_view(Self, @AndroidView.View) -> Int32
 pub fn AndroidSurface::root_id(Self) -> Int32
-pub fn AndroidSurface::set_motion_ops(Self, @UiNativeReconciler.MotionOps[Int32]?) -> Unit
+pub fn AndroidSurface::set_motion_ops(Self, @UiHostCore.HostMotionOps[Int32]?) -> Unit
 pub fn AndroidSurface::set_share_handler(Self, ((String) -> Bool)?) -> Unit
 pub fn AndroidSurface::view_of(Self, Int32) -> @AndroidView.View?
 

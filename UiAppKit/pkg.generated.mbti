@@ -2,21 +2,22 @@
 package "opraying/ui-native/UiAppKit"
 
 import {
-  "moonbitlang/core/debug",
   "moonbitlang/core/json",
   "opraying/objc2/AppKit",
   "opraying/objc2/Objc2Runtime",
   "opraying/reactive/Reactive",
   "opraying/taffy/Taffy",
+  "opraying/ui-host/HostAppKit",
+  "opraying/ui-host/UiHostCore",
   "opraying/ui-native/UiNative",
   "opraying/ui-native/UiNativeReconciler",
   "opraying/ui/Ui",
 }
 
 // Values
-pub fn configure_window_chrome(@AppKit.NSWindow, WindowChromeOptions) -> Unit
+pub fn configure_window_chrome(@AppKit.NSWindow, @HostAppKit.WindowChromeOptions) -> Unit
 
-pub fn make_vibrant_window(title~ : String, width? : Double, height? : Double, min_width? : Double, min_height? : Double, chromeless? : Bool, fit_screen? : Bool, material? : @AppKit.NSVisualEffectMaterial, chrome? : WindowChromeOptions) -> @AppKit.NSWindow
+pub fn make_vibrant_window(title~ : String, width? : Double, height? : Double, min_width? : Double, min_height? : Double, chromeless? : Bool, fit_screen? : Bool, material? : @AppKit.NSVisualEffectMaterial, chrome? : @HostAppKit.WindowChromeOptions) -> @AppKit.NSWindow
 
 pub fn[Props, Model, Msg] mount_window(@AppKit.NSWindow, @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, device_hub? : @UiNative.DeviceHub, setup? : (AppKitSurface) -> Unit) -> (AppKitSurface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg])
 
@@ -41,7 +42,7 @@ pub fn AppKitSurface::close(Self) -> Unit
 pub fn AppKitSurface::create_custom_view(Self, name? : String) -> (Int32, @AppKit.NSView)
 pub fn AppKitSurface::define_view(Self, String, @UiNativeReconciler.CustomViewSpec[Int32]) -> Unit
 pub fn AppKitSurface::dismiss_testid(Self, String) -> Bool
-pub fn AppKitSurface::dispatch_event(Self, Int32, @UiNativeReconciler.NativeEvent) -> Unit
+pub fn AppKitSurface::dispatch_event(Self, Int32, @UiHostCore.HostEvent) -> Unit
 pub fn AppKitSurface::edit_testid(Self, String, String) -> Bool
 pub fn AppKitSurface::frame_by_testid(Self, String) -> @Taffy.Rect?
 pub fn AppKitSurface::host_ops(Self) -> @UiNativeReconciler.HostOps[Int32]
@@ -53,12 +54,13 @@ pub fn AppKitSurface::last_shared(Self) -> String
 pub fn AppKitSurface::new(@AppKit.NSWindow) -> Self
 pub fn AppKitSurface::node_by_testid(Self, String) -> Int32?
 pub fn AppKitSurface::press_key_testid(Self, String, String) -> Bool
+pub fn AppKitSurface::raw(Self) -> @HostAppKit.AppKitSurface
 pub fn AppKitSurface::register_view(Self, @AppKit.NSView) -> Int32
 pub fn AppKitSurface::root_nsview(Self) -> @AppKit.NSView
 pub fn AppKitSurface::scroll_testid(Self, String, Double, Double) -> Bool
 pub fn AppKitSurface::select_testid(Self, String, String) -> Bool
 pub fn AppKitSurface::set_appearance(Self, Bool?) -> Unit
-pub fn AppKitSurface::set_motion_ops(Self, @UiNativeReconciler.MotionOps[Int32]?) -> Unit
+pub fn AppKitSurface::set_motion_ops(Self, @UiHostCore.HostMotionOps[Int32]?) -> Unit
 pub fn AppKitSurface::set_num_testid(Self, String, Double) -> Bool
 pub fn AppKitSurface::set_share_handler(Self, ((String) -> Bool)?) -> Unit
 pub fn AppKitSurface::snapshot_json(Self) -> @json.Json
@@ -70,33 +72,11 @@ pub fn AppKitSurface::vibrate_count(Self) -> Int32
 pub fn AppKitSurface::view_of(Self, Int32) -> @AppKit.NSView?
 pub fn AppKitSurface::window(Self) -> @AppKit.NSWindow
 
-pub(all) struct WindowChromeOptions {
-  titlebar_style : WindowTitlebarStyle?
-  transparent_window : Bool?
-  material : @AppKit.NSVisualEffectMaterial?
-  toolbar_style : @AppKit.NSWindowToolbarStyle?
-  titlebar_separator_style : @AppKit.NSTitlebarSeparatorStyle?
-  window_level : WindowLevel?
-  exclude_from_capture : Bool?
-  traffic_light_offset : (Double, Double)?
-  movable_by_window_background : Bool?
-}
-pub fn WindowChromeOptions::default() -> Self
-
-#derive(Eq, @debug.Debug)
-pub(all) enum WindowLevel {
-  Normal
-  Floating
-  Status
-}
-
-#derive(Eq, @debug.Debug)
-pub(all) enum WindowTitlebarStyle {
-  Default
-  Hidden
-  Transparent
-}
-
 // Type aliases
+pub using @HostAppKit {type WindowChromeOptions}
+
+pub using @HostAppKit {type WindowLevel}
+
+pub using @HostAppKit {type WindowTitlebarStyle}
 
 // Traits

@@ -172,7 +172,7 @@ test "AnimTransition and PresenceEffect wire codecs round-trip" {
   assert_eq(@UiNative.AnimTransition::decode(t2.encode()), Some(t2))
   assert_eq(
     @UiNative.AnimTransition::decode(@UiNative.anim_immediate().encode()),
-    Some(@UiNative.Immediate),
+    Some(Immediate),
   )
   for
     fx in [

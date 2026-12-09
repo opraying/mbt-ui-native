@@ -59,7 +59,7 @@ fn parse_scroll_pair(raw : String) -> (Double, Double)? {
   if parts.length() != 2 {
     return Option::None
   }
-  match (parse_double_view(parts[0]), parse_double_view(parts[1])) {
+  match (parse_double_wire(parts[0]), parse_double_wire(parts[1])) {
     (Some(x), Some(y)) => Some((x, y))
     _ => Option::None
   }
@@ -206,7 +206,7 @@ pub fn[Msg, R] vstack(
   let mut b = apply_style_props(
     apply_identity(
       apply_layout(
-        @Ui.ViewBuilder::make(VStack.tag()),
+        @Ui.ViewBuilder::make(NativeKind::VStack.tag()),
         padding?,
         spacing?,
         grow?,
@@ -275,7 +275,7 @@ pub fn[Msg, R] hstack(
   let mut b = apply_style_props(
     apply_identity(
       apply_layout(
-        @Ui.ViewBuilder::make(HStack.tag()),
+        @Ui.ViewBuilder::make(NativeKind::HStack.tag()),
         padding?,
         spacing?,
         grow?,
@@ -341,7 +341,7 @@ pub fn[Msg, R] zstack(
   let b = apply_style_props(
     apply_identity(
       apply_layout(
-        @Ui.ViewBuilder::make(ZStack.tag()),
+        @Ui.ViewBuilder::make(NativeKind::ZStack.tag()),
         padding?,
         grow?,
         flex_grow?,
@@ -401,7 +401,7 @@ pub fn[Msg, R] grid(
   tooltip? : String,
   children : ArrayView[@Ui.ViewNode[Msg, R]],
 ) -> @Ui.ViewNode[Msg, R] {
-  let mut b = @Ui.ViewBuilder::make(Grid.tag()).prop_str(
+  let mut b = @Ui.ViewBuilder::make(NativeKind::Grid.tag()).prop_str(
     "grid_columns",
     encode_grid_tracks(columns),
   )
@@ -482,7 +482,7 @@ pub fn[Msg, R] scroll(
   let mut b = apply_style_props(
     apply_identity(
       apply_layout(
-        @Ui.ViewBuilder::make(Scroll.tag()),
+        @Ui.ViewBuilder::make(NativeKind::Scroll.tag()),
         padding?,
         spacing?,
         grow?,
@@ -540,7 +540,7 @@ pub fn[Msg, R] spacer(
 ) -> @Ui.ViewNode[Msg, R] {
   let b = apply_identity(
     apply_layout(
-      @Ui.ViewBuilder::make(Spacer.tag()),
+      @Ui.ViewBuilder::make(NativeKind::Spacer.tag()),
       grow~,
       width?,
       height?,
@@ -564,7 +564,7 @@ pub fn[Msg, R] divider(
   testid? : String,
 ) -> @Ui.ViewNode[Msg, R] {
   let b = apply_identity(
-    @Ui.ViewBuilder::make(Divider.tag())
+    @Ui.ViewBuilder::make(NativeKind::Divider.tag())
     .attr("role", "separator")
     .prop_bool("vertical", vertical),
     key,
@@ -657,7 +657,9 @@ pub fn[Msg, R] label(
   ref_? : @Ui.ElemRef[Unit],
   tooltip? : String,
 ) -> @Ui.ViewNode[Msg, R] {
-  let mut b = @Ui.ViewBuilder::make(Label.tag()).prop_str("text", text)
+  let mut b = @Ui.ViewBuilder::make(NativeKind::Label.tag()).prop_str(
+    "text", text,
+  )
   match role {
     Some(r) => b = b.prop_str("text_role", r.to_token())
     Option::None => ()
@@ -730,7 +732,9 @@ pub fn[Msg, R] paragraph(
   ref_? : @Ui.ElemRef[Unit],
   tooltip? : String,
 ) -> @Ui.ViewNode[Msg, R] {
-  let mut b = @Ui.ViewBuilder::make(Paragraph.tag()).prop_str("text", text)
+  let mut b = @Ui.ViewBuilder::make(NativeKind::Paragraph.tag()).prop_str(
+    "text", text,
+  )
   match role {
     Some(r) => b = b.prop_str("text_role", r.to_token())
     Option::None => ()
@@ -780,274 +784,14 @@ pub fn[Msg, R] paragraph(
 
 ///|
 /// Styled span run inside `@UiNative.rich_text`.
-#derive(Eq, Debug)
-pub(all) struct TextRun {
-  text : String
-  class : String
-}
-
-///|
-/// Construct a `TextRun` with optional Tailwind classes overriding the parent
-/// `rich_text` paragraph style (for example `"font-mono text-xs text-foreground"`).
-pub fn text_run(text : String, class~ : String = "") -> TextRun {
-  { text, class, }
-}
-
-///|
-/// Resolved per-run visual styling transmitted from `UiNativeReconciler` to native
-/// backends (`AppKit`) via `CustomProp("__rich_resolved", Str(...))`.
-#derive(Eq, Debug)
-pub(all) struct ResolvedRichRun {
-  text : String
-  font_size : Double
-  font_weight : Int32
-  italic : Bool
-  font_family : String
-  fg_r : Int32
-  fg_g : Int32
-  fg_b : Int32
-  fg_a : Int32
-  bg_r : Int32
-  bg_g : Int32
-  bg_b : Int32
-  bg_a : Int32
-  decoration : Int32
-  letter_spacing : Double
-  text_transform : Int32
-}
-
-///|
-fn write_lp_str(buf : StringBuilder, s : String) -> Unit {
-  buf.write_string(s.length().to_string())
-  buf.write_char(':')
-  buf.write_string(s)
-}
-
-///|
-fn read_lp_int(raw : String, start : Int32, delim : Int32) -> (Int32, Int32)? {
-  let len = raw.length()
-  let mut i = start
-  let mut sign = 1
-  if i < len && raw.unsafe_get(i) == 45 {
-    sign = -1
-    i += 1
-  }
-  let mut val = 0
-  let mut digits = 0
-  while i < len {
-    let cu = raw.unsafe_get(i).to_int()
-    if cu >= 48 && cu <= 57 {
-      val = val * 10 + (cu - 48)
-      digits += 1
-      i += 1
-    } else if cu == delim && digits > 0 {
-      return Some((sign * val, i + 1))
-    } else {
-      return None
-    }
-  }
-  None
-}
-
-///|
-fn read_lp_str(raw : String, start : Int32) -> (String, Int32)? {
-  match read_lp_int(raw, start, 58) {
-    Some((n, pos)) if n >= 0 && pos + n <= raw.length() => {
-      let buf = StringBuilder()
-      let mut i = pos
-      let end = pos + n
-      while i < end {
-        let cu = raw.unsafe_get(i)
-        if cu >= 0xD800 && cu <= 0xDBFF && i + 1 < end {
-          let lo = raw.unsafe_get(i + 1)
-          if lo >= 0xDC00 && lo <= 0xDFFF {
-            let full = 0x10000 +
-              ((cu.to_int() - 0xD800) << 10) +
-              (lo.to_int() - 0xDC00)
-            buf.write_char(full.unsafe_to_char())
-            i += 2
-            continue
-          }
-        }
-        buf.write_char(cu.to_int().unsafe_to_char())
-        i += 1
-      }
-      Some((buf.to_string(), end))
-    }
-    _ => None
-  }
-}
-
-///|
-fn read_lp_token(
-  raw : String,
-  start : Int32,
-  delim : Int32,
-) -> (String, Int32)? {
-  let len = raw.length()
-  let mut i = start
-  let buf = StringBuilder()
-  while i < len {
-    let cu = raw.unsafe_get(i).to_int()
-    if cu == delim {
-      return Some((buf.to_string(), i + 1))
-    }
-    buf.write_char(cu.unsafe_to_char())
-    i += 1
-  }
-  None
-}
-
-///|
-/// Losslessly encode `TextRun` array using length-prefixed UTF-16 code-unit tokens.
-pub fn encode_rich_runs(runs : ArrayView[TextRun]) -> String {
-  let buf = StringBuilder()
-  buf.write_string(runs.length().to_string())
-  buf.write_char('\n')
-  for r in runs {
-    write_lp_str(buf, r.text)
-    write_lp_str(buf, r.class)
-  }
-  buf.to_string()
-}
-
-///|
-/// Decode length-prefixed `TextRun` payload emitted by `encode_rich_runs`.
-pub fn decode_rich_runs(raw : String) -> Array[TextRun] {
-  match read_lp_int(raw, 0, 10) {
-    Some((count, pos0)) if count >= 0 => {
-      let mut pos = pos0
-      let out : Array[TextRun] = []
-      for _ in 0..<count {
-        match read_lp_str(raw, pos) {
-          Some((text, p1)) =>
-            match read_lp_str(raw, p1) {
-              Some((cls, p2)) => {
-                out.push({ text, class: cls, })
-                pos = p2
-              }
-              None => return []
-            }
-          None => return []
-        }
-      }
-      if pos == raw.length() {
-        out
-      } else {
-        []
-      }
-    }
-    _ => []
-  }
-}
-
-///|
-/// Encode resolved `ResolvedRichRun` array for native host consumption.
-pub fn encode_resolved_rich_runs(runs : ArrayView[ResolvedRichRun]) -> String {
-  let buf = StringBuilder()
-  buf.write_string(runs.length().to_string())
-  buf.write_char('\n')
-  for r in runs {
-    buf.write_string(r.font_size.to_string())
-    buf.write_char(',')
-    buf.write_string(r.font_weight.to_string())
-    buf.write_char(',')
-    buf.write_char(if r.italic { '1' } else { '0' })
-    buf.write_char(',')
-    buf.write_string(r.fg_r.to_string())
-    buf.write_char(',')
-    buf.write_string(r.fg_g.to_string())
-    buf.write_char(',')
-    buf.write_string(r.fg_b.to_string())
-    buf.write_char(',')
-    buf.write_string(r.fg_a.to_string())
-    buf.write_char(',')
-    buf.write_string(r.bg_r.to_string())
-    buf.write_char(',')
-    buf.write_string(r.bg_g.to_string())
-    buf.write_char(',')
-    buf.write_string(r.bg_b.to_string())
-    buf.write_char(',')
-    buf.write_string(r.bg_a.to_string())
-    buf.write_char(',')
-    buf.write_string(r.decoration.to_string())
-    buf.write_char(',')
-    buf.write_string(r.letter_spacing.to_string())
-    buf.write_char(',')
-    buf.write_string(r.text_transform.to_string())
-    buf.write_char('|')
-    write_lp_str(buf, r.font_family)
-    write_lp_str(buf, r.text)
-  }
-  buf.to_string()
-}
-
-///|
-/// Decode resolved `ResolvedRichRun` payload emitted by `encode_resolved_rich_runs`.
-pub fn decode_resolved_rich_runs(raw : String) -> Array[ResolvedRichRun] {
-  match read_lp_int(raw, 0, 10) {
-    Some((count, pos0)) if count >= 0 => {
-      let mut pos = pos0
-      let out : Array[ResolvedRichRun] = []
-      for _ in 0..<count {
-        guard read_lp_token(raw, pos, 44) is Some((fs_s, p1)) else { return [] }
-        guard parse_double_wire(fs_s[:]) is Some(font_size) else { return [] }
-        guard read_lp_int(raw, p1, 44) is Some((font_weight, p2)) else {
-          return []
-        }
-        guard read_lp_int(raw, p2, 44) is Some((it_i, p3)) else { return [] }
-        guard read_lp_int(raw, p3, 44) is Some((fg_r, p4)) else { return [] }
-        guard read_lp_int(raw, p4, 44) is Some((fg_g, p5)) else { return [] }
-        guard read_lp_int(raw, p5, 44) is Some((fg_b, p6)) else { return [] }
-        guard read_lp_int(raw, p6, 44) is Some((fg_a, p7)) else { return [] }
-        guard read_lp_int(raw, p7, 44) is Some((bg_r, p8)) else { return [] }
-        guard read_lp_int(raw, p8, 44) is Some((bg_g, p9)) else { return [] }
-        guard read_lp_int(raw, p9, 44) is Some((bg_b, p10)) else { return [] }
-        guard read_lp_int(raw, p10, 44) is Some((bg_a, p11)) else { return [] }
-        guard read_lp_int(raw, p11, 44) is Some((decoration, p12)) else {
-          return []
-        }
-        guard read_lp_token(raw, p12, 44) is Some((ls_s, p13)) else {
-          return []
-        }
-        guard parse_double_wire(ls_s[:]) is Some(letter_spacing) else {
-          return []
-        }
-        guard read_lp_int(raw, p13, 124) is Some((text_transform, p14)) else {
-          return []
-        }
-        guard read_lp_str(raw, p14) is Some((font_family, p15)) else {
-          return []
-        }
-        guard read_lp_str(raw, p15) is Some((text, p16)) else { return [] }
-        out.push({
-          text,
-          font_size,
-          font_weight,
-          italic: it_i != 0,
-          font_family,
-          fg_r,
-          fg_g,
-          fg_b,
-          fg_a,
-          bg_r,
-          bg_g,
-          bg_b,
-          bg_a,
-          decoration,
-          letter_spacing,
-          text_transform,
-        })
-        pos = p16
-      }
-      if pos == raw.length() {
-        out
-      } else {
-        []
-      }
-    }
-    _ => []
-  }
+pub using @UiHostCore {
+  type TextRun,
+  type ResolvedRichRun,
+  text_run,
+  encode_rich_runs,
+  decode_rich_runs,
+  encode_resolved_rich_runs,
+  decode_resolved_rich_runs,
 }
 
 ///|
@@ -1077,7 +821,7 @@ pub fn[Msg, R] rich_text(
     plain.write_string(r.text)
   }
   let plain_text = plain.to_string()
-  let mut b = @Ui.ViewBuilder::make(Paragraph.tag())
+  let mut b = @Ui.ViewBuilder::make(NativeKind::Paragraph.tag())
     .prop_str("text", plain_text)
     .prop_str("__rich_runs", encode_rich_runs(runs))
   match selectable {
@@ -1122,7 +866,7 @@ pub fn[Msg, R] icon(
   ref_? : @Ui.ElemRef[Unit],
   tooltip? : String,
 ) -> @Ui.ViewNode[Msg, R] {
-  let mut b = @Ui.ViewBuilder::make(Icon.tag())
+  let mut b = @Ui.ViewBuilder::make(NativeKind::Icon.tag())
     .attr("role", "img")
     .attr("aria-label", symbol)
     .prop_str("symbol", symbol)
@@ -1167,7 +911,7 @@ pub fn[Msg, R] button(
   ref_? : @Ui.ElemRef[Unit],
   tooltip? : String,
 ) -> @Ui.ViewNode[Msg, R] {
-  let mut b = @Ui.ViewBuilder::make(Button.tag())
+  let mut b = @Ui.ViewBuilder::make(NativeKind::Button.tag())
     .attr("role", "button")
     .attr("aria-label", title)
     .prop_str("title", title)
@@ -1239,7 +983,7 @@ pub fn[Msg, R] row_button(
   tooltip? : String,
   children : ArrayView[@Ui.ViewNode[Msg, R]],
 ) -> @Ui.ViewNode[Msg, R] {
-  let mut b = @Ui.ViewBuilder::make(RowButton.tag())
+  let mut b = @Ui.ViewBuilder::make(NativeKind::RowButton.tag())
     .attr("role", "button")
     .on_click(on_press)
   match selected {
@@ -1304,7 +1048,7 @@ pub fn[Msg, R] checkbox(
   ref_? : @Ui.ElemRef[Unit],
   tooltip? : String,
 ) -> @Ui.ViewNode[Msg, R] {
-  let mut b = @Ui.ViewBuilder::make(Checkbox.tag())
+  let mut b = @Ui.ViewBuilder::make(NativeKind::Checkbox.tag())
     .attr("role", "checkbox")
     .attr("aria-label", title)
     .attr("aria-checked", if checked { "true" } else { "false" })
@@ -1339,7 +1083,7 @@ pub fn[Msg, R] switch(
   ref_? : @Ui.ElemRef[Unit],
   tooltip? : String,
 ) -> @Ui.ViewNode[Msg, R] {
-  let mut b = @Ui.ViewBuilder::make(Switch.tag())
+  let mut b = @Ui.ViewBuilder::make(NativeKind::Switch.tag())
     .attr("role", "switch")
     .attr("aria-checked", if checked { "true" } else { "false" })
     .prop_bool("checked", checked)
@@ -1377,7 +1121,7 @@ pub fn[Msg, R] segmented(
   let b = apply_style_props(
     apply_identity(
       apply_layout(
-        @Ui.ViewBuilder::make(Segmented.tag())
+        @Ui.ViewBuilder::make(NativeKind::Segmented.tag())
         .attr("role", "radiogroup")
         .prop_str("items", encode_items(items))
         .prop_str("selected", selected)
@@ -1419,7 +1163,7 @@ pub fn[Msg, R] menu_button(
   ref_? : @Ui.ElemRef[Unit],
   tooltip? : String,
 ) -> @Ui.ViewNode[Msg, R] {
-  let mut b = @Ui.ViewBuilder::make(MenuButton.tag())
+  let mut b = @Ui.ViewBuilder::make(NativeKind::MenuButton.tag())
     .attr("role", "button")
     .attr("aria-label", title)
     .prop_str("title", title)
@@ -1470,7 +1214,7 @@ pub fn[Msg, R] search_field(
   ref_? : @Ui.ElemRef[Unit],
   tooltip? : String,
 ) -> @Ui.ViewNode[Msg, R] {
-  let mut b = @Ui.ViewBuilder::make(SearchField.tag())
+  let mut b = @Ui.ViewBuilder::make(NativeKind::SearchField.tag())
     .attr("role", "searchbox")
     .prop_str("value", value)
     .on_input(on_edit)
@@ -1520,7 +1264,7 @@ pub fn[Msg, R] text_field(
   ref_? : @Ui.ElemRef[Unit],
   tooltip? : String,
 ) -> @Ui.ViewNode[Msg, R] {
-  let mut b = @Ui.ViewBuilder::make(TextField.tag())
+  let mut b = @Ui.ViewBuilder::make(NativeKind::TextField.tag())
     .attr("role", "textbox")
     .prop_str("value", value)
     .on_input(on_edit)
@@ -1572,13 +1316,13 @@ pub fn[Msg, R] slider(
   ref_? : @Ui.ElemRef[Unit],
   tooltip? : String,
 ) -> @Ui.ViewNode[Msg, R] {
-  let mut b = @Ui.ViewBuilder::make(Slider.tag())
+  let mut b = @Ui.ViewBuilder::make(NativeKind::Slider.tag())
     .attr("role", "slider")
     .prop_num("num_value", value)
     .prop_num("min", min)
     .prop_num("max", max)
     .on_with("change", fn(p) {
-      match parse_double_view(p.value()) {
+      match parse_double_wire(p.value()[:]) {
         Some(v) => Some(on_change(v))
         Option::None => Option::None
       }
@@ -1617,7 +1361,7 @@ pub fn[Msg, R] progress(
   ref_? : @Ui.ElemRef[Unit],
   tooltip? : String,
 ) -> @Ui.ViewNode[Msg, R] {
-  let mut b = @Ui.ViewBuilder::make(Progress.tag())
+  let mut b = @Ui.ViewBuilder::make(NativeKind::Progress.tag())
     .attr("role", "progressbar")
     .prop_num("min", min)
     .prop_num("max", max)

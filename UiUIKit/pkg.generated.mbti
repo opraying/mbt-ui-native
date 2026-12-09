@@ -6,15 +6,17 @@ import {
   "opraying/objc2/UIKit",
   "opraying/reactive/Reactive",
   "opraying/taffy/Taffy",
+  "opraying/ui-host/HostUIKit",
+  "opraying/ui-host/UiHostCore",
   "opraying/ui-native/UiNative",
   "opraying/ui-native/UiNativeReconciler",
   "opraying/ui/Ui",
 }
 
 // Values
-pub fn font_weight_raw(@UiNative.FontWeight) -> Double
+pub fn font_weight_raw(@UiHostCore.FontWeight) -> Double
 
-pub fn insets_from_ui_edge_insets(@UIKit.UIEdgeInsets) -> @UiNative.Insets
+pub fn insets_from_ui_edge_insets(@UIKit.UIEdgeInsets) -> @UiHostCore.Insets
 
 pub fn is_uikit_available() -> Bool
 
@@ -22,9 +24,9 @@ pub fn make_uikit_window(width? : Double, height? : Double) -> @UIKit.UIWindow
 
 pub fn[Props, Model, Msg] mount_window(@UIKit.UIWindow, @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, device_hub? : @UiNative.DeviceHub, setup? : (UIKitSurface) -> Unit) -> (UIKitSurface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg])
 
-pub fn resolve_color_rgba(@UiNative.ColorToken, dark? : Bool) -> (Double, Double, Double, Double)
+pub fn resolve_color_rgba(@UiHostCore.ColorToken, dark? : Bool) -> (Double, Double, Double, Double)
 
-pub fn resolve_surface_rgba(@UiNative.SurfaceToken, dark? : Bool) -> (Double, Double, Double, Double)?
+pub fn resolve_surface_rgba(@UiHostCore.SurfaceToken, dark? : Bool) -> (Double, Double, Double, Double)?
 
 pub fn snap_slider_value(Double, Double, Double, Double) -> Double
 
@@ -48,11 +50,12 @@ pub fn UIKitSurface::last_shared(Self) -> String
 pub fn UIKitSurface::new(@UIKit.UIWindow) -> Self
 pub fn UIKitSurface::node_by_testid(Self, String) -> Int32?
 pub fn UIKitSurface::press_key_testid(Self, String, String) -> Bool
+pub fn UIKitSurface::raw(Self) -> @HostUIKit.UIKitSurface
 pub fn UIKitSurface::register_view(Self, @UIKit.UIView) -> Int32
 pub fn UIKitSurface::scroll_testid(Self, String, Double, Double) -> Bool
 pub fn UIKitSurface::select_testid(Self, String, String) -> Bool
 pub fn UIKitSurface::set_appearance(Self, Bool?) -> Unit
-pub fn UIKitSurface::set_motion_ops(Self, @UiNativeReconciler.MotionOps[Int32]?) -> Unit
+pub fn UIKitSurface::set_motion_ops(Self, @UiHostCore.HostMotionOps[Int32]?) -> Unit
 pub fn UIKitSurface::set_num_testid(Self, String, Double) -> Bool
 pub fn UIKitSurface::set_share_handler(Self, ((String) -> Bool)?) -> Unit
 pub fn UIKitSurface::snapshot_json(Self) -> @json.Json

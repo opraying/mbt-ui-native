@@ -183,14 +183,7 @@ pub fn[Msg, R] with_scroll_offset(
 
 ///|
 /// Pixel-rounded landing comparison matching native display backing scale (`1x`/`2x`/`3x`).
-pub fn native_scroll_landed(
-  current : Double,
-  target : Double,
-  scale~ : Double = 1.0,
-) -> Bool {
-  let s = if scale > 0.0 { scale } else { 1.0 }
-  ((current * s).round() - (target * s).round()).abs() <= 0.5
-}
+pub using @UiHostCore {native_scroll_landed}
 
 ///|
 fn is_sticky_index(sticky : Array[Int32], index : Int32) -> Bool {

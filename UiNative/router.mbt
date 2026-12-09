@@ -237,8 +237,9 @@ pub fn[Route, Msg, R] NativeRouter::deep_link_sub(
   key~ : String = "native_router:deep_link",
 ) -> @Ui.SubItem[Msg, R] {
   @Ui.SubItem::make_sync(key, fn(emit) {
-    let id = @Ui.alloc_id()
-    hub.linking_subs[id] = fn(url) {
+    hub
+    .raw()
+    .on_deep_link(fn(url) {
       match path_of(self.prefixes, url) {
         Some(path) =>
           match self.routes.parse(path) {
@@ -247,8 +248,7 @@ pub fn[Route, Msg, R] NativeRouter::deep_link_sub(
           }
         Option::None => ()
       }
-    }
-    () => hub.linking_subs.remove(id)
+    })
   })
 }
 

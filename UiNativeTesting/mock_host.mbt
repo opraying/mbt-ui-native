@@ -1,58 +1,11 @@
-///|
-priv struct MockNode {
-  id : Int32
-  kind : @UiNative.NativeKind
-  mut parent : Int32?
-  children : Array[Int32]
-  props : Map[String, @UiNativeReconciler.NativeProp]
-  mut listener : ((@UiNativeReconciler.NativeEvent) -> Unit)?
-  mut destroyed : Bool
-  mut frame : @Taffy.Rect?
-  mut scroll_content_size : (Double, Double)?
-  mut scroll_offset : (Double, Double)
-  mut front_child : Int32?
-  mut popover_size : (Double, Double)?
-}
+/// - **Overlay**: host-facade — Headless test host wrapping `@HostTesting.MockNativeHost`.
 
 ///|
-/// Headless in-memory native widget host implementing `HostOps[Int32]` for deterministic testing.
 pub struct MockNativeHost {
-  priv root_node_id : Int32
-  priv mut next_id : Int32
-  priv nodes : Map[Int32, MockNode]
-  priv mut title : String
-  priv mut clipboard : String
-  priv mut last_shared_payload : String
-  priv mut last_opened_url : String
-  priv mut last_announcement : String
-  priv mut last_status_bar : String
-  priv mut vibrate_calls : Int32
-  priv mut back_exit_calls : Int32
-  priv mut focused : Int32?
-  priv selections : Map[Int32, (Int32, Int32)]
-  priv custom_views : Map[String, @UiNativeReconciler.CustomViewSpec[Int32]]
-  priv mut motion_ops : @UiNativeReconciler.MotionOps[Int32]?
-  priv mut created : Int32
-  priv mut destroyed : Int32
-  priv mut inserts : Int32
-  priv mut prop_writes : Int32
-  priv mut commits : Int32
-  priv mut visual_patches : Int32
-  priv mut measure_calls : Int32
-  priv mut set_frame_calls : Int32
-  priv frame_updates_by_node : Map[Int32, Int32]
-  priv visuals : Map[Int32, @FabricStyle.NodeVisuals]
-  priv tracked_states : Map[Int32, UInt32]
-  priv echo_controlled : Bool
-  priv mut viewport_w : Double
-  priv mut viewport_h : Double
-  priv mut scale : Double
-  priv titlebar_safe_left : Double
+  priv inner : @HostTesting.MockNativeHost
 }
 
 ///|
-/// Create a fresh `MockNativeHost` with root node id `0` and `engine_layout = true` by default.
-/// Pass `echo_controlled=true` to simulate OS widgets that synchronously echo controlled events during `set_prop`.
 pub fn MockNativeHost::new(
   echo_controlled~ : Bool = false,
   viewport_w~ : Double = 1280.0,
@@ -60,558 +13,84 @@ pub fn MockNativeHost::new(
   scale~ : Double = 1.0,
   titlebar_safe_left~ : Double = 0.0,
 ) -> MockNativeHost {
-  let nodes : Map[Int32, MockNode] = Map([])
-  nodes[0] = {
-    id: 0,
-    kind: @UiNative.NativeKind::Root,
-    parent: None,
-    children: [],
-    props: Map([]),
-    listener: None,
-    destroyed: false,
-    frame: Some(@Taffy.Rect::new(x=0.0, y=0.0, w=viewport_w, h=viewport_h)),
-    scroll_content_size: None,
-    scroll_offset: (0.0, 0.0),
-    front_child: None,
-    popover_size: None,
-  }
   {
-    root_node_id: 0,
-    next_id: 1,
-    nodes,
-    title: "",
-    clipboard: "",
-    last_shared_payload: "",
-    last_opened_url: "",
-    last_announcement: "",
-    last_status_bar: "",
-    vibrate_calls: 0,
-    back_exit_calls: 0,
-    focused: None,
-    selections: Map([]),
-    custom_views: Map([]),
-    motion_ops: None,
-    created: 0,
-    destroyed: 0,
-    inserts: 0,
-    prop_writes: 0,
-    commits: 0,
-    visual_patches: 0,
-    measure_calls: 0,
-    set_frame_calls: 0,
-    frame_updates_by_node: Map([]),
-    visuals: Map([]),
-    tracked_states: Map([]),
-    echo_controlled,
-    viewport_w,
-    viewport_h,
-    scale,
-    titlebar_safe_left,
+    inner: @HostTesting.MockNativeHost::new(
+      echo_controlled~,
+      viewport_w~,
+      viewport_h~,
+      scale~,
+      titlebar_safe_left~,
+    ),
   }
 }
 
 ///|
-/// Return the root container node ID (`0`).
 pub fn MockNativeHost::root_id(self : MockNativeHost) -> Int32 {
-  self.root_node_id
+  self.inner.root_id()
 }
 
 ///|
-/// Attach an optional compositor `MotionOps[Int32]` backend to `self` so
-/// `host_ops()` / `host_ops_with()` delegates animations to it.
 pub fn MockNativeHost::set_motion_ops(
   self : MockNativeHost,
-  ops : @UiNativeReconciler.MotionOps[Int32]?,
+  motion : @UiNativeReconciler.MotionOps[Int32]?,
 ) -> Unit {
-  self.motion_ops = ops
+  self.inner.set_motion_ops(motion)
 }
 
 ///|
-fn MockNativeHost::unlink(self : MockNativeHost, node_id : Int32) -> Unit {
-  match self.nodes.get(node_id) {
-    Some(n) =>
-      match n.parent {
-        Some(pid) => {
-          match self.nodes.get(pid) {
-            Some(parent_node) => {
-              let mut found : Int32 = -1
-              for i in 0..<parent_node.children.length() {
-                if parent_node.children[i] == node_id {
-                  found = i
-                  break
-                }
-              }
-              if found >= 0 {
-                ignore(parent_node.children.remove(found))
-              }
-            }
-            None => ()
-          }
-          n.parent = None
-        }
-        None => ()
-      }
-    None => ()
-  }
-}
-
-///|
-fn MockNativeHost::measure_mock_leaf(
-  self : MockNativeHost,
-  node_id : Int32,
-  avail_w : Double?,
-  _avail_h : Double?,
-) -> (Double, Double) {
-  match self.nodes.get(node_id) {
-    None => (0.0, 0.0)
-    Some(n) => {
-      let font_size = match n.props.get("font_size") {
-        Some(FontSize(sz)) if sz > 0.0 => sz
-        _ =>
-          match n.props.get("text_role") {
-            Some(TextRole(r)) => r.default_font_size()
-            _ => 13.0
-          }
-      }
-      let pad = match n.props.get("padding") {
-        Some(Padding(p)) => p
-        _ => @UiNative.Insets::zero()
-      }
-      let char_w = font_size * 0.6
-      let line_h = (font_size * 1.4).ceil()
-      match n.props.get("chrome") {
-        Some(Chrome(System(spec))) if spec.kind != GlassSurface => {
-          let text = match n.props.get("title") {
-            Some(Title(s)) => s
-            _ =>
-              match n.props.get("text") {
-                Some(Text(s)) => s
-                _ => ""
-              }
-          }
-          let options : Array[String] = match n.props.get("items") {
-            Some(Items(pairs)) => pairs.map(fn(p) { p.1 })
-            _ => []
-          }
-          let sz = @FabricStyle.measure_system_control(
-            MacOS,
-            spec.kind,
-            control_size=spec.control_size.unwrap_or(Regular),
-            text~,
-            options=options[:],
-            max_width=avail_w.unwrap_or(0.0),
-          )
-          return (sz.width, sz.height)
-        }
-        _ => ()
-      }
-      match n.kind {
-        Label => {
-          let text = match n.props.get("text") {
-            Some(Text(s)) => s
-            _ => ""
-          }
-          let w = text.length().to_double() * char_w + pad.left + pad.right
-          let h = line_h + pad.top + pad.bottom
-          (w, h)
-        }
-        Paragraph => {
-          let text = match n.props.get("text") {
-            Some(Text(s)) => s
-            _ => ""
-          }
-          let natural_w = text.length().to_double() * char_w
-          let content_avail : Double? = match avail_w {
-            Some(aw) => {
-              let inner = aw - pad.left - pad.right
-              if inner > 0.0 {
-                Some(inner)
-              } else {
-                None
-              }
-            }
-            None => None
-          }
-          let (w, h) = match content_avail {
-            Some(cw) if natural_w > cw => {
-              let lines = (natural_w / cw).ceil().max(1.0)
-              (cw, lines * line_h)
-            }
-            _ => (natural_w, line_h)
-          }
-          (w + pad.left + pad.right, h + pad.top + pad.bottom)
-        }
-        Button | MenuButton => {
-          let title = match n.props.get("title") {
-            Some(Title(s)) => s
-            _ => ""
-          }
-          let w = (title.length().to_double() * 8.0 + 24.0).max(44.0)
-          (w, 28.0)
-        }
-        Popover => {
-          let w = match n.props.get("anchor_width") {
-            Some(AnchorWidth(aw)) if aw > 0.0 => aw
-            _ => {
-              let title = match n.props.get("title") {
-                Some(Title(s)) => s
-                _ => ""
-              }
-              (title.length().to_double() * 8.0 + 24.0).max(44.0)
-            }
-          }
-          (w, 28.0)
-        }
-        Icon => (font_size, font_size)
-        Image => (64.0, 64.0)
-        RefreshControl =>
-          match n.props.get("checked") {
-            Some(Checked(true)) => (avail_w.unwrap_or(140.0), 36.0)
-            _ => (0.0, 0.0)
-          }
-        TextField | SearchField => (180.0, 28.0)
-        Checkbox => {
-          let title = match n.props.get("title") {
-            Some(Title(s)) => s
-            _ => ""
-          }
-          (title.length().to_double() * 8.0 + 24.0, 22.0)
-        }
-        Switch => (44.0, 24.0)
-        Segmented => {
-          let count = match n.props.get("items") {
-            Some(Items(xs)) if !xs.is_empty() => xs.length()
-            _ => 1
-          }
-          (count.to_double() * 72.0, 28.0)
-        }
-        Slider => (140.0, 22.0)
-        Progress => (140.0, 8.0)
-        Divider =>
-          match n.props.get("vertical") {
-            Some(Vertical(true)) => (1.0, 16.0)
-            _ => (16.0, 1.0)
-          }
-        _ => (0.0, 0.0)
-      }
-    }
-  }
-}
-
-///|
-/// Build a `HostOps[Int32]` capability table backed by this `MockNativeHost` (with `engine_layout = true`).
 pub fn MockNativeHost::host_ops(
   self : MockNativeHost,
 ) -> @UiNativeReconciler.HostOps[Int32] {
-  self.host_ops_with()
+  @UiNativeReconciler.from_host_ops(self.inner.host_ops())
 }
 
 ///|
-/// Build a `HostOps[Int32]` capability table with optional custom `schedule_flush` / `schedule_frame` hooks.
 pub fn MockNativeHost::host_ops_with(
   self : MockNativeHost,
   schedule_flush? : (() -> Unit) -> Unit,
   schedule_frame? : ((Double) -> Unit) -> Unit,
 ) -> @UiNativeReconciler.HostOps[Int32] {
-  @UiNativeReconciler.HostOps::make(
-    root_node=fn() { self.root_node_id },
-    create_node=fn(kind) {
-      let id = self.next_id
-      self.next_id += 1
-      self.created += 1
-      self.nodes[id] = {
-        id,
-        kind,
-        parent: None,
-        children: [],
-        props: Map([]),
-        listener: None,
-        destroyed: false,
-        frame: None,
-        scroll_content_size: None,
-        scroll_offset: (0.0, 0.0),
-        front_child: None,
-        popover_size: None,
-      }
-      id
-    },
-    insert_before=fn(parent_id, child_id, before_id) {
-      if before_id == Some(child_id) {
-        return
-      }
-      self.inserts += 1
-      self.unlink(child_id)
-      match (self.nodes.get(parent_id), self.nodes.get(child_id)) {
-        (Some(parent_node), Some(child_node)) => {
-          let mut insert_idx = parent_node.children.length()
-          match before_id {
-            Some(anchor) =>
-              for i in 0..<parent_node.children.length() {
-                if parent_node.children[i] == anchor {
-                  insert_idx = i
-                  break
-                }
-              }
-            None => ()
-          }
-          parent_node.children.insert(insert_idx, child_id)
-          child_node.parent = Some(parent_id)
-        }
-        _ => ()
-      }
-    },
-    detach_node=fn(node_id) { self.unlink(node_id) },
-    destroy_node=fn(node_id) {
-      match self.nodes.get(node_id) {
-        Some(n) if !n.destroyed => {
-          self.unlink(node_id)
-          n.destroyed = true
-          n.listener = None
-          n.children.clear()
-          if self.focused == Some(node_id) {
-            self.focused = None
-          }
-          self.nodes.remove(node_id)
-          self.visuals.remove(node_id)
-          self.tracked_states.remove(node_id)
-          self.destroyed += 1
-        }
-        _ => ()
-      }
-    },
-    set_prop=fn(node_id, prop) {
-      self.prop_writes += 1
-      match self.nodes.get(node_id) {
-        Some(n) => {
-          n.props[prop.key()] = prop
-          if self.echo_controlled {
-            match n.listener {
-              Some(cb) =>
-                match (n.kind, prop) {
-                  (TextField | SearchField, Value(s)) => cb(Edit(s))
-                  (Checkbox | Switch, Checked(b)) => cb(ChangeBool(b))
-                  (Segmented, Selected(s)) => cb(ChangeStr(s))
-                  (Slider, NumValue(v)) => cb(ChangeNum(v))
-                  _ => ()
-                }
-              None => ()
-            }
-          }
-        }
-        None => ()
-      }
-    },
-    set_listener=fn(node_id, listener) {
-      match self.nodes.get(node_id) {
-        Some(n) => n.listener = listener
-        None => ()
-      }
-    },
-    run_host_effect=fn(kind, target, arg) {
-      match kind {
-        "native_focus" =>
-          match target {
-            Some(id) if self.nodes.contains(id) => {
-              self.focused = Some(id)
-              "true"
-            }
-            _ => "false"
-          }
-        "native_blur" =>
-          match target {
-            Some(id) if self.focused == Some(id) => {
-              self.focused = None
-              "true"
-            }
-            _ => "false"
-          }
-        "copy_clipboard" => {
-          self.clipboard = arg
-          "ok"
-        }
-        "set_selection" =>
-          match target {
-            Some(id) if self.nodes.contains(id) => {
-              let parts : Array[StringView] = []
-              for p in arg.split(",") {
-                parts.push(p)
-              }
-              if parts.length() == 2 {
-                match
-                  (
-                    @UiNative.parse_double_wire(parts[0]),
-                    @UiNative.parse_double_wire(parts[1]),
-                  ) {
-                  (Some(s), Some(e)) => {
-                    self.selections[id] = (s.to_int(), e.to_int())
-                    "true"
-                  }
-                  _ => "false"
-                }
-              } else {
-                "false"
-              }
-            }
-            _ => "false"
-          }
-        "clear_text" =>
-          match target {
-            Some(id) =>
-              match self.nodes.get(id) {
-                Some(n) => {
-                  n.props["value"] = Value("")
-                  self.emit(id, Edit(""))
-                  "true"
-                }
-                None => "false"
-              }
-            None => "false"
-          }
-        "dismiss_keyboard" => {
-          self.focused = None
-          "true"
-        }
-        "open_url" => {
-          self.last_opened_url = arg
-          "true"
-        }
-        "native_share" => {
-          self.last_shared_payload = arg
-          "true"
-        }
-        "native_vibrate" => {
-          self.vibrate_calls += 1
-          "true"
-        }
-        "status_bar_style" => {
-          self.last_status_bar = arg
-          "true"
-        }
-        "accessibility_announce" => {
-          self.last_announcement = arg
-          "true"
-        }
-        "back_exit" => {
-          self.back_exit_calls += 1
-          "true"
-        }
-        _ => ""
-      }
-    },
-    set_window_title=fn(title) { self.title = title },
-    commit=fn() { self.commits += 1 },
-    engine_layout=true,
-    viewport_size=fn() { (self.viewport_w, self.viewport_h, self.scale) },
-    titlebar_safe_insets=fn() {
-      @UiNative.Insets::make(left=self.titlebar_safe_left)
-    },
-    measure_leaf=fn(node_id, avail_w, avail_h) {
-      self.measure_calls += 1
-      self.measure_mock_leaf(node_id, avail_w, avail_h)
-    },
-    set_frame=fn(node_id, x, y, w, h) {
-      self.set_frame_calls += 1
-      let prev = self.frame_updates_by_node.get(node_id).unwrap_or(0)
-      self.frame_updates_by_node[node_id] = prev + 1
-      match self.nodes.get(node_id) {
-        Some(n) => n.frame = Some(@Taffy.Rect::new(x~, y~, w~, h~))
-        None => ()
-      }
-    },
-    set_scroll_content_size=fn(node_id, w, h) {
-      match self.nodes.get(node_id) {
-        Some(n) => n.scroll_content_size = Some((w, h))
-        None => ()
-      }
-    },
-    set_scroll_offset=fn(node_id, x, y) {
-      match self.nodes.get(node_id) {
-        Some(n) => n.scroll_offset = (x, y)
-        None => ()
-      }
-    },
-    bring_to_front=fn(parent_id, child_id) {
-      match self.nodes.get(parent_id) {
-        Some(n) => n.front_child = Some(child_id)
-        None => ()
-      }
-    },
-    set_popover_frame=fn(node_id, w, h) {
-      match self.nodes.get(node_id) {
-        Some(n) => n.popover_size = Some((w, h))
-        None => ()
-      }
-    },
-    schedule_flush?,
-    schedule_frame?,
-    apply_visuals=fn(node_id, visuals, _patch) {
-      self.visuals[node_id] = visuals
-      self.visual_patches += 1
-    },
-    set_tracked_states=fn(node_id, mask) { self.tracked_states[node_id] = mask },
-    custom_views=self.custom_views,
-    motion?=self.motion_ops,
+  @UiNativeReconciler.from_host_ops(
+    self.inner.host_ops_with(schedule_flush?, schedule_frame?),
   )
 }
 
 ///|
-/// Return the latest resolved `@FabricStyle.NodeVisuals` applied to `node_id`, if any.
 pub fn MockNativeHost::visuals_of(
   self : MockNativeHost,
-  node_id : Int32,
+  id : Int32,
 ) -> @FabricStyle.NodeVisuals? {
-  self.visuals.get(node_id)
+  self.inner.visuals_of(id)
 }
 
 ///|
-/// Return the latest pseudo-state tracking bitmask applied to `node_id` (`0U` if none).
 pub fn MockNativeHost::tracked_states_of(
   self : MockNativeHost,
-  node_id : Int32,
+  id : Int32,
 ) -> UInt32 {
-  self.tracked_states.get(node_id).unwrap_or(0U)
+  self.inner.tracked_states_of(id)
 }
 
 ///|
-/// Return the total number of `apply_visuals` patches delivered to this host.
 pub fn MockNativeHost::visual_patch_count(self : MockNativeHost) -> Int32 {
-  self.visual_patches
+  self.inner.visual_patch_count()
 }
 
 ///|
-/// Register a custom native widget spec (`define_view`) for `NativeKind::Custom(name)` on this mock host.
 pub fn MockNativeHost::define_view(
   self : MockNativeHost,
   name : String,
   spec : @UiNativeReconciler.CustomViewSpec[Int32],
 ) -> Unit {
-  self.custom_views[name] = spec
+  self.inner.define_view(name, @UiNativeReconciler.to_host_custom_view(spec))
 }
 
 ///|
-/// Allocate a fresh synthetic mock node ID for a custom view implementation registered via `define_view`.
 pub fn MockNativeHost::alloc_custom_node(
   self : MockNativeHost,
   name : String,
 ) -> Int32 {
-  let id = self.next_id
-  self.next_id += 1
-  self.created += 1
-  self.nodes[id] = {
-    id,
-    kind: @UiNative.NativeKind::Custom(name),
-    parent: None,
-    children: [],
-    props: Map([]),
-    listener: None,
-    destroyed: false,
-    frame: None,
-    scroll_content_size: None,
-    scroll_offset: (0.0, 0.0),
-    front_child: None,
-    popover_size: None,
-  }
-  id
+  self.inner.alloc_custom_node(name)
 }
 
 ///|
@@ -620,7 +99,7 @@ pub fn[Props, Model, Msg] mount_root(
   comp : @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv],
   props : Props,
   initial_url~ : String = "/",
-  hydrated_state? : Json,
+  hydrated_state? : @json.Json,
   echo_controlled~ : Bool = false,
   viewport_w~ : Double = 1280.0,
   viewport_h~ : Double = 820.0,
@@ -634,8 +113,8 @@ pub fn[Props, Model, Msg] mount_root(
     scale~,
     titlebar_safe_left~,
   )
-  let root = @UiNativeReconciler.mount_root(
-    host.host_ops(),
+  let root = @UiNativeReconciler.mount_root_host(
+    host.inner.host_ops(),
     comp,
     props,
     initial_url~,
@@ -645,560 +124,277 @@ pub fn[Props, Model, Msg] mount_root(
 }
 
 ///|
-/// Return the last layout frame assigned to `node_id` via `HostOps::set_frame`.
 pub fn MockNativeHost::frame_of(
   self : MockNativeHost,
   node_id : Int32,
 ) -> @Taffy.Rect? {
-  match self.nodes.get(node_id) {
-    Some(n) => n.frame
-    None => None
-  }
+  self.inner.frame_of(node_id)
 }
 
 ///|
-/// Return the last scroll document content `(width, height)` assigned to `node_id`.
 pub fn MockNativeHost::scroll_content_size_of(
   self : MockNativeHost,
   node_id : Int32,
 ) -> (Double, Double)? {
-  match self.nodes.get(node_id) {
-    Some(n) => n.scroll_content_size
-    None => None
-  }
+  self.inner.scroll_content_size_of(node_id)
 }
 
 ///|
-/// Return the last programmatic scroll offset `(x, y)` assigned to `node_id`.
 pub fn MockNativeHost::scroll_offset_of(
   self : MockNativeHost,
   node_id : Int32,
 ) -> (Double, Double) {
-  match self.nodes.get(node_id) {
-    Some(n) => n.scroll_offset
-    None => (0.0, 0.0)
-  }
+  self.inner.scroll_offset_of(node_id)
 }
 
 ///|
-/// Return the child node ID most recently raised to the front of `parent_id`'s z-order (e.g., pinned sticky header).
 pub fn MockNativeHost::front_child_of(
   self : MockNativeHost,
-  parent_id : Int32,
+  node_id : Int32,
 ) -> Int32? {
-  match self.nodes.get(parent_id) {
-    Some(n) => n.front_child
-    None => None
-  }
+  self.inner.front_child_of(node_id)
 }
 
 ///|
-/// Return the last popover panel `(width, height)` assigned to `node_id`.
 pub fn MockNativeHost::popover_size_of(
   self : MockNativeHost,
   node_id : Int32,
 ) -> (Double, Double)? {
-  match self.nodes.get(node_id) {
-    Some(n) => n.popover_size
-    None => None
-  }
+  self.inner.popover_size_of(node_id)
 }
 
 ///|
-/// Update the mock host's logical viewport dimensions and optional display scale factor.
-/// Call `mounted.relayout()` afterward to recompute frames without re-rendering VNodes.
 pub fn MockNativeHost::set_viewport(
   self : MockNativeHost,
   width : Double,
   height : Double,
   scale? : Double,
 ) -> Unit {
-  self.viewport_w = width
-  self.viewport_h = height
-  match scale {
-    Some(s) => self.scale = s
-    None => ()
-  }
-  match self.nodes.get(self.root_node_id) {
-    Some(root) =>
-      root.frame = Some(@Taffy.Rect::new(x=0.0, y=0.0, w=width, h=height))
-    None => ()
-  }
+  self.inner.set_viewport(width, height, scale?)
 }
 
 ///|
-/// Return the number of currently mounted live native widget nodes (excluding root `0`).
 pub fn MockNativeHost::live_node_count(self : MockNativeHost) -> Int32 {
-  let total = self.nodes.length()
-  if total > 0 {
-    total - 1
-  } else {
-    0
-  }
+  self.inner.live_node_count()
 }
 
 ///|
-/// Find the first live node in tree order whose `TestId` prop matches `testid`.
 pub fn MockNativeHost::node_by_testid(
   self : MockNativeHost,
   testid : String,
 ) -> Int32? {
-  fn search(id : Int32) -> Int32? {
-    match self.nodes.get(id) {
-      Some(n) => {
-        match n.props.get("testid") {
-          Some(TestId(found)) if found == testid => return Some(id)
-          _ => ()
-        }
-        for child_id in n.children {
-          match search(child_id) {
-            Some(hit) => return Some(hit)
-            None => ()
-          }
-        }
-        None
-      }
-      None => None
-    }
-  }
-  search(self.root_node_id)
+  self.inner.node_by_testid(testid)
 }
 
 ///|
-/// Return the `NativeKind` of `node_id` if it is live.
 pub fn MockNativeHost::kind_of(
   self : MockNativeHost,
   node_id : Int32,
 ) -> @UiNative.NativeKind? {
-  match self.nodes.get(node_id) {
-    Some(n) => Some(n.kind)
-    None => None
-  }
+  self.inner.kind_of(node_id)
 }
 
 ///|
-/// Read the visible text of `node_id` (`Text`, `Title`, `Value`, or concatenated descendant text).
 pub fn MockNativeHost::text_of(
   self : MockNativeHost,
   node_id : Int32,
 ) -> String {
-  let buf = StringBuilder()
-  fn collect(id : Int32) -> Unit {
-    match self.nodes.get(id) {
-      Some(n) => {
-        match n.props.get("text") {
-          Some(Text(s)) => buf.write_string(s)
-          _ =>
-            match n.props.get("title") {
-              Some(Title(s)) => buf.write_string(s)
-              _ =>
-                match n.props.get("value") {
-                  Some(Value(s)) => buf.write_string(s)
-                  _ => ()
-                }
-            }
-        }
-        for child_id in n.children {
-          collect(child_id)
-        }
-      }
-      None => ()
-    }
-  }
-  collect(node_id)
-  buf.to_string()
+  self.inner.text_of(node_id)
 }
 
 ///|
-/// Read a typed `NativeProp` by its canonical slot key (e.g. `"text"`, `"value"`, `"checked"`, `"surface"`).
 pub fn MockNativeHost::prop_of(
   self : MockNativeHost,
   node_id : Int32,
   key : String,
 ) -> @UiNativeReconciler.NativeProp? {
-  match self.nodes.get(node_id) {
-    Some(n) => n.props.get(key)
-    None => None
-  }
+  self.inner.prop_of(node_id, key).map(@UiNativeReconciler.from_host_prop)
 }
 
 ///|
-/// Return a copy of `node_id`'s current ordered child IDs.
 pub fn MockNativeHost::children_of(
   self : MockNativeHost,
   node_id : Int32,
 ) -> Array[Int32] {
-  match self.nodes.get(node_id) {
-    Some(n) => n.children.copy()
-    None => []
-  }
+  self.inner.children_of(node_id)
 }
 
 ///|
-/// Read the latest window title set via `HostOps::set_window_title`.
 pub fn MockNativeHost::window_title(self : MockNativeHost) -> String {
-  self.title
+  self.inner.window_title()
 }
 
 ///|
-/// Read the latest text copied via `"copy_clipboard"` host effect.
 pub fn MockNativeHost::clipboard_text(self : MockNativeHost) -> String {
-  self.clipboard
+  self.inner.clipboard_text()
 }
 
 ///|
-/// Read the currently focused live node ID, if any.
+pub fn MockNativeHost::selection_of(
+  self : MockNativeHost,
+  node_id : Int32,
+) -> (Int32, Int32)? {
+  self.inner.selection_of(node_id)
+}
+
+///|
 pub fn MockNativeHost::focused_node(self : MockNativeHost) -> Int32? {
-  self.focused
+  self.inner.focused_node()
 }
 
 ///|
-/// Total number of `create_node` calls recorded since construction (or last `reset_counters`).
 pub fn MockNativeHost::created_count(self : MockNativeHost) -> Int32 {
-  self.created
+  self.inner.created_count()
 }
 
 ///|
-/// Total number of `destroy_node` calls recorded since construction (or last `reset_counters`).
 pub fn MockNativeHost::destroyed_count(self : MockNativeHost) -> Int32 {
-  self.destroyed
+  self.inner.destroyed_count()
 }
 
 ///|
-/// Total number of `insert_before` calls recorded since construction (or last `reset_counters`).
 pub fn MockNativeHost::insert_count(self : MockNativeHost) -> Int32 {
-  self.inserts
+  self.inner.insert_count()
 }
 
 ///|
-/// Total number of `set_prop` calls recorded since construction (or last `reset_counters`).
 pub fn MockNativeHost::set_prop_count(self : MockNativeHost) -> Int32 {
-  self.prop_writes
+  self.inner.set_prop_count()
 }
 
 ///|
-/// Total number of `commit` calls recorded since construction (or last `reset_counters`).
 pub fn MockNativeHost::commit_count(self : MockNativeHost) -> Int32 {
-  self.commits
+  self.inner.commit_count()
 }
 
 ///|
-/// Total number of `measure_leaf` calls recorded since construction (or last `reset_counters`).
 pub fn MockNativeHost::measure_count(self : MockNativeHost) -> Int32 {
-  self.measure_calls
+  self.inner.measure_count()
 }
 
 ///|
-/// Total number of `set_frame` calls recorded since construction (or last `reset_counters`).
 pub fn MockNativeHost::set_frame_count(self : MockNativeHost) -> Int32 {
-  self.set_frame_calls
+  self.inner.set_frame_count()
 }
 
 ///|
-/// Number of `set_frame` updates delivered specifically to `node_id` since construction (or last `reset_counters`).
 pub fn MockNativeHost::frame_updates_of(
   self : MockNativeHost,
   node_id : Int32,
 ) -> Int32 {
-  self.frame_updates_by_node.get(node_id).unwrap_or(0)
+  self.inner.frame_updates_of(node_id)
 }
 
 ///|
-/// Reset instrumentation counters (`created`, `destroyed`, `inserts`, `prop_writes`, `commits`, `visual_patches`, `measure_calls`, `set_frame_calls`, and per-node frame counts) to `0`.
 pub fn MockNativeHost::reset_counters(self : MockNativeHost) -> Unit {
-  self.created = 0
-  self.destroyed = 0
-  self.inserts = 0
-  self.prop_writes = 0
-  self.commits = 0
-  self.visual_patches = 0
-  self.measure_calls = 0
-  self.set_frame_calls = 0
-  self.frame_updates_by_node.clear()
+  self.inner.reset_counters()
 }
 
 ///|
-fn prop_to_json(prop : @UiNativeReconciler.NativeProp) -> Json {
-  match prop {
-    Padding(i) => Json::string(i.encode())
-    Spacing(v)
-    | FlexGrow(v)
-    | FlexShrink(v)
-    | Width(v)
-    | Height(v)
-    | MinWidth(v)
-    | MaxWidth(v)
-    | MinHeight(v)
-    | MaxHeight(v)
-    | RowGap(v)
-    | ColumnGap(v)
-    | CornerRadius(v)
-    | FontSize(v)
-    | NumValue(v)
-    | Min(v)
-    | Max(v)
-    | Step(v)
-    | AnchorWidth(v)
-    | Opacity(v)
-    | TranslateX(v)
-    | TranslateY(v)
-    | ScaleX(v)
-    | ScaleY(v)
-    | PanThreshold(v)
-    | PressedOpacity(v)
-    | ScrollOffsetX(v)
-    | ScrollOffsetY(v) => Json::number(v)
-    Grow(b)
-    | FillCross(b)
-    | TitlebarSafeArea(b)
-    | Vertical(b)
-    | Horizontal(b)
-    | Sticky(b)
-    | Border(b)
-    | Selectable(b)
-    | Checked(b)
-    | Indeterminate(b)
-    | Open(b)
-    | PanEnabled(b)
-    | PanCapture(b)
-    | PanCancelable(b)
-    | HoverEnabled(b)
-    | Disabled(b) => Json::boolean(b)
-    Align(a) => Json::string(a.to_token())
-    Justify(j) => Json::string(j.to_token())
-    Wrap(w) => Json::string(w.to_token())
-    GridColumns(ts) | GridRows(ts) =>
-      Json::string(@UiNative.encode_grid_tracks(ts))
-    Surface(s) | PressedSurface(s) | HoverSurface(s) =>
-      Json::string(s.to_token())
-    TextRole(r) => Json::string(r.to_token())
-    FontWeight(w) => Json::string(w.to_token())
-    Color(c) => Json::string(c.to_token())
-    ImageSource(src) => Json::string(Show::to_string(src))
-    ImageFit(fit) => Json::string(fit.to_token())
-    PanAxis(a) => Json::string(a.to_token())
-    CustomProp(_, v) =>
-      match v {
-        Str(s) => Json::string(s)
-        Bool(b) => Json::boolean(b)
-        Num(n) => Json::number(n)
-      }
-    Chrome(m) => Json::string(@UiNative.encode_chrome_mode(m))
-    ClassName(s)
-    | Variant(s)
-    | Text(s)
-    | Title(s)
-    | Value(s)
-    | Selected(s)
-    | Placeholder(s)
-    | Symbol(s)
-    | TestId(s)
-    | Tooltip(s) => Json::string(s)
-    Items(pairs) => {
-      let arr : Array[Json] = Array(capacity=pairs.length())
-      for p in pairs {
-        arr.push(Json::array([Json::string(p.0), Json::string(p.1)]))
-      }
-      Json::array(arr)
-    }
-  }
+pub fn MockNativeHost::snapshot_json(self : MockNativeHost) -> @json.Json {
+  self.inner.snapshot_json()
 }
 
 ///|
-/// Produce a deterministic JSON snapshot of the entire live native widget tree and host state.
-pub fn MockNativeHost::snapshot_json(self : MockNativeHost) -> Json {
-  fn node_json(id : Int32) -> Json {
-    match self.nodes.get(id) {
-      Some(n) => {
-        let prop_obj : Map[String, Json] = Map([])
-        for k, v in n.props {
-          prop_obj[k] = prop_to_json(v)
-        }
-        let kids : Array[Json] = Array(capacity=n.children.length())
-        for cid in n.children {
-          kids.push(node_json(cid))
-        }
-        let obj : Map[String, Json] = Map([])
-        obj["id"] = Json::number(n.id.to_double())
-        obj["kind"] = Json::string(n.kind.tag())
-        obj["props"] = Json::object(prop_obj)
-        obj["children"] = Json::array(kids)
-        Json::object(obj)
-      }
-      None => Json::null()
-    }
-  }
-  let root_obj : Map[String, Json] = Map([])
-  root_obj["window_title"] = Json::string(self.title)
-  root_obj["clipboard_text"] = Json::string(self.clipboard)
-  root_obj["focused_node"] = match self.focused {
-    Some(id) => Json::number(id.to_double())
-    None => Json::null()
-  }
-  root_obj["tree"] = node_json(self.root_node_id)
-  Json::object(root_obj)
-}
-
-///|
-fn MockNativeHost::emit(
-  self : MockNativeHost,
-  node_id : Int32,
-  event : @UiNativeReconciler.NativeEvent,
-) -> Unit {
-  match self.nodes.get(node_id) {
-    Some(n) =>
-      match n.listener {
-        Some(cb) => cb(event)
-        None => ()
-      }
-    None => ()
-  }
-}
-
-///|
-/// Simulate a user press/click on `node_id`.
 pub fn MockNativeHost::click(self : MockNativeHost, node_id : Int32) -> Unit {
-  self.emit(node_id, Press)
+  self.inner.click(node_id)
 }
 
 ///|
-/// Simulate a user typing `value` into a text/search input widget (mutates host state before firing `Edit`).
 pub fn MockNativeHost::edit_text(
   self : MockNativeHost,
   node_id : Int32,
   value : String,
 ) -> Unit {
-  match self.nodes.get(node_id) {
-    Some(n) => {
-      n.props["value"] = Value(value)
-      self.emit(node_id, Edit(value))
-    }
-    None => ()
-  }
+  self.inner.edit_text(node_id, value)
 }
 
 ///|
-/// Simulate a user toggling a checkbox/switch widget to `checked` (mutates host state before firing `ChangeBool`).
 pub fn MockNativeHost::toggle_bool(
   self : MockNativeHost,
   node_id : Int32,
   checked : Bool,
 ) -> Unit {
-  match self.nodes.get(node_id) {
-    Some(n) => {
-      n.props["checked"] = Checked(checked)
-      self.emit(node_id, ChangeBool(checked))
-    }
-    None => ()
-  }
+  self.inner.toggle_bool(node_id, checked)
 }
 
 ///|
-/// Simulate selecting an option `item_id` on a `Segmented` control or `MenuButton`.
 pub fn MockNativeHost::select_item(
   self : MockNativeHost,
   node_id : Int32,
   item_id : String,
 ) -> Unit {
-  match self.nodes.get(node_id) {
-    Some(n) => {
-      if n.kind == @UiNative.NativeKind::Segmented {
-        n.props["selected"] = Selected(item_id)
-      }
-      self.emit(node_id, ChangeStr(item_id))
-    }
-    None => ()
-  }
+  self.inner.select_item(node_id, item_id)
 }
 
 ///|
-/// Simulate dragging a `Slider` widget to `value` (mutates host state before firing `ChangeNum`).
 pub fn MockNativeHost::change_num(
   self : MockNativeHost,
   node_id : Int32,
   value : Double,
 ) -> Unit {
-  match self.nodes.get(node_id) {
-    Some(n) => {
-      n.props["num_value"] = NumValue(value)
-      self.emit(node_id, ChangeNum(value))
-    }
-    None => ()
-  }
+  self.inner.change_num(node_id, value)
 }
 
 ///|
-/// Simulate dismissing an open `Popover` widget.
 pub fn MockNativeHost::dismiss_popover(
   self : MockNativeHost,
   node_id : Int32,
 ) -> Unit {
-  self.emit(node_id, Dismiss)
+  self.inner.dismiss_popover(node_id)
 }
 
 ///|
-/// Simulate pressing a keyboard key (e.g. `"Enter"`, `"Escape"`) on `node_id`.
 pub fn MockNativeHost::press_key(
   self : MockNativeHost,
   node_id : Int32,
   key : String,
 ) -> Unit {
-  self.emit(node_id, KeyDown(key))
+  self.inner.press_key(node_id, key)
 }
 
 ///|
-/// Simulate scrolling a `Scroll` widget to offset `(x, y)` (emits `NativeEvent::Scroll(x, y)`).
 pub fn MockNativeHost::scroll_to(
   self : MockNativeHost,
   node_id : Int32,
   x : Double,
   y : Double,
 ) -> Unit {
-  self.emit(node_id, Scroll(x, y))
+  self.inner.scroll_to(node_id, x, y)
 }
 
 ///|
-/// Simulate pointer hover enter (`true`) or leave (`false`) on `node_id`.
 pub fn MockNativeHost::hover(
   self : MockNativeHost,
   node_id : Int32,
   entered : Bool,
 ) -> Unit {
-  self.emit(node_id, Hover(entered))
+  self.inner.hover(node_id, entered)
 }
 
 ///|
-/// Simulate native focus (`true`) or blur (`false`) on `node_id`.
 pub fn MockNativeHost::focus(
   self : MockNativeHost,
   node_id : Int32,
   focused : Bool,
 ) -> Unit {
-  if focused {
-    self.focused = Some(node_id)
-  } else if self.focused == Some(node_id) {
-    self.focused = None
-  }
-  self.emit(node_id, Focus(focused))
+  self.inner.focus(node_id, focused)
 }
 
 ///|
-/// Simulate press-in on `node_id` (for `pressable`).
 pub fn MockNativeHost::press_in(self : MockNativeHost, node_id : Int32) -> Unit {
-  self.emit(node_id, PressIn)
+  self.inner.press_in(node_id)
 }
 
 ///|
-/// Simulate press-out on `node_id` (for `pressable`).
 pub fn MockNativeHost::press_out(
   self : MockNativeHost,
   node_id : Int32,
 ) -> Unit {
-  self.emit(node_id, PressOut)
+  self.inner.press_out(node_id)
 }
 
 ///|
-/// Simulate a pointer-down sample at `(x, y)` and timestamp `time_ms` on `node_id`.
 pub fn MockNativeHost::pointer_down(
   self : MockNativeHost,
   node_id : Int32,
@@ -1206,11 +402,10 @@ pub fn MockNativeHost::pointer_down(
   y : Double,
   time_ms~ : Double = 0.0,
 ) -> Unit {
-  self.emit(node_id, PointerDown(x, y, time_ms))
+  self.inner.pointer_down(node_id, x, y, time_ms~)
 }
 
 ///|
-/// Simulate a pointer-move sample at `(x, y)` and timestamp `time_ms` on `node_id`.
 pub fn MockNativeHost::pointer_move(
   self : MockNativeHost,
   node_id : Int32,
@@ -1218,11 +413,10 @@ pub fn MockNativeHost::pointer_move(
   y : Double,
   time_ms~ : Double = 16.0,
 ) -> Unit {
-  self.emit(node_id, PointerMove(x, y, time_ms))
+  self.inner.pointer_move(node_id, x, y, time_ms~)
 }
 
 ///|
-/// Simulate a pointer-up sample at `(x, y)` and timestamp `time_ms` on `node_id`.
 pub fn MockNativeHost::pointer_up(
   self : MockNativeHost,
   node_id : Int32,
@@ -1230,105 +424,67 @@ pub fn MockNativeHost::pointer_up(
   y : Double,
   time_ms~ : Double = 32.0,
 ) -> Unit {
-  self.emit(node_id, PointerUp(x, y, time_ms))
+  self.inner.pointer_up(node_id, x, y, time_ms~)
 }
 
 ///|
-/// Simulate a pointer-cancel event on `node_id`.
 pub fn MockNativeHost::pointer_cancel(
   self : MockNativeHost,
   node_id : Int32,
 ) -> Unit {
-  self.emit(node_id, PointerCancel)
+  self.inner.pointer_cancel(node_id)
 }
 
 ///|
-/// Simulate a native pull-to-refresh event directly on a `RefreshControl` node.
 pub fn MockNativeHost::trigger_refresh(
   self : MockNativeHost,
   node_id : Int32,
 ) -> Unit {
-  self.emit(node_id, Refresh)
+  self.inner.trigger_refresh(node_id)
 }
 
 ///|
-/// Read the latest caret/selection `(start, end)` set via `set_selection` on `node_id`.
-pub fn MockNativeHost::selection_of(
-  self : MockNativeHost,
-  node_id : Int32,
-) -> (Int32, Int32)? {
-  self.selections.get(node_id)
-}
-
-///|
-/// Read the latest opacity value applied to `node_id` (defaults to `1.0`).
 pub fn MockNativeHost::opacity_of(
   self : MockNativeHost,
   node_id : Int32,
 ) -> Double {
-  match self.prop_of(node_id, "opacity") {
-    Some(Opacity(v)) => v
-    _ => 1.0
-  }
+  self.inner.opacity_of(node_id)
 }
 
 ///|
-/// Read `(translate_x, translate_y, scale_x, scale_y)` applied to `node_id`.
 pub fn MockNativeHost::transform_of(
   self : MockNativeHost,
   node_id : Int32,
 ) -> (Double, Double, Double, Double) {
-  let tx = match self.prop_of(node_id, "translate_x") {
-    Some(TranslateX(v)) => v
-    _ => 0.0
-  }
-  let ty = match self.prop_of(node_id, "translate_y") {
-    Some(TranslateY(v)) => v
-    _ => 0.0
-  }
-  let sx = match self.prop_of(node_id, "scale_x") {
-    Some(ScaleX(v)) => v
-    _ => 1.0
-  }
-  let sy = match self.prop_of(node_id, "scale_y") {
-    Some(ScaleY(v)) => v
-    _ => 1.0
-  }
-  (tx, ty, sx, sy)
+  self.inner.transform_of(node_id)
 }
 
 ///|
-/// Read the latest payload passed to `"native_share"`.
-pub fn MockNativeHost::last_shared(self : MockNativeHost) -> String {
-  self.last_shared_payload
-}
-
-///|
-/// Read the latest URL passed to `"open_url"`.
-pub fn MockNativeHost::last_opened_url(self : MockNativeHost) -> String {
-  self.last_opened_url
-}
-
-///|
-/// Read the latest accessibility announcement string.
-pub fn MockNativeHost::last_announcement(self : MockNativeHost) -> String {
-  self.last_announcement
-}
-
-///|
-/// Read the latest status bar style token set via `"status_bar_style"`.
-pub fn MockNativeHost::last_status_bar(self : MockNativeHost) -> String {
-  self.last_status_bar
-}
-
-///|
-/// Read the total number of `"native_vibrate"` calls recorded.
 pub fn MockNativeHost::vibrate_count(self : MockNativeHost) -> Int32 {
-  self.vibrate_calls
+  self.inner.vibrate_count()
 }
 
 ///|
-/// Read the total number of `"back_exit"` calls recorded.
+pub fn MockNativeHost::last_opened_url(self : MockNativeHost) -> String {
+  self.inner.last_opened_url()
+}
+
+///|
+pub fn MockNativeHost::last_shared(self : MockNativeHost) -> String {
+  self.inner.last_shared()
+}
+
+///|
+pub fn MockNativeHost::last_status_bar(self : MockNativeHost) -> String {
+  self.inner.last_status_bar()
+}
+
+///|
+pub fn MockNativeHost::last_announcement(self : MockNativeHost) -> String {
+  self.inner.last_announcement()
+}
+
+///|
 pub fn MockNativeHost::back_exit_count(self : MockNativeHost) -> Int32 {
-  self.back_exit_calls
+  self.inner.back_exit_count()
 }

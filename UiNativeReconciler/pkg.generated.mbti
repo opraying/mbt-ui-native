@@ -9,6 +9,7 @@ import {
   "opraying/reactive/Reactive",
   "opraying/taffy/Taffy",
   "opraying/tailwind/TailwindTokens",
+  "opraying/ui-host/UiHostCore",
   "opraying/ui-native/UiNative",
   "opraying/ui/Ui",
 }
@@ -20,9 +21,29 @@ pub const TRACKED_STATE_HOVERED : UInt32 = 2
 
 pub const TRACKED_STATE_PRESSED : UInt32 = 1
 
+pub fn dyn_prop_key(String) -> String?
+
+pub fn[Node] from_host_custom_view(@UiHostCore.HostCustomViewSpec[Node]) -> CustomViewSpec[Node]
+
+pub fn[Node] from_host_ops(@UiHostCore.HostOps[Node]) -> HostOps[Node]
+
+pub fn from_host_prop(@UiHostCore.HostProp) -> NativeProp
+
+pub fn from_host_prop_value(@UiHostCore.HostPropValue) -> @Ui.PropValue
+
 pub fn[Node, Props, Model, Msg] mount_root(HostOps[Node], @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, auto_flush? : Bool, device? : @UiNative.DeviceHub, design? : @TailwindTokens.DesignSystemSpec, profiler? : @Fabric.FrameProfiler, clock_us? : () -> Int64) -> MountedNativeRoot[Node, Model, Msg]
 
+pub fn[Node, Props, Model, Msg] mount_root_host(@UiHostCore.HostOps[Node], @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, use_engine_layout? : Bool, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, auto_flush? : Bool, device? : @UiNative.DeviceHub, design? : @TailwindTokens.DesignSystemSpec, profiler? : @Fabric.FrameProfiler, clock_us? : () -> Int64) -> MountedNativeRoot[Node, Model, Msg]
+
 pub fn[Node, Props, Model, Msg] mount_root_host_layout(HostOps[Node], @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, auto_flush? : Bool, device? : @UiNative.DeviceHub, design? : @TailwindTokens.DesignSystemSpec, profiler? : @Fabric.FrameProfiler, clock_us? : () -> Int64) -> MountedNativeRoot[Node, Model, Msg]
+
+pub fn[Node] to_host_custom_view(CustomViewSpec[Node]) -> @UiHostCore.HostCustomViewSpec[Node]
+
+pub fn[Node] to_host_ops(HostOps[Node]) -> @UiHostCore.HostOps[Node]
+
+pub fn to_host_prop(NativeProp) -> @UiHostCore.HostProp
+
+pub fn to_host_prop_value(@Ui.PropValue) -> @UiHostCore.HostPropValue
 
 // Errors
 
@@ -32,19 +53,19 @@ pub struct CustomViewSpec[Node] {
   set_prop : (Node, NativeProp) -> Unit
   measure_leaf : (Node, Double?, Double?) -> (Double, Double)
   set_frame : (Node, Double, Double, Double, Double) -> Unit
-  on_event : ((Node, NativeEvent) -> Unit)?
+  on_event : ((Node, @UiHostCore.HostEvent) -> Unit)?
   destroy : (Node) -> Unit
 }
-pub fn[Node] CustomViewSpec::make(create~ : () -> Node, set_prop? : (Node, NativeProp) -> Unit, measure_leaf? : (Node, Double?, Double?) -> (Double, Double), set_frame? : (Node, Double, Double, Double, Double) -> Unit, on_event? : (Node, NativeEvent) -> Unit, destroy? : (Node) -> Unit) -> Self[Node]
+pub fn[Node] CustomViewSpec::make(create~ : () -> Node, set_prop? : (Node, NativeProp) -> Unit, measure_leaf? : (Node, Double?, Double?) -> (Double, Double), set_frame? : (Node, Double, Double, Double, Double) -> Unit, on_event? : (Node, @UiHostCore.HostEvent) -> Unit, destroy? : (Node) -> Unit) -> Self[Node]
 
 pub struct HostOps[Node] {
   root_node : () -> Node
-  create_node : (@UiNative.NativeKind) -> Node
+  create_node : (@UiHostCore.NativeKind) -> Node
   insert_before : (Node, Node, Node?) -> Unit
   detach_node : (Node) -> Unit
   destroy_node : (Node) -> Unit
   set_prop : (Node, NativeProp) -> Unit
-  set_listener : (Node, ((NativeEvent) -> Unit)?) -> Unit
+  set_listener : (Node, ((@UiHostCore.HostEvent) -> Unit)?) -> Unit
   run_host_effect : (String, Node?, String) -> String
   set_window_title : (String) -> Unit
   schedule_flush : ((() -> Unit) -> Unit)?
@@ -52,7 +73,7 @@ pub struct HostOps[Node] {
   commit : () -> Unit
   engine_layout : Bool
   viewport_size : () -> (Double, Double, Double)
-  titlebar_safe_insets : () -> @UiNative.Insets
+  titlebar_safe_insets : () -> @UiHostCore.Insets
   measure_leaf : (Node, Double?, Double?) -> (Double, Double)
   leaf_baseline : (Node) -> Double?
   set_frame : (Node, Double, Double, Double, Double) -> Unit
@@ -64,28 +85,18 @@ pub struct HostOps[Node] {
   apply_layout : (Node, @Taffy.LayoutStyle?) -> Unit
   set_tracked_states : (Node, UInt32) -> Unit
   custom_views : Map[String, CustomViewSpec[Node]]
-  motion : MotionOps[Node]?
+  motion : @UiHostCore.HostMotionOps[Node]?
 }
 pub fn[Node] HostOps::define_view(Self[Node], String, CustomViewSpec[Node]) -> Unit
-pub fn[Node] HostOps::make(root_node~ : () -> Node, create_node~ : (@UiNative.NativeKind) -> Node, insert_before~ : (Node, Node, Node?) -> Unit, detach_node~ : (Node) -> Unit, destroy_node~ : (Node) -> Unit, set_prop~ : (Node, NativeProp) -> Unit, set_listener~ : (Node, ((NativeEvent) -> Unit)?) -> Unit, run_host_effect? : (String, Node?, String) -> String, set_window_title? : (String) -> Unit, schedule_flush? : (() -> Unit) -> Unit, schedule_frame? : ((Double) -> Unit) -> Unit, commit? : () -> Unit, engine_layout? : Bool, viewport_size? : () -> (Double, Double, Double), titlebar_safe_insets? : () -> @UiNative.Insets, measure_leaf? : (Node, Double?, Double?) -> (Double, Double), leaf_baseline? : (Node) -> Double?, set_frame? : (Node, Double, Double, Double, Double) -> Unit, set_scroll_content_size? : (Node, Double, Double) -> Unit, set_scroll_offset? : (Node, Double, Double) -> Unit, bring_to_front? : (Node, Node) -> Unit, set_popover_frame? : (Node, Double, Double) -> Unit, apply_visuals? : (Node, @FabricStyle.NodeVisuals, @FabricStyle.VisualPatch) -> Unit, apply_layout? : (Node, @Taffy.LayoutStyle?) -> Unit, set_tracked_states? : (Node, UInt32) -> Unit, custom_views? : Map[String, CustomViewSpec[Node]], motion? : MotionOps[Node]) -> Self[Node]
-
-pub struct MotionOps[Node] {
-  animate_frame : (Node, @Taffy.Rect, @Taffy.Rect, @UiNative.AnimTransition) -> Unit
-  animate_visuals : (Node, @FabricStyle.NodeVisuals, @FabricStyle.NodeVisuals, @FabricStyle.VisualPatch, @UiNative.AnimTransition) -> Unit
-  animate_presence_enter : (Node, @UiNative.PresenceEffect, @UiNative.AnimTransition) -> Unit
-  retire_node : (Node, @UiNative.PresenceEffect, @UiNative.AnimTransition, () -> Unit) -> Bool
-  presentation_frame : (Node) -> @Taffy.Rect?
-  cancel_node : (Node) -> Unit
-}
-pub fn[Node] MotionOps::make(animate_frame~ : (Node, @Taffy.Rect, @Taffy.Rect, @UiNative.AnimTransition) -> Unit, animate_visuals~ : (Node, @FabricStyle.NodeVisuals, @FabricStyle.NodeVisuals, @FabricStyle.VisualPatch, @UiNative.AnimTransition) -> Unit, animate_presence_enter? : (Node, @UiNative.PresenceEffect, @UiNative.AnimTransition) -> Unit, retire_node? : (Node, @UiNative.PresenceEffect, @UiNative.AnimTransition, () -> Unit) -> Bool, presentation_frame? : (Node) -> @Taffy.Rect?, cancel_node? : (Node) -> Unit) -> Self[Node]
+pub fn[Node] HostOps::make(root_node~ : () -> Node, create_node~ : (@UiHostCore.NativeKind) -> Node, insert_before~ : (Node, Node, Node?) -> Unit, detach_node~ : (Node) -> Unit, destroy_node~ : (Node) -> Unit, set_prop~ : (Node, NativeProp) -> Unit, set_listener~ : (Node, ((@UiHostCore.HostEvent) -> Unit)?) -> Unit, run_host_effect? : (String, Node?, String) -> String, set_window_title? : (String) -> Unit, schedule_flush? : (() -> Unit) -> Unit, schedule_frame? : ((Double) -> Unit) -> Unit, commit? : () -> Unit, engine_layout? : Bool, viewport_size? : () -> (Double, Double, Double), titlebar_safe_insets? : () -> @UiHostCore.Insets, measure_leaf? : (Node, Double?, Double?) -> (Double, Double), leaf_baseline? : (Node) -> Double?, set_frame? : (Node, Double, Double, Double, Double) -> Unit, set_scroll_content_size? : (Node, Double, Double) -> Unit, set_scroll_offset? : (Node, Double, Double) -> Unit, bring_to_front? : (Node, Node) -> Unit, set_popover_frame? : (Node, Double, Double) -> Unit, apply_visuals? : (Node, @FabricStyle.NodeVisuals, @FabricStyle.VisualPatch) -> Unit, apply_layout? : (Node, @Taffy.LayoutStyle?) -> Unit, set_tracked_states? : (Node, UInt32) -> Unit, custom_views? : Map[String, CustomViewSpec[Node]], motion? : @UiHostCore.HostMotionOps[Node]) -> Self[Node]
 
 pub struct MountedNativeRoot[Node, Model, Msg] {
   // private fields
 }
 pub fn[Node, Model, Msg] MountedNativeRoot::advance_frame_ms(Self[Node, Model, Msg], Double) -> Bool
 pub fn[Node, Model, Msg] MountedNativeRoot::class_lists(Self[Node, Model, Msg]) -> Array[String]
-pub fn[Node, Model, Msg] MountedNativeRoot::configure_next_animation(Self[Node, Model, Msg], @UiNative.AnimTransition) -> Unit
-pub fn[Node, Model, Msg] MountedNativeRoot::configure_next_layout_animation(Self[Node, Model, Msg], @UiNative.LayoutAnimationConfig) -> Unit
+pub fn[Node, Model, Msg] MountedNativeRoot::configure_next_animation(Self[Node, Model, Msg], @UiHostCore.AnimTransition) -> Unit
+pub fn[Node, Model, Msg] MountedNativeRoot::configure_next_layout_animation(Self[Node, Model, Msg], @UiHostCore.LayoutAnimationConfig) -> Unit
 pub fn[Node, Model, Msg] MountedNativeRoot::dispose(Self[Node, Model, Msg]) -> Unit
 pub fn[Node, Model, Msg] MountedNativeRoot::export_state_json(Self[Node, Model, Msg]) -> @json.Json
 pub fn[Node, Model, Msg] MountedNativeRoot::flush(Self[Node, Model, Msg]) -> Unit
@@ -104,53 +115,30 @@ pub fn[Node, Model, Msg] MountedNativeRoot::set_dark_mode(Self[Node, Model, Msg]
 pub fn[Node, Model, Msg] MountedNativeRoot::set_design_system(Self[Node, Model, Msg], @TailwindTokens.DesignSystemSpec) -> Unit
 pub fn[Node, Model, Msg] MountedNativeRoot::set_reduce_motion(Self[Node, Model, Msg], Bool) -> Unit
 pub fn[Node, Model, Msg] MountedNativeRoot::set_rtl(Self[Node, Model, Msg], Bool) -> Unit
-pub fn[Node, Model, Msg] MountedNativeRoot::set_safe_area(Self[Node, Model, Msg], @UiNative.Insets) -> Unit
+pub fn[Node, Model, Msg] MountedNativeRoot::set_safe_area(Self[Node, Model, Msg], @UiHostCore.Insets) -> Unit
 pub fn[Node, Model, Msg] MountedNativeRoot::set_scoped_design_system(Self[Node, Model, Msg], String, @TailwindTokens.DesignSystemSpec, dark? : Bool) -> Unit
 pub fn[Node, Model, Msg] MountedNativeRoot::set_window_active(Self[Node, Model, Msg], Bool) -> Unit
 pub async fn[Node, Model, Msg] MountedNativeRoot::settle(Self[Node, Model, Msg], budget? : Int32) -> Unit
 
 #derive(Eq, @debug.Debug)
-pub(all) enum NativeEvent {
-  Press
-  PressIn
-  PressOut
-  Hover(Bool)
-  Focus(Bool)
-  Edit(String)
-  ChangeBool(Bool)
-  ChangeStr(String)
-  ChangeNum(Double)
-  Dismiss
-  KeyDown(String)
-  Scroll(Double, Double)
-  Refresh
-  PointerDown(Double, Double, Double)
-  PointerMove(Double, Double, Double)
-  PointerUp(Double, Double, Double)
-  PointerCancel
-  Pan(@UiNative.PanPhase, @UiNative.PanGesture)
-}
-pub impl Show for NativeEvent
-
-#derive(Eq, @debug.Debug)
 pub(all) enum NativeProp {
-  Padding(@UiNative.Insets)
+  Padding(@UiHostCore.Insets)
   Spacing(Double)
   Grow(Bool)
   FlexGrow(Double)
   FlexShrink(Double)
   FillCross(Bool)
-  Align(@UiNative.Align)
-  Justify(@UiNative.Justify)
-  Wrap(@UiNative.WrapMode)
+  Align(@UiHostCore.Align)
+  Justify(@UiHostCore.Justify)
+  Wrap(@UiHostCore.WrapMode)
   Width(Double)
   Height(Double)
   MinWidth(Double)
   MaxWidth(Double)
   MinHeight(Double)
   MaxHeight(Double)
-  GridColumns(Array[@UiNative.GridTrack])
-  GridRows(Array[@UiNative.GridTrack])
+  GridColumns(Array[@UiHostCore.GridTrack])
+  GridRows(Array[@UiHostCore.GridTrack])
   RowGap(Double)
   ColumnGap(Double)
   TitlebarSafeArea(Bool)
@@ -161,7 +149,7 @@ pub(all) enum NativeProp {
   ScrollOffsetY(Double)
   ClassName(String)
   Chrome(@FabricStyle.ChromeMode)
-  Surface(@UiNative.SurfaceToken)
+  Surface(@UiHostCore.SurfaceToken)
   CornerRadius(Double)
   Border(Bool)
   Variant(String)
@@ -170,10 +158,10 @@ pub(all) enum NativeProp {
   TranslateY(Double)
   ScaleX(Double)
   ScaleY(Double)
-  TextRole(@UiNative.TextRole)
+  TextRole(@UiHostCore.TextRole)
   FontSize(Double)
-  FontWeight(@UiNative.FontWeight)
-  Color(@UiNative.ColorToken)
+  FontWeight(@UiHostCore.FontWeight)
+  Color(@UiHostCore.ColorToken)
   Selectable(Bool)
   Text(String)
   Title(String)
@@ -187,19 +175,19 @@ pub(all) enum NativeProp {
   Indeterminate(Bool)
   Placeholder(String)
   Symbol(String)
-  ImageSource(@UiNative.ImageSource)
-  ImageFit(@UiNative.ImageFit)
+  ImageSource(@UiHostCore.ImageSource)
+  ImageFit(@UiHostCore.ImageFit)
   Items(Array[(String, String)])
   Open(Bool)
   AnchorWidth(Double)
   PanEnabled(Bool)
   PanThreshold(Double)
-  PanAxis(@UiNative.PanAxis)
+  PanAxis(@UiHostCore.PanAxis)
   PanCapture(Bool)
   PanCancelable(Bool)
   HoverEnabled(Bool)
-  PressedSurface(@UiNative.SurfaceToken)
-  HoverSurface(@UiNative.SurfaceToken)
+  PressedSurface(@UiHostCore.SurfaceToken)
+  HoverSurface(@UiHostCore.SurfaceToken)
   PressedOpacity(Double)
   Disabled(Bool)
   TestId(String)
@@ -210,5 +198,8 @@ pub fn NativeProp::key(Self) -> String
 pub impl Show for NativeProp
 
 // Type aliases
+pub using @UiHostCore {type HostMotionOps as MotionOps}
+
+pub using @UiHostCore {type HostEvent as NativeEvent}
 
 // Traits

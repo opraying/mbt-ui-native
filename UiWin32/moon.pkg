@@ -1,20 +1,16 @@
 import {
+  "moonbitlang/core/json",
   "opraying/reactive/Reactive",
   "opraying/taffy/Taffy",
-  "opraying/tailwind/TailwindTokens",
-  "opraying/fabric/FabricStyle",
   "opraying/ui/Ui",
+  "opraying/ui-host/HostWin32",
   "opraying/ui-native/UiNative",
   "opraying/ui-native/UiNativeReconciler",
-  "opraying/win32/Commctrl",
-  "opraying/win32/Shellapi",
-  "opraying/win32/Win32Runtime",
-  "opraying/win32/Wingdi",
   "opraying/win32/Winuser",
 }
 
-supported_targets = "native"
+import {
+  "opraying/win32/Wingdi",
+} for "test"
 
-options(
-  "native-stub": [ "win32_manifest.c" ],
-)
+supported_targets = "native"

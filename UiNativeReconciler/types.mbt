@@ -1,8 +1,23 @@
+/// - **Overlay**: data-only — Typed property/event/host-ops bridge between `@Ui.ViewNode` and `@UiHostCore` (`NativeProp`, `NativeEvent`, `MotionOps`, `CustomViewSpec`, `HostOps`, and lossless converters).
+
 ///|
-/// Typed property applied to a native host widget by `UiNativeReconciler`.
+pub type NativeEvent = @UiHostCore.HostEvent
+
+///|
+pub type MotionOps[Node] = @UiHostCore.HostMotionOps[Node]
+
+///|
+pub using @UiHostCore {
+  TRACKED_STATE_HOVERED,
+  TRACKED_STATE_PRESSED,
+  TRACKED_STATE_FOCUSED,
+  dyn_prop_key,
+}
+
+///|
+/// Strongly-typed host property dispatched across `ReconcilerHost::set_prop`.
 #derive(Eq, Debug)
 pub(all) enum NativeProp {
-  // Layout
   Padding(@UiNative.Insets)
   Spacing(Double)
   Grow(Bool)
@@ -28,7 +43,6 @@ pub(all) enum NativeProp {
   Sticky(Bool)
   ScrollOffsetX(Double)
   ScrollOffsetY(Double)
-  // Surface, chrome & animation transforms
   ClassName(String)
   Chrome(@FabricStyle.ChromeMode)
   Surface(@UiNative.SurfaceToken)
@@ -40,13 +54,11 @@ pub(all) enum NativeProp {
   TranslateY(Double)
   ScaleX(Double)
   ScaleY(Double)
-  // Typography & color
   TextRole(@UiNative.TextRole)
   FontSize(Double)
   FontWeight(@UiNative.FontWeight)
   Color(@UiNative.ColorToken)
   Selectable(Bool)
-  // Content, image & controlled values
   Text(String)
   Title(String)
   Value(String)
@@ -62,10 +74,8 @@ pub(all) enum NativeProp {
   ImageSource(@UiNative.ImageSource)
   ImageFit(@UiNative.ImageFit)
   Items(Array[(String, String)])
-  // Popover
   Open(Bool)
   AnchorWidth(Double)
-  // Gestures & Pressable states
   PanEnabled(Bool)
   PanThreshold(Double)
   PanAxis(@UiNative.PanAxis)
@@ -75,7 +85,6 @@ pub(all) enum NativeProp {
   PressedSurface(@UiNative.SurfaceToken)
   HoverSurface(@UiNative.SurfaceToken)
   PressedOpacity(Double)
-  // State, metadata & custom views
   Disabled(Bool)
   TestId(String)
   Tooltip(String)
@@ -83,596 +92,204 @@ pub(all) enum NativeProp {
 }
 
 ///|
+/// Convert `@Ui.PropValue` to `@UiHostCore.HostPropValue`.
+pub fn to_host_prop_value(v : @Ui.PropValue) -> @UiHostCore.HostPropValue {
+  match v {
+    Str(s) => Str(s)
+    Num(n) => Num(n)
+    Bool(b) => Bool(b)
+  }
+}
+
+///|
+/// Convert `@UiHostCore.HostPropValue` to `@Ui.PropValue`.
+pub fn from_host_prop_value(v : @UiHostCore.HostPropValue) -> @Ui.PropValue {
+  match v {
+    Str(s) => Str(s)
+    Num(n) => Num(n)
+    Bool(b) => Bool(b)
+  }
+}
+
+///|
+/// Convert `NativeProp` into `@UiHostCore.HostProp`.
+pub fn to_host_prop(prop : NativeProp) -> @UiHostCore.HostProp {
+  match prop {
+    Padding(i) => Padding(i)
+    Spacing(v) => Spacing(v)
+    Grow(v) => Grow(v)
+    FlexGrow(v) => FlexGrow(v)
+    FlexShrink(v) => FlexShrink(v)
+    FillCross(v) => FillCross(v)
+    Align(v) => Align(v)
+    Justify(v) => Justify(v)
+    Wrap(v) => Wrap(v)
+    Width(v) => Width(v)
+    Height(v) => Height(v)
+    MinWidth(v) => MinWidth(v)
+    MaxWidth(v) => MaxWidth(v)
+    MinHeight(v) => MinHeight(v)
+    MaxHeight(v) => MaxHeight(v)
+    GridColumns(v) => GridColumns(v)
+    GridRows(v) => GridRows(v)
+    RowGap(v) => RowGap(v)
+    ColumnGap(v) => ColumnGap(v)
+    TitlebarSafeArea(v) => TitlebarSafeArea(v)
+    Vertical(v) => Vertical(v)
+    Horizontal(v) => Horizontal(v)
+    Sticky(v) => Sticky(v)
+    ScrollOffsetX(v) => ScrollOffsetX(v)
+    ScrollOffsetY(v) => ScrollOffsetY(v)
+    ClassName(v) => ClassName(v)
+    Chrome(v) => Chrome(v)
+    Surface(v) => Surface(v)
+    CornerRadius(v) => CornerRadius(v)
+    Border(v) => Border(v)
+    Variant(v) => Variant(v)
+    Opacity(v) => Opacity(v)
+    TranslateX(v) => TranslateX(v)
+    TranslateY(v) => TranslateY(v)
+    ScaleX(v) => ScaleX(v)
+    ScaleY(v) => ScaleY(v)
+    TextRole(v) => TextRole(v)
+    FontSize(v) => FontSize(v)
+    FontWeight(v) => FontWeight(v)
+    Color(v) => Color(v)
+    Selectable(v) => Selectable(v)
+    Text(v) => Text(v)
+    Title(v) => Title(v)
+    Value(v) => Value(v)
+    NumValue(v) => NumValue(v)
+    Checked(v) => Checked(v)
+    Selected(v) => Selected(v)
+    Min(v) => Min(v)
+    Max(v) => Max(v)
+    Step(v) => Step(v)
+    Indeterminate(v) => Indeterminate(v)
+    Placeholder(v) => Placeholder(v)
+    Symbol(v) => Symbol(v)
+    ImageSource(v) => ImageSource(v)
+    ImageFit(v) => ImageFit(v)
+    Items(v) => Items(v)
+    Open(v) => Open(v)
+    AnchorWidth(v) => AnchorWidth(v)
+    PanEnabled(v) => PanEnabled(v)
+    PanThreshold(v) => PanThreshold(v)
+    PanAxis(v) => PanAxis(v)
+    PanCapture(v) => PanCapture(v)
+    PanCancelable(v) => PanCancelable(v)
+    HoverEnabled(v) => HoverEnabled(v)
+    PressedSurface(v) => PressedSurface(v)
+    HoverSurface(v) => HoverSurface(v)
+    PressedOpacity(v) => PressedOpacity(v)
+    Disabled(v) => Disabled(v)
+    TestId(v) => TestId(v)
+    Tooltip(v) => Tooltip(v)
+    CustomProp(k, v) => CustomProp(k, to_host_prop_value(v))
+  }
+}
+
+///|
+/// Convert `@UiHostCore.HostProp` into `NativeProp`.
+pub fn from_host_prop(prop : @UiHostCore.HostProp) -> NativeProp {
+  match prop {
+    Padding(i) => Padding(i)
+    Spacing(v) => Spacing(v)
+    Grow(v) => Grow(v)
+    FlexGrow(v) => FlexGrow(v)
+    FlexShrink(v) => FlexShrink(v)
+    FillCross(v) => FillCross(v)
+    Align(v) => Align(v)
+    Justify(v) => Justify(v)
+    Wrap(v) => Wrap(v)
+    Width(v) => Width(v)
+    Height(v) => Height(v)
+    MinWidth(v) => MinWidth(v)
+    MaxWidth(v) => MaxWidth(v)
+    MinHeight(v) => MinHeight(v)
+    MaxHeight(v) => MaxHeight(v)
+    GridColumns(v) => GridColumns(v)
+    GridRows(v) => GridRows(v)
+    RowGap(v) => RowGap(v)
+    ColumnGap(v) => ColumnGap(v)
+    TitlebarSafeArea(v) => TitlebarSafeArea(v)
+    Vertical(v) => Vertical(v)
+    Horizontal(v) => Horizontal(v)
+    Sticky(v) => Sticky(v)
+    ScrollOffsetX(v) => ScrollOffsetX(v)
+    ScrollOffsetY(v) => ScrollOffsetY(v)
+    ClassName(v) => ClassName(v)
+    Chrome(v) => Chrome(v)
+    Surface(v) => Surface(v)
+    CornerRadius(v) => CornerRadius(v)
+    Border(v) => Border(v)
+    Variant(v) => Variant(v)
+    Opacity(v) => Opacity(v)
+    TranslateX(v) => TranslateX(v)
+    TranslateY(v) => TranslateY(v)
+    ScaleX(v) => ScaleX(v)
+    ScaleY(v) => ScaleY(v)
+    TextRole(v) => TextRole(v)
+    FontSize(v) => FontSize(v)
+    FontWeight(v) => FontWeight(v)
+    Color(v) => Color(v)
+    Selectable(v) => Selectable(v)
+    Text(v) => Text(v)
+    Title(v) => Title(v)
+    Value(v) => Value(v)
+    NumValue(v) => NumValue(v)
+    Checked(v) => Checked(v)
+    Selected(v) => Selected(v)
+    Min(v) => Min(v)
+    Max(v) => Max(v)
+    Step(v) => Step(v)
+    Indeterminate(v) => Indeterminate(v)
+    Placeholder(v) => Placeholder(v)
+    Symbol(v) => Symbol(v)
+    ImageSource(v) => ImageSource(v)
+    ImageFit(v) => ImageFit(v)
+    Items(v) => Items(v)
+    Open(v) => Open(v)
+    AnchorWidth(v) => AnchorWidth(v)
+    PanEnabled(v) => PanEnabled(v)
+    PanThreshold(v) => PanThreshold(v)
+    PanAxis(v) => PanAxis(v)
+    PanCapture(v) => PanCapture(v)
+    PanCancelable(v) => PanCancelable(v)
+    HoverEnabled(v) => HoverEnabled(v)
+    PressedSurface(v) => PressedSurface(v)
+    HoverSurface(v) => HoverSurface(v)
+    PressedOpacity(v) => PressedOpacity(v)
+    Disabled(v) => Disabled(v)
+    TestId(v) => TestId(v)
+    Tooltip(v) => Tooltip(v)
+    CustomProp(k, v) => CustomProp(k, from_host_prop_value(v))
+  }
+}
+
+///|
 pub impl Show for NativeProp with fn output(self, logger) {
-  match self {
-    Padding(v) => {
-      logger.write_string("Padding(")
-      Show::output(v, logger)
-      logger.write_string(")")
-    }
-    Spacing(v) => logger.write_string("Spacing(\{v})")
-    Grow(v) => logger.write_string("Grow(\{v})")
-    FlexGrow(v) => logger.write_string("FlexGrow(\{v})")
-    FlexShrink(v) => logger.write_string("FlexShrink(\{v})")
-    FillCross(v) => logger.write_string("FillCross(\{v})")
-    Align(v) => {
-      logger.write_string("Align(")
-      Show::output(v, logger)
-      logger.write_string(")")
-    }
-    Justify(v) => {
-      logger.write_string("Justify(")
-      Show::output(v, logger)
-      logger.write_string(")")
-    }
-    Wrap(v) => {
-      logger.write_string("Wrap(")
-      Show::output(v, logger)
-      logger.write_string(")")
-    }
-    Width(v) => logger.write_string("Width(\{v})")
-    Height(v) => logger.write_string("Height(\{v})")
-    MinWidth(v) => logger.write_string("MinWidth(\{v})")
-    MaxWidth(v) => logger.write_string("MaxWidth(\{v})")
-    MinHeight(v) => logger.write_string("MinHeight(\{v})")
-    MaxHeight(v) => logger.write_string("MaxHeight(\{v})")
-    GridColumns(v) => logger.write_string("GridColumns(len=\{v.length()})")
-    GridRows(v) => logger.write_string("GridRows(len=\{v.length()})")
-    RowGap(v) => logger.write_string("RowGap(\{v})")
-    ColumnGap(v) => logger.write_string("ColumnGap(\{v})")
-    TitlebarSafeArea(v) => logger.write_string("TitlebarSafeArea(\{v})")
-    Vertical(v) => logger.write_string("Vertical(\{v})")
-    Horizontal(v) => logger.write_string("Horizontal(\{v})")
-    Sticky(v) => logger.write_string("Sticky(\{v})")
-    ScrollOffsetX(v) => logger.write_string("ScrollOffsetX(\{v})")
-    ScrollOffsetY(v) => logger.write_string("ScrollOffsetY(\{v})")
-    ClassName(v) => logger.write_string("ClassName(\{v})")
-    Chrome(v) =>
-      logger.write_string("Chrome(\{@UiNative.encode_chrome_mode(v)})")
-    Surface(v) => {
-      logger.write_string("Surface(")
-      Show::output(v, logger)
-      logger.write_string(")")
-    }
-    CornerRadius(v) => logger.write_string("CornerRadius(\{v})")
-    Border(v) => logger.write_string("Border(\{v})")
-    Variant(v) => logger.write_string("Variant(\{v})")
-    Opacity(v) => logger.write_string("Opacity(\{v})")
-    TranslateX(v) => logger.write_string("TranslateX(\{v})")
-    TranslateY(v) => logger.write_string("TranslateY(\{v})")
-    ScaleX(v) => logger.write_string("ScaleX(\{v})")
-    ScaleY(v) => logger.write_string("ScaleY(\{v})")
-    TextRole(v) => {
-      logger.write_string("TextRole(")
-      Show::output(v, logger)
-      logger.write_string(")")
-    }
-    FontSize(v) => logger.write_string("FontSize(\{v})")
-    FontWeight(v) => {
-      logger.write_string("FontWeight(")
-      Show::output(v, logger)
-      logger.write_string(")")
-    }
-    Color(v) => {
-      logger.write_string("Color(")
-      Show::output(v, logger)
-      logger.write_string(")")
-    }
-    Selectable(v) => logger.write_string("Selectable(\{v})")
-    Text(v) => logger.write_string("Text(\{v})")
-    Title(v) => logger.write_string("Title(\{v})")
-    Value(v) => logger.write_string("Value(\{v})")
-    NumValue(v) => logger.write_string("NumValue(\{v})")
-    Checked(v) => logger.write_string("Checked(\{v})")
-    Selected(v) => logger.write_string("Selected(\{v})")
-    Min(v) => logger.write_string("Min(\{v})")
-    Max(v) => logger.write_string("Max(\{v})")
-    Step(v) => logger.write_string("Step(\{v})")
-    Indeterminate(v) => logger.write_string("Indeterminate(\{v})")
-    Placeholder(v) => logger.write_string("Placeholder(\{v})")
-    Symbol(v) => logger.write_string("Symbol(\{v})")
-    ImageSource(v) => {
-      logger.write_string("ImageSource(")
-      Show::output(v, logger)
-      logger.write_string(")")
-    }
-    ImageFit(v) => {
-      logger.write_string("ImageFit(")
-      Show::output(v, logger)
-      logger.write_string(")")
-    }
-    Items(v) => logger.write_string("Items(len=\{v.length()})")
-    Open(v) => logger.write_string("Open(\{v})")
-    AnchorWidth(v) => logger.write_string("AnchorWidth(\{v})")
-    PanEnabled(v) => logger.write_string("PanEnabled(\{v})")
-    PanThreshold(v) => logger.write_string("PanThreshold(\{v})")
-    PanAxis(v) => {
-      logger.write_string("PanAxis(")
-      Show::output(v, logger)
-      logger.write_string(")")
-    }
-    PanCapture(v) => logger.write_string("PanCapture(\{v})")
-    PanCancelable(v) => logger.write_string("PanCancelable(\{v})")
-    HoverEnabled(v) => logger.write_string("HoverEnabled(\{v})")
-    PressedSurface(v) => {
-      logger.write_string("PressedSurface(")
-      Show::output(v, logger)
-      logger.write_string(")")
-    }
-    HoverSurface(v) => {
-      logger.write_string("HoverSurface(")
-      Show::output(v, logger)
-      logger.write_string(")")
-    }
-    PressedOpacity(v) => logger.write_string("PressedOpacity(\{v})")
-    Disabled(v) => logger.write_string("Disabled(\{v})")
-    TestId(v) => logger.write_string("TestId(\{v})")
-    Tooltip(v) => logger.write_string("Tooltip(\{v})")
-    CustomProp(k, _) => logger.write_string("CustomProp(\{k})")
-  }
+  Show::output(to_host_prop(self), logger)
 }
 
 ///|
-/// Canonical slot key identifying a `NativeProp` variant for diffing and inspection.
+/// Canonical property identifier for diffing/removal inside `@Reconciler.LiveTree`.
 pub fn NativeProp::key(self : NativeProp) -> String {
-  match self {
-    Padding(_) => "padding"
-    Spacing(_) => "spacing"
-    Grow(_) => "grow"
-    FlexGrow(_) => "flex_grow"
-    FlexShrink(_) => "flex_shrink"
-    FillCross(_) => "fill_cross"
-    Align(_) => "align"
-    Justify(_) => "justify"
-    Wrap(_) => "wrap"
-    Width(_) => "width"
-    Height(_) => "height"
-    MinWidth(_) => "min_width"
-    MaxWidth(_) => "max_width"
-    MinHeight(_) => "min_height"
-    MaxHeight(_) => "max_height"
-    GridColumns(_) => "grid_columns"
-    GridRows(_) => "grid_rows"
-    RowGap(_) => "row_gap"
-    ColumnGap(_) => "column_gap"
-    TitlebarSafeArea(_) => "titlebar_safe_area"
-    Vertical(_) => "vertical"
-    Horizontal(_) => "horizontal"
-    Sticky(_) => "sticky"
-    ScrollOffsetX(_) => "scroll_offset_x"
-    ScrollOffsetY(_) => "scroll_offset_y"
-    ClassName(_) => "class"
-    Chrome(_) => "chrome"
-    Surface(_) => "surface"
-    CornerRadius(_) => "corner_radius"
-    Border(_) => "border"
-    Variant(_) => "variant"
-    Opacity(_) => "opacity"
-    TranslateX(_) => "translate_x"
-    TranslateY(_) => "translate_y"
-    ScaleX(_) => "scale_x"
-    ScaleY(_) => "scale_y"
-    TextRole(_) => "text_role"
-    FontSize(_) => "font_size"
-    FontWeight(_) => "font_weight"
-    Color(_) => "color"
-    Selectable(_) => "selectable"
-    Text(_) => "text"
-    Title(_) => "title"
-    Value(_) => "value"
-    NumValue(_) => "num_value"
-    Checked(_) => "checked"
-    Selected(_) => "selected"
-    Min(_) => "min"
-    Max(_) => "max"
-    Step(_) => "step"
-    Indeterminate(_) => "indeterminate"
-    Placeholder(_) => "placeholder"
-    Symbol(_) => "symbol"
-    ImageSource(_) => "image_source"
-    ImageFit(_) => "image_fit"
-    Items(_) => "items"
-    Open(_) => "open"
-    AnchorWidth(_) => "anchor_width"
-    PanEnabled(_) => "pan_enabled"
-    PanThreshold(_) => "pan_threshold"
-    PanAxis(_) => "pan_axis"
-    PanCapture(_) => "pan_capture"
-    PanCancelable(_) => "pan_cancelable"
-    HoverEnabled(_) => "hover_enabled"
-    PressedSurface(_) => "pressed_surface"
-    HoverSurface(_) => "hover_surface"
-    PressedOpacity(_) => "pressed_opacity"
-    Disabled(_) => "disabled"
-    TestId(_) => "testid"
-    Tooltip(_) => "tooltip"
-    CustomProp(k, _) => "custom:" + k
-  }
+  to_host_prop(self).key()
 }
 
 ///|
-fn default_reset_prop(key : String) -> NativeProp? {
-  match key {
-    "padding" => Some(Padding(@UiNative.Insets::zero()))
-    "spacing" => Some(Spacing(0.0))
-    "grow" => Some(Grow(false))
-    "flex_grow" => Some(FlexGrow(0.0))
-    "flex_shrink" => Some(FlexShrink(0.0))
-    "fill_cross" => Some(FillCross(false))
-    "align" => Some(Align(@UiNative.Align::Start))
-    "justify" => Some(Justify(@UiNative.Justify::Start))
-    "wrap" => Some(Wrap(@UiNative.WrapMode::NoWrap))
-    "width" => Some(Width(0.0))
-    "height" => Some(Height(0.0))
-    "min_width" => Some(MinWidth(0.0))
-    "max_width" => Some(MaxWidth(0.0))
-    "min_height" => Some(MinHeight(0.0))
-    "max_height" => Some(MaxHeight(0.0))
-    "grid_columns" => Some(GridColumns([]))
-    "grid_rows" => Some(GridRows([]))
-    "row_gap" => Some(RowGap(0.0))
-    "column_gap" => Some(ColumnGap(0.0))
-    "titlebar_safe_area" => Some(TitlebarSafeArea(false))
-    "vertical" => Some(Vertical(false))
-    "horizontal" => Some(Horizontal(false))
-    "sticky" => Some(Sticky(false))
-    "scroll_offset_x" => Some(ScrollOffsetX(0.0))
-    "scroll_offset_y" => Some(ScrollOffsetY(0.0))
-    "class" => Some(ClassName(""))
-    "chrome" => Some(Chrome(@FabricStyle.ChromeMode::Styled))
-    "surface" => Some(Surface(@UiNative.SurfaceToken::None))
-    "corner_radius" => Some(CornerRadius(0.0))
-    "border" => Some(Border(false))
-    "variant" => Some(Variant(""))
-    "opacity" => Some(Opacity(1.0))
-    "translate_x" => Some(TranslateX(0.0))
-    "translate_y" => Some(TranslateY(0.0))
-    "scale_x" => Some(ScaleX(1.0))
-    "scale_y" => Some(ScaleY(1.0))
-    "text_role" => Some(TextRole(@UiNative.TextRole::Body))
-    "font_size" => Some(FontSize(0.0))
-    "font_weight" => Some(FontWeight(@UiNative.FontWeight::Regular))
-    "color" => Some(Color(@UiNative.ColorToken::Primary))
-    "selectable" => Some(Selectable(false))
-    "text" => Some(Text(""))
-    "title" => Some(Title(""))
-    "value" => Some(Value(""))
-    "num_value" => Some(NumValue(0.0))
-    "checked" => Some(Checked(false))
-    "selected" => Some(Selected(""))
-    "min" => Some(Min(0.0))
-    "max" => Some(Max(1.0))
-    "step" => Some(Step(0.0))
-    "indeterminate" => Some(Indeterminate(false))
-    "placeholder" => Some(Placeholder(""))
-    "symbol" => Some(Symbol(""))
-    "image_source" => Some(ImageSource(@UiNative.ImageSource::FilePath("")))
-    "image_fit" => Some(ImageFit(@UiNative.ImageFit::Contain))
-    "items" => Some(Items([]))
-    "open" => Some(Open(false))
-    "anchor_width" => Some(AnchorWidth(0.0))
-    "pan_enabled" => Some(PanEnabled(false))
-    "pan_threshold" => Some(PanThreshold(10.0))
-    "pan_axis" => Some(PanAxis(@UiNative.PanAxis::Any))
-    "pan_capture" => Some(PanCapture(false))
-    "pan_cancelable" => Some(PanCancelable(true))
-    "hover_enabled" => Some(HoverEnabled(false))
-    "pressed_surface" => Some(PressedSurface(@UiNative.SurfaceToken::None))
-    "hover_surface" => Some(HoverSurface(@UiNative.SurfaceToken::None))
-    "pressed_opacity" => Some(PressedOpacity(1.0))
-    "disabled" => Some(Disabled(false))
-    "testid" => Some(TestId(""))
-    "tooltip" => Some(Tooltip(""))
-    _ => None
-  }
+fn decode_native_prop(key : String, raw : @Ui.PropValue) -> NativeProp? {
+  @UiHostCore.decode_host_prop(key, to_host_prop_value(raw)).map(from_host_prop)
 }
 
 ///|
-#inline(never)
-fn decode_native_prop(name : String, val : @Ui.PropValue) -> NativeProp? {
-  match (name, val) {
-    ("padding", Str(s)) =>
-      match @UiNative.Insets::decode(s) {
-        Some(insets) => Some(Padding(insets))
-        None => None
-      }
-    ("spacing", Num(n)) => Some(Spacing(n))
-    ("grow", Bool(b)) => Some(Grow(b))
-    ("flex_grow", Num(n)) => Some(FlexGrow(n))
-    ("flex_shrink", Num(n)) => Some(FlexShrink(n))
-    ("fill_cross", Bool(b)) => Some(FillCross(b))
-    ("align", Str(s)) =>
-      match @UiNative.Align::from_token(s) {
-        Some(a) => Some(Align(a))
-        None => None
-      }
-    ("justify", Str(s)) =>
-      match @UiNative.Justify::from_token(s) {
-        Some(j) => Some(Justify(j))
-        None => None
-      }
-    ("wrap", Str(s)) =>
-      match @UiNative.WrapMode::from_token(s) {
-        Some(w) => Some(Wrap(w))
-        None => None
-      }
-    ("width", Num(n)) => Some(Width(n))
-    ("height", Num(n)) => Some(Height(n))
-    ("min_width", Num(n)) => Some(MinWidth(n))
-    ("max_width", Num(n)) => Some(MaxWidth(n))
-    ("min_height", Num(n)) => Some(MinHeight(n))
-    ("max_height", Num(n)) => Some(MaxHeight(n))
-    ("grid_columns", Str(s)) =>
-      Some(GridColumns(@UiNative.decode_grid_tracks(s)))
-    ("grid_rows", Str(s)) => Some(GridRows(@UiNative.decode_grid_tracks(s)))
-    ("row_gap", Num(n)) => Some(RowGap(n))
-    ("column_gap", Num(n)) => Some(ColumnGap(n))
-    ("titlebar_safe_area", Bool(b)) => Some(TitlebarSafeArea(b))
-    ("vertical", Bool(b)) => Some(Vertical(b))
-    ("horizontal", Bool(b)) => Some(Horizontal(b))
-    ("sticky", Bool(b)) => Some(Sticky(b))
-    ("scroll_offset_x", Num(n)) => Some(ScrollOffsetX(n))
-    ("scroll_offset_y", Num(n)) => Some(ScrollOffsetY(n))
-    ("class", Str(s)) => Some(ClassName(s))
-    ("chrome", Str(s)) =>
-      match @UiNative.decode_chrome_mode(s) {
-        Some(m) => Some(Chrome(m))
-        None => None
-      }
-    ("surface", Str(s)) =>
-      match @UiNative.SurfaceToken::from_token(s) {
-        Some(tok) => Some(Surface(tok))
-        None => None
-      }
-    ("corner_radius", Num(n)) => Some(CornerRadius(n))
-    ("border", Bool(b)) => Some(Border(b))
-    ("variant", Str(s)) => Some(Variant(s))
-    ("opacity", Num(n)) => Some(Opacity(n))
-    ("translate_x", Num(n)) => Some(TranslateX(n))
-    ("translate_y", Num(n)) => Some(TranslateY(n))
-    ("scale_x", Num(n)) => Some(ScaleX(n))
-    ("scale_y", Num(n)) => Some(ScaleY(n))
-    ("text_role", Str(s)) =>
-      match @UiNative.TextRole::from_token(s) {
-        Some(r) => Some(TextRole(r))
-        None => None
-      }
-    ("font_size", Num(n)) => Some(FontSize(n))
-    ("font_weight", Str(s)) =>
-      match @UiNative.FontWeight::from_token(s) {
-        Some(w) => Some(FontWeight(w))
-        None => None
-      }
-    ("color", Str(s)) =>
-      match @UiNative.ColorToken::from_token(s) {
-        Some(c) => Some(Color(c))
-        None => None
-      }
-    ("selectable", Bool(b)) => Some(Selectable(b))
-    ("text", Str(s)) => Some(Text(s))
-    ("title", Str(s)) => Some(Title(s))
-    ("value", Str(s)) => Some(Value(s))
-    ("num_value", Num(n)) => Some(NumValue(n))
-    ("checked", Bool(b)) => Some(Checked(b))
-    ("selected", Str(s)) => Some(Selected(s))
-    ("min", Num(n)) => Some(Min(n))
-    ("max", Num(n)) => Some(Max(n))
-    ("step", Num(n)) => Some(Step(n))
-    ("indeterminate", Bool(b)) => Some(Indeterminate(b))
-    ("placeholder", Str(s)) => Some(Placeholder(s))
-    ("symbol", Str(s)) => Some(Symbol(s))
-    ("image_source", Str(s)) =>
-      match @UiNative.ImageSource::from_wire(s) {
-        Some(src) => Some(ImageSource(src))
-        None => None
-      }
-    ("image_fit", Str(s)) =>
-      match @UiNative.ImageFit::from_token(s) {
-        Some(f) => Some(ImageFit(f))
-        None => None
-      }
-    ("items", Str(s)) => Some(Items(@UiNative.decode_items(s)))
-    ("open", Bool(b)) => Some(Open(b))
-    ("anchor_width", Num(n)) => Some(AnchorWidth(n))
-    ("pan_enabled", Bool(b)) => Some(PanEnabled(b))
-    ("pan_threshold", Num(n)) => Some(PanThreshold(n))
-    ("pan_axis", Str(s)) =>
-      match @UiNative.PanAxis::from_token(s) {
-        Some(a) => Some(PanAxis(a))
-        None => None
-      }
-    ("pan_capture", Bool(b)) => Some(PanCapture(b))
-    ("pan_cancelable", Bool(b)) => Some(PanCancelable(b))
-    ("hover_enabled", Bool(b)) => Some(HoverEnabled(b))
-    ("pressed_surface", Str(s)) =>
-      match @UiNative.SurfaceToken::from_token(s) {
-        Some(tok) => Some(PressedSurface(tok))
-        None => None
-      }
-    ("hover_surface", Str(s)) =>
-      match @UiNative.SurfaceToken::from_token(s) {
-        Some(tok) => Some(HoverSurface(tok))
-        None => None
-      }
-    ("pressed_opacity", Num(n)) => Some(PressedOpacity(n))
-    ("disabled", Bool(b)) => Some(Disabled(b))
-    ("testid", Str(s)) => Some(TestId(s))
-    ("tooltip", Str(s)) => Some(Tooltip(s))
-    ("theme_scope", Str(s)) => Some(CustomProp("theme_scope", Str(s)))
-    ("data_state", Str(s)) => Some(CustomProp("data_state", Str(s)))
-    (k, v) if k.has_prefix("__") => Some(CustomProp(k, v))
-    _ => None
-  }
-}
-
-///|
-priv enum DynPropWireKind {
-  WireStr
-  WireNum
-  WireBool
-}
-
-///|
-#inline(never)
-fn dyn_prop_wire_kind(name : String) -> DynPropWireKind? {
-  match name {
-    "spacing"
-    | "flex_grow"
-    | "flex_shrink"
-    | "width"
-    | "height"
-    | "min_width"
-    | "max_width"
-    | "min_height"
-    | "max_height"
-    | "row_gap"
-    | "column_gap"
-    | "scroll_offset_x"
-    | "scroll_offset_y"
-    | "corner_radius"
-    | "opacity"
-    | "translate_x"
-    | "translate_y"
-    | "scale_x"
-    | "scale_y"
-    | "font_size"
-    | "num_value"
-    | "min"
-    | "max"
-    | "step"
-    | "anchor_width" => Some(WireNum)
-    "grow"
-    | "fill_cross"
-    | "titlebar_safe_area"
-    | "vertical"
-    | "horizontal"
-    | "sticky"
-    | "border"
-    | "selectable"
-    | "checked"
-    | "indeterminate"
-    | "open"
-    | "disabled" => Some(WireBool)
-    "padding"
-    | "align"
-    | "justify"
-    | "wrap"
-    | "grid_columns"
-    | "grid_rows"
-    | "class"
-    | "chrome"
-    | "surface"
-    | "variant"
-    | "text_role"
-    | "font_weight"
-    | "color"
-    | "text"
-    | "title"
-    | "value"
-    | "selected"
-    | "placeholder"
-    | "symbol"
-    | "image_source"
-    | "image_fit"
-    | "testid"
-    | "tooltip" => Some(WireStr)
-    _ => None
-  }
-}
-
-///|
-#inline(never)
-fn dyn_prop_key(attr_key : String) -> String? {
-  if attr_key == "data-testid" {
-    return Some("testid")
-  }
-  match attr_key.strip_prefix("ui_prop:") {
-    Some(rest) => {
-      let name = rest.to_owned()
-      if dyn_prop_wire_kind(name) is Some(_) {
-        Some(name)
-      } else {
-        None
-      }
-    }
-    None => None
-  }
-}
-
-///|
-#inline(never)
 fn decode_native_dyn_prop(attr_key : String, raw : String) -> NativeProp? {
-  if attr_key == "data-testid" {
-    return if raw.is_empty() { None } else { Some(TestId(raw)) }
-  }
-  match attr_key.strip_prefix("ui_prop:") {
-    Some(rest) => {
-      let name = rest.to_owned()
-      match dyn_prop_wire_kind(name) {
-        Some(WireStr) => decode_native_prop(name, Str(raw))
-        Some(WireBool) => decode_native_prop(name, Bool(raw == "true"))
-        Some(WireNum) =>
-          match @UiNative.parse_double_wire(raw) {
-            Some(n) => decode_native_prop(name, Num(n))
-            None => None
-          }
-        None => None
-      }
-    }
-    None => None
-  }
+  @UiHostCore.decode_host_dyn_prop(attr_key, raw).map(from_host_prop)
 }
 
 ///|
-/// Typed user interaction event emitted by a native host widget.
-#derive(Eq, Debug)
-pub(all) enum NativeEvent {
-  Press
-  PressIn
-  PressOut
-  Hover(Bool)
-  Focus(Bool)
-  Edit(String)
-  ChangeBool(Bool)
-  ChangeStr(String)
-  ChangeNum(Double)
-  Dismiss
-  KeyDown(String)
-  Scroll(Double, Double)
-  Refresh
-  PointerDown(Double, Double, Double)
-  PointerMove(Double, Double, Double)
-  PointerUp(Double, Double, Double)
-  PointerCancel
-  Pan(@UiNative.PanPhase, @UiNative.PanGesture)
-}
-
-///|
-pub impl Show for NativeEvent with fn output(self, logger) {
-  match self {
-    Press => logger.write_string("Press")
-    PressIn => logger.write_string("PressIn")
-    PressOut => logger.write_string("PressOut")
-    Hover(b) => logger.write_string("Hover(\{b})")
-    Focus(b) => logger.write_string("Focus(\{b})")
-    Edit(s) => logger.write_string("Edit(\{s})")
-    ChangeBool(b) => logger.write_string("ChangeBool(\{b})")
-    ChangeStr(s) => logger.write_string("ChangeStr(\{s})")
-    ChangeNum(n) => logger.write_string("ChangeNum(\{n})")
-    Dismiss => logger.write_string("Dismiss")
-    KeyDown(k) => logger.write_string("KeyDown(\{k})")
-    Scroll(x, y) => logger.write_string("Scroll(\{x}, \{y})")
-    Refresh => logger.write_string("Refresh")
-    PointerDown(x, y, t) => logger.write_string("PointerDown(\{x}, \{y}, \{t})")
-    PointerMove(x, y, t) => logger.write_string("PointerMove(\{x}, \{y}, \{t})")
-    PointerUp(x, y, t) => logger.write_string("PointerUp(\{x}, \{y}, \{t})")
-    PointerCancel => logger.write_string("PointerCancel")
-    Pan(phase, g) => logger.write_string("Pan(\{phase}, \{g})")
-  }
-}
-
-///|
-/// Custom native widget registration descriptor for `HostOps::define_view` (`@effect/ui-native/Native.defineView`).
+/// Host registration descriptor for user-defined native widgets (`@effect/ui-native/Native.defineView`).
 pub struct CustomViewSpec[Node] {
   create : () -> Node
   set_prop : (Node, NativeProp) -> Unit
@@ -683,7 +300,7 @@ pub struct CustomViewSpec[Node] {
 }
 
 ///|
-/// Construct a `CustomViewSpec[Node]` for registering a custom native widget with `HostOps::define_view`.
+/// Construct a `CustomViewSpec[Node]` with optional defaults for props, sizing, frame placement, events, and disposal.
 pub fn[Node] CustomViewSpec::make(
   create~ : () -> Node,
   set_prop? : (Node, NativeProp) -> Unit,
@@ -703,85 +320,33 @@ pub fn[Node] CustomViewSpec::make(
 }
 
 ///|
-/// Tracked pseudo-state bitmask constants re-exported for host surfaces.
-pub const TRACKED_STATE_HOVERED : UInt32 = @Tailwind.TW_STATE_HOVERED
-
-///|
-pub const TRACKED_STATE_PRESSED : UInt32 = @Tailwind.TW_STATE_PRESSED
-
-///|
-pub const TRACKED_STATE_FOCUSED : UInt32 = @Tailwind.TW_STATE_FOCUSED |
-  @Tailwind.TW_STATE_FOCUS_VISIBLE |
-  @Tailwind.TW_STATE_FOCUS_WITHIN
-
-///|
-/// Optional compositor/render-server motion capability table (`MotionOps[Node]`).
-///
-/// When a host supplies `motion` on `HostOps` (for example macOS AppKit backed by
-/// Core Animation via `opraying/motion`), `UiNativeReconciler` writes terminal
-/// model values immediately and delegates smooth interpolation, velocity-continuous
-/// additive residuals, enter/exit retire lifecycles, and shared-element geometry
-/// transitions directly to the render server — skipping per-frame main-thread
-/// stepping in `advance_frame_ms`.
-pub struct MotionOps[Node] {
-  animate_frame : (Node, @Taffy.Rect, @Taffy.Rect, @UiNative.AnimTransition) -> Unit
-  animate_visuals : (
-    Node,
-    @FabricStyle.NodeVisuals,
-    @FabricStyle.NodeVisuals,
-    @FabricStyle.VisualPatch,
-    @UiNative.AnimTransition,
-  ) -> Unit
-  animate_presence_enter : (
-    Node,
-    @UiNative.PresenceEffect,
-    @UiNative.AnimTransition,
-  ) -> Unit
-  retire_node : (
-    Node,
-    @UiNative.PresenceEffect,
-    @UiNative.AnimTransition,
-    () -> Unit,
-  ) -> Bool
-  presentation_frame : (Node) -> @Taffy.Rect?
-  cancel_node : (Node) -> Unit
+/// Convert `CustomViewSpec[Node]` to `@UiHostCore.HostCustomViewSpec[Node]`.
+pub fn[Node] to_host_custom_view(
+  spec : CustomViewSpec[Node],
+) -> @UiHostCore.HostCustomViewSpec[Node] {
+  @UiHostCore.HostCustomViewSpec::make(
+    create=spec.create,
+    set_prop=fn(n, p) { (spec.set_prop)(n, from_host_prop(p)) },
+    measure_leaf=spec.measure_leaf,
+    set_frame=spec.set_frame,
+    on_event?=spec.on_event,
+    destroy=spec.destroy,
+  )
 }
 
 ///|
-/// Construct a `MotionOps[Node]` capability table with sensible defaults for optional hooks.
-pub fn[Node] MotionOps::make(
-  animate_frame~ : (Node, @Taffy.Rect, @Taffy.Rect, @UiNative.AnimTransition) -> Unit,
-  animate_visuals~ : (
-    Node,
-    @FabricStyle.NodeVisuals,
-    @FabricStyle.NodeVisuals,
-    @FabricStyle.VisualPatch,
-    @UiNative.AnimTransition,
-  ) -> Unit,
-  animate_presence_enter? : (
-    Node,
-    @UiNative.PresenceEffect,
-    @UiNative.AnimTransition,
-  ) -> Unit,
-  retire_node? : (
-    Node,
-    @UiNative.PresenceEffect,
-    @UiNative.AnimTransition,
-    () -> Unit,
-  ) -> Bool,
-  presentation_frame? : (Node) -> @Taffy.Rect?,
-  cancel_node? : (Node) -> Unit,
-) -> MotionOps[Node] {
-  {
-    animate_frame,
-    animate_visuals,
-    animate_presence_enter: animate_presence_enter.unwrap_or(fn(_n, _fx, _tr) {
-      ()
-    }),
-    retire_node: retire_node.unwrap_or(fn(_n, _fx, _tr, _done) { false }),
-    presentation_frame: presentation_frame.unwrap_or(fn(_n) { None }),
-    cancel_node: cancel_node.unwrap_or(fn(_n) { () }),
-  }
+/// Convert `@UiHostCore.HostCustomViewSpec[Node]` to `CustomViewSpec[Node]`.
+pub fn[Node] from_host_custom_view(
+  spec : @UiHostCore.HostCustomViewSpec[Node],
+) -> CustomViewSpec[Node] {
+  CustomViewSpec::make(
+    create=spec.create,
+    set_prop=fn(n, p) { (spec.set_prop)(n, to_host_prop(p)) },
+    measure_leaf=spec.measure_leaf,
+    set_frame=spec.set_frame,
+    on_event?=spec.on_event,
+    destroy=spec.destroy,
+  )
 }
 
 ///|
@@ -896,4 +461,76 @@ pub fn[Node] HostOps::define_view(
   spec : CustomViewSpec[Node],
 ) -> Unit {
   self.custom_views[name] = spec
+}
+
+///|
+/// Convert `HostOps[Node]` to `@UiHostCore.HostOps[Node]`.
+pub fn[Node] to_host_ops(host : HostOps[Node]) -> @UiHostCore.HostOps[Node] {
+  let cv : Map[String, @UiHostCore.HostCustomViewSpec[Node]] = Map([])
+  host.custom_views.each(fn(k, spec) { cv[k] = to_host_custom_view(spec) })
+  @UiHostCore.HostOps::make(
+    root_node=host.root_node,
+    create_node=host.create_node,
+    insert_before=host.insert_before,
+    detach_node=host.detach_node,
+    destroy_node=host.destroy_node,
+    set_prop=fn(n, p) { (host.set_prop)(n, from_host_prop(p)) },
+    set_listener=host.set_listener,
+    run_host_effect=host.run_host_effect,
+    set_window_title=host.set_window_title,
+    schedule_flush?=host.schedule_flush,
+    schedule_frame?=host.schedule_frame,
+    commit=host.commit,
+    engine_layout=host.engine_layout,
+    viewport_size=host.viewport_size,
+    titlebar_safe_insets=host.titlebar_safe_insets,
+    measure_leaf=host.measure_leaf,
+    leaf_baseline=host.leaf_baseline,
+    set_frame=host.set_frame,
+    set_scroll_content_size=host.set_scroll_content_size,
+    set_scroll_offset=host.set_scroll_offset,
+    bring_to_front=host.bring_to_front,
+    set_popover_frame=host.set_popover_frame,
+    apply_visuals=host.apply_visuals,
+    apply_layout=host.apply_layout,
+    set_tracked_states=host.set_tracked_states,
+    custom_views=cv,
+    motion?=host.motion,
+  )
+}
+
+///|
+/// Wrap `@UiHostCore.HostOps[Node]` as `HostOps[Node]`.
+pub fn[Node] from_host_ops(host : @UiHostCore.HostOps[Node]) -> HostOps[Node] {
+  let cv : Map[String, CustomViewSpec[Node]] = Map([])
+  host.custom_views.each(fn(k, spec) { cv[k] = from_host_custom_view(spec) })
+  HostOps::make(
+    root_node=host.root_node,
+    create_node=host.create_node,
+    insert_before=host.insert_before,
+    detach_node=host.detach_node,
+    destroy_node=host.destroy_node,
+    set_prop=fn(n, p) { (host.set_prop)(n, to_host_prop(p)) },
+    set_listener=host.set_listener,
+    run_host_effect=host.run_host_effect,
+    set_window_title=host.set_window_title,
+    schedule_flush?=host.schedule_flush,
+    schedule_frame?=host.schedule_frame,
+    commit=host.commit,
+    engine_layout=host.engine_layout,
+    viewport_size=host.viewport_size,
+    titlebar_safe_insets=host.titlebar_safe_insets,
+    measure_leaf=host.measure_leaf,
+    leaf_baseline=host.leaf_baseline,
+    set_frame=host.set_frame,
+    set_scroll_content_size=host.set_scroll_content_size,
+    set_scroll_offset=host.set_scroll_offset,
+    bring_to_front=host.bring_to_front,
+    set_popover_frame=host.set_popover_frame,
+    apply_visuals=host.apply_visuals,
+    apply_layout=host.apply_layout,
+    set_tracked_states=host.set_tracked_states,
+    custom_views=cv,
+    motion?=host.motion,
+  )
 }

@@ -4,6 +4,8 @@ package "opraying/ui-native/UiGtk"
 import {
   "moonbitlang/core/json",
   "opraying/linux/Gtk",
+  "opraying/ui-host/HostGtk",
+  "opraying/ui-host/UiHostCore",
   "opraying/ui-native/UiNative",
   "opraying/ui-native/UiNativeReconciler",
   "opraying/ui/Ui",
@@ -28,8 +30,9 @@ pub fn GtkSurface::define_view(Self, String, @UiNativeReconciler.CustomViewSpec[
 pub fn GtkSurface::host_ops(Self) -> @UiNativeReconciler.HostOps[Int32]
 pub fn GtkSurface::new(@Gtk.Box, window? : @Gtk.Window) -> Self
 pub fn GtkSurface::node_by_testid(Self, String) -> Int32?
+pub fn GtkSurface::raw(Self) -> @HostGtk.GtkSurface
 pub fn GtkSurface::root_id(Self) -> Int32
-pub fn GtkSurface::set_motion_ops(Self, @UiNativeReconciler.MotionOps[Int32]?) -> Unit
+pub fn GtkSurface::set_motion_ops(Self, @UiHostCore.HostMotionOps[Int32]?) -> Unit
 pub fn GtkSurface::set_share_handler(Self, ((String) -> Bool)?) -> Unit
 pub fn GtkSurface::widget_of(Self, Int32) -> @Gtk.Widget?
 

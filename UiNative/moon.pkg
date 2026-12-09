@@ -1,7 +1,6 @@
 import {
-  "moonbitlang/core/string",
-  "opraying/reactive/Reactive",
   "opraying/ui/Ui",
+  "opraying/ui-host/UiHostCore",
   "opraying/tailwind/TailwindTokens",
   "opraying/fabric/Fabric",
   "opraying/fabric/FabricStyle",
@@ -9,8 +8,6 @@ import {
   "opraying/ui-kit/UiKitRecipes",
   "opraying/ui-kit/UiKitBehaviors",
   "opraying/ui-kit/UiKitSpec",
-  "opraying/motion/MotionCore",
-  "opraying/motion/MotionCurve",
 }
 
 import {

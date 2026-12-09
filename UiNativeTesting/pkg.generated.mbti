@@ -5,6 +5,7 @@ import {
   "moonbitlang/core/json",
   "opraying/fabric/FabricStyle",
   "opraying/taffy/Taffy",
+  "opraying/ui-host/UiHostCore",
   "opraying/ui-native/UiNative",
   "opraying/ui-native/UiNativeReconciler",
   "opraying/ui/Ui",
@@ -40,7 +41,7 @@ pub fn MockNativeHost::host_ops(Self) -> @UiNativeReconciler.HostOps[Int32]
 pub fn MockNativeHost::host_ops_with(Self, schedule_flush? : (() -> Unit) -> Unit, schedule_frame? : ((Double) -> Unit) -> Unit) -> @UiNativeReconciler.HostOps[Int32]
 pub fn MockNativeHost::hover(Self, Int32, Bool) -> Unit
 pub fn MockNativeHost::insert_count(Self) -> Int32
-pub fn MockNativeHost::kind_of(Self, Int32) -> @UiNative.NativeKind?
+pub fn MockNativeHost::kind_of(Self, Int32) -> @UiHostCore.NativeKind?
 pub fn MockNativeHost::last_announcement(Self) -> String
 pub fn MockNativeHost::last_opened_url(Self) -> String
 pub fn MockNativeHost::last_shared(Self) -> String
@@ -67,7 +68,7 @@ pub fn MockNativeHost::scroll_to(Self, Int32, Double, Double) -> Unit
 pub fn MockNativeHost::select_item(Self, Int32, String) -> Unit
 pub fn MockNativeHost::selection_of(Self, Int32) -> (Int32, Int32)?
 pub fn MockNativeHost::set_frame_count(Self) -> Int32
-pub fn MockNativeHost::set_motion_ops(Self, @UiNativeReconciler.MotionOps[Int32]?) -> Unit
+pub fn MockNativeHost::set_motion_ops(Self, @UiHostCore.HostMotionOps[Int32]?) -> Unit
 pub fn MockNativeHost::set_prop_count(Self) -> Int32
 pub fn MockNativeHost::set_viewport(Self, Double, Double, scale? : Double) -> Unit
 pub fn MockNativeHost::snapshot_json(Self) -> @json.Json
@@ -85,16 +86,16 @@ pub struct TestDevice {
   // private fields
 }
 pub fn TestDevice::hub(Self) -> @UiNative.DeviceHub
-pub fn TestDevice::new(initial? : @UiNative.DeviceState) -> Self
+pub fn TestDevice::new(initial? : @UiHostCore.DeviceState) -> Self
 pub fn TestDevice::open_deep_link(Self, String) -> Unit
 pub fn TestDevice::press_back(Self) -> Bool
 pub fn TestDevice::set_accessibility(Self, reduce_motion? : Bool, screen_reader? : Bool, bold_text? : Bool, high_contrast? : Bool) -> Unit
-pub fn TestDevice::set_app_state(Self, @UiNative.AppLifecycleState) -> Unit
-pub fn TestDevice::set_color_scheme(Self, @UiNative.ColorScheme) -> Unit
+pub fn TestDevice::set_app_state(Self, @UiHostCore.AppLifecycleState) -> Unit
+pub fn TestDevice::set_color_scheme(Self, @UiHostCore.ColorScheme) -> Unit
 pub fn TestDevice::set_dimensions(Self, Double, Double, scale? : Double) -> Unit
 pub fn TestDevice::set_keyboard(Self, visible~ : Bool, height? : Double, animation_duration_ms? : Double) -> Unit
-pub fn TestDevice::set_layout_direction(Self, @UiNative.LayoutDirection) -> Unit
-pub fn TestDevice::set_status_bar_style(Self, @UiNative.StatusBarStyle) -> Unit
+pub fn TestDevice::set_layout_direction(Self, @UiHostCore.LayoutDirection) -> Unit
+pub fn TestDevice::set_status_bar_style(Self, @UiHostCore.StatusBarStyle) -> Unit
 
 // Type aliases
 

@@ -168,7 +168,7 @@ pub fn[Msg, R] dyn_label(
   ref_? : @Ui.ElemRef[Unit],
   tooltip? : String,
 ) -> @Ui.ViewNode[Msg, R] {
-  let mut b = @Ui.ViewBuilder::make(Label.tag()).dyn_attr(
+  let mut b = @Ui.ViewBuilder::make(NativeKind::Label.tag()).dyn_attr(
     "ui_prop:text", compute,
   )
   match role {
@@ -240,7 +240,7 @@ pub fn[Msg, R] dyn_paragraph(
   ref_? : @Ui.ElemRef[Unit],
   tooltip? : String,
 ) -> @Ui.ViewNode[Msg, R] {
-  let mut b = @Ui.ViewBuilder::make(Paragraph.tag()).dyn_attr(
+  let mut b = @Ui.ViewBuilder::make(NativeKind::Paragraph.tag()).dyn_attr(
     "ui_prop:text", compute,
   )
   match role {
@@ -303,7 +303,7 @@ pub fn[Msg, R] dyn_progress(
   ref_? : @Ui.ElemRef[Unit],
   tooltip? : String,
 ) -> @Ui.ViewNode[Msg, R] {
-  let mut b = @Ui.ViewBuilder::make(Progress.tag())
+  let mut b = @Ui.ViewBuilder::make(NativeKind::Progress.tag())
     .attr("role", "progressbar")
     .prop_num("min", min)
     .prop_num("max", max)
