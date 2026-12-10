@@ -9,6 +9,21 @@
 /// Android Views, GTK4, and Win32.
 
 ///|
+pub using @UiNative {
+  type ColorToken,
+  type SurfaceToken,
+  type Insets,
+  type Align,
+  type Justify,
+}
+
+///|
+pub type NativeControlSize = SystemControlSize
+
+///|
+pub type NativeBezel = SystemBezel
+
+///|
 #derive(Eq, Debug)
 pub(all) enum SystemControlSize {
   Mini
@@ -25,6 +40,23 @@ pub impl Show for SystemControlSize with fn output(self, logger) {
     Regular => logger.write_string("Regular")
     Large => logger.write_string("Large")
   }
+}
+
+///|
+pub fn SystemControlSize::to_wire(self : SystemControlSize) -> String {
+  match self {
+    Regular => "regular"
+    Small => "small"
+    Mini => "mini"
+    Large => "large"
+  }
+}
+
+///|
+pub fn SystemControlSize::to_system(
+  self : SystemControlSize,
+) -> SystemControlSize {
+  self
 }
 
 ///|
@@ -75,6 +107,57 @@ pub impl Show for SystemBezel with fn output(self, logger) {
     Tinted => logger.write_string("Tinted")
     Gray => logger.write_string("Gray")
     Plain => logger.write_string("Plain")
+  }
+}
+
+///|
+pub fn SystemBezel::to_wire(self : SystemBezel) -> String {
+  match self {
+    Automatic => "automatic"
+    Push => "push"
+    AccentPush => "accent_push"
+    DestructivePush => "destructive_push"
+    Glass => "glass"
+    Capsule => "capsule"
+    Toolbar => "toolbar"
+    Accessory => "accessory"
+    Inline => "inline"
+    Borderless => "borderless"
+    Filled => "filled"
+    Tinted => "tinted"
+    Gray => "gray"
+    Plain => "plain"
+  }
+}
+
+///|
+pub fn SystemBezel::to_system(self : SystemBezel) -> SystemBezel {
+  self
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) enum NativeDateMode {
+  Date
+  Time
+  DateAndTime
+}
+
+///|
+pub fn NativeDateMode::to_wire(self : NativeDateMode) -> String {
+  match self {
+    Date => "date"
+    Time => "time"
+    DateAndTime => "datetime"
+  }
+}
+
+///|
+pub fn NativeDateMode::to_code(self : NativeDateMode) -> Double {
+  match self {
+    Date => 0.0
+    Time => 1.0
+    DateAndTime => 2.0
   }
 }
 

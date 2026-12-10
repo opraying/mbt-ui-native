@@ -91,12 +91,91 @@ fn[Msg, R] apply_system_layout(
 }
 
 ///|
+fn effective_size(
+  control_size : SystemControlSize?,
+  size : SystemControlSize?,
+) -> SystemControlSize? {
+  match size {
+    Some(s) => Some(s)
+    None => control_size
+  }
+}
+
+///|
+fn effective_testid(testid : String?, id : String) -> String? {
+  match testid {
+    Some(t) if !t.is_empty() => Some(t)
+    _ => if !id.is_empty() { Some(id) } else { None }
+  }
+}
+
+///|
+fn[Msg, R] apply_unit_events(
+  builder : @Ui.ViewBuilder[Msg, R],
+  event_name : String,
+  on_msg : Msg?,
+  on_unit : (() -> Unit)?,
+  disabled : Bool?,
+  msg_when_disabled~ : Bool = true,
+) -> @Ui.ViewBuilder[Msg, R] {
+  let mut b = builder
+  let is_dis = disabled.unwrap_or(false)
+  match on_msg {
+    Some(m) if msg_when_disabled || !is_dis =>
+      b = b.on_ex(event_name, fn(_) { Some(m) })
+    _ => ()
+  }
+  match on_unit {
+    Some(cb) if !is_dis =>
+      b = b.on_ex(event_name, fn(_) {
+        cb()
+        None
+      })
+    _ => ()
+  }
+  b
+}
+
+///|
+fn[Msg, T, R] apply_payload_events(
+  builder : @Ui.ViewBuilder[Msg, R],
+  event_name : String,
+  extract : (@Ui.DomEventPayload) -> T?,
+  on_msg : ((T) -> Msg)?,
+  on_unit : ((T) -> Unit)?,
+  disabled : Bool?,
+  msg_when_disabled~ : Bool = true,
+) -> @Ui.ViewBuilder[Msg, R] {
+  let mut b = builder
+  let is_dis = disabled.unwrap_or(false)
+  match on_msg {
+    Some(f) if msg_when_disabled || !is_dis =>
+      b = b.on_ex(event_name, fn(p) { extract(p).map(f) })
+    _ => ()
+  }
+  match on_unit {
+    Some(cb) if !is_dis =>
+      b = b.on_ex(event_name, fn(p) {
+        match extract(p) {
+          Some(v) => cb(v)
+          None => ()
+        }
+        None
+      })
+    _ => ()
+  }
+  b
+}
+
+///|
 /// Standalone OS-native push / glass / toolbar / accent button (`NSButton` / `UIButton` / Android `Button` / `GtkButton` / Win32 `BUTTON`).
 pub fn[Msg, R] button(
   title : String,
-  on_press~ : Msg,
+  on_press? : Msg,
+  on_click? : () -> Unit,
   bezel~ : SystemBezel = Automatic,
   control_size? : SystemControlSize,
+  size? : SystemControlSize,
   symbol? : String,
   tint? : @UiNative.ColorToken,
   disabled? : Bool,
@@ -113,16 +192,16 @@ pub fn[Msg, R] button(
   testid? : String,
   ref_? : @Ui.ElemRef[Unit],
   tooltip? : String,
+  id~ : String = "",
 ) -> @Ui.ViewNode[Msg, R] {
+  let eff_sz = effective_size(control_size, size)
+  let eff_tid = effective_testid(testid, id)
   let mut b = @Ui.ViewBuilder::make(@UiNative.NativeKind::Button.tag())
     .attr("role", "button")
     .attr("aria-label", title)
     .prop_str("title", title)
-    .prop_str(
-      "chrome",
-      system_chrome_wire(Button(bezel.to_fabric()), control_size),
-    )
-    .on_click(on_press)
+    .prop_str("chrome", system_chrome_wire(Button(bezel.to_fabric()), eff_sz))
+  b = apply_unit_events(b, "click", on_press, on_click, disabled)
   match bezel.to_variant_token() {
     Some(v) => b = b.prop_str("variant", v)
     None => ()
@@ -149,7 +228,7 @@ pub fn[Msg, R] button(
       flex_shrink?,
     ),
     key,
-    testid,
+    eff_tid,
     ref_,
     tooltip,
     disabled,
@@ -161,9 +240,11 @@ pub fn[Msg, R] button(
 /// Standalone OS-native checkbox (`NSButton(switch)` / `CheckBox` / `GtkCheckButton` / Win32 `BS_AUTOCHECKBOX`).
 pub fn[Msg, R] checkbox(
   title : String,
-  checked~ : Bool,
-  on_change~ : (Bool) -> Msg,
+  checked~ : Bool = false,
+  on_change? : (Bool) -> Msg,
+  on_toggle? : (Bool) -> Unit,
   control_size? : SystemControlSize,
+  size? : SystemControlSize,
   tint? : @UiNative.ColorToken,
   disabled? : Bool,
   width? : Double,
@@ -173,15 +254,25 @@ pub fn[Msg, R] checkbox(
   testid? : String,
   ref_? : @Ui.ElemRef[Unit],
   tooltip? : String,
+  id~ : String = "",
 ) -> @Ui.ViewNode[Msg, R] {
+  let eff_sz = effective_size(control_size, size)
+  let eff_tid = effective_testid(testid, id)
   let mut b = @Ui.ViewBuilder::make(@UiNative.NativeKind::Checkbox.tag())
     .attr("role", "checkbox")
     .attr("aria-label", title)
     .attr("aria-checked", if checked { "true" } else { "false" })
     .prop_str("title", title)
     .prop_bool("checked", checked)
-    .prop_str("chrome", system_chrome_wire(Checkbox, control_size))
-    .on_checked(on_change)
+    .prop_str("chrome", system_chrome_wire(Checkbox, eff_sz))
+  b = apply_payload_events(
+    b,
+    "change",
+    fn(p) { Some(p.checked()) },
+    on_change,
+    on_toggle,
+    disabled,
+  )
   match tint {
     Some(c) => b = b.prop_str("color", c.to_token())
     None => ()
@@ -189,7 +280,7 @@ pub fn[Msg, R] checkbox(
   b = apply_system_identity(
     apply_system_layout(b, width?, height?, grow?),
     key,
-    testid,
+    eff_tid,
     ref_,
     tooltip,
     disabled,
@@ -200,10 +291,13 @@ pub fn[Msg, R] checkbox(
 ///|
 /// Standalone OS-native toggle switch (`NSSwitch` / `UISwitch` / Android `Switch` / `GtkSwitch`).
 pub fn[Msg, R] switch(
-  checked~ : Bool,
-  on_change~ : (Bool) -> Msg,
+  checked~ : Bool = false,
+  on_change? : (Bool) -> Msg,
+  on_toggle? : (Bool) -> Unit,
   title? : String,
+  label~ : String = "",
   control_size? : SystemControlSize,
+  size? : SystemControlSize,
   tint? : @UiNative.ColorToken,
   disabled? : Bool,
   width? : Double,
@@ -213,14 +307,28 @@ pub fn[Msg, R] switch(
   testid? : String,
   ref_? : @Ui.ElemRef[Unit],
   tooltip? : String,
+  id~ : String = "",
 ) -> @Ui.ViewNode[Msg, R] {
+  let eff_sz = effective_size(control_size, size)
+  let eff_tid = effective_testid(testid, id)
+  let eff_title = match title {
+    Some(t) if !t.is_empty() => Some(t)
+    _ => if !label.is_empty() { Some(label) } else { None }
+  }
   let mut b = @Ui.ViewBuilder::make(@UiNative.NativeKind::Switch.tag())
     .attr("role", "switch")
     .attr("aria-checked", if checked { "true" } else { "false" })
     .prop_bool("checked", checked)
-    .prop_str("chrome", system_chrome_wire(Switch, control_size))
-    .on_checked(on_change)
-  match title {
+    .prop_str("chrome", system_chrome_wire(Switch, eff_sz))
+  b = apply_payload_events(
+    b,
+    "change",
+    fn(p) { Some(p.checked()) },
+    on_change,
+    on_toggle,
+    disabled,
+  )
+  match eff_title {
     Some(t) => b = b.attr("aria-label", t).prop_str("title", t)
     None => ()
   }
@@ -231,24 +339,64 @@ pub fn[Msg, R] switch(
   b = apply_system_identity(
     apply_system_layout(b, width?, height?, grow?),
     key,
-    testid,
+    eff_tid,
     ref_,
     tooltip,
     disabled,
   )
-  match title {
+  match eff_title {
     Some(t) => b.text_child(t)
     None => b.to_node()
   }
 }
 
 ///|
+/// Standalone OS-native toggle switch alias (`switch_toggle`).
+pub fn[Msg, R] switch_toggle(
+  checked~ : Bool = false,
+  on_change? : (Bool) -> Msg,
+  on_toggle? : (Bool) -> Unit,
+  label~ : String = "",
+  control_size? : SystemControlSize,
+  size? : SystemControlSize,
+  tint? : @UiNative.ColorToken,
+  disabled? : Bool,
+  width? : Double,
+  height? : Double,
+  grow? : Bool,
+  key? : String,
+  testid? : String,
+  tooltip? : String,
+  id~ : String = "",
+) -> @Ui.ViewNode[Msg, R] {
+  switch(
+    checked~,
+    on_change?,
+    on_toggle?,
+    label~,
+    control_size?,
+    size?,
+    tint?,
+    disabled?,
+    width?,
+    height?,
+    grow?,
+    key?,
+    testid?,
+    tooltip?,
+    id~,
+  )
+}
+
+///|
 /// Standalone OS-native segmented control (`NSSegmentedControl` / `UISegmentedControl`).
 pub fn[Msg, R] segmented(
   items : ArrayView[(String, String)],
-  selected~ : String,
-  on_change~ : (String) -> Msg,
+  selected~ : String = "",
+  on_change? : (String) -> Msg,
+  on_select? : (String) -> Unit,
   control_size? : SystemControlSize,
+  size? : SystemControlSize,
   tint? : @UiNative.ColorToken,
   disabled? : Bool,
   width? : Double,
@@ -260,13 +408,23 @@ pub fn[Msg, R] segmented(
   testid? : String,
   ref_? : @Ui.ElemRef[Unit],
   tooltip? : String,
+  id~ : String = "",
 ) -> @Ui.ViewNode[Msg, R] {
+  let eff_sz = effective_size(control_size, size)
+  let eff_tid = effective_testid(testid, id)
   let mut b = @Ui.ViewBuilder::make(@UiNative.NativeKind::Segmented.tag())
     .attr("role", "radiogroup")
     .prop_str("items", @UiNative.encode_items(items))
     .prop_str("selected", selected)
-    .prop_str("chrome", system_chrome_wire(Segmented, control_size))
-    .on_with("change", fn(p) { Some(on_change(p.value())) })
+    .prop_str("chrome", system_chrome_wire(Segmented, eff_sz))
+  b = apply_payload_events(
+    b,
+    "change",
+    fn(p) { Some(p.value()) },
+    on_change,
+    on_select,
+    disabled,
+  )
   match tint {
     Some(c) => b = b.prop_str("color", c.to_token())
     None => ()
@@ -274,7 +432,7 @@ pub fn[Msg, R] segmented(
   b = apply_system_identity(
     apply_system_layout(b, width?, height?, min_width?, max_width?, grow?),
     key,
-    testid,
+    eff_tid,
     ref_,
     tooltip,
     disabled,
@@ -285,12 +443,14 @@ pub fn[Msg, R] segmented(
 ///|
 /// Standalone OS-native range slider (`NSSlider` / `UISlider` / Android `SeekBar` / `GtkScale` / Win32 `TRACKBAR`).
 pub fn[Msg, R] slider(
-  value~ : Double,
-  on_change~ : (Double) -> Msg,
+  value~ : Double = 0.0,
+  on_change? : (Double) -> Msg,
+  on_value? : (Double) -> Unit,
   min~ : Double = 0.0,
   max~ : Double = 1.0,
   step? : Double,
   control_size? : SystemControlSize,
+  size? : SystemControlSize,
   tint? : @UiNative.ColorToken,
   disabled? : Bool,
   width? : Double,
@@ -301,19 +461,24 @@ pub fn[Msg, R] slider(
   testid? : String,
   ref_? : @Ui.ElemRef[Unit],
   tooltip? : String,
+  id~ : String = "",
 ) -> @Ui.ViewNode[Msg, R] {
+  let eff_sz = effective_size(control_size, size)
+  let eff_tid = effective_testid(testid, id)
   let mut b = @Ui.ViewBuilder::make(@UiNative.NativeKind::Slider.tag())
     .attr("role", "slider")
     .prop_num("num_value", value)
     .prop_num("min", min)
     .prop_num("max", max)
-    .prop_str("chrome", system_chrome_wire(Slider, control_size))
-    .on_with("change", fn(p) {
-      match @UiNative.parse_double_wire(p.value()) {
-        Some(v) => Some(on_change(v))
-        None => None
-      }
-    })
+    .prop_str("chrome", system_chrome_wire(Slider, eff_sz))
+  b = apply_payload_events(
+    b,
+    "change",
+    fn(p) { @UiNative.parse_double_wire(p.value()) },
+    on_change,
+    on_value,
+    disabled,
+  )
   match step {
     Some(s) => b = b.prop_num("step", s)
     None => ()
@@ -325,7 +490,7 @@ pub fn[Msg, R] slider(
   b = apply_system_identity(
     apply_system_layout(b, width?, min_width?, max_width?, grow?),
     key,
-    testid,
+    eff_tid,
     ref_,
     tooltip,
     disabled,
@@ -341,6 +506,7 @@ pub fn[Msg, R] progress(
   max~ : Double = 1.0,
   indeterminate~ : Bool = false,
   control_size? : SystemControlSize,
+  size? : SystemControlSize,
   tint? : @UiNative.ColorToken,
   width? : Double,
   height? : Double,
@@ -349,13 +515,16 @@ pub fn[Msg, R] progress(
   testid? : String,
   ref_? : @Ui.ElemRef[Unit],
   tooltip? : String,
+  id~ : String = "",
 ) -> @Ui.ViewNode[Msg, R] {
+  let eff_sz = effective_size(control_size, size)
+  let eff_tid = effective_testid(testid, id)
   let mut b = @Ui.ViewBuilder::make(@UiNative.NativeKind::Progress.tag())
     .attr("role", "progressbar")
     .prop_num("min", min)
     .prop_num("max", max)
     .prop_bool("indeterminate", indeterminate)
-    .prop_str("chrome", system_chrome_wire(Progress, control_size))
+    .prop_str("chrome", system_chrome_wire(Progress, eff_sz))
   match value {
     Some(v) => b = b.prop_num("num_value", v)
     None => ()
@@ -367,7 +536,7 @@ pub fn[Msg, R] progress(
   b = apply_system_identity(
     apply_system_layout(b, width?, height?, grow?),
     key,
-    testid,
+    eff_tid,
     ref_,
     tooltip,
     None,
@@ -424,21 +593,25 @@ pub fn[Msg, R] dyn_progress(
 pub fn[Msg, R] activity_indicator(
   animating~ : Bool = true,
   control_size? : SystemControlSize,
+  size? : SystemControlSize,
   key? : String,
   testid? : String,
+  id~ : String = "",
 ) -> @Ui.ViewNode[Msg, R] {
-  progress(indeterminate=animating, control_size?, key?, testid?)
+  progress(indeterminate=animating, control_size?, size?, key?, testid?, id~)
 }
 
 ///|
 /// Standalone OS-native single-line text field (`NSTextField` / `UITextField` / `EditText` / `GtkEntry` / Win32 `EDIT`).
 pub fn[Msg, R] text_field(
-  value~ : String,
-  on_edit~ : (String) -> Msg,
+  value~ : String = "",
+  on_edit? : (String) -> Msg,
+  on_change? : (String) -> Unit,
   placeholder? : String,
   on_submit? : (String) -> Msg,
   on_key_down? : (String) -> Msg?,
   control_size? : SystemControlSize,
+  size? : SystemControlSize,
   disabled? : Bool,
   width? : Double,
   height? : Double,
@@ -449,19 +622,34 @@ pub fn[Msg, R] text_field(
   testid? : String,
   ref_? : @Ui.ElemRef[Unit],
   tooltip? : String,
+  id~ : String = "",
 ) -> @Ui.ViewNode[Msg, R] {
+  let eff_sz = effective_size(control_size, size)
+  let eff_tid = effective_testid(testid, id)
   let mut b = @Ui.ViewBuilder::make(@UiNative.NativeKind::TextField.tag())
     .attr("role", "textbox")
     .prop_str("value", value)
-    .prop_str("chrome", system_chrome_wire(SearchField, control_size))
-    .on_input(on_edit)
+    .prop_str("chrome", system_chrome_wire(SearchField, eff_sz))
+  b = apply_payload_events(
+    b,
+    "input",
+    fn(p) { Some(p.value()) },
+    on_edit,
+    on_change,
+    disabled,
+  )
+  b = apply_payload_events(
+    b,
+    "submit",
+    fn(p) { Some(p.value()) },
+    on_submit,
+    None,
+    disabled,
+  )
   match placeholder {
-    Some(ph) => b = b.attr("placeholder", ph).prop_str("placeholder", ph)
-    None => ()
-  }
-  match on_submit {
-    Some(f) => b = b.on_with("submit", fn(p) { Some(f(p.value())) })
-    None => ()
+    Some(ph) if !ph.is_empty() =>
+      b = b.attr("placeholder", ph).prop_str("placeholder", ph)
+    _ => ()
   }
   match on_key_down {
     Some(f) => b = b.on_key_down(f)
@@ -470,7 +658,7 @@ pub fn[Msg, R] text_field(
   b = apply_system_identity(
     apply_system_layout(b, width?, height?, min_width?, max_width?, grow?),
     key,
-    testid,
+    eff_tid,
     ref_,
     tooltip,
     disabled,
@@ -481,12 +669,14 @@ pub fn[Msg, R] text_field(
 ///|
 /// Standalone OS-native search field (`NSSearchField` / `UISearchBar` / `SearchView` / `GtkSearchEntry`).
 pub fn[Msg, R] search_field(
-  value~ : String,
-  on_edit~ : (String) -> Msg,
+  value~ : String = "",
+  on_edit? : (String) -> Msg,
+  on_change? : (String) -> Unit,
   placeholder? : String,
   on_submit? : (String) -> Msg,
   on_key_down? : (String) -> Msg?,
   control_size? : SystemControlSize,
+  size? : SystemControlSize,
   disabled? : Bool,
   width? : Double,
   height? : Double,
@@ -497,19 +687,34 @@ pub fn[Msg, R] search_field(
   testid? : String,
   ref_? : @Ui.ElemRef[Unit],
   tooltip? : String,
+  id~ : String = "",
 ) -> @Ui.ViewNode[Msg, R] {
+  let eff_sz = effective_size(control_size, size)
+  let eff_tid = effective_testid(testid, id)
   let mut b = @Ui.ViewBuilder::make(@UiNative.NativeKind::SearchField.tag())
     .attr("role", "searchbox")
     .prop_str("value", value)
-    .prop_str("chrome", system_chrome_wire(SearchField, control_size))
-    .on_input(on_edit)
+    .prop_str("chrome", system_chrome_wire(SearchField, eff_sz))
+  b = apply_payload_events(
+    b,
+    "input",
+    fn(p) { Some(p.value()) },
+    on_edit,
+    on_change,
+    disabled,
+  )
+  b = apply_payload_events(
+    b,
+    "submit",
+    fn(p) { Some(p.value()) },
+    on_submit,
+    None,
+    disabled,
+  )
   match placeholder {
-    Some(ph) => b = b.attr("placeholder", ph).prop_str("placeholder", ph)
-    None => ()
-  }
-  match on_submit {
-    Some(f) => b = b.on_with("submit", fn(p) { Some(f(p.value())) })
-    None => ()
+    Some(ph) if !ph.is_empty() =>
+      b = b.attr("placeholder", ph).prop_str("placeholder", ph)
+    _ => ()
   }
   match on_key_down {
     Some(f) => b = b.on_key_down(f)
@@ -518,7 +723,7 @@ pub fn[Msg, R] search_field(
   b = apply_system_identity(
     apply_system_layout(b, width?, height?, min_width?, max_width?, grow?),
     key,
-    testid,
+    eff_tid,
     ref_,
     tooltip,
     disabled,
@@ -531,9 +736,11 @@ pub fn[Msg, R] search_field(
 pub fn[Msg, R] menu_button(
   title : String,
   items : ArrayView[(String, String)],
-  on_select~ : (String) -> Msg,
+  on_select? : (String) -> Msg,
+  on_pick? : (String) -> Unit,
   bezel~ : SystemBezel = Automatic,
   control_size? : SystemControlSize,
+  size? : SystemControlSize,
   symbol? : String,
   disabled? : Bool,
   width? : Double,
@@ -543,14 +750,24 @@ pub fn[Msg, R] menu_button(
   testid? : String,
   ref_? : @Ui.ElemRef[Unit],
   tooltip? : String,
+  id~ : String = "",
 ) -> @Ui.ViewNode[Msg, R] {
+  let eff_sz = effective_size(control_size, size)
+  let eff_tid = effective_testid(testid, id)
   let mut b = @Ui.ViewBuilder::make(@UiNative.NativeKind::MenuButton.tag())
     .attr("role", "button")
     .attr("aria-label", title)
     .prop_str("title", title)
     .prop_str("items", @UiNative.encode_items(items))
-    .prop_str("chrome", system_chrome_wire(PopUp, control_size))
-    .on_with("select", fn(p) { Some(on_select(p.value())) })
+    .prop_str("chrome", system_chrome_wire(PopUp, eff_sz))
+  b = apply_payload_events(
+    b,
+    "select",
+    fn(p) { Some(p.value()) },
+    on_select,
+    on_pick,
+    disabled,
+  )
   match bezel.to_variant_token() {
     Some(v) => b = b.prop_str("variant", v)
     None => ()
@@ -562,12 +779,55 @@ pub fn[Msg, R] menu_button(
   b = apply_system_identity(
     apply_system_layout(b, width?, height?, grow?),
     key,
-    testid,
+    eff_tid,
     ref_,
     tooltip,
     disabled,
   )
   b.text_child(title)
+}
+
+///|
+/// Standalone OS-native popup select alias (`popup_select` delegating to `menu_button`).
+pub fn[Msg, R] popup_select(
+  items : ArrayView[(String, String)],
+  title~ : String = "",
+  on_select? : (String) -> Msg,
+  on_pick? : (String) -> Unit,
+  bezel~ : SystemBezel = Automatic,
+  control_size? : SystemControlSize,
+  size? : SystemControlSize,
+  disabled? : Bool,
+  width? : Double,
+  grow? : Bool,
+  key? : String,
+  testid? : String,
+  tooltip? : String,
+  id~ : String = "",
+) -> @Ui.ViewNode[Msg, R] {
+  let eff_title = if !title.is_empty() {
+    title
+  } else if items.length() > 0 {
+    items[0].1
+  } else {
+    ""
+  }
+  menu_button(
+    eff_title,
+    items,
+    on_select?,
+    on_pick?,
+    bezel~,
+    control_size?,
+    size?,
+    disabled?,
+    width?,
+    grow?,
+    key?,
+    testid?,
+    tooltip?,
+    id~,
+  )
 }
 
 ///|
@@ -615,12 +875,13 @@ pub fn[Msg, R] popover(
 ///|
 /// Standalone OS-native pull-to-refresh control (`UIRefreshControl` / `SwipeRefreshLayout`).
 pub fn[Msg, R] refresh_control(
-  refreshing~ : Bool,
+  refreshing~ : Bool = false,
   on_refresh~ : Msg,
   title? : String,
   tint? : @UiNative.ColorToken,
   key? : String,
   testid? : String,
+  id~ : String = "",
 ) -> @Ui.ViewNode[Msg, R] {
   @UiNative.refresh_control(
     refreshing~,
@@ -628,7 +889,7 @@ pub fn[Msg, R] refresh_control(
     title?,
     tint?,
     key?,
-    testid?,
+    testid?=effective_testid(testid, id),
   )
 }
 
