@@ -98,6 +98,7 @@ pub fn to_host_prop_value(v : @Ui.PropValue) -> @UiHostCore.HostPropValue {
     Str(s) => Str(s)
     Num(n) => Num(n)
     Bool(b) => Bool(b)
+    Bytes(bs) => Bytes(bs)
   }
 }
 
@@ -108,7 +109,7 @@ pub fn from_host_prop_value(v : @UiHostCore.HostPropValue) -> @Ui.PropValue {
     Str(s) => Str(s)
     Num(n) => Num(n)
     Bool(b) => Bool(b)
-    Bytes(_) => Str("")
+    Bytes(bs) => Bytes(bs)
   }
 }
 

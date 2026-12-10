@@ -1,6 +1,20 @@
 /// - **Overlay**: raii-async — Fine-grained zero-VDOM reactive widget builders and property binders over `opraying/ui@0.3.0` & `opraying/reactive@0.1.0`.
 
 ///|
+fn[Msg, R] apply_prop_pair(
+  b : @Ui.ViewBuilder[Msg, R],
+  name : String,
+  value : @Ui.PropValue,
+) -> @Ui.ViewBuilder[Msg, R] {
+  match value {
+    Str(s) => b.prop_str(name, s)
+    Bool(flag) => b.prop_bool(name, flag)
+    Num(n) => b.prop_num(name, n)
+    Bytes(bs) => b.prop_bytes(name, bs)
+  }
+}
+
+///|
 fn[Msg, R] with_props_and_events(
   node : @Ui.ViewNode[Msg, R],
   extra_props : ArrayView[(String, @Ui.PropValue)],
@@ -36,18 +50,10 @@ fn[Msg, R] with_props_and_events(
         b = b.dyn_attr(pair.0, pair.1)
       }
       for pair in props {
-        match pair.1 {
-          Str(s) => b = b.prop_str(pair.0, s)
-          Bool(flag) => b = b.prop_bool(pair.0, flag)
-          Num(n) => b = b.prop_num(pair.0, n)
-        }
+        b = apply_prop_pair(b, pair.0, pair.1)
       }
       for pair in extra_props {
-        match pair.1 {
-          Str(s) => b = b.prop_str(pair.0, s)
-          Bool(flag) => b = b.prop_bool(pair.0, flag)
-          Num(n) => b = b.prop_num(pair.0, n)
-        }
+        b = apply_prop_pair(b, pair.0, pair.1)
       }
       for ev in events {
         b = b.on_ex(ev.event, ev.handler, prevent_default=ev.prevent_default)
@@ -142,11 +148,7 @@ fn[Msg, R] with_dyn_num_props(
         b = b.dyn_attr(DYN_NUM_ATTR_PREFIX + pair.0, make_dyn_num_thunk(pair.1))
       }
       for pair in props {
-        match pair.1 {
-          Str(s) => b = b.prop_str(pair.0, s)
-          Bool(flag) => b = b.prop_bool(pair.0, flag)
-          Num(n) => b = b.prop_num(pair.0, n)
-        }
+        b = apply_prop_pair(b, pair.0, pair.1)
       }
       for ev in events {
         b = b.on_ex(ev.event, ev.handler, prevent_default=ev.prevent_default)
@@ -210,11 +212,7 @@ fn[Msg, R] with_dyn_prop(
       }
       b = b.dyn_attr("ui_prop:" + prop_name, compute)
       for pair in props {
-        match pair.1 {
-          Str(s) => b = b.prop_str(pair.0, s)
-          Bool(flag) => b = b.prop_bool(pair.0, flag)
-          Num(n) => b = b.prop_num(pair.0, n)
-        }
+        b = apply_prop_pair(b, pair.0, pair.1)
       }
       for ev in events {
         b = b.on_ex(ev.event, ev.handler, prevent_default=ev.prevent_default)

@@ -538,11 +538,7 @@ pub fn[Msg, R] custom_view(
 ) -> @Ui.ViewNode[Msg, R] {
   let mut b = @Ui.ViewBuilder::make(NativeKind::Custom(name).tag())
   for pair in props {
-    match pair.1 {
-      Str(s) => b = b.prop_str(pair.0, s)
-      Bool(flag) => b = b.prop_bool(pair.0, flag)
-      Num(n) => b = b.prop_num(pair.0, n)
-    }
+    b = apply_prop_pair(b, pair.0, pair.1)
   }
   b = apply_identity(
     apply_layout(

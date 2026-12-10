@@ -30,6 +30,120 @@ priv struct KitInstance[Node] {
 }
 
 ///|
+/// Mutable runtime context passed into custom `KitComponentHandler` render and
+/// command callbacks on `UiKitHostRegistry`.
+pub struct KitComponentContext {
+  priv id : Int32
+  priv component_tag : String
+  priv props : Map[String, @UiHostCore.HostPropValue]
+  priv emit_fn : (String, Array[@UiHostCore.HostPropValue]) -> Unit
+  priv bump_fn : () -> Unit
+}
+
+///|
+pub fn KitComponentContext::node_id(self : KitComponentContext) -> Int32 {
+  self.id
+}
+
+///|
+pub fn KitComponentContext::tag(self : KitComponentContext) -> String {
+  self.component_tag
+}
+
+///|
+pub fn KitComponentContext::prop_str(
+  self : KitComponentContext,
+  key : String,
+  default~ : String = "",
+) -> String {
+  prop_str(self.props, key, default~)
+}
+
+///|
+pub fn KitComponentContext::prop_bool(
+  self : KitComponentContext,
+  key : String,
+  default~ : Bool = false,
+) -> Bool {
+  prop_bool(self.props, key, default~)
+}
+
+///|
+pub fn KitComponentContext::prop_num(
+  self : KitComponentContext,
+  key : String,
+  default~ : Double = 0.0,
+) -> Double {
+  prop_num(self.props, key, default~)
+}
+
+///|
+pub fn KitComponentContext::prop_bytes(
+  self : KitComponentContext,
+  key : String,
+) -> Bytes? {
+  match self.props.get(key) {
+    Some(Bytes(bs)) => Some(bs)
+    _ => None
+  }
+}
+
+///|
+pub fn KitComponentContext::set_prop_state(
+  self : KitComponentContext,
+  key : String,
+  value : @UiHostCore.HostPropValue,
+) -> Unit {
+  self.props.set(key, value)
+  (self.bump_fn)()
+}
+
+///|
+pub fn KitComponentContext::emit(
+  self : KitComponentContext,
+  name : String,
+  args : Array[@UiHostCore.HostPropValue],
+) -> Unit {
+  (self.emit_fn)(name, args)
+}
+
+///|
+pub fn KitComponentContext::slot_anchor(
+  self : KitComponentContext,
+  slot_name : String,
+) -> @Ui.ViewNode[Int32, @Ui.NoEnv] {
+  @Ui.ViewBuilder::make("ui:vstack")
+  .attr("data-slot", slot_name)
+  .prop_str("testid", "\{self.component_tag}:\{slot_name}:anchor")
+  .to_node()
+}
+
+///|
+/// Extensible hosted component registration handler for `UiKitHostRegistry`.
+pub struct KitComponentHandler {
+  render : (KitComponentContext) -> @Ui.ViewNode[Int32, @Ui.NoEnv]
+  command : ((KitComponentContext, String, String) -> Result[
+    String,
+    KitHostError,
+  ])?
+  is_overlay : Bool
+  default_slot : String
+}
+
+///|
+pub fn KitComponentHandler::make(
+  render~ : (KitComponentContext) -> @Ui.ViewNode[Int32, @Ui.NoEnv],
+  command? : (KitComponentContext, String, String) -> Result[
+    String,
+    KitHostError,
+  ],
+  is_overlay~ : Bool = false,
+  default_slot~ : String = "default",
+) -> KitComponentHandler {
+  { render, command, is_overlay, default_slot, }
+}
+
+///|
 /// Registry mounting stateful/styled `@UiKit` components (`kit:<Name>`) directly
 /// inside a shared `@UiHost.UiHostSession[Node]`.
 ///
@@ -39,6 +153,7 @@ priv struct KitInstance[Node] {
 pub struct UiKitHostRegistry[Node] {
   session : @UiHost.UiHostSession[Node]
   priv instances : Map[Int32, KitInstance[Node]]
+  priv custom_handlers : Map[String, KitComponentHandler]
   priv outbox : Array[KitHostEvent]
 }
 
@@ -46,7 +161,27 @@ pub struct UiKitHostRegistry[Node] {
 pub fn[Node] UiKitHostRegistry::new(
   session : @UiHost.UiHostSession[Node],
 ) -> UiKitHostRegistry[Node] {
-  { session, instances: Map([]), outbox: [], }
+  { session, instances: Map([]), custom_handlers: Map([]), outbox: [], }
+}
+
+///|
+/// Register or override a custom `kit:<Name>` component handler on this registry.
+pub fn[Node] UiKitHostRegistry::register_component(
+  self : UiKitHostRegistry[Node],
+  tag : String,
+  handler : KitComponentHandler,
+) -> Unit {
+  self.custom_handlers.set(tag, handler)
+}
+
+///|
+/// Return whether `tag` is handled by a custom registration or built-in catalog.
+pub fn[Node] UiKitHostRegistry::has_tag(
+  self : UiKitHostRegistry[Node],
+  tag : String,
+) -> Bool {
+  self.custom_handlers.contains(tag) ||
+  supported_kit_tags.contains(normalize_kit_tag(tag))
 }
 
 ///|
@@ -66,11 +201,13 @@ let supported_kit_tags : Array[String] = [
   "kit:Accordion", "kit:Dialog", "kit:Sheet", "kit:Popover", "kit:Tooltip", "kit:Menu",
   "kit:Select", "kit:Toast", "kit:Breadcrumb", "kit:Pagination", "kit:EmptyState",
   "kit:Combobox", "kit:CommandPalette", "kit:DataTable", "kit:TreeView", "kit:NavStack",
-  "kit:NavScreen", "kit:NavTabs", "kit:NavSplit",
+  "kit:NavScreen", "kit:NavTabs", "kit:NavSplit", "kit:Icon", "kit:MetricCard", "kit:BarChart",
+  "kit:StackedBar", "kit:LineChart", "kit:AreaChart", "kit:PieChart", "kit:BandBarChart",
+  "kit:CodeView", "kit:DiffView", "kit:MathFormula", "kit:RichText", "kit:MarkdownDocument",
 ]
 
 ///|
-/// Canonical `kit:<Name>` tags supported by `UiKitHostRegistry`.
+/// Canonical `kit:<Name>` tags supported by `UiKitHostRegistry` (50 total).
 pub fn UiKitHostRegistry::supported_tags() -> Array[String] {
   supported_kit_tags.copy()
 }
@@ -475,10 +612,28 @@ fn prop_json_tree_rows(
 }
 
 ///|
+fn[Node] make_component_ctx(
+  reg : UiKitHostRegistry[Node],
+  inst : KitInstance[Node],
+) -> KitComponentContext {
+  {
+    id: inst.anchor_id,
+    component_tag: inst.tag,
+    props: inst.props,
+    emit_fn: fn(ev, args) { reg.emit(inst.anchor_id, ev, args) },
+    bump_fn: fn() { bump_instance(inst) },
+  }
+}
+
+///|
 fn[Node] render_kit_instance(
   reg : UiKitHostRegistry[Node],
   inst : KitInstance[Node],
 ) -> @Ui.ViewNode[Int32, @Ui.NoEnv] {
+  match reg.custom_handlers.get(inst.tag) {
+    Some(handler) => return (handler.render)(make_component_ctx(reg, inst))
+    None => ()
+  }
   let props = inst.props
   let id = inst.anchor_id
   let ds : @TailwindTokens.DesignSystemSpec = match
@@ -1129,7 +1284,7 @@ fn[Node] render_kit_instance(
       )
     }
     "kit:NavScreen" | "kit:NavSplit" => @Ui.ViewNode::empty()
-    _ => @Ui.ViewNode::empty()
+    _ => render_widget_tag(reg, inst)
   }
 }
 
@@ -1452,11 +1607,22 @@ fn[Node] notify_parent_navigator(
 }
 
 ///|
-fn[Node] sync_slot_visibility(
-  session : @UiHost.UiHostSession[Node],
+fn[Node] is_overlay_for_registry(
+  reg : UiKitHostRegistry[Node],
+  tag : String,
+) -> Bool {
+  match reg.custom_handlers.get(tag) {
+    Some(h) => h.is_overlay
+    None => is_overlay_kit_tag(tag)
+  }
+}
+
+///|
+fn[Node] sync_slot_visibility_for(
+  reg : UiKitHostRegistry[Node],
   inst : KitInstance[Node],
 ) -> Unit {
-  if !is_overlay_kit_tag(inst.tag) {
+  if !is_overlay_for_registry(reg, inst.tag) {
     return
   }
   let def_open = inst.tag == "kit:Tooltip" || inst.tag == "kit:Toast"
@@ -1466,7 +1632,7 @@ fn[Node] sync_slot_visibility(
     "hidden"
   }
   for _, sh_id in inst.slot_hosts {
-    session.set_class(sh_id, vis_cls)
+    reg.session.set_class(sh_id, vis_cls)
   }
 }
 
@@ -1477,8 +1643,13 @@ pub fn[Node] UiKitHostRegistry::create(
   self : UiKitHostRegistry[Node],
   tag : String,
 ) -> Result[Int32, KitHostError] {
-  let canonical = normalize_kit_tag(tag)
-  if !supported_kit_tags.contains(canonical) {
+  let canonical = if self.custom_handlers.contains(tag) {
+    tag
+  } else {
+    normalize_kit_tag(tag)
+  }
+  if !self.custom_handlers.contains(canonical) &&
+    !supported_kit_tags.contains(canonical) {
     return Err(UnknownTag("unknown kit component: \{tag}"))
   }
   let anchor_live = self.session.create_host_node(
@@ -1536,7 +1707,7 @@ pub fn[Node] UiKitHostRegistry::set_prop(
     return Err(NotFound("component \{id} not found"))
   }
   inst.props.set(key, value)
-  sync_slot_visibility(self.session, inst)
+  sync_slot_visibility_for(self, inst)
   sync_nav_instance(self, inst)
   notify_parent_navigator(self, inst)
   bump_instance(inst)
@@ -1553,7 +1724,7 @@ pub fn[Node] UiKitHostRegistry::unset_prop(
     return Err(NotFound("component \{id} not found"))
   }
   inst.props.remove(key)
-  sync_slot_visibility(self.session, inst)
+  sync_slot_visibility_for(self, inst)
   sync_nav_instance(self, inst)
   notify_parent_navigator(self, inst)
   bump_instance(inst)
@@ -1576,9 +1747,13 @@ pub fn[Node] UiKitHostRegistry::insert_child(
   if self.session.get_node(child_id) is None {
     return Err(NotFound("child \{child_id} not found"))
   }
+  let fallback_slot = match self.custom_handlers.get(inst.tag) {
+    Some(h) if !h.default_slot.is_empty() => h.default_slot
+    _ => "default"
+  }
   let slot_name = match slot {
     Some(s) if !s.is_empty() => s
-    _ => "default"
+    _ => fallback_slot
   }
   let slot_host_id = match inst.slot_hosts.get(slot_name) {
     Some(existing) => existing
@@ -1590,7 +1765,7 @@ pub fn[Node] UiKitHostRegistry::insert_child(
       )
       self.session.insert_before(inst.anchor_id, sh_id)
       inst.slot_hosts.set(slot_name, sh_id)
-      sync_slot_visibility(self.session, inst)
+      sync_slot_visibility_for(self, inst)
       sh_id
     }
   }
@@ -1649,23 +1824,31 @@ pub fn[Node] UiKitHostRegistry::command(
   guard self.instances.get(id) is Some(inst) else {
     return Err(NotFound("component \{id} not found"))
   }
+  match self.custom_handlers.get(inst.tag) {
+    Some(handler) =>
+      match handler.command {
+        Some(cmd_fn) => return cmd_fn(make_component_ctx(self, inst), name, arg)
+        None => ()
+      }
+    None => ()
+  }
   let canon = @UiKitSpec.to_snake_case(name)
   match canon {
     "open" => {
       inst.props.set("open", Bool(true))
-      sync_slot_visibility(self.session, inst)
+      sync_slot_visibility_for(self, inst)
       bump_instance(inst)
       Ok("")
     }
     "close" => {
       inst.props.set("open", Bool(false))
-      sync_slot_visibility(self.session, inst)
+      sync_slot_visibility_for(self, inst)
       bump_instance(inst)
       Ok("")
     }
     "dismiss" => {
       inst.props.set("open", Bool(false))
-      sync_slot_visibility(self.session, inst)
+      sync_slot_visibility_for(self, inst)
       self.emit(id, "dismiss", [])
       bump_instance(inst)
       Ok("")
@@ -1782,7 +1965,7 @@ pub fn[Node] UiKitHostRegistry::command(
       } else {
         let next = !prop_bool(inst.props, "open")
         inst.props.set("open", Bool(next))
-        sync_slot_visibility(self.session, inst)
+        sync_slot_visibility_for(self, inst)
         bump_instance(inst)
         Ok(next.to_string())
       }

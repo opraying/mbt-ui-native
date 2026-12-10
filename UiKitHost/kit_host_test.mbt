@@ -87,7 +87,7 @@ test "UiKitHostRegistry handles commands, component_specs, and slot child persis
 }
 
 ///|
-test "UiKitHostRegistry matches all 37 UiKitSpec catalog tags and Textarea alias" {
+test "UiKitHostRegistry matches all 50 UiKitSpec catalog tags and Textarea alias" {
   let mock = @HostTesting.MockNativeHost::new(
     viewport_w=640.0,
     viewport_h=480.0,
@@ -97,7 +97,7 @@ test "UiKitHostRegistry matches all 37 UiKitSpec catalog tags and Textarea alias
 
   let specs = @UiKitSpec.all_component_specs()
   let supported = @UiKitHost.UiKitHostRegistry::supported_tags()
-  assert_eq(specs.length(), 37)
+  assert_eq(specs.length(), 50)
   assert_eq(supported.length(), specs.length())
   for spec in specs {
     assert_true(supported.contains(spec.host_tag()))
@@ -314,7 +314,7 @@ test "UiKitHostRegistry kit:NavSplit manages sidebar, main, trailing widths and 
 }
 
 ///|
-test "B-P0-08-HOST: UiKitHostRegistry achieves 100% UiKitSpec tag & action parity (37 tags, 42/42 actions)" {
+test "B-P0-08-HOST: UiKitHostRegistry achieves 100% UiKitSpec tag & action parity (50 tags, 44/44 actions)" {
   let parity_issues = @UiKitCodegen.check_host_parity(
     supported_tags=@UiKitHost.UiKitHostRegistry::supported_tags(),
     supported_actions=@UiKitHost.UiKitHostRegistry::supported_actions(),
@@ -329,7 +329,7 @@ test "B-P0-08-HOST: UiKitHostRegistry achieves 100% UiKitSpec tag & action parit
   let reg = @UiKitHost.UiKitHostRegistry::new(session)
 
   let entries = @UiKitCodegen.host_parity_entries()
-  assert_eq(entries.length(), 37)
+  assert_eq(entries.length(), 50)
   let mut total_actions = 0
   let mut supported_actions = 0
   for entry in entries {
@@ -350,8 +350,8 @@ test "B-P0-08-HOST: UiKitHostRegistry achieves 100% UiKitSpec tag & action parit
     }
   }
   session.flush()
-  assert_eq(total_actions, 42)
-  assert_eq(supported_actions, 42)
+  assert_eq(total_actions, 44)
+  assert_eq(supported_actions, 44)
 
   reg.dispose()
   session.dispose()
@@ -522,6 +522,146 @@ test "B-P0-08-HOST: all 6 newly wired canonical actions and #55 handoff semantic
     { node: combo_id, name: "query", args: [Str("Bet")], },
     { node: cmd_id, name: "query", args: [Str("Open")], },
   ])
+
+  reg.dispose()
+  session.dispose()
+}
+
+///|
+test "UiKitHostRegistry matches 100% parity across all 50 UiKitSpec catalog tags" {
+  let issues = @UiKitCodegen.check_host_parity(
+    supported_tags=@UiKitHost.UiKitHostRegistry::supported_tags(),
+    supported_actions=@UiKitHost.UiKitHostRegistry::supported_actions(),
+  )
+  assert_eq(issues, [])
+  assert_eq(@UiKitHost.UiKitHostRegistry::supported_tags().length(), 50)
+}
+
+///|
+test "UiKitHostRegistry supports pluggable register_component custom tags, commands, slots, and events" {
+  let mock = @HostTesting.MockNativeHost::new(
+    viewport_w=480.0,
+    viewport_h=320.0,
+  )
+  let session = @UiHost.UiHostSession::new(mock.host_ops())
+  let reg = @UiKitHost.UiKitHostRegistry::new(session)
+
+  assert_false(reg.has_tag("kit:CustomCounter"))
+  reg.register_component(
+    "kit:CustomCounter",
+    @UiKitHost.KitComponentHandler::make(
+      render=fn(ctx) {
+        let count = ctx.prop_num("count", default=0.0).to_int()
+        @Ui.ViewBuilder::make("ui:row_button")
+        .prop_str("testid", "custom-counter-btn")
+        .prop_str("label", "Count:\{count}")
+        .on_click(1)
+        .text_child("Count:\{count}")
+      },
+      command=fn(ctx, name, _arg) {
+        if name == "bump" {
+          let next = ctx.prop_num("count", default=0.0) + 1.0
+          ctx.set_prop_state("count", Num(next))
+          ctx.emit("changed", [Num(next)])
+          Ok(next.to_string())
+        } else {
+          Err(@UiKitHost.KitHostError::UnsupportedAction(name))
+        }
+      },
+    ),
+  )
+  assert_true(reg.has_tag("kit:CustomCounter"))
+
+  let id = reg.create("kit:CustomCounter").unwrap()
+  ignore(reg.set_prop(id, "count", Num(3.0)))
+  session.insert_before(session.root_id(), id)
+
+  let slot_child = session.create_node(Label)
+  session.set_prop(slot_child, Text("Footer"))
+  session.set_prop(slot_child, TestId("custom-slot-lbl"))
+  ignore(reg.insert_child(id, slot_child, None, None))
+  session.flush()
+
+  assert_eq(
+    mock.text_of(mock.node_by_testid("custom-counter-btn").unwrap()),
+    "Count:3",
+  )
+  assert_eq(session.node_testid_of(slot_child), Some("custom-slot-lbl"))
+  assert_eq(reg.command(id, "bump", ""), Ok("4"))
+  session.flush()
+  assert_eq(
+    mock.text_of(mock.node_by_testid("custom-counter-btn").unwrap()),
+    "Count:4",
+  )
+  assert_eq(reg.drain_events(), [
+    { node: id, name: "changed", args: [Num(4.0)], },
+  ])
+
+  reg.destroy(id)
+  assert_false(reg.is_component(id))
+  reg.dispose()
+  session.dispose()
+}
+
+///|
+test "UiKitHostRegistry Layer 3 widgets emit zero-copy HDB1 bytes to ui:custom:canvas" {
+  let mock = @HostTesting.MockNativeHost::new(
+    viewport_w=480.0,
+    viewport_h=320.0,
+  )
+  let session = @UiHost.UiHostSession::new(mock.host_ops())
+  @HostTesting.register_canvas_view(mock, session)
+  let reg = @UiKitHost.UiKitHostRegistry::new(session)
+
+  let icon_id = reg.create("kit:Icon").unwrap()
+  ignore(reg.set_prop(icon_id, "name", Str("search")))
+  ignore(reg.set_prop(icon_id, "size", Num(24.0)))
+  session.insert_before(session.root_id(), icon_id)
+
+  let chart_id = reg.create("kit:LineChart").unwrap()
+  ignore(reg.set_prop(chart_id, "xs", Str("[0,1,2,3]")))
+  ignore(reg.set_prop(chart_id, "ys", Str("[10,25,15,40]")))
+  ignore(reg.set_prop(chart_id, "width", Num(240.0)))
+  ignore(reg.set_prop(chart_id, "height", Num(120.0)))
+  session.insert_before(session.root_id(), chart_id)
+  session.flush()
+
+  let info = match session.run_op("canvas:info") {
+    Ok(Str(s)) => s
+    other => {
+      ignore(other)
+      fail("expected canvas:info Str result")
+    }
+  }
+  assert_true(info.contains("\"nodes\":2"))
+
+  fn collect_canvas_ids(
+    s : @UiHost.UiHostSession[Int32],
+    node : Int32,
+    acc : Array[Int32],
+  ) -> Unit {
+    match s.node_kind_of(node) {
+      Some(k) if k.tag() == "ui:custom:canvas" => acc.push(node)
+      _ => ()
+    }
+    for child in s.children_of(node) {
+      collect_canvas_ids(s, child, acc)
+    }
+  }
+
+  let canvas_ids : Array[Int32] = []
+  collect_canvas_ids(session, session.root_id(), canvas_ids)
+  assert_eq(canvas_ids.length(), 2)
+  for cid in canvas_ids {
+    let stats = match session.run_op("stats", target_id=cid) {
+      Ok(Str(s)) => s
+      other => {
+        ignore(other)
+        fail("expected per-node canvas stats Str result")
+      }
+    }
+    assert_false(stats.contains("\"ops\":0"))
+  }
 
   reg.dispose()
   session.dispose()

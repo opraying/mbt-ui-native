@@ -5,6 +5,7 @@ import {
   "moonbitlang/core/debug",
   "opraying/ui-host/UiHost",
   "opraying/ui-host/UiHostCore",
+  "opraying/ui/Ui",
 }
 
 // Values
@@ -12,6 +13,27 @@ import {
 // Errors
 
 // Types and methods
+pub struct KitComponentContext {
+  // private fields
+}
+pub fn KitComponentContext::emit(Self, String, Array[@UiHostCore.HostPropValue]) -> Unit
+pub fn KitComponentContext::node_id(Self) -> Int32
+pub fn KitComponentContext::prop_bool(Self, String, default? : Bool) -> Bool
+pub fn KitComponentContext::prop_bytes(Self, String) -> Bytes?
+pub fn KitComponentContext::prop_num(Self, String, default? : Double) -> Double
+pub fn KitComponentContext::prop_str(Self, String, default? : String) -> String
+pub fn KitComponentContext::set_prop_state(Self, String, @UiHostCore.HostPropValue) -> Unit
+pub fn KitComponentContext::slot_anchor(Self, String) -> @Ui.ViewNode[Int32, @Ui.NoEnv]
+pub fn KitComponentContext::tag(Self) -> String
+
+pub struct KitComponentHandler {
+  render : (KitComponentContext) -> @Ui.ViewNode[Int32, @Ui.NoEnv]
+  command : ((KitComponentContext, String, String) -> Result[String, KitHostError])?
+  is_overlay : Bool
+  default_slot : String
+}
+pub fn KitComponentHandler::make(render~ : (KitComponentContext) -> @Ui.ViewNode[Int32, @Ui.NoEnv], command? : (KitComponentContext, String, String) -> Result[String, KitHostError], is_overlay? : Bool, default_slot? : String) -> Self
+
 #derive(Eq, @debug.Debug)
 pub(all) enum KitHostError {
   UnknownTag(String)
@@ -36,9 +58,11 @@ pub fn[Node] UiKitHostRegistry::create(Self[Node], String) -> Result[Int32, KitH
 pub fn[Node] UiKitHostRegistry::destroy(Self[Node], Int32) -> Unit
 pub fn[Node] UiKitHostRegistry::dispose(Self[Node]) -> Unit
 pub fn[Node] UiKitHostRegistry::drain_events(Self[Node]) -> Array[KitHostEvent]
+pub fn[Node] UiKitHostRegistry::has_tag(Self[Node], String) -> Bool
 pub fn[Node] UiKitHostRegistry::insert_child(Self[Node], Int32, Int32, String?, Int32?) -> Result[Unit, KitHostError]
 pub fn[Node] UiKitHostRegistry::is_component(Self[Node], Int32) -> Bool
 pub fn[Node] UiKitHostRegistry::new(@UiHost.UiHostSession[Node]) -> Self[Node]
+pub fn[Node] UiKitHostRegistry::register_component(Self[Node], String, KitComponentHandler) -> Unit
 pub fn[Node] UiKitHostRegistry::remove_child(Self[Node], Int32, Int32) -> Result[Unit, KitHostError]
 pub fn[Node] UiKitHostRegistry::set_prop(Self[Node], Int32, String, @UiHostCore.HostPropValue) -> Result[Unit, KitHostError]
 pub fn UiKitHostRegistry::supported_actions() -> Array[String]
