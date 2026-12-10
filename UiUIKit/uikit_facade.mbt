@@ -2,6 +2,7 @@
 
 ///|
 pub using @HostUIKit {
+  type UIKitGpuSurfaceEvent,
   font_weight_raw,
   insets_from_ui_edge_insets,
   is_uikit_available,
@@ -50,6 +51,63 @@ pub fn UIKitSurface::register_view(
   view : @UIKit.UIView,
 ) -> Int32 {
   self.raw.register_view(view)
+}
+
+///|
+pub fn UIKitSurface::create_custom_view(
+  self : UIKitSurface,
+  name~ : String = "external",
+) -> (Int32, @UIKit.UIView) {
+  self.raw.create_custom_view(name~)
+}
+
+///|
+pub fn UIKitSurface::register_canvas_view(
+  self : UIKitSurface,
+  session : @UiHost.UiHostSession[Int32],
+) -> Unit {
+  @HostUIKit.register_canvas_view(self.raw, session)
+}
+
+///|
+pub fn UIKitSurface::register_gpu_view(
+  self : UIKitSurface,
+  session : @UiHost.UiHostSession[Int32],
+  on_surface_ready? : (@HostUIKit.UIKitGpuSurfaceEvent) -> Unit,
+  on_surface_resize? : (@HostUIKit.UIKitGpuSurfaceEvent) -> Unit,
+  on_surface_destroy? : (Int32, Int32) -> Unit,
+) -> @HostUIKit.UIKitGpuRegistry {
+  @HostUIKit.register_gpu_view(
+    self.raw,
+    session,
+    on_surface_ready?=on_surface_ready,
+    on_surface_resize?=on_surface_resize,
+    on_surface_destroy?=on_surface_destroy,
+  )
+}
+
+///|
+pub fn UIKitSurface::register_webview_view(
+  self : UIKitSurface,
+  session : @UiHost.UiHostSession[Int32],
+) -> @HostUIKit.UIKitWebViewRegistry {
+  @HostUIKit.register_webview_view(self.raw, session)
+}
+
+///|
+pub fn UIKitSurface::register_video_view(
+  self : UIKitSurface,
+  session : @UiHost.UiHostSession[Int32],
+) -> @HostUIKit.UIKitVideoRegistry {
+  @HostUIKit.register_video_view(self.raw, session)
+}
+
+///|
+pub fn UIKitSurface::register_default_plugins(
+  self : UIKitSurface,
+  session : @UiHost.UiHostSession[Int32],
+) -> Unit {
+  @HostUIKit.register_default_plugins(self.raw, session)
 }
 
 ///|

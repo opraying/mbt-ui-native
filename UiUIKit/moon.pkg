@@ -4,6 +4,7 @@ import {
   "opraying/taffy/Taffy",
   "opraying/ui/Ui",
   "opraying/ui-host/HostUIKit",
+  "opraying/ui-host/UiHost",
   "opraying/ui-native/UiNative",
   "opraying/ui-native/UiNativeReconciler",
   "opraying/objc2/UIKit",
