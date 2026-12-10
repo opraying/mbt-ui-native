@@ -15,7 +15,7 @@ import {
 }
 
 // Values
-pub fn[Msg, R] accordion(ArrayView[@UiKit.AccordionItem[Msg, R]], design? : @TailwindTokens.DesignSystemSpec, on_toggle? : (String) -> Msg, extra_class? : String, testid? : String, key? : String) -> @Ui.ViewNode[Msg, R]
+pub fn[Msg, R] accordion(ArrayView[@UiKit.AccordionItem[Msg, R]], design? : @TailwindTokens.DesignSystemSpec, on_toggle? : (String) -> Msg, on_toggle_cb? : (String) -> Unit, extra_class? : String, testid? : String, key? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn active_dark() -> Bool
 
@@ -87,7 +87,7 @@ pub fn[Msg, R, N] blur(@Ui.ElemRef[N], on_done? : (Bool) -> Msg) -> @Ui.IssuedCm
 
 pub fn[Msg, R] box(class? : String, on_press? : Msg, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String, ArrayView[@Ui.ViewNode[Msg, R]]) -> @Ui.ViewNode[Msg, R]
 
-pub fn[Msg, R] breadcrumb(ArrayView[(String, String)], design? : @TailwindTokens.DesignSystemSpec, on_navigate? : (String) -> Msg, separator_text? : String, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
+pub fn[Msg, R] breadcrumb(ArrayView[(String, String)], design? : @TailwindTokens.DesignSystemSpec, on_navigate? : (String) -> Msg, on_navigate_cb? : (String) -> Unit, separator_text? : String, extra_class? : String, testid? : String, key? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R] button(String, on_press~ : Msg, symbol? : String, variant? : String, color? : @UiHostCore.ColorToken, surface? : @UiHostCore.SurfaceToken, corner_radius? : Double, width? : Double, height? : Double, min_width? : Double, min_height? : Double, grow? : Bool, disabled? : Bool, class? : String, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
 
@@ -133,7 +133,7 @@ pub fn decode_rich_runs(String) -> Array[@UiHostCore.TextRun]
 
 pub fn default_design_system() -> @TailwindTokens.DesignSystemSpec
 
-pub fn[Msg, R] dialog(ArrayView[@Ui.ViewNode[Msg, R]], open~ : Bool, phase? : @UiKitBehaviors.PresencePhase, title? : String, design? : @TailwindTokens.DesignSystemSpec, on_dismiss? : Msg, extra_class? : String, testid? : String, key? : String) -> @Ui.ViewNode[Msg, R]
+pub fn[Msg, R] dialog(ArrayView[@Ui.ViewNode[Msg, R]], open~ : Bool, phase? : @UiKitBehaviors.PresencePhase, title? : String, design? : @TailwindTokens.DesignSystemSpec, close_on_backdrop? : Bool, on_dismiss? : Msg, on_dismiss_cb? : () -> Unit, on_escape_cb? : () -> Unit, extra_class? : String, backdrop_extra_class? : String, panel_testid? : String, testid? : String, key? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R] dismiss_keyboard(on_done? : (Bool) -> Msg) -> @Ui.IssuedCmd[Msg, R]
 
@@ -231,7 +231,7 @@ pub fn[Msg, R] on_layout(@Ui.ViewNode[Msg, R], (Double, Double, Double, Double) 
 
 pub fn[Msg, R] open_url(String, on_done? : (Bool) -> Msg) -> @Ui.IssuedCmd[Msg, R]
 
-pub fn[Msg, R] pagination(page~ : Int32, total_pages~ : Int32, design? : @TailwindTokens.DesignSystemSpec, on_page? : (Int32) -> Msg, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
+pub fn[Msg, R] pagination(page~ : Int32, total_pages~ : Int32, visible_pages? : Int32, disabled? : Bool, prev_label? : String, next_label? : String, design? : @TailwindTokens.DesignSystemSpec, on_page? : (Int32) -> Msg, on_page_cb? : (Int32) -> Unit, extra_class? : String, testid? : String, key? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R] pan(@Ui.ViewNode[Msg, R], threshold? : Double, axis? : @UiHostCore.PanAxis, capture? : Bool, cancelable? : Bool, on_start? : (@UiHostCore.PanGesture) -> Msg?, on_move? : (@UiHostCore.PanGesture) -> Msg, on_end? : (@UiHostCore.PanGesture) -> Msg, on_end_opt? : (@UiHostCore.PanGesture) -> Msg?, on_cancel? : (@UiHostCore.PanGesture) -> Msg) -> @Ui.ViewNode[Msg, R]
 
@@ -249,7 +249,7 @@ pub fn[Msg, R] pressable(on_press~ : Msg, on_press_in? : Msg, on_press_out? : Ms
 
 pub fn[Msg, R] progress(value? : Double, min? : Double, max? : Double, indeterminate? : Bool, width? : Double, height? : Double, grow? : Bool, class? : String, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
 
-pub fn[Msg, R] radio_group(ArrayView[(String, String)], value~ : String, design? : @TailwindTokens.DesignSystemSpec, disabled? : Bool, on_change? : (String) -> Msg, extra_class? : String, testid? : String, key? : String) -> @Ui.ViewNode[Msg, R]
+pub fn[Msg, R] radio_group(ArrayView[(String, String)], value~ : String, design? : @TailwindTokens.DesignSystemSpec, disabled? : Bool, on_change? : (String) -> Msg, on_change_cb? : (String) -> Unit, item_testid_prefix? : String, extra_class? : String, testid? : String, key? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R] refresh_control(refreshing~ : Bool, on_refresh~ : Msg, title? : String, tint? : @UiHostCore.ColorToken, key? : String, testid? : String) -> @Ui.ViewNode[Msg, R]
 
@@ -293,7 +293,7 @@ pub fn shadcn_design_system() -> @TailwindTokens.DesignSystemSpec
 
 pub fn[Msg, R] share(String, title? : String, url? : String, on_done? : (Bool) -> Msg) -> @Ui.IssuedCmd[Msg, R]
 
-pub fn[Msg, R] sheet(ArrayView[@Ui.ViewNode[Msg, R]], open~ : Bool, side? : String, phase? : @UiKitBehaviors.PresencePhase, design? : @TailwindTokens.DesignSystemSpec, on_dismiss? : Msg, extra_class? : String, testid? : String, key? : String) -> @Ui.ViewNode[Msg, R]
+pub fn[Msg, R] sheet(ArrayView[@Ui.ViewNode[Msg, R]], open~ : Bool, side? : String, phase? : @UiKitBehaviors.PresencePhase, design? : @TailwindTokens.DesignSystemSpec, close_on_backdrop? : Bool, on_dismiss? : Msg, on_dismiss_cb? : () -> Unit, extra_class? : String, backdrop_extra_class? : String, panel_testid? : String, testid? : String, key? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R] sidebar_shell(ArrayView[@UiKit.SidebarNavSection], @Ui.ViewNode[Msg, R], active_id? : String, design? : @TailwindTokens.DesignSystemSpec, on_select? : (String) -> Msg, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
 
@@ -321,7 +321,7 @@ pub fn[Msg, R] styled_button(String, on_press~ : Msg, class? : String, disabled?
 
 pub fn[Msg, R] switch(checked~ : Bool, on_change~ : (Bool) -> Msg, title? : String, disabled? : Bool, class? : String, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
 
-pub fn[Msg, R] tabs(ArrayView[(String, String)], active~ : String, design? : @TailwindTokens.DesignSystemSpec, on_select? : (String) -> Msg, extra_class? : String, testid? : String, key? : String) -> @Ui.ViewNode[Msg, R]
+pub fn[Msg, R] tabs(ArrayView[(String, String)], active~ : String, design? : @TailwindTokens.DesignSystemSpec, on_select? : (String) -> Msg, on_select_cb? : (String) -> Unit, extra_class? : String, testid? : String, key? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn take_pending_animation() -> @UiHostCore.AnimTransition?
 
@@ -337,7 +337,7 @@ pub fn[Msg, R] toast(title~ : String, body? : String, design? : @TailwindTokens.
 
 pub fn[Msg, R] toast_region(ArrayView[@Ui.ViewNode[Msg, R]], placement? : String, design? : @TailwindTokens.DesignSystemSpec, extra_class? : String, testid? : String, key? : String) -> @Ui.ViewNode[Msg, R]
 
-pub fn[Msg, R] toggle_group(ArrayView[(String, String)], active~ : String, design? : @TailwindTokens.DesignSystemSpec, disabled? : Bool, fill? : Bool, on_toggle? : (String) -> Msg, extra_class? : String, testid? : String, key? : String) -> @Ui.ViewNode[Msg, R]
+pub fn[Msg, R] toggle_group(ArrayView[(String, String)], active~ : String, selected_ids? : ArrayView[String], disabled_ids? : ArrayView[String], design? : @TailwindTokens.DesignSystemSpec, disabled? : Bool, fill? : Bool, on_toggle? : (String) -> Msg, on_toggle_cb? : (String) -> Unit, item_testid_prefix? : String, extra_class? : String, testid? : String, key? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R] tooltip(String, open? : Bool, design? : @TailwindTokens.DesignSystemSpec, extra_class? : String, testid? : String, key? : String) -> @Ui.ViewNode[Msg, R]
 
