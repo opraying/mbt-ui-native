@@ -151,7 +151,7 @@ pub fn eightbit_design_system() -> @TailwindTokens.DesignSystemSpec
 
 pub fn[Props, Model, Msg, Ev, R] emit_component(String, init~ : (@Ui.EmitInitCtx[Props, Model, Msg, Ev, R]) -> @Ui.EmitStep[Model, Msg, Ev, R], update~ : (@Ui.EmitUpdateCtx[Props, Model, Msg, Ev, R], Msg) -> @Ui.EmitStep[Model, Msg, Ev, R], view~ : (@Ui.ViewCtx[Props], Model) -> @Ui.ViewNode[Msg, R], subscriptions? : (Model, Props) -> Array[@Ui.SubItem[Msg, R]], queries? : ArrayView[@Ui.CompQuery[Props, Model]], shares? : ArrayView[@Ui.SharedBinding[Model, Msg]], props_eq? : (Props, Props) -> Bool, model_codec? : @Ui.Codec[Model]) -> @Ui.UiEmitComp[Props, Model, Msg, Ev, R]
 
-pub fn[Msg, R] empty_state(title~ : String, detail? : String, action? : @Ui.ViewNode[Msg, R], design? : @TailwindTokens.DesignSystemSpec, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
+pub fn[Msg, R] empty_state(title~ : String, detail? : String, icon? : @Ui.ViewNode[Msg, R], action? : @Ui.ViewNode[Msg, R], design? : @TailwindTokens.DesignSystemSpec, extra_class? : String, title_extra_class? : String, detail_extra_class? : String, testid? : String, title_testid? : String, detail_testid? : String, key? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn encode_chrome_mode(@FabricStyle.ChromeMode) -> String
 
