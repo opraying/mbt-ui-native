@@ -623,14 +623,17 @@ test "Ambient UiKitRecipes design system and dark mode sync to UiHostSession" {
   )
   assert_true(vis_canvas_dark.view.background.r() < 40)
   assert_true(vis_primary_dark.view.background.r() > 200)
-  // Simulate app_runner OS initial light-mode reset right after mount: must NOT clobber boot dark mode
+  // Simulate app_runner OS initial light-mode reset AND viewDidChangeEffectiveAppearance(false):
+  // repeated identical host false notifications must NOT clobber boot dark mode
   root.set_dark_mode(false)
-  let vis_canvas_after_first = host.visuals_of(canvas_id).unwrap()
+  root.set_dark_mode(false)
+  let vis_canvas_after_repeat = host.visuals_of(canvas_id).unwrap()
   assert_eq(
-    vis_canvas_after_first.view.background,
+    vis_canvas_after_repeat.view.background,
     vis_canvas_dark.view.background,
   )
-  // A subsequent explicit dark-mode change works normally
+  // An actual OS transition (false -> true -> false) updates the live appearance
+  root.set_dark_mode(true)
   root.set_dark_mode(false)
   let vis_canvas_light = host.visuals_of(canvas_id).unwrap()
   assert_true(vis_canvas_light.view.background.r() > 230)

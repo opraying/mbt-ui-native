@@ -425,7 +425,8 @@ pub struct MountedNativeRoot[Node, Model, Msg] {
   priv flush_fn : () -> Unit
   priv reload_fn : (Json) -> Unit
   priv dispose_fn : () -> Unit
-  priv suppress_first_host_dark_reset : Ref[Bool]
+  priv app_override_dark : Ref[Bool?]
+  priv last_host_dark : Ref[Bool?]
 }
 
 ///|
@@ -539,11 +540,15 @@ pub fn[Node, Model, Msg] MountedNativeRoot::set_dark_mode(
   self : MountedNativeRoot[Node, Model, Msg],
   dark : Bool,
 ) -> Unit {
-  if self.suppress_first_host_dark_reset.val {
-    self.suppress_first_host_dark_reset.val = false
-    if !dark && @UiKitRecipes.active_dark_peek() {
+  let prev = self.last_host_dark.val
+  self.last_host_dark.val = Some(dark)
+  match self.app_override_dark.val {
+    Some(app_dark) if prev is None || prev == Some(dark) => {
+      self.session.set_dark_mode(app_dark)
       return
     }
+    Some(_) => self.app_override_dark.val = None
+    None => ()
   }
   self.session.set_dark_mode(dark)
 }
@@ -807,7 +812,8 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
   let needs_reflush : Ref[Bool] = Ref(false)
   let in_send_depth : Ref[Int32] = Ref(0)
   let deferred_layout_reports : Array[(@UiHost.HostNode[Node], @Taffy.Rect)] = []
-  let suppress_first_host_dark_reset : Ref[Bool] = Ref(false)
+  let app_override_dark : Ref[Bool?] = Ref(None)
+  let last_host_dark : Ref[Bool?] = Ref(None)
   let ambient_theme_owner : Ref[@Reactive.Owner?] = Ref(None)
   let last_ambient_design : Ref[@TailwindTokens.DesignSystemSpec] = Ref(
     @UiKitRecipes.active_design_system_peek(),
@@ -1114,6 +1120,7 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
             let dark = @UiKitRecipes.active_dark_peek()
             if dark != last_ambient_dark.val {
               last_ambient_dark.val = dark
+              app_override_dark.val = Some(dark)
               session.set_dark_mode(dark)
             }
           }
@@ -1234,10 +1241,8 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
       session.set_design_system(post_ambient_design)
     }
     if post_ambient_dark != pre_ambient_dark || post_ambient_dark {
+      app_override_dark.val = Some(post_ambient_dark)
       session.set_dark_mode(post_ambient_dark)
-      if post_ambient_dark {
-        suppress_first_host_dark_reset.val = true
-      }
     }
     let owner = @Reactive.Graph::default_graph().render_effect(fn() {
       let ds = @UiKitRecipes.active_design_system()
@@ -1251,6 +1256,7 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
       }
       if dark != last_ambient_dark.val {
         last_ambient_dark.val = dark
+        app_override_dark.val = Some(dark)
         session.set_dark_mode(dark)
       }
     })
@@ -1325,7 +1331,8 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
       }
       tree_box.val.dispose()
     },
-    suppress_first_host_dark_reset,
+    app_override_dark,
+    last_host_dark,
   }
 }
 
