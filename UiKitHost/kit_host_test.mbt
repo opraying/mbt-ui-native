@@ -87,3 +87,29 @@ test "UiKitHostRegistry handles commands, component_specs, and slot child persis
   reg.dispose()
   session.dispose()
 }
+
+///|
+test "UiKitHostRegistry matches all 33 UiKitSpec catalog tags and Textarea alias" {
+  let mock = @HostTesting.MockNativeHost::new(
+    viewport_w=640.0,
+    viewport_h=480.0,
+  )
+  let session = @UiHost.UiHostSession::new(mock.host_ops())
+  let reg = @UiKitHost.UiKitHostRegistry::new(session)
+
+  let specs = @UiKitSpec.all_component_specs()
+  let supported = @UiKitHost.UiKitHostRegistry::supported_tags()
+  assert_eq(specs.length(), 33)
+  assert_eq(supported.length(), specs.length())
+  for spec in specs {
+    assert_true(supported.contains(spec.host_tag()))
+    assert_true(reg.create(spec.host_tag()) is Ok(_))
+  }
+  // Legacy alias and Field smoke check
+  assert_true(reg.create("kit:Textarea") is Ok(_))
+  assert_true(reg.create("kit:Field") is Ok(_))
+  session.flush()
+
+  reg.dispose()
+  session.dispose()
+}

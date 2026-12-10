@@ -50,24 +50,29 @@ pub fn[Node] UiKitHostRegistry::new(
 }
 
 ///|
+fn normalize_kit_tag(tag : String) -> String {
+  if tag == "kit:Textarea" {
+    "kit:TextArea"
+  } else {
+    tag
+  }
+}
+
+///|
 let supported_kit_tags : Array[String] = [
   "kit:Button", "kit:Badge", "kit:Card", "kit:Switch", "kit:Checkbox", "kit:Input",
-  "kit:Textarea", "kit:Slider", "kit:Progress", "kit:RadioGroup", "kit:ToggleGroup",
-  "kit:Callout", "kit:Separator", "kit:Avatar", "kit:Kbd", "kit:Skeleton", "kit:Tabs",
-  "kit:Accordion", "kit:Dialog", "kit:Sheet", "kit:Popover", "kit:Tooltip", "kit:Menu",
-  "kit:Select", "kit:Toast", "kit:Breadcrumb", "kit:Pagination", "kit:EmptyState",
-  "kit:Combobox", "kit:CommandPalette", "kit:DataTable", "kit:TreeView",
+  "kit:TextArea", "kit:Field", "kit:Slider", "kit:Progress", "kit:RadioGroup",
+  "kit:ToggleGroup", "kit:Callout", "kit:Separator", "kit:Avatar", "kit:Kbd",
+  "kit:Skeleton", "kit:Tabs", "kit:Accordion", "kit:Dialog", "kit:Sheet",
+  "kit:Popover", "kit:Tooltip", "kit:Menu", "kit:Select", "kit:Toast",
+  "kit:Breadcrumb", "kit:Pagination", "kit:EmptyState", "kit:Combobox",
+  "kit:CommandPalette", "kit:DataTable", "kit:TreeView",
 ]
 
 ///|
 /// Canonical `kit:<Name>` tags supported by `UiKitHostRegistry`.
 pub fn UiKitHostRegistry::supported_tags() -> Array[String] {
   supported_kit_tags.copy()
-}
-
-///|
-fn is_supported_kit_tag(tag : String) -> Bool {
-  supported_kit_tags.contains(tag)
 }
 
 ///|
@@ -457,7 +462,7 @@ fn[Node] render_kit_instance(
         extra_class~,
         testid?,
       )
-    "kit:Textarea" =>
+    "kit:TextArea" =>
       @UiKit.textarea(
         value=prop_str(props, "value"),
         placeholder=prop_str(props, "placeholder"),
@@ -874,6 +879,16 @@ fn[Node] render_kit_instance(
         testid?,
       )
     }
+    "kit:Field" =>
+      @UiKit.field(
+        @Ui.ViewNode::empty(),
+        label=prop_str(props, "label"),
+        hint=prop_str(props, "hint"),
+        error=prop_str(props, "error"),
+        design=ds,
+        extra_class~,
+        testid?,
+      )
     "kit:TreeView" => {
       let rows = prop_json_tree_rows(props)
       @UiKit.tree_view(
@@ -920,7 +935,8 @@ pub fn[Node] UiKitHostRegistry::create(
   self : UiKitHostRegistry[Node],
   tag : String,
 ) -> Result[Int32, KitHostError] {
-  if !is_supported_kit_tag(tag) {
+  let canonical = normalize_kit_tag(tag)
+  if !supported_kit_tags.contains(canonical) {
     return Err(UnknownTag("unknown kit component: \{tag}"))
   }
   let anchor_live = self.session.create_host_node(@UiHostCore.NativeKind::VStack)
@@ -929,7 +945,7 @@ pub fn[Node] UiKitHostRegistry::create(
   let inst : KitInstance[Node] = {
     anchor_id: anchor_live.id,
     render_host_id: render_live.id,
-    tag,
+    tag: canonical,
     props: Map([]),
     slot_hosts: Map([]),
     child_slots: Map([]),
@@ -937,7 +953,7 @@ pub fn[Node] UiKitHostRegistry::create(
     mounted: None,
   }
   let comp : @Ui.UiComp[Unit, Int32, Int32, @Ui.NoEnv] = @Ui.UiComp::make(
-    tag,
+    canonical,
     init=fn(ctx) { ctx.set(0) },
     update=fn(ctx, next) { ctx.set(next) },
     view=fn(_ctx, _rev) { render_kit_instance(self, inst) },

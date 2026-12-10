@@ -13,6 +13,7 @@ import {
 }
 
 import {
+  "opraying/ui-kit/UiKitSpec",
   "opraying/ui-host/HostTesting",
   "opraying/ui-host/UiHost",
   "opraying/ui-native/UiKitHost",
