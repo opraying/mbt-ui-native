@@ -114,7 +114,7 @@ fn prop_str(
     Some(Str(s)) => s
     Some(Num(n)) => n.to_string()
     Some(Bool(b)) => b.to_string()
-    None => default
+    Some(Bytes(_)) | None => default
   }
 }
 
@@ -139,7 +139,7 @@ fn prop_bool(
     Some(Bool(b)) => b
     Some(Num(n)) => n != 0.0
     Some(Str(s)) => s == "true" || s == "1"
-    None => default
+    Some(Bytes(_)) | None => default
   }
 }
 

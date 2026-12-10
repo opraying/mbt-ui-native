@@ -53,13 +53,16 @@ pub fn to_host_prop_value(@Ui.PropValue) -> @UiHostCore.HostPropValue
 // Types and methods
 pub struct CustomViewSpec[Node] {
   create : () -> Node
+  attach : ((Node, (@UiHostCore.HostEvent) -> Unit) -> Unit)?
   set_prop : (Node, NativeProp) -> Unit
+  unset_prop : ((Node, String) -> Unit)?
   measure_leaf : (Node, Double?, Double?) -> (Double, Double)
   set_frame : (Node, Double, Double, Double, Double) -> Unit
   on_event : ((Node, @UiHostCore.HostEvent) -> Unit)?
+  run_command : ((Node, String, @UiHostCore.HostPropValue) -> Result[@UiHostCore.HostPropValue, String])?
   destroy : (Node) -> Unit
 }
-pub fn[Node] CustomViewSpec::make(create~ : () -> Node, set_prop? : (Node, NativeProp) -> Unit, measure_leaf? : (Node, Double?, Double?) -> (Double, Double), set_frame? : (Node, Double, Double, Double, Double) -> Unit, on_event? : (Node, @UiHostCore.HostEvent) -> Unit, destroy? : (Node) -> Unit) -> Self[Node]
+pub fn[Node] CustomViewSpec::make(create~ : () -> Node, attach? : (Node, (@UiHostCore.HostEvent) -> Unit) -> Unit, set_prop? : (Node, NativeProp) -> Unit, unset_prop? : (Node, String) -> Unit, measure_leaf? : (Node, Double?, Double?) -> (Double, Double), set_frame? : (Node, Double, Double, Double, Double) -> Unit, on_event? : (Node, @UiHostCore.HostEvent) -> Unit, run_command? : (Node, String, @UiHostCore.HostPropValue) -> Result[@UiHostCore.HostPropValue, String], destroy? : (Node) -> Unit) -> Self[Node]
 
 pub struct HostOps[Node] {
   root_node : () -> Node

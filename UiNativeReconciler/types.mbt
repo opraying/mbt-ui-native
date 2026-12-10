@@ -108,6 +108,7 @@ pub fn from_host_prop_value(v : @UiHostCore.HostPropValue) -> @Ui.PropValue {
     Str(s) => Str(s)
     Num(n) => Num(n)
     Bool(b) => Bool(b)
+    Bytes(_) => Str("")
   }
 }
 
@@ -292,10 +293,18 @@ fn decode_native_dyn_prop(attr_key : String, raw : String) -> NativeProp? {
 /// Host registration descriptor for user-defined native widgets (`@effect/ui-native/Native.defineView`).
 pub struct CustomViewSpec[Node] {
   create : () -> Node
+  attach : ((Node, (@UiHostCore.HostEvent) -> Unit) -> Unit)?
   set_prop : (Node, NativeProp) -> Unit
+  unset_prop : ((Node, String) -> Unit)?
   measure_leaf : (Node, Double?, Double?) -> (Double, Double)
   set_frame : (Node, Double, Double, Double, Double) -> Unit
   on_event : ((Node, NativeEvent) -> Unit)?
+  run_command : (
+    (Node, String, @UiHostCore.HostPropValue) -> Result[
+      @UiHostCore.HostPropValue,
+      String,
+    ]
+  )?
   destroy : (Node) -> Unit
 }
 
@@ -303,18 +312,27 @@ pub struct CustomViewSpec[Node] {
 /// Construct a `CustomViewSpec[Node]` with optional defaults for props, sizing, frame placement, events, and disposal.
 pub fn[Node] CustomViewSpec::make(
   create~ : () -> Node,
+  attach? : (Node, (@UiHostCore.HostEvent) -> Unit) -> Unit,
   set_prop? : (Node, NativeProp) -> Unit,
+  unset_prop? : (Node, String) -> Unit,
   measure_leaf? : (Node, Double?, Double?) -> (Double, Double),
   set_frame? : (Node, Double, Double, Double, Double) -> Unit,
   on_event? : (Node, NativeEvent) -> Unit,
+  run_command? : (Node, String, @UiHostCore.HostPropValue) -> Result[
+    @UiHostCore.HostPropValue,
+    String,
+  ],
   destroy? : (Node) -> Unit,
 ) -> CustomViewSpec[Node] {
   {
     create,
+    attach,
     set_prop: set_prop.unwrap_or(fn(_n, _p) { () }),
+    unset_prop,
     measure_leaf: measure_leaf.unwrap_or(fn(_n, _w, _h) { (0.0, 0.0) }),
     set_frame: set_frame.unwrap_or(fn(_n, _x, _y, _w, _h) { () }),
     on_event,
+    run_command,
     destroy: destroy.unwrap_or(fn(_n) { () }),
   }
 }
@@ -326,10 +344,13 @@ pub fn[Node] to_host_custom_view(
 ) -> @UiHostCore.HostCustomViewSpec[Node] {
   @UiHostCore.HostCustomViewSpec::make(
     create=spec.create,
+    attach?=spec.attach,
     set_prop=fn(n, p) { (spec.set_prop)(n, from_host_prop(p)) },
+    unset_prop?=spec.unset_prop,
     measure_leaf=spec.measure_leaf,
     set_frame=spec.set_frame,
     on_event?=spec.on_event,
+    run_command?=spec.run_command,
     destroy=spec.destroy,
   )
 }
@@ -341,10 +362,13 @@ pub fn[Node] from_host_custom_view(
 ) -> CustomViewSpec[Node] {
   CustomViewSpec::make(
     create=spec.create,
+    attach?=spec.attach,
     set_prop=fn(n, p) { (spec.set_prop)(n, to_host_prop(p)) },
+    unset_prop?=spec.unset_prop,
     measure_leaf=spec.measure_leaf,
     set_frame=spec.set_frame,
     on_event?=spec.on_event,
+    run_command?=spec.run_command,
     destroy=spec.destroy,
   )
 }

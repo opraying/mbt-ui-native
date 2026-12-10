@@ -747,6 +747,16 @@ pub fn[Node, Props, Model, Msg] mount_into_session(
       | PointerMove(_, _, _)
       | PointerUp(_, _, _)
       | PointerCancel => ()
+      Custom(name, args) => {
+        let value = match args.get(0) {
+          Some(Str(s)) => s
+          Some(Num(n)) => n.to_string()
+          Some(Bool(b)) => b.to_string()
+          Some(Bytes(bs)) => "bytes(\{bs.length()})"
+          None => ""
+        }
+        dispatch_any([name], @Ui.DomEventPayload::make(value~))
+      }
     }
   }
   fn sync_node_listener(
