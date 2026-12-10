@@ -588,3 +588,64 @@ test "FabricStyle safe-area padding utilities (p-safe/pt-safe/pb-safe/px-safe/ps
 
   root.dispose()
 }
+
+///|
+test "Ambient UiKitRecipes design system and dark mode sync to UiHostSession" {
+  @UiKitRecipes.reset_active_theme()
+  let comp : @Ui.UiComp[Unit, Unit, Unit, @Ui.NoEnv] = @Ui.UiComp::make(
+    "AmbientThemeSync",
+    init=fn(ctx) {
+      @UiKitRecipes.set_active_design_system(
+        @UiKitRecipes.kit_design_system(Cartridge),
+      )
+      @UiKitRecipes.set_active_dark(true)
+      ctx.set(())
+    },
+    update=fn(ctx, _msg) { ctx.set(()) },
+    view=fn(_ctx, _m) {
+      @UiNative.box(class="bg-canvas p-4", testid="canvas", [
+        @UiNative.box(
+          class="bg-primary rounded-(--radius-card) p-2",
+          testid="primary",
+          [],
+        ),
+      ])
+    },
+  )
+  let (host, root) = @UiNativeTesting.mount_root(comp, ())
+  let canvas_id = host.node_by_testid("canvas").unwrap()
+  let primary_id = host.node_by_testid("primary").unwrap()
+  // Cartridge dark surface (#0E1A2B) and signal red accent (#E60012)
+  let vis_canvas_dark = host.visuals_of(canvas_id).unwrap()
+  let vis_primary_dark = host.visuals_of(primary_id).unwrap()
+  assert_true(
+    vis_canvas_dark.view.background.b() > vis_canvas_dark.view.background.r(),
+  )
+  assert_true(vis_canvas_dark.view.background.r() < 40)
+  assert_true(vis_primary_dark.view.background.r() > 200)
+  // Simulate app_runner OS initial light-mode reset right after mount: must NOT clobber boot dark mode
+  root.set_dark_mode(false)
+  let vis_canvas_after_first = host.visuals_of(canvas_id).unwrap()
+  assert_eq(
+    vis_canvas_after_first.view.background,
+    vis_canvas_dark.view.background,
+  )
+  // A subsequent explicit dark-mode change works normally
+  root.set_dark_mode(false)
+  let vis_canvas_light = host.visuals_of(canvas_id).unwrap()
+  assert_true(vis_canvas_light.view.background.r() > 230)
+  assert_true(
+    vis_canvas_light.view.background != vis_canvas_dark.view.background,
+  )
+  // Runtime UiKitRecipes updates immediately re-style the live UiHostSession
+  @UiKitRecipes.set_active_design_system(
+    @UiKitRecipes.kit_design_system(Tokyo90s),
+  )
+  @UiKitRecipes.set_active_dark(false)
+  let vis_tokyo_light = host.visuals_of(primary_id).unwrap()
+  assert_true(
+    vis_tokyo_light.view.background != vis_primary_dark.view.background,
+  )
+  @UiKitRecipes.reset_active_theme()
+  root.dispose()
+}

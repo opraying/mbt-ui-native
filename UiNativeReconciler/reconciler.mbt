@@ -425,6 +425,7 @@ pub struct MountedNativeRoot[Node, Model, Msg] {
   priv flush_fn : () -> Unit
   priv reload_fn : (Json) -> Unit
   priv dispose_fn : () -> Unit
+  priv suppress_first_host_dark_reset : Ref[Bool]
 }
 
 ///|
@@ -538,6 +539,12 @@ pub fn[Node, Model, Msg] MountedNativeRoot::set_dark_mode(
   self : MountedNativeRoot[Node, Model, Msg],
   dark : Bool,
 ) -> Unit {
+  if self.suppress_first_host_dark_reset.val {
+    self.suppress_first_host_dark_reset.val = false
+    if !dark && @UiKitRecipes.active_dark_peek() {
+      return
+    }
+  }
   self.session.set_dark_mode(dark)
 }
 
@@ -756,6 +763,35 @@ pub fn[Node, Props, Model, Msg] mount_into_session(
   auto_flush~ : Bool = true,
   owns_session~ : Bool = false,
 ) -> MountedNativeRoot[Node, Model, Msg] {
+  mount_into_session_impl(
+    session,
+    anchor,
+    comp,
+    props,
+    schedule_flush?,
+    initial_url~,
+    hydrated_state?,
+    graph?,
+    auto_flush~,
+    owns_session~,
+    has_explicit_design=false,
+  )
+}
+
+///|
+fn[Node, Props, Model, Msg] mount_into_session_impl(
+  session : @UiHost.UiHostSession[Node],
+  anchor : @UiHost.HostNode[Node],
+  comp : @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv],
+  props : Props,
+  schedule_flush? : ((() -> Unit) -> Unit)?,
+  initial_url~ : String = "/",
+  hydrated_state? : Json,
+  graph? : @Reactive.Graph,
+  auto_flush~ : Bool = true,
+  owns_session~ : Bool = false,
+  has_explicit_design~ : Bool = false,
+) -> MountedNativeRoot[Node, Model, Msg] {
   let root_live = anchor
   let dyn_graph = graph.unwrap_or(@Reactive.Graph::default_graph())
   let effective_auto_flush = auto_flush
@@ -771,6 +807,12 @@ pub fn[Node, Props, Model, Msg] mount_into_session(
   let needs_reflush : Ref[Bool] = Ref(false)
   let in_send_depth : Ref[Int32] = Ref(0)
   let deferred_layout_reports : Array[(@UiHost.HostNode[Node], @Taffy.Rect)] = []
+  let suppress_first_host_dark_reset : Ref[Bool] = Ref(false)
+  let ambient_theme_owner : Ref[@Reactive.Owner?] = Ref(None)
+  let last_ambient_design : Ref[@TailwindTokens.DesignSystemSpec] = Ref(
+    @UiKitRecipes.active_design_system_peek(),
+  )
+  let last_ambient_dark : Ref[Bool] = Ref(@UiKitRecipes.active_dark_peek())
   let tree_ref : Ref[@Ui.MountedTree[Model, Msg]?] = Ref(None)
   let live_tree_ref : Ref[
     @Reconciler.LiveTree[
@@ -1063,6 +1105,18 @@ pub fn[Node, Props, Model, Msg] mount_into_session(
       dirty.val = false
       match tree_ref.val {
         Some(tree) => {
+          if owns_session {
+            let ds = @UiKitRecipes.active_design_system_peek()
+            if ds != last_ambient_design.val {
+              last_ambient_design.val = ds
+              session.set_design_system(ds)
+            }
+            let dark = @UiKitRecipes.active_dark_peek()
+            if dark != last_ambient_dark.val {
+              last_ambient_dark.val = dark
+              session.set_dark_mode(dark)
+            }
+          }
           session.mark_flush_start()
           let rendered = tree.render()
           let spec = flatten_root_spec(rendered)
@@ -1165,9 +1219,43 @@ pub fn[Node, Props, Model, Msg] mount_into_session(
       }),
     )
   }
+  let pre_ambient_design = @UiKitRecipes.active_design_system_peek()
+  let pre_ambient_dark = @UiKitRecipes.active_dark_peek()
   let initial_tree = @Ui.MountedTree::mount(comp, props, initial_rt)
   let tree_box : Ref[@Ui.MountedTree[Model, Msg]] = Ref(initial_tree)
   tree_ref.val = Some(initial_tree)
+  if owns_session {
+    let post_ambient_design = @UiKitRecipes.active_design_system_peek()
+    let post_ambient_dark = @UiKitRecipes.active_dark_peek()
+    last_ambient_design.val = post_ambient_design
+    last_ambient_dark.val = post_ambient_dark
+    if post_ambient_design != pre_ambient_design ||
+      (!has_explicit_design && post_ambient_design.name != "@ui-kit/default") {
+      session.set_design_system(post_ambient_design)
+    }
+    if post_ambient_dark != pre_ambient_dark || post_ambient_dark {
+      session.set_dark_mode(post_ambient_dark)
+      if post_ambient_dark {
+        suppress_first_host_dark_reset.val = true
+      }
+    }
+    let owner = @Reactive.Graph::default_graph().render_effect(fn() {
+      let ds = @UiKitRecipes.active_design_system()
+      let dark = @UiKitRecipes.active_dark()
+      if disposed.val {
+        return
+      }
+      if ds != last_ambient_design.val {
+        last_ambient_design.val = ds
+        session.set_design_system(ds)
+      }
+      if dark != last_ambient_dark.val {
+        last_ambient_dark.val = dark
+        session.set_dark_mode(dark)
+      }
+    })
+    ambient_theme_owner.val = Some(owner)
+  }
   do_flush()
   {
     tree: tree_box,
@@ -1215,6 +1303,13 @@ pub fn[Node, Props, Model, Msg] mount_into_session(
         return
       }
       disposed.val = true
+      match ambient_theme_owner.val {
+        Some(owner) => {
+          owner.dispose()
+          ambient_theme_owner.val = None
+        }
+        None => ()
+      }
       if owns_session && !effective_auto_flush {
         dyn_graph.set_schedule_hook(None)
       }
@@ -1230,6 +1325,7 @@ pub fn[Node, Props, Model, Msg] mount_into_session(
       }
       tree_box.val.dispose()
     },
+    suppress_first_host_dark_reset,
   }
 }
 
@@ -1270,7 +1366,7 @@ pub fn[Node, Props, Model, Msg] mount_root_host(
     Some(f) => f(session)
     None => ()
   }
-  mount_into_session(
+  mount_into_session_impl(
     session,
     session.root_node(),
     comp,
@@ -1281,5 +1377,6 @@ pub fn[Node, Props, Model, Msg] mount_root_host(
     graph?,
     auto_flush=auto_flush.unwrap_or(true),
     owns_session=true,
+    has_explicit_design=design is Some(_) || device is Some(_),
   )
 }
