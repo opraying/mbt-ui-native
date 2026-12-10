@@ -17,6 +17,20 @@ import {
 // Values
 pub fn[Msg, R] accordion(ArrayView[@UiKit.AccordionItem[Msg, R]], design? : @TailwindTokens.DesignSystemSpec, on_toggle? : (String) -> Msg, extra_class? : String, testid? : String, key? : String) -> @Ui.ViewNode[Msg, R]
 
+pub fn active_dark() -> Bool
+
+pub fn active_dark_peek() -> Bool
+
+pub fn active_design_system() -> @TailwindTokens.DesignSystemSpec
+
+pub fn active_design_system_peek() -> @TailwindTokens.DesignSystemSpec
+
+pub fn active_part_class(String, extra? : String, design? : @TailwindTokens.DesignSystemSpec?) -> String
+
+pub fn active_window_active() -> Bool
+
+pub fn active_window_active_peek() -> Bool
+
 pub fn[Msg, R] activity_indicator(animating? : Bool, key? : String, testid? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn advance_animations_ms(Double) -> Bool
@@ -181,6 +195,8 @@ pub fn[Msg, R] kit_checkbox(checked~ : Bool, label~ : String, design? : @Tailwin
 
 pub fn kit_design_system(@UiKitRecipes.KitPreset) -> @TailwindTokens.DesignSystemSpec
 
+pub fn kit_design_system_by_name(String) -> @TailwindTokens.DesignSystemSpec
+
 pub fn[Msg, R] kit_input(value? : String, placeholder? : String, input_type? : String, design? : @TailwindTokens.DesignSystemSpec, disabled? : Bool, invalid? : Bool, on_input? : (String) -> Msg, extra_class? : String, testid? : String, key? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R] kit_menu(ArrayView[@UiKit.MenuItemSpec], open? : Bool, highlighted? : String, design? : @TailwindTokens.DesignSystemSpec, on_select? : (String) -> Msg, extra_class? : String, testid? : String, key? : String) -> @Ui.ViewNode[Msg, R]
@@ -239,6 +255,8 @@ pub fn[Msg, R] refresh_control(refreshing~ : Bool, on_refresh~ : Msg, title? : S
 
 pub fn register_image_bytes(Bytes) -> String
 
+pub fn reset_active_theme() -> Unit
+
 pub fn resolve_platform_color(@UiHostCore.PlatformColor, @UiHostCore.ColorScheme) -> @UiHostCore.ColorToken
 
 pub fn[Msg, R] rich_text(ArrayView[@UiHostCore.TextRun], class? : String, selectable? : Bool, align? : @UiHostCore.Align, wrap? : @UiHostCore.WrapMode, grow? : Bool, flex_grow? : Double, flex_shrink? : Double, width? : Double, min_width? : Double, max_width? : Double, max_height? : Double, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
@@ -258,6 +276,12 @@ pub fn[Msg, R] segmented(ArrayView[(String, String)], selected~ : String, on_cha
 pub fn[Msg, R] select(ArrayView[(String, String)], value? : String, placeholder? : String, open? : Bool, highlighted? : String, design? : @TailwindTokens.DesignSystemSpec, disabled? : Bool, on_toggle? : Msg, on_select? : (String) -> Msg, extra_class? : String, testid? : String, key? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R] separator(vertical? : Bool, design? : @TailwindTokens.DesignSystemSpec, extra_class? : String, testid? : String, key? : String) -> @Ui.ViewNode[Msg, R]
+
+pub fn set_active_dark(Bool) -> Unit
+
+pub fn set_active_design_system(@TailwindTokens.DesignSystemSpec) -> Unit
+
+pub fn set_active_window_active(Bool) -> Unit
 
 pub fn[Msg, R, N] set_selection(@Ui.ElemRef[N], start~ : Int32, end~ : Int32, on_done? : (Bool) -> Msg) -> @Ui.IssuedCmd[Msg, R]
 
@@ -603,6 +627,8 @@ pub using @FabricStyle {type PropOverride}
 pub using @UiHostCore {type ResolvedRichRun}
 
 pub using @TailwindTokens {type RgbaColor}
+
+pub using @UiKitRecipes {type SemanticPalette}
 
 pub using @UiKit {type SidebarNavSection}
 

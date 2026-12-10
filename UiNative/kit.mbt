@@ -14,9 +14,22 @@ pub using @UiKitBehaviors {
 ///|
 pub using @UiKitRecipes {
   type KitPreset,
+  type SemanticPalette,
   kit_design_system,
+  kit_design_system_by_name,
   with_kit_parts,
   part_class,
+  active_design_system,
+  active_design_system_peek,
+  set_active_design_system,
+  active_dark,
+  active_dark_peek,
+  set_active_dark,
+  active_window_active,
+  active_window_active_peek,
+  set_active_window_active,
+  reset_active_theme,
+  active_part_class,
 }
 
 ///|
@@ -64,7 +77,7 @@ pub using @UiKit {
 /// Styled cross-platform Button (`@UiKit.button` wrapper; avoids collision with OS-native `@UiNative.button`).
 pub fn[Msg, R] kit_button(
   label : String,
-  design~ : DesignSystemSpec = kit_design_system(Default),
+  design~ : DesignSystemSpec = active_design_system(),
   variant~ : String = "primary",
   size~ : String = "md",
   disabled~ : Bool = false,
@@ -96,7 +109,7 @@ pub fn[Msg, R] kit_input(
   value~ : String = "",
   placeholder~ : String = "",
   input_type~ : String = "text",
-  design~ : DesignSystemSpec = kit_design_system(Default),
+  design~ : DesignSystemSpec = active_design_system(),
   disabled~ : Bool = false,
   invalid~ : Bool = false,
   on_input? : (String) -> Msg,
@@ -125,7 +138,7 @@ pub fn[Msg, R] kit_slider(
   min~ : Double = 0.0,
   max~ : Double = 100.0,
   step? : Double,
-  design~ : DesignSystemSpec = kit_design_system(Default),
+  design~ : DesignSystemSpec = active_design_system(),
   disabled~ : Bool = false,
   label~ : String = "",
   on_change? : (Double) -> Msg,
@@ -154,7 +167,7 @@ pub fn[Msg, R] kit_progress(
   value~ : Double = 0.0,
   indeterminate~ : Bool = false,
   label~ : String = "",
-  design~ : DesignSystemSpec = kit_design_system(Default),
+  design~ : DesignSystemSpec = active_design_system(),
   extra_class~ : String = "",
   testid? : String,
   key? : String,
@@ -174,7 +187,7 @@ pub fn[Msg, R] kit_progress(
 /// Styled Switch toggle (`@UiKit.switch_toggle` wrapper).
 pub fn[Msg, R] kit_switch(
   checked~ : Bool,
-  design~ : DesignSystemSpec = kit_design_system(Default),
+  design~ : DesignSystemSpec = active_design_system(),
   disabled~ : Bool = false,
   label~ : String = "",
   on_toggle? : Msg,
@@ -199,7 +212,7 @@ pub fn[Msg, R] kit_switch(
 pub fn[Msg, R] kit_checkbox(
   checked~ : Bool,
   label~ : String,
-  design~ : DesignSystemSpec = kit_design_system(Default),
+  design~ : DesignSystemSpec = active_design_system(),
   disabled~ : Bool = false,
   on_toggle? : Msg,
   label_class~ : String = "",
@@ -226,7 +239,7 @@ pub fn[Msg, R] kit_popover(
   children : ArrayView[@Ui.ViewNode[Msg, R]],
   open~ : Bool,
   phase? : PresencePhase,
-  design~ : DesignSystemSpec = kit_design_system(Default),
+  design~ : DesignSystemSpec = active_design_system(),
   extra_class~ : String = "",
   testid? : String,
   key? : String,
@@ -240,7 +253,7 @@ pub fn[Msg, R] kit_menu(
   items : ArrayView[MenuItemSpec],
   open~ : Bool = true,
   highlighted~ : String = "",
-  design~ : DesignSystemSpec = kit_design_system(Default),
+  design~ : DesignSystemSpec = active_design_system(),
   on_select? : (String) -> Msg,
   extra_class~ : String = "",
   testid? : String,

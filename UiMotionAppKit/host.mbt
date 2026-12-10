@@ -152,7 +152,7 @@ fn Live::view_to_scene(
     props.fit,
     props.alignment,
     content=ctl.scene.size,
-    bounds=bounds,
+    bounds~,
   )
   guard place.to_scene(vx, vy) is Some((sx, sy)) else { return None }
   let (sw, sh) = ctl.scene.size
@@ -697,12 +697,8 @@ fn MotionHost::ensure_key_watch(self : MotionHost) -> Unit {
     return
   }
   let win = self.surface.window()
-  self.key_subs.push(
-    win.on_did_become_key(fn(_w) { self.wake_if_needed() }),
-  )
-  self.key_subs.push(
-    win.on_did_resign_key(fn(_w) { self.wake_if_needed() }),
-  )
+  self.key_subs.push(win.on_did_become_key(fn(_w) { self.wake_if_needed() }))
+  self.key_subs.push(win.on_did_resign_key(fn(_w) { self.wake_if_needed() }))
 }
 
 ///|
