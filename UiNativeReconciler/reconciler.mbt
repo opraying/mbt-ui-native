@@ -43,6 +43,71 @@ fn merge_dom_events(
 }
 
 ///|
+fn decode_dyn_num_prop(
+  attr_key : String,
+  compute : () -> String,
+) -> (String, () -> NativeProp?)? {
+  match attr_key.strip_prefix(@UiNative.DYN_NUM_ATTR_PREFIX) {
+    Some(rest) => {
+      let name = rest.to_owned()
+      let thunk : (() -> NativeProp?)? = match name {
+        "opacity" =>
+          Some(fn() { Some(Opacity(@UiNative.eval_dyn_num(compute))) })
+        "translate_x" =>
+          Some(fn() { Some(TranslateX(@UiNative.eval_dyn_num(compute))) })
+        "translate_y" =>
+          Some(fn() { Some(TranslateY(@UiNative.eval_dyn_num(compute))) })
+        "scale_x" =>
+          Some(fn() { Some(ScaleX(@UiNative.eval_dyn_num(compute))) })
+        "scale_y" =>
+          Some(fn() { Some(ScaleY(@UiNative.eval_dyn_num(compute))) })
+        "num_value" =>
+          Some(fn() { Some(NumValue(@UiNative.eval_dyn_num(compute))) })
+        "spacing" =>
+          Some(fn() { Some(Spacing(@UiNative.eval_dyn_num(compute))) })
+        "flex_grow" =>
+          Some(fn() { Some(FlexGrow(@UiNative.eval_dyn_num(compute))) })
+        "flex_shrink" =>
+          Some(fn() { Some(FlexShrink(@UiNative.eval_dyn_num(compute))) })
+        "width" => Some(fn() { Some(Width(@UiNative.eval_dyn_num(compute))) })
+        "height" => Some(fn() { Some(Height(@UiNative.eval_dyn_num(compute))) })
+        "min_width" =>
+          Some(fn() { Some(MinWidth(@UiNative.eval_dyn_num(compute))) })
+        "max_width" =>
+          Some(fn() { Some(MaxWidth(@UiNative.eval_dyn_num(compute))) })
+        "min_height" =>
+          Some(fn() { Some(MinHeight(@UiNative.eval_dyn_num(compute))) })
+        "max_height" =>
+          Some(fn() { Some(MaxHeight(@UiNative.eval_dyn_num(compute))) })
+        "row_gap" =>
+          Some(fn() { Some(RowGap(@UiNative.eval_dyn_num(compute))) })
+        "column_gap" =>
+          Some(fn() { Some(ColumnGap(@UiNative.eval_dyn_num(compute))) })
+        "scroll_offset_x" =>
+          Some(fn() { Some(ScrollOffsetX(@UiNative.eval_dyn_num(compute))) })
+        "scroll_offset_y" =>
+          Some(fn() { Some(ScrollOffsetY(@UiNative.eval_dyn_num(compute))) })
+        "corner_radius" =>
+          Some(fn() { Some(CornerRadius(@UiNative.eval_dyn_num(compute))) })
+        "font_size" =>
+          Some(fn() { Some(FontSize(@UiNative.eval_dyn_num(compute))) })
+        "min" => Some(fn() { Some(Min(@UiNative.eval_dyn_num(compute))) })
+        "max" => Some(fn() { Some(Max(@UiNative.eval_dyn_num(compute))) })
+        "step" => Some(fn() { Some(Step(@UiNative.eval_dyn_num(compute))) })
+        "anchor_width" =>
+          Some(fn() { Some(AnchorWidth(@UiNative.eval_dyn_num(compute))) })
+        _ => None
+      }
+      match thunk {
+        Some(t) => Some((name, t))
+        None => None
+      }
+    }
+    None => None
+  }
+}
+
+///|
 fn[Node] flatten_rendered(
   node : @Ui.RenderedNode,
   out : Array[
@@ -94,6 +159,10 @@ fn[Node] flatten_rendered(
       )
       let mut has_testid = false
       let mut has_data_state = false
+      let mut has_role = false
+      let mut has_aria_label = false
+      let mut has_aria_checked = false
+      let mut has_aria_selected = false
       let mut keep_alive = false
       let mut has_pad_nums = false
       let mut pad_top = 0.0
@@ -119,6 +188,46 @@ fn[Node] flatten_rendered(
             has_pad_nums = true
             pad_left = v
           }
+          ("role", Str(v)) if !v.is_empty() => {
+            has_role = true
+            decoded_props.push(("custom:role", CustomProp("role", Str(v))))
+          }
+          ("aria-label" | "aria_label", Str(v)) if !v.is_empty() => {
+            has_aria_label = true
+            decoded_props.push(
+              ("custom:aria_label", CustomProp("aria_label", Str(v))),
+            )
+          }
+          ("aria-checked" | "aria_checked", Str(v)) if !v.is_empty() => {
+            has_aria_checked = true
+            decoded_props.push(
+              ("custom:aria_checked", CustomProp("aria_checked", Str(v))),
+            )
+          }
+          ("aria-checked" | "aria_checked", Bool(b)) => {
+            has_aria_checked = true
+            decoded_props.push(
+              (
+                "custom:aria_checked",
+                CustomProp("aria_checked", Str(b.to_string())),
+              ),
+            )
+          }
+          ("aria-selected" | "aria_selected", Str(v)) if !v.is_empty() => {
+            has_aria_selected = true
+            decoded_props.push(
+              ("custom:aria_selected", CustomProp("aria_selected", Str(v))),
+            )
+          }
+          ("aria-selected" | "aria_selected", Bool(b)) => {
+            has_aria_selected = true
+            decoded_props.push(
+              (
+                "custom:aria_selected",
+                CustomProp("aria_selected", Str(b.to_string())),
+              ),
+            )
+          }
           _ =>
             match decode_native_prop(pair.0, pair.1) {
               Some(np) => {
@@ -128,6 +237,18 @@ fn[Node] flatten_rendered(
                 }
                 if k == "custom:data_state" {
                   has_data_state = true
+                }
+                if k == "custom:role" {
+                  has_role = true
+                }
+                if k == "custom:aria_label" {
+                  has_aria_label = true
+                }
+                if k == "custom:aria_checked" {
+                  has_aria_checked = true
+                }
+                if k == "custom:aria_selected" {
+                  has_aria_selected = true
                 }
                 decoded_props.push((k, np))
               }
@@ -155,19 +276,44 @@ fn[Node] flatten_rendered(
           ),
         )
       }
-      if !has_testid || !has_data_state {
-        for pair in attrs {
-          if !has_testid && pair.0 == "data-testid" && !pair.1.is_empty() {
+      for pair in attrs {
+        if pair.1.is_empty() {
+          continue
+        }
+        match pair.0 {
+          "data-testid" if !has_testid => {
             has_testid = true
             decoded_props.push(("testid", TestId(pair.1)))
-          } else if !has_data_state &&
-            pair.0 == "data-state" &&
-            !pair.1.is_empty() {
+          }
+          "data-state" if !has_data_state => {
             has_data_state = true
             decoded_props.push(
               ("custom:data_state", CustomProp("data_state", Str(pair.1))),
             )
           }
+          "role" if !has_role => {
+            has_role = true
+            decoded_props.push(("custom:role", CustomProp("role", Str(pair.1))))
+          }
+          "aria-label" if !has_aria_label => {
+            has_aria_label = true
+            decoded_props.push(
+              ("custom:aria_label", CustomProp("aria_label", Str(pair.1))),
+            )
+          }
+          "aria-checked" if !has_aria_checked => {
+            has_aria_checked = true
+            decoded_props.push(
+              ("custom:aria_checked", CustomProp("aria_checked", Str(pair.1))),
+            )
+          }
+          "aria-selected" if !has_aria_selected => {
+            has_aria_selected = true
+            decoded_props.push(
+              ("custom:aria_selected", CustomProp("aria_selected", Str(pair.1))),
+            )
+          }
+          _ => ()
         }
       }
       let decoded_dyn_props : Array[(String, () -> NativeProp?)] = Array(
@@ -176,9 +322,23 @@ fn[Node] flatten_rendered(
       for pair in dyn_attrs {
         let attr_key = pair.0
         let compute = pair.1
-        match dyn_prop_key(attr_key) {
-          Some(canon_k) => {
-            let thunk = fn() { decode_native_dyn_prop(attr_key, compute()) }
+        let resolved : (String, () -> NativeProp?)? = match
+          decode_dyn_num_prop(attr_key, compute) {
+          Some(entry) => Some(entry)
+          None =>
+            match dyn_prop_key(attr_key) {
+              Some(canon_k) =>
+                Some(
+                  (
+                    canon_k,
+                    fn() { decode_native_dyn_prop(attr_key, compute()) },
+                  ),
+                )
+              None => None
+            }
+        }
+        match resolved {
+          Some((canon_k, thunk)) => {
             let mut replaced = false
             for i, existing in decoded_dyn_props {
               if existing.0 == canon_k {
@@ -671,15 +831,22 @@ pub fn[Node, Props, Model, Msg] mount_into_session(
       PressOut => dispatch_any(["press_out"], @Ui.DomEventPayload::make())
       Hover(entered) =>
         dispatch_any(["hover"], @Ui.DomEventPayload::make(checked=entered))
-      Focus(is_focused) =>
-        dispatch_any(
-          if is_focused {
-            ["focus"]
-          } else {
-            ["blur"]
-          },
-          @Ui.DomEventPayload::make(checked=is_focused),
-        )
+      Focus(is_focused) => {
+        let direct_name = if is_focused { "focus" } else { "blur" }
+        let bubble_name = if is_focused { "focusin" } else { "focusout" }
+        let payload = @Ui.DomEventPayload::make(checked=is_focused)
+        let handled_direct = lt.dispatch_event(live, direct_name, payload)
+        if !handled_direct {
+          ignore(lt.dispatch_event(live, bubble_name, payload))
+        }
+        let mut cur = live.parent
+        while cur is Some(parent) {
+          if !parent.disposed {
+            ignore(lt.dispatch_event(parent, bubble_name, payload))
+          }
+          cur = parent.parent
+        }
+      }
       Refresh => dispatch_any(["refresh"], @Ui.DomEventPayload::make())
       Dismiss => dispatch_any(["dismiss"], @Ui.DomEventPayload::make())
       KeyDown(k) => {
@@ -773,6 +940,8 @@ pub fn[Node, Props, Model, Msg] mount_into_session(
   ) -> Unit {
     let needs_cb = has_events ||
       live.kind == Scroll ||
+      live.kind == TextField ||
+      live.kind == SearchField ||
       (live.kind.is_controlled() && live.has_controlled_prop) ||
       live.pan_recognizer is Some(_) ||
       live.kind == RefreshControl
@@ -800,7 +969,8 @@ pub fn[Node, Props, Model, Msg] mount_into_session(
       }
       let live = session.create_host_node(nkind)
       match nkind {
-        Scroll | Custom(_) => sync_node_listener(live, live.has_events)
+        Scroll | TextField | SearchField | Custom(_) =>
+          sync_node_listener(live, live.has_events)
         _ => ()
       }
       live
@@ -821,7 +991,15 @@ pub fn[Node, Props, Model, Msg] mount_into_session(
         sync_node_listener(live, live.has_events)
       }
     },
-    remove_prop=fn(live, key) { session.remove_prop_on_node(live, key) },
+    remove_prop=fn(live, key) {
+      if key == "scroll_offset_x" || key == "scroll_offset_y" {
+        // Removing a programmatic scroll target stops forcing the offset without
+        // snapping the scroll view back to (0, 0).
+        live.props.remove(key)
+      } else {
+        session.remove_prop_on_node(live, key)
+      }
+    },
     set_events=fn(live, events) {
       let has_ev = !events.is_empty()
       sync_node_listener(live, has_ev)

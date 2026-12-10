@@ -565,7 +565,10 @@ pub fn[Msg, R] dyn_progress(
     .prop_num("min", min)
     .prop_num("max", max)
     .prop_str("chrome", system_chrome_wire(Progress, control_size))
-    .dyn_attr("ui_prop:num_value", fn() { value().to_string() })
+    .dyn_attr(
+      @UiNative.DYN_NUM_ATTR_PREFIX + "num_value",
+      @UiNative.make_dyn_num_thunk(value),
+    )
   match indeterminate {
     Some(ind) =>
       b = b.dyn_attr("ui_prop:indeterminate", fn() {

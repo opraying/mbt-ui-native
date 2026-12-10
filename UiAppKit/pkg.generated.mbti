@@ -60,6 +60,7 @@ pub fn AppKitSurface::raw(Self) -> @HostAppKit.AppKitSurface
 pub fn AppKitSurface::register_canvas_view(Self, @UiHost.UiHostSession[Int32]) -> Unit
 pub fn AppKitSurface::register_default_plugins(Self, @UiHost.UiHostSession[Int32]) -> Unit
 pub fn AppKitSurface::register_gpu_view(Self, @UiHost.UiHostSession[Int32], on_surface_ready? : (@HostAppKit.AppKitGpuSurfaceEvent) -> Unit, on_surface_resize? : (@HostAppKit.AppKitGpuSurfaceEvent) -> Unit, on_surface_destroy? : (Int32, Int32) -> Unit) -> @HostAppKit.AppKitGpuRegistry
+pub fn AppKitSurface::register_system_extended_views(Self, @UiHost.UiHostSession[Int32]) -> Unit
 pub fn AppKitSurface::register_video_view(Self, @UiHost.UiHostSession[Int32]) -> @HostAppKit.AppKitVideoRegistry
 pub fn AppKitSurface::register_view(Self, @AppKit.NSView) -> Int32
 pub fn AppKitSurface::register_webview_view(Self, @UiHost.UiHostSession[Int32]) -> @HostAppKit.AppKitWebViewRegistry

@@ -76,7 +76,7 @@ pub fn[Msg, R] bind_opacity(
   node : @Ui.ViewNode[Msg, R],
   compute : () -> Double,
 ) -> @Ui.ViewNode[Msg, R] {
-  with_dyn_prop(node, "opacity", fn() { compute().to_string() })
+  with_dyn_num_prop(node, "opacity", compute)
 }
 
 ///|
@@ -85,7 +85,7 @@ pub fn[Msg, R] bind_translate_x(
   node : @Ui.ViewNode[Msg, R],
   compute : () -> Double,
 ) -> @Ui.ViewNode[Msg, R] {
-  with_dyn_prop(node, "translate_x", fn() { compute().to_string() })
+  with_dyn_num_prop(node, "translate_x", compute)
 }
 
 ///|
@@ -94,7 +94,7 @@ pub fn[Msg, R] bind_translate_y(
   node : @Ui.ViewNode[Msg, R],
   compute : () -> Double,
 ) -> @Ui.ViewNode[Msg, R] {
-  with_dyn_prop(node, "translate_y", fn() { compute().to_string() })
+  with_dyn_num_prop(node, "translate_y", compute)
 }
 
 ///|
@@ -103,7 +103,7 @@ pub fn[Msg, R] bind_scale_x(
   node : @Ui.ViewNode[Msg, R],
   compute : () -> Double,
 ) -> @Ui.ViewNode[Msg, R] {
-  with_dyn_prop(node, "scale_x", fn() { compute().to_string() })
+  with_dyn_num_prop(node, "scale_x", compute)
 }
 
 ///|
@@ -112,7 +112,7 @@ pub fn[Msg, R] bind_scale_y(
   node : @Ui.ViewNode[Msg, R],
   compute : () -> Double,
 ) -> @Ui.ViewNode[Msg, R] {
-  with_dyn_prop(node, "scale_y", fn() { compute().to_string() })
+  with_dyn_num_prop(node, "scale_y", compute)
 }
 
 ///|
@@ -121,8 +121,7 @@ pub fn[Msg, R] bind_scale(
   node : @Ui.ViewNode[Msg, R],
   compute : () -> Double,
 ) -> @Ui.ViewNode[Msg, R] {
-  let n1 = bind_scale_x(node, compute)
-  bind_scale_y(n1, compute)
+  with_dyn_num_props(node, [("scale_x", compute), ("scale_y", compute)])
 }
 
 ///|
@@ -136,32 +135,35 @@ pub fn[Msg, R] bind_anim_style(
   scale_x? : () -> Double,
   scale_y? : () -> Double,
 ) -> @Ui.ViewNode[Msg, R] {
-  let mut out = node
+  let bindings : Array[(String, () -> Double)] = []
   match opacity {
-    Some(f) => out = bind_opacity(out, f)
+    Some(f) => bindings.push(("opacity", f))
     Option::None => ()
   }
   match translate_x {
-    Some(f) => out = bind_translate_x(out, f)
+    Some(f) => bindings.push(("translate_x", f))
     Option::None => ()
   }
   match translate_y {
-    Some(f) => out = bind_translate_y(out, f)
+    Some(f) => bindings.push(("translate_y", f))
     Option::None => ()
   }
   match scale {
-    Some(f) => out = bind_scale(out, f)
+    Some(f) => {
+      bindings.push(("scale_x", f))
+      bindings.push(("scale_y", f))
+    }
     Option::None => ()
   }
   match scale_x {
-    Some(f) => out = bind_scale_x(out, f)
+    Some(f) => bindings.push(("scale_x", f))
     Option::None => ()
   }
   match scale_y {
-    Some(f) => out = bind_scale_y(out, f)
+    Some(f) => bindings.push(("scale_y", f))
     Option::None => ()
   }
-  out
+  with_dyn_num_props(node, bindings)
 }
 
 ///|

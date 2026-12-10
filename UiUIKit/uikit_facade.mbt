@@ -80,9 +80,9 @@ pub fn UIKitSurface::register_gpu_view(
   @HostUIKit.register_gpu_view(
     self.raw,
     session,
-    on_surface_ready?=on_surface_ready,
-    on_surface_resize?=on_surface_resize,
-    on_surface_destroy?=on_surface_destroy,
+    on_surface_ready?,
+    on_surface_resize?,
+    on_surface_destroy?,
   )
 }
 

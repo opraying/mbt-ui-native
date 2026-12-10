@@ -312,3 +312,217 @@ test "UiKitHostRegistry kit:NavSplit manages sidebar, main, trailing widths and 
   reg.dispose()
   session.dispose()
 }
+
+///|
+test "B-P0-08-HOST: UiKitHostRegistry achieves 100% UiKitSpec tag & action parity (37 tags, 42/42 actions)" {
+  let parity_issues = @UiKitCodegen.check_host_parity(
+    supported_tags=@UiKitHost.UiKitHostRegistry::supported_tags(),
+    supported_actions=@UiKitHost.UiKitHostRegistry::supported_actions(),
+  )
+  assert_eq(parity_issues, [])
+
+  let mock = @HostTesting.MockNativeHost::new(
+    viewport_w=720.0,
+    viewport_h=480.0,
+  )
+  let session = @UiHost.UiHostSession::new(mock.host_ops())
+  let reg = @UiKitHost.UiKitHostRegistry::new(session)
+
+  let entries = @UiKitCodegen.host_parity_entries()
+  assert_eq(entries.length(), 37)
+  let mut total_actions = 0
+  let mut supported_actions = 0
+  for entry in entries {
+    let cid = reg.create(entry.host_tag).unwrap()
+    session.insert_before(session.root_id(), cid)
+    for act in entry.actions {
+      total_actions += 1
+      let sample_arg = match act.arg {
+        Bool => "true"
+        Int | Float => "42"
+        Text => "item-1"
+        Void | Json | Structured(_) => ""
+      }
+      match reg.command(cid, act.name, sample_arg) {
+        Ok(_) => supported_actions += 1
+        Err(_) => fail("action \{act.name} on \{entry.host_tag} failed")
+      }
+    }
+  }
+  session.flush()
+  assert_eq(total_actions, 42)
+  assert_eq(supported_actions, 42)
+
+  reg.dispose()
+  session.dispose()
+}
+
+///|
+test "B-P0-08-HOST: all 6 newly wired canonical actions and #55 handoff semantics" {
+  let mock = @HostTesting.MockNativeHost::new(
+    viewport_w=720.0,
+    viewport_h=480.0,
+  )
+  let session = @UiHost.UiHostSession::new(mock.host_ops())
+  let reg = @UiKitHost.UiKitHostRegistry::new(session)
+
+  // 1. Button press (respects disabled)
+  let btn_id = reg.create("kit:Button").unwrap()
+  ignore(reg.set_prop(btn_id, "label", Str("Go")))
+  session.insert_before(session.root_id(), btn_id)
+  assert_eq(reg.command(btn_id, "press", ""), Ok(""))
+  assert_eq(reg.drain_events(), [{ node: btn_id, name: "press", args: [], }])
+  ignore(reg.set_prop(btn_id, "disabled", Bool(true)))
+  assert_eq(reg.command(btn_id, "press", ""), Ok(""))
+  assert_eq(reg.drain_events(), [])
+
+  // 2. Switch & Checkbox set_checked (+ legacy setChecked alias & BadArgs validation)
+  let sw_id = reg.create("kit:Switch").unwrap()
+  let cb_id = reg.create("kit:Checkbox").unwrap()
+  session.insert_before(session.root_id(), sw_id)
+  session.insert_before(session.root_id(), cb_id)
+  assert_eq(reg.command(sw_id, "set_checked", "true"), Ok("true"))
+  assert_eq(reg.command(cb_id, "setChecked", "true"), Ok("true"))
+  assert_eq(reg.command(cb_id, "set_checked", "false"), Ok("false"))
+  assert_true(
+    reg.command(sw_id, "set_checked", "not-a-bool")
+    is Err(@UiKitHost.KitHostError::BadArgs(_)),
+  )
+  assert_eq(reg.drain_events(), [
+    { node: sw_id, name: "change", args: [Bool(true)], },
+    { node: cb_id, name: "change", args: [Bool(true)], },
+    { node: cb_id, name: "change", args: [Bool(false)], },
+  ])
+
+  // 3. Input & TextArea set_value + clear
+  let inp_id = reg.create("kit:Input").unwrap()
+  let ta_id = reg.create("kit:TextArea").unwrap()
+  session.insert_before(session.root_id(), inp_id)
+  session.insert_before(session.root_id(), ta_id)
+  assert_eq(reg.command(inp_id, "setValue", "hello"), Ok("hello"))
+  assert_eq(reg.command(inp_id, "clear", ""), Ok(""))
+  assert_eq(reg.command(ta_id, "set_value", "multi\nline"), Ok("multi\nline"))
+  assert_eq(reg.command(ta_id, "clear", ""), Ok(""))
+  assert_eq(reg.drain_events(), [
+    { node: inp_id, name: "input", args: [Str("hello")], },
+    { node: inp_id, name: "input", args: [Str("")], },
+    { node: ta_id, name: "input", args: [Str("multi\nline")], },
+    { node: ta_id, name: "input", args: [Str("")], },
+  ])
+
+  // 4. Slider increment / decrement clamped to [min, max] by step
+  let sl_id = reg.create("kit:Slider").unwrap()
+  ignore(reg.set_prop(sl_id, "min", Num(10.0)))
+  ignore(reg.set_prop(sl_id, "max", Num(20.0)))
+  ignore(reg.set_prop(sl_id, "step", Num(4.0)))
+  ignore(reg.set_prop(sl_id, "value", Num(18.0)))
+  session.insert_before(session.root_id(), sl_id)
+  assert_eq(reg.command(sl_id, "increment", ""), Ok("20"))
+  assert_eq(reg.command(sl_id, "decrement", ""), Ok("16"))
+  assert_eq(reg.command(sl_id, "set_value", "5"), Ok("10"))
+  assert_eq(reg.command(sl_id, "decrement", ""), Ok("10"))
+  assert_eq(reg.drain_events(), [
+    { node: sl_id, name: "change", args: [Num(20.0)], },
+    { node: sl_id, name: "change", args: [Num(16.0)], },
+    { node: sl_id, name: "change", args: [Num(10.0)], },
+    { node: sl_id, name: "change", args: [Num(10.0)], },
+  ])
+
+  // 5. Toast, Dialog, Sheet dismiss
+  let toast_id = reg.create("kit:Toast").unwrap()
+  let dlg_id = reg.create("kit:Dialog").unwrap()
+  let sheet_id = reg.create("kit:Sheet").unwrap()
+  ignore(reg.set_prop(dlg_id, "open", Bool(true)))
+  ignore(reg.set_prop(sheet_id, "open", Bool(true)))
+  session.insert_before(session.root_id(), toast_id)
+  session.insert_before(session.root_id(), dlg_id)
+  session.insert_before(session.root_id(), sheet_id)
+  assert_eq(reg.command(toast_id, "dismiss", ""), Ok(""))
+  assert_eq(reg.command(dlg_id, "dismiss", ""), Ok(""))
+  assert_eq(reg.command(sheet_id, "dismiss", ""), Ok(""))
+  assert_eq(reg.drain_events(), [
+    { node: toast_id, name: "dismiss", args: [], },
+    { node: dlg_id, name: "dismiss", args: [], },
+    { node: sheet_id, name: "dismiss", args: [], },
+  ])
+
+  // 6. #55 handoff: ToggleGroup / Accordion / TreeView item-id toggle
+  let tg_id = reg.create("kit:ToggleGroup").unwrap()
+  ignore(
+    reg.set_prop(
+      tg_id,
+      "options",
+      Str("[[\"bold\",\"Bold\"],[\"italic\",\"Italic\"]]"),
+    ),
+  )
+  let acc_id = reg.create("kit:Accordion").unwrap()
+  ignore(
+    reg.set_prop(
+      acc_id,
+      "items",
+      Str("[[\"s1\",\"Section 1\"],[\"s2\",\"Section 2\"]]"),
+    ),
+  )
+  let tv_id = reg.create("kit:TreeView").unwrap()
+  ignore(
+    reg.set_prop(
+      tv_id,
+      "rows",
+      Str(
+        "[{\"id\":\"dir-1\",\"label\":\"src\",\"depth\":0,\"has_children\":true,\"expanded\":false}]",
+      ),
+    ),
+  )
+  session.insert_before(session.root_id(), tg_id)
+  session.insert_before(session.root_id(), acc_id)
+  session.insert_before(session.root_id(), tv_id)
+  assert_eq(reg.command(tg_id, "toggle", "bold"), Ok("true"))
+  assert_eq(reg.command(tg_id, "toggle", "bold"), Ok("false"))
+  assert_eq(reg.command(acc_id, "toggle", "s1"), Ok("true"))
+  assert_eq(reg.command(acc_id, "toggle", "s1"), Ok("false"))
+  assert_eq(reg.command(tv_id, "toggle", "dir-1"), Ok("true"))
+  assert_eq(reg.command(tv_id, "toggle", "dir-1"), Ok("false"))
+  assert_eq(reg.drain_events(), [
+    { node: tg_id, name: "toggle", args: [Str("bold")], },
+    { node: tg_id, name: "toggle", args: [Str("bold")], },
+    { node: acc_id, name: "toggle", args: [Str("s1")], },
+    { node: acc_id, name: "toggle", args: [Str("s1")], },
+    { node: tv_id, name: "toggle", args: [Str("dir-1")], },
+    { node: tv_id, name: "toggle", args: [Str("dir-1")], },
+  ])
+
+  // 7. #55 handoff: Combobox & CommandPalette set_value updates query so render reflects it
+  let combo_id = reg.create("kit:Combobox").unwrap()
+  ignore(reg.set_prop(combo_id, "testid", Str("combo-q")))
+  ignore(reg.set_prop(combo_id, "open", Bool(true)))
+  ignore(
+    reg.set_prop(
+      combo_id,
+      "options",
+      Str("[[\"a\",\"Alpha\"],[\"b\",\"Beta\"]]"),
+    ),
+  )
+  let cmd_id = reg.create("kit:CommandPalette").unwrap()
+  ignore(reg.set_prop(cmd_id, "open", Bool(true)))
+  ignore(
+    reg.set_prop(
+      cmd_id,
+      "commands",
+      Str("[{\"id\":\"open\",\"label\":\"Open File\"}]"),
+    ),
+  )
+  session.insert_before(session.root_id(), combo_id)
+  session.insert_before(session.root_id(), cmd_id)
+  assert_eq(reg.command(combo_id, "set_value", "Bet"), Ok("Bet"))
+  assert_eq(reg.command(cmd_id, "set_value", "Open"), Ok("Open"))
+  session.flush()
+  let combo_input = mock.node_by_testid("combo-q").unwrap()
+  assert_eq(mock.text_of(combo_input), "Bet")
+  assert_eq(reg.drain_events(), [
+    { node: combo_id, name: "query", args: [Str("Bet")], },
+    { node: cmd_id, name: "query", args: [Str("Open")], },
+  ])
+
+  reg.dispose()
+  session.dispose()
+}

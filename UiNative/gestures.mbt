@@ -315,13 +315,72 @@ pub fn[Msg, R] refresh_control(
 }
 
 ///|
-/// Container that adjusts its bottom inset / offset from `KeyboardState` metrics
-/// (`@effect/ui-native/kit/KeyboardAvoidingView`).
+/// Measured container frame captured via `on_layout` for frame-relative
+/// `keyboard_avoiding_view` overlap calculations (preserving `initial_height`
+/// while the keyboard is visible so `Height` mode restores cleanly on dismiss).
+#derive(Eq, Debug)
+pub(all) struct KeyboardAvoidingFrame {
+  x : Double
+  y : Double
+  w : Double
+  h : Double
+  initial_height : Double
+}
+
+///|
+/// Update a `KeyboardAvoidingFrame` from an `on_layout(x, y, w, h)` callback.
+/// Preserves the unshrunk `initial_height` while `keyboard_visible == true`.
+pub fn KeyboardAvoidingFrame::from_layout(
+  prev : KeyboardAvoidingFrame?,
+  x : Double,
+  y : Double,
+  w : Double,
+  h : Double,
+  keyboard_visible~ : Bool = false,
+) -> KeyboardAvoidingFrame {
+  let init_h = match prev {
+    Some(p) if keyboard_visible && p.initial_height > 0.0 => p.initial_height
+    _ => h
+  }
+  { x, y, w, h, initial_height: init_h, }
+}
+
+///|
+/// Compute the actual overlap between a view at `(frame_y, frame_height)` and
+/// the on-screen keyboard inside a viewport of `viewport_height` (matching RN
+/// `KeyboardAvoidingView._relativeKeyboardHeight`).
+pub fn keyboard_avoiding_overlap(
+  keyboard~ : KeyboardState,
+  viewport_height~ : Double,
+  frame_y~ : Double,
+  frame_height~ : Double,
+  vertical_offset~ : Double = 0.0,
+  enabled~ : Bool = true,
+) -> Double {
+  if !enabled || !keyboard.visible || keyboard.height <= 0.0 {
+    return 0.0
+  }
+  let keyboard_y = viewport_height - keyboard.height - vertical_offset
+  (frame_y + frame_height - keyboard_y).max(0.0)
+}
+
+///|
+/// Container that adjusts its bottom inset / height / vertical offset from
+/// `KeyboardState` metrics (`@effect/ui-native/kit/KeyboardAvoidingView`).
+///
+/// Pass `viewport_height`, `frame`, and `on_frame_layout` to compute actual
+/// view-frame-relative overlap via `on_layout` instead of assuming the view
+/// sits flush at the bottom of the screen. In `Height` mode, shrinks the
+/// container's `height` directly (`grow=false, flex_grow=0.0`) instead of
+/// appending a dummy spacer child.
 pub fn[Msg, R] keyboard_avoiding_view(
   keyboard~ : KeyboardState,
   behavior~ : KeyboardAvoidingBehavior = Padding,
   enabled~ : Bool = true,
   vertical_offset~ : Double = 0.0,
+  viewport_height? : Double,
+  frame? : KeyboardAvoidingFrame,
+  on_frame_layout? : (Double, Double, Double, Double) -> Msg,
   spacing? : Double,
   padding? : Insets,
   align? : Align,
@@ -333,12 +392,27 @@ pub fn[Msg, R] keyboard_avoiding_view(
   children : ArrayView[@Ui.ViewNode[Msg, R]],
 ) -> @Ui.ViewNode[Msg, R] {
   let base_pad = padding.unwrap_or(Insets::zero())
-  let extra_h = if enabled && keyboard.visible {
-    (keyboard.height - vertical_offset).max(0.0)
-  } else {
-    0.0
+  let base_frame_h = match frame {
+    Some(f) => if f.initial_height > 0.0 { f.initial_height } else { f.h }
+    Option::None => 0.0
   }
-  match behavior {
+  let extra_h = if !enabled || !keyboard.visible || keyboard.height <= 0.0 {
+    0.0
+  } else {
+    match (viewport_height, frame) {
+      (Some(vh), Some(f)) if vh > 0.0 && base_frame_h > 0.0 =>
+        keyboard_avoiding_overlap(
+          keyboard~,
+          viewport_height=vh,
+          frame_y=f.y,
+          frame_height=base_frame_h,
+          vertical_offset~,
+          enabled~,
+        )
+      _ => (keyboard.height - vertical_offset).max(0.0)
+    }
+  }
+  let view = match behavior {
     Padding =>
       vstack(
         spacing?,
@@ -352,36 +426,65 @@ pub fn[Msg, R] keyboard_avoiding_view(
         children,
       )
     Height =>
-      vstack(
-        spacing?,
-        padding=base_pad,
-        align?,
-        justify?,
-        grow~,
-        surface?,
-        key?,
-        testid?,
-        if extra_h > 0.0 {
-          let out : Array[@Ui.ViewNode[Msg, R]] = Array(
-            capacity=children.length() + 1,
-          )
-          for c in children {
-            out.push(c)
+      if extra_h > 0.0 && base_frame_h > 0.0 {
+        let shrunk_h = (base_frame_h - extra_h).max(0.0)
+        vstack(
+          spacing?,
+          padding=base_pad,
+          align?,
+          justify?,
+          grow=false,
+          flex_grow=0.0,
+          height=shrunk_h,
+          surface?,
+          key?,
+          testid?,
+          children,
+        )
+      } else if extra_h > 0.0 {
+        match viewport_height {
+          Some(vh) if vh > 0.0 => {
+            let shrunk_h = (vh - extra_h).max(0.0)
+            vstack(
+              spacing?,
+              padding=base_pad,
+              align?,
+              justify?,
+              grow=false,
+              flex_grow=0.0,
+              height=shrunk_h,
+              surface?,
+              key?,
+              testid?,
+              children,
+            )
           }
-          out.push(
-            spacer(grow=false, height=extra_h, key="__keyboard_avoiding_spacer"),
-          )
-          out
-        } else {
-          let out : Array[@Ui.ViewNode[Msg, R]] = Array(
-            capacity=children.length(),
-          )
-          for c in children {
-            out.push(c)
-          }
-          out
-        },
-      )
+          _ =>
+            vstack(
+              spacing?,
+              padding={ ..base_pad, bottom: base_pad.bottom + extra_h, },
+              align?,
+              justify?,
+              grow~,
+              surface?,
+              key?,
+              testid?,
+              children,
+            )
+        }
+      } else {
+        vstack(
+          spacing?,
+          padding=base_pad,
+          align?,
+          justify?,
+          grow~,
+          surface?,
+          key?,
+          testid?,
+          children,
+        )
+      }
     Position => {
       let inner = vstack(
         spacing?,
@@ -400,6 +503,10 @@ pub fn[Msg, R] keyboard_avoiding_view(
         inner
       }
     }
+  }
+  match on_frame_layout {
+    Some(f) => on_layout(view, f)
+    Option::None => view
   }
 }
 

@@ -232,6 +232,59 @@ pub struct VirtualListState {
   priv last_anchor_idx : Int32?
   priv last_anchor_in_offset : Double
   priv last_total_length : Double
+  priv persisted : Ref[VirtualListState?]
+}
+
+///|
+fn VirtualListState::effective_state(
+  self : VirtualListState,
+) -> VirtualListState {
+  match self.persisted.val {
+    Some(s) => s
+    Option::None => self
+  }
+}
+
+///|
+fn move_viewport_model(
+  vm : @Ui.VirtualizerModel,
+  props : @Ui.VirtualizerProps,
+  offset~ : Double,
+  height~ : Double,
+  total~ : Double,
+  scrolling~ : Bool,
+) -> @Ui.VirtualizerUpdate {
+  let max_off = (total - height).max(0.0)
+  let moved = @Ui.Virtualizer::update(
+    vm,
+    props,
+    MovedViewport(
+      start=offset,
+      height~,
+      anchor=Option::None,
+      at_start=offset <= 1.0,
+      at_end=offset >= max_off - 1.0,
+      overflowing=total > height,
+      length=total,
+      scrolled=Option::None,
+    ),
+  )
+  let upd = @Ui.Virtualizer::update(
+    moved.model,
+    props,
+    ScrolledViewport(offset~, height~, length=total, scrolling~),
+  )
+  let events : Array[@Ui.ScrolledEvent] = []
+  if !upd.events.is_empty() {
+    for ev in upd.events {
+      events.push(ev)
+    }
+  } else {
+    for ev in moved.events {
+      events.push(ev)
+    }
+  }
+  { model: upd.model, events, }
 }
 
 ///|
@@ -245,15 +298,13 @@ pub fn VirtualListState::init(
   let init_plan = @Ui.Virtualizer::plan(vm, props)
   let mut pending : Double? = init_plan.target_offset
   if viewport_size > 0.0 {
-    let upd = @Ui.Virtualizer::update(
+    let upd = move_viewport_model(
       vm,
       props,
-      ScrolledViewport(
-        offset=0.0,
-        height=viewport_size,
-        length=init_plan.total,
-        scrolling=false,
-      ),
+      offset=0.0,
+      height=viewport_size,
+      total=init_plan.total,
+      scrolling=false,
     )
     vm = upd.model
     let p2 = @Ui.Virtualizer::plan(vm, props)
@@ -273,13 +324,14 @@ pub fn VirtualListState::init(
     last_anchor_idx: Option::None,
     last_anchor_in_offset: 0.0,
     last_total_length: init_plan.total,
+    persisted: Ref(Option::None),
   }
 }
 
 ///|
 /// Access the underlying `@Ui.VirtualizerModel`.
 pub fn VirtualListState::model(self : VirtualListState) -> @Ui.VirtualizerModel {
-  self.vmodel
+  self.effective_state().vmodel
 }
 
 ///|
@@ -288,19 +340,19 @@ pub fn VirtualListState::plan(
   self : VirtualListState,
   props : @Ui.VirtualizerProps,
 ) -> @Ui.VirtualPlan {
-  @Ui.Virtualizer::plan(self.vmodel, props)
+  @Ui.Virtualizer::plan(self.effective_state().vmodel, props)
 }
 
 ///|
 /// Current scroll offset along the primary scroll axis.
 pub fn VirtualListState::scroll_offset(self : VirtualListState) -> Double {
-  self.scroll_offset_val
+  self.effective_state().scroll_offset_val
 }
 
 ///|
 /// Current viewport extent along the primary scroll axis.
 pub fn VirtualListState::viewport_size(self : VirtualListState) -> Double {
-  self.viewport_val
+  self.effective_state().viewport_val
 }
 
 ///|
@@ -310,19 +362,20 @@ pub fn VirtualListState::pending_scroll_offset(
   self : VirtualListState,
   props : @Ui.VirtualizerProps,
 ) -> Double? {
-  let plan = @Ui.Virtualizer::plan(self.vmodel, props)
-  let candidate = match self.pending_offset {
+  let cur = self.effective_state()
+  let plan = @Ui.Virtualizer::plan(cur.vmodel, props)
+  let candidate = match cur.pending_offset {
     Some(v) => Some(v)
     Option::None => plan.target_offset
   }
   match candidate {
     Some(target) => {
-      let max_off = (plan.total - self.viewport_val).max(0.0)
+      let max_off = (plan.total - cur.viewport_val).max(0.0)
       let clamped = target.max(0.0).min(max_off)
       if native_scroll_landed(
-          self.scroll_offset_val,
+          cur.scroll_offset_val,
           clamped,
-          scale=self.scale_val,
+          scale=cur.scale_val,
         ) {
         Option::None
       } else {
@@ -340,14 +393,16 @@ pub fn VirtualListState::sync_props(
   self : VirtualListState,
   props : @Ui.VirtualizerProps,
 ) -> VirtualListState {
-  let plan = @Ui.Virtualizer::plan(self.vmodel, props)
-  let mut next_offset = self.scroll_offset_val
+  let cur = self.effective_state()
+  let plan = @Ui.Virtualizer::plan(cur.vmodel, props)
+  let mut next_offset = cur.scroll_offset_val
   let mut next_pending : Double? = plan.target_offset
-  let mut vm = self.vmodel
+  let mut next_anchor_idx = cur.last_anchor_idx
+  let mut vm = cur.vmodel
 
   // 1. maintainVisibleContentPosition when `keys` shift the anchored visible item!
-  if next_pending is None && self.scroll_offset_val > 0.0 {
-    match self.last_anchor_key {
+  if next_pending is None && cur.scroll_offset_val > 0.0 {
+    match cur.last_anchor_key {
       Some(anchor_key) =>
         match props.keys {
           Some(ks) => {
@@ -360,24 +415,23 @@ pub fn VirtualListState::sync_props(
             }
             match found_idx {
               Some(new_idx) => {
+                next_anchor_idx = Some(new_idx)
                 let desired = (plan.offset_of(new_idx) +
-                self.last_anchor_in_offset).max(0.0)
+                cur.last_anchor_in_offset).max(0.0)
                 if !native_scroll_landed(
-                    self.scroll_offset_val,
+                    cur.scroll_offset_val,
                     desired,
-                    scale=self.scale_val,
+                    scale=cur.scale_val,
                   ) {
                   next_offset = desired
                   next_pending = Some(desired)
-                  let upd = @Ui.Virtualizer::update(
+                  let upd = move_viewport_model(
                     vm,
                     props,
-                    ScrolledViewport(
-                      offset=desired,
-                      height=self.viewport_val,
-                      length=plan.total,
-                      scrolling=false,
-                    ),
+                    offset=desired,
+                    height=cur.viewport_val,
+                    total=plan.total,
+                    scrolling=false,
                   )
                   vm = upd.model
                 }
@@ -392,26 +446,24 @@ pub fn VirtualListState::sync_props(
   }
 
   // 2. follow_end: keep scrolled to bottom when content grows while user was at end!
-  if next_pending is None && plan.total > self.last_total_length {
+  if next_pending is None && plan.total > cur.last_total_length {
     match @Ui.Virtualizer::end_threshold(props) {
       Some(threshold) => {
-        let prev_max = (self.last_total_length - self.viewport_val).max(0.0)
-        let was_at_end = self.vmodel.at_end() ||
-          self.scroll_offset_val >= prev_max - threshold
+        let prev_max = (cur.last_total_length - cur.viewport_val).max(0.0)
+        let was_at_end = cur.vmodel.at_end() ||
+          cur.scroll_offset_val >= prev_max - threshold
         if was_at_end {
-          let new_end = (plan.total - self.viewport_val).max(0.0)
-          if !native_scroll_landed(next_offset, new_end, scale=self.scale_val) {
+          let new_end = (plan.total - cur.viewport_val).max(0.0)
+          if !native_scroll_landed(next_offset, new_end, scale=cur.scale_val) {
             next_offset = new_end
             next_pending = Some(new_end)
-            let upd = @Ui.Virtualizer::update(
+            let upd = move_viewport_model(
               vm,
               props,
-              ScrolledViewport(
-                offset=new_end,
-                height=self.viewport_val,
-                length=plan.total,
-                scrolling=false,
-              ),
+              offset=new_end,
+              height=cur.viewport_val,
+              total=plan.total,
+              scrolling=false,
             )
             vm = upd.model
           }
@@ -422,12 +474,34 @@ pub fn VirtualListState::sync_props(
   }
 
   {
-    ..self,
+    ..cur,
     vmodel: vm,
     scroll_offset_val: next_offset,
     pending_offset: next_pending,
+    last_anchor_idx: next_anchor_idx,
     last_total_length: plan.total,
+    persisted: Ref(Option::None),
   }
+}
+
+///|
+fn VirtualListState::sync_props_persisted(
+  self : VirtualListState,
+  props : @Ui.VirtualizerProps,
+) -> VirtualListState {
+  let base = self.effective_state()
+  let synced = base.sync_props(props)
+  if synced.scroll_offset_val != base.scroll_offset_val ||
+    synced.last_total_length != base.last_total_length ||
+    synced.last_anchor_idx != base.last_anchor_idx ||
+    synced.pending_offset is Some(_) {
+    self.persisted.val = Some({
+      ..synced,
+      pending_offset: Option::None,
+      persisted: Ref(Option::None),
+    })
+  }
+  synced
 }
 
 ///|
@@ -441,24 +515,23 @@ pub fn VirtualListState::on_scroll(
   content_length? : Double,
   user_initiated~ : Bool = true,
 ) -> (VirtualListState, Array[@Ui.ScrolledEvent]) {
+  let cur = self.effective_state()
   let offset = (if props.horizontal { x } else { y }).max(0.0)
-  let vp = viewport_size.unwrap_or(self.viewport_val)
-  let cur_plan = @Ui.Virtualizer::plan(self.vmodel, props)
+  let vp = viewport_size.unwrap_or(cur.viewport_val)
+  let cur_plan = @Ui.Virtualizer::plan(cur.vmodel, props)
   let total_len = content_length.unwrap_or(cur_plan.total)
-  let mut vm = self.vmodel
+  let mut vm = cur.vmodel
   if user_initiated {
     let cancel_upd = @Ui.Virtualizer::update(vm, props, ScrolledByUser)
     vm = cancel_upd.model
   }
-  let upd = @Ui.Virtualizer::update(
+  let upd = move_viewport_model(
     vm,
     props,
-    ScrolledViewport(
-      offset~,
-      height=vp,
-      length=total_len,
-      scrolling=user_initiated,
-    ),
+    offset~,
+    height=vp,
+    total=total_len,
+    scrolling=user_initiated,
   )
   let next_vm = upd.model
   let next_plan = @Ui.Virtualizer::plan(next_vm, props)
@@ -474,8 +547,8 @@ pub fn VirtualListState::on_scroll(
         (Option::None, Option::None, 0.0)
       }
   }
-  let cleared_pending : Double? = match self.pending_offset {
-    Some(target) if native_scroll_landed(offset, target, scale=self.scale_val) ||
+  let cleared_pending : Double? = match cur.pending_offset {
+    Some(target) if native_scroll_landed(offset, target, scale=cur.scale_val) ||
       user_initiated => Option::None
     other => other
   }
@@ -484,12 +557,13 @@ pub fn VirtualListState::on_scroll(
       vmodel: next_vm,
       scroll_offset_val: offset,
       viewport_val: vp,
-      scale_val: self.scale_val,
+      scale_val: cur.scale_val,
       pending_offset: cleared_pending,
       last_anchor_key: anchor_key,
       last_anchor_idx: anchor_idx,
       last_anchor_in_offset: anchor_in,
       last_total_length: next_plan.total,
+      persisted: Ref(Option::None),
     },
     upd.events,
   )
@@ -504,13 +578,14 @@ pub fn VirtualListState::on_measure(
   index : Int32,
   size : Double,
 ) -> (VirtualListState, Double?) {
+  let cur = self.effective_state()
   if !props.measure || size <= 0.0 || index < 0 || index >= props.count {
-    return (self, Option::None)
+    return (cur, Option::None)
   }
-  let before_plan = @Ui.Virtualizer::plan(self.vmodel, props)
-  let anchor_idx : Int32? = match self.vmodel.position() {
+  let before_plan = @Ui.Virtualizer::plan(cur.vmodel, props)
+  let anchor_idx : Int32? = match cur.vmodel.position() {
     Some(pos) => find_anchor_index_by_key(props, pos)
-    Option::None => self.last_anchor_idx
+    Option::None => cur.last_anchor_idx
   }
   let old_anchor_offset : Double? = match anchor_idx {
     Some(ai) => Some(before_plan.offset_of(ai))
@@ -518,20 +593,20 @@ pub fn VirtualListState::on_measure(
   }
   let key = @Ui.Virtualizer::key_of(props, index)
   let upd = @Ui.Virtualizer::update(
-    self.vmodel,
+    cur.vmodel,
     props,
     MeasuredItemSize(index~, key~, size~),
   )
   let next_vm = upd.model
   let after_plan = @Ui.Virtualizer::plan(next_vm, props)
 
-  let mut next_offset = self.scroll_offset_val
+  let mut next_offset = cur.scroll_offset_val
   let mut adjust_target : Double? = Option::None
   match (anchor_idx, old_anchor_offset) {
-    (Some(ai), Some(old_off)) if index < ai && self.scroll_offset_val > 0.0 => {
+    (Some(ai), Some(old_off)) if index < ai && cur.scroll_offset_val > 0.0 => {
       let delta = after_plan.offset_of(ai) - old_off
       if delta.abs() >= 0.5 {
-        next_offset = (self.scroll_offset_val + delta).max(0.0)
+        next_offset = (cur.scroll_offset_val + delta).max(0.0)
         adjust_target = Some(next_offset)
       }
     }
@@ -540,15 +615,13 @@ pub fn VirtualListState::on_measure(
 
   let final_vm = match adjust_target {
     Some(off) =>
-      @Ui.Virtualizer::update(
+      move_viewport_model(
         next_vm,
         props,
-        ScrolledViewport(
-          offset=off,
-          height=self.viewport_val,
-          length=after_plan.total,
-          scrolling=false,
-        ),
+        offset=off,
+        height=cur.viewport_val,
+        total=after_plan.total,
+        scrolling=false,
       ).model
     Option::None => next_vm
   }
@@ -556,18 +629,19 @@ pub fn VirtualListState::on_measure(
     Some(off) => Some(off)
     Option::None =>
       match after_plan.target_offset {
-        Some(t) if !native_scroll_landed(next_offset, t, scale=self.scale_val) =>
+        Some(t) if !native_scroll_landed(next_offset, t, scale=cur.scale_val) =>
           Some(t)
-        _ => self.pending_offset
+        _ => cur.pending_offset
       }
   }
   (
     {
-      ..self,
+      ..cur,
       vmodel: final_vm,
       scroll_offset_val: next_offset,
       pending_offset: final_pending,
       last_total_length: after_plan.total,
+      persisted: Ref(Option::None),
     },
     adjust_target,
   )
@@ -580,27 +654,27 @@ pub fn VirtualListState::on_viewport_resize(
   props : @Ui.VirtualizerProps,
   viewport_size : Double,
 ) -> VirtualListState {
-  if viewport_size <= 0.0 || (viewport_size - self.viewport_val).abs() < 0.5 {
-    return self
+  let cur = self.effective_state()
+  if viewport_size <= 0.0 || (viewport_size - cur.viewport_val).abs() < 0.5 {
+    return cur
   }
-  let cur_plan = @Ui.Virtualizer::plan(self.vmodel, props)
-  let upd = @Ui.Virtualizer::update(
-    self.vmodel,
+  let cur_plan = @Ui.Virtualizer::plan(cur.vmodel, props)
+  let upd = move_viewport_model(
+    cur.vmodel,
     props,
-    ScrolledViewport(
-      offset=self.scroll_offset_val,
-      height=viewport_size,
-      length=cur_plan.total,
-      scrolling=false,
-    ),
+    offset=cur.scroll_offset_val,
+    height=viewport_size,
+    total=cur_plan.total,
+    scrolling=false,
   )
   let next_plan = @Ui.Virtualizer::plan(upd.model, props)
   {
-    ..self,
+    ..cur,
     vmodel: upd.model,
     viewport_val: viewport_size,
     pending_offset: next_plan.target_offset,
     last_total_length: next_plan.total,
+    persisted: Ref(Option::None),
   }
 }
 
@@ -612,8 +686,9 @@ pub fn VirtualListState::request_scroll(
   props : @Ui.VirtualizerProps,
   scroll_to : @Ui.ScrollTo,
 ) -> (VirtualListState, Double?) {
+  let cur = self.effective_state()
   let upd = @Ui.Virtualizer::update(
-    self.vmodel,
+    cur.vmodel,
     props,
     RequestedScroll(scroll_to),
   )
@@ -625,14 +700,14 @@ pub fn VirtualListState::request_scroll(
   let plan = @Ui.Virtualizer::plan(upd.model, next_props)
   let resolved : Double? = match raw_target {
     Some(t) => {
-      let max_off = (plan.total - self.viewport_val).max(0.0)
+      let max_off = (plan.total - cur.viewport_val).max(0.0)
       Some(t.max(0.0).min(max_off))
     }
     Option::None => Option::None
   }
   let (final_vm, final_off) = match resolved {
     Some(off) => {
-      let max_off = (plan.total - self.viewport_val).max(0.0)
+      let max_off = (plan.total - cur.viewport_val).max(0.0)
       let anchor_idx : Int32? = match scroll_to.target {
         Index(i) => Some(i)
         Key(want) =>
@@ -671,18 +746,18 @@ pub fn VirtualListState::request_scroll(
         next_props,
         MovedViewport(
           start=off,
-          height=self.viewport_val,
+          height=cur.viewport_val,
           anchor~,
           at_start=off <= 1.0,
           at_end=off >= max_off - 1.0,
-          overflowing=plan.total > self.viewport_val,
+          overflowing=plan.total > cur.viewport_val,
           length=plan.total,
           scrolled=Some(scroll_to),
         ),
       )
       (u2.model, off)
     }
-    Option::None => (upd.model, self.scroll_offset_val)
+    Option::None => (upd.model, cur.scroll_offset_val)
   }
   let final_plan = @Ui.Virtualizer::plan(final_vm, next_props)
   let (anchor_key, anchor_idx, anchor_in) = match final_vm.position() {
@@ -694,12 +769,12 @@ pub fn VirtualListState::request_scroll(
         let in_off = (final_off - final_plan.offset_of(idx)).max(0.0)
         (k, Some(idx), in_off)
       } else {
-        (self.last_anchor_key, self.last_anchor_idx, self.last_anchor_in_offset)
+        (cur.last_anchor_key, cur.last_anchor_idx, cur.last_anchor_in_offset)
       }
   }
   (
     {
-      ..self,
+      ..cur,
       vmodel: final_vm,
       scroll_offset_val: final_off,
       pending_offset: resolved,
@@ -707,6 +782,7 @@ pub fn VirtualListState::request_scroll(
       last_anchor_idx: anchor_idx,
       last_anchor_in_offset: anchor_in,
       last_total_length: final_plan.total,
+      persisted: Ref(Option::None),
     },
     resolved,
   )
@@ -718,8 +794,59 @@ pub fn VirtualListState::on_scroll_end(
   self : VirtualListState,
   props : @Ui.VirtualizerProps,
 ) -> (VirtualListState, Array[@Ui.ScrolledEvent]) {
-  let upd = @Ui.Virtualizer::update(self.vmodel, props, ScrollEnded)
-  ({ ..self, vmodel: upd.model, }, upd.events)
+  let cur = self.effective_state()
+  let upd = @Ui.Virtualizer::update(cur.vmodel, props, ScrollEnded)
+  ({ ..cur, vmodel: upd.model, persisted: Ref(Option::None), }, upd.events)
+}
+
+///|
+/// Pin item `index` in `@Ui.Virtualizer` focus retention (`FocusedItem`) so an
+/// active input/button inside the cell stays mounted when scrolling away.
+pub fn VirtualListState::on_focus_item(
+  self : VirtualListState,
+  props : @Ui.VirtualizerProps,
+  index : Int32,
+) -> VirtualListState {
+  let cur = self.effective_state()
+  if index < 0 || index >= props.count {
+    return cur
+  }
+  let key = @Ui.Virtualizer::key_of(props, index)
+  let upd = @Ui.Virtualizer::update(
+    cur.vmodel,
+    props,
+    FocusedItem(index~, key~),
+  )
+  { ..cur, vmodel: upd.model, persisted: Ref(Option::None), }
+}
+
+///|
+/// Release focus retention for `index` when it blurs (ignores stale blurs if
+/// focus already moved to a different item).
+pub fn VirtualListState::on_blur_item(
+  self : VirtualListState,
+  props : @Ui.VirtualizerProps,
+  index : Int32,
+) -> VirtualListState {
+  let cur = self.effective_state()
+  match cur.vmodel.focused() {
+    Some(f) if f.index == index => {
+      let upd = @Ui.Virtualizer::update(cur.vmodel, props, BlurredItems)
+      { ..cur, vmodel: upd.model, persisted: Ref(Option::None), }
+    }
+    _ => cur
+  }
+}
+
+///|
+/// Clear focus retention across all items (`VirtualizerMsg::BlurredItems`).
+pub fn VirtualListState::on_blur_items(
+  self : VirtualListState,
+  props : @Ui.VirtualizerProps,
+) -> VirtualListState {
+  let cur = self.effective_state()
+  let upd = @Ui.Virtualizer::update(cur.vmodel, props, BlurredItems)
+  { ..cur, vmodel: upd.model, persisted: Ref(Option::None), }
 }
 
 ///|
@@ -730,8 +857,11 @@ pub fn[Msg, R] virtual_list_view(
   state : VirtualListState,
   props : @Ui.VirtualizerProps,
   on_scroll~ : (Double, Double) -> Msg,
+  on_scroll_end? : Msg,
   on_item_measure? : (Int32, Double) -> Msg,
   on_viewport_measure? : (Double) -> Msg,
+  on_item_focus? : (Int32) -> Msg,
+  on_item_blur? : (Int32) -> Msg,
   spacing? : Double,
   padding? : Insets,
   grow? : Bool,
@@ -744,7 +874,8 @@ pub fn[Msg, R] virtual_list_view(
   testid? : String,
   render_item~ : (Int32) -> @Ui.ViewNode[Msg, R],
 ) -> @Ui.ViewNode[Msg, R] {
-  let plan = state.plan(props)
+  let cur = state.effective_state()
+  let plan = cur.plan(props)
   let horiz = props.horizontal
   let children : Array[@Ui.ViewNode[Msg, R]] = Array(
     capacity=plan.items.length() + 4,
@@ -774,6 +905,24 @@ pub fn[Msg, R] virtual_list_view(
     if is_sticky_index(props.sticky, idx) {
       item_node = with_sticky(item_node, sticky=true)
     }
+    let focus_events : Array[(String, (@Ui.DomEventPayload) -> Msg?)] = []
+    match on_item_focus {
+      Some(f) => {
+        focus_events.push(("focus", fn(_) { Some(f(idx)) }))
+        focus_events.push(("focusin", fn(_) { Some(f(idx)) }))
+      }
+      Option::None => ()
+    }
+    match on_item_blur {
+      Some(b) => {
+        focus_events.push(("blur", fn(_) { Some(b(idx)) }))
+        focus_events.push(("focusout", fn(_) { Some(b(idx)) }))
+      }
+      Option::None => ()
+    }
+    if !focus_events.is_empty() {
+      item_node = with_props_and_events(item_node, [], focus_events)
+    }
     if props.measure {
       match on_item_measure {
         Some(f) =>
@@ -798,6 +947,7 @@ pub fn[Msg, R] virtual_list_view(
     padding?,
     horizontal=horiz,
     on_scroll~,
+    on_scroll_end?,
     grow?,
     width?,
     height?,
@@ -815,7 +965,7 @@ pub fn[Msg, R] virtual_list_view(
       })
     Option::None => ()
   }
-  match state.pending_offset {
+  match cur.pending_offset {
     Some(target) =>
       if horiz {
         scroller = with_scroll_offset(scroller, x=target, y=0.0)
@@ -888,6 +1038,9 @@ pub(all) enum VirtualListMsg {
   ItemMeasured(Int32, Double)
   RequestScroll(@Ui.ScrollTo)
   ScrollEnded
+  FocusedItem(Int32)
+  BlurredItem(Int32)
+  BlurredItems
 }
 
 ///|
@@ -917,7 +1070,7 @@ pub fn[R] virtual_list_component(
     },
     update=fn(ctx, msg) {
       let p = ctx.props()
-      let synced = ctx.model().sync_props(p.virtualizer)
+      let synced = ctx.model().effective_state().sync_props(p.virtualizer)
       match msg {
         Scrolled(x, y) => {
           let (next, events) = synced.on_scroll(p.virtualizer, x, y)
@@ -945,17 +1098,23 @@ pub fn[R] virtual_list_component(
           }
           step
         }
+        FocusedItem(idx) => ctx.set(synced.on_focus_item(p.virtualizer, idx))
+        BlurredItem(idx) => ctx.set(synced.on_blur_item(p.virtualizer, idx))
+        BlurredItems => ctx.set(synced.on_blur_items(p.virtualizer))
       }
     },
     view=fn(ctx, state) {
       let p = ctx.props()
-      let synced = state.sync_props(p.virtualizer)
+      let synced = state.sync_props_persisted(p.virtualizer)
       virtual_list_view(
         synced,
         p.virtualizer,
         on_scroll=fn(x, y) { Scrolled(x, y) },
+        on_scroll_end=ScrollEnded,
         on_item_measure=fn(idx, sz) { ItemMeasured(idx, sz) },
         on_viewport_measure=fn(vp) { ViewportMeasured(vp) },
+        on_item_focus=fn(idx) { FocusedItem(idx) },
+        on_item_blur=fn(idx) { BlurredItem(idx) },
         spacing?=p.spacing,
         padding?=p.padding,
         grow?=p.grow,

@@ -456,6 +456,7 @@ pub fn[Msg, R] scroll(
   padding? : Insets,
   horizontal? : Bool,
   on_scroll? : (Double, Double) -> Msg,
+  on_scroll_end? : Msg,
   align? : Align,
   justify? : Justify,
   wrap? : WrapMode,
@@ -522,6 +523,10 @@ pub fn[Msg, R] scroll(
           Option::None => Option::None
         }
       })
+    Option::None => ()
+  }
+  match on_scroll_end {
+    Some(m) => b = b.on("scroll_end", m)
     Option::None => ()
   }
   b.children(children)

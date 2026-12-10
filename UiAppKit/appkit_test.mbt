@@ -1219,8 +1219,11 @@ test "UI-R2-1..5: AppKit GPU CALayer transform (rotate_deg & scale=0), ImageFit:
   assert_true((tr_layer.frame().size.width - 96.0).abs() < 1.0)
 
   // 2. [UI-R2-2] ImageFit::Cover sets contentsGravity=resizeAspectFill + masksToBounds + cover_layer
+  // Note: HostAppKit (ui-host@0.1.14, APPKIT-02) wraps NSImageView inside a flipped host container
+  // so rounded images retain unclipped outer shadows and outlines.
   let img_id = surface.node_by_testid("r2-cover-img").unwrap()
-  let img_view = surface.view_of(img_id).unwrap()
+  let img_host = surface.view_of(img_id).unwrap()
+  let img_view = img_host.subviews().object_at_index(0UL).unwrap()
   let img_layer = img_view.layer().unwrap()
   assert_true(img_view.clips_to_bounds())
   assert_true(img_layer.masks_to_bounds())
@@ -1253,19 +1256,21 @@ test "UI-R2-1..5: AppKit GPU CALayer transform (rotate_deg & scale=0), ImageFit:
   assert_eq(box_layer.border_width(), 2.0)
   assert_eq(box_layer.sublayer_list().length(), 0)
 
-  // 4. [UI-R2-4] Independent 4-corner radii: flipped box vs unflipped NSImageView maskedCorners
+  // 4. [UI-R2-4] Independent 4-corner radii on flipped box & Image flipped host container
   assert_eq(box_layer.corner_radius(), 12.0)
   assert_eq(
     box_layer.masked_corners(),
     @QuartzCore.CACornerMask::layer_min_x_min_y_corner() |
     @QuartzCore.CACornerMask::layer_max_x_min_y_corner(),
   )
-  assert_eq(img_layer.corner_radius(), 8.0)
+  let img_host_layer = img_host.layer().unwrap()
+  assert_eq(img_host_layer.corner_radius(), 8.0)
   assert_eq(
-    img_layer.masked_corners(),
-    @QuartzCore.CACornerMask::layer_min_x_max_y_corner() |
-    @QuartzCore.CACornerMask::layer_max_x_max_y_corner(),
+    img_host_layer.masked_corners(),
+    @QuartzCore.CACornerMask::layer_min_x_min_y_corner() |
+    @QuartzCore.CACornerMask::layer_max_x_min_y_corner(),
   )
+  assert_eq(img_layer.corner_radius(), 8.0)
 
   // 5. [UI-R2-5] Disabled + Opacity commutativity on AppKit RowButton (including styled apply_visuals)
   let row_id = surface.node_by_testid("r2-row-btn").unwrap()

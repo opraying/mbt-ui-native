@@ -15,6 +15,8 @@ import {
 }
 
 // Values
+pub const DYN_NUM_ATTR_PREFIX : String = "ui_num:"
+
 pub fn[Msg, R] accordion(ArrayView[@UiKit.AccordionItem[Msg, R]], design? : @TailwindTokens.DesignSystemSpec, on_toggle? : (String) -> Msg, on_toggle_cb? : (String) -> Unit, extra_class? : String, testid? : String, key? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn active_dark() -> Bool
@@ -163,6 +165,8 @@ pub fn encode_resolved_rich_runs(ArrayView[@UiHostCore.ResolvedRichRun]) -> Stri
 
 pub fn encode_rich_runs(ArrayView[@UiHostCore.TextRun]) -> String
 
+pub fn eval_dyn_num(() -> String) -> Double
+
 pub fn[Msg, R] field(@Ui.ViewNode[Msg, R], label? : String, hint? : String, error? : String, design? : @TailwindTokens.DesignSystemSpec, extra_class? : String, testid? : String, key? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn fluent_mica_design_system() -> @TailwindTokens.DesignSystemSpec
@@ -187,7 +191,9 @@ pub fn joyful_tactile_design_system() -> @TailwindTokens.DesignSystemSpec
 
 pub fn[Msg, R] kbd(String, design? : @TailwindTokens.DesignSystemSpec, label_class? : String, extra_class? : String, testid? : String, key? : String) -> @Ui.ViewNode[Msg, R]
 
-pub fn[Msg, R] keyboard_avoiding_view(keyboard~ : @UiHostCore.KeyboardState, behavior? : @UiHostCore.KeyboardAvoidingBehavior, enabled? : Bool, vertical_offset? : Double, spacing? : Double, padding? : @UiHostCore.Insets, align? : @UiHostCore.Align, justify? : @UiHostCore.Justify, grow? : Bool, surface? : @UiHostCore.SurfaceToken, key? : String, testid? : String, ArrayView[@Ui.ViewNode[Msg, R]]) -> @Ui.ViewNode[Msg, R]
+pub fn keyboard_avoiding_overlap(keyboard~ : @UiHostCore.KeyboardState, viewport_height~ : Double, frame_y~ : Double, frame_height~ : Double, vertical_offset? : Double, enabled? : Bool) -> Double
+
+pub fn[Msg, R] keyboard_avoiding_view(keyboard~ : @UiHostCore.KeyboardState, behavior? : @UiHostCore.KeyboardAvoidingBehavior, enabled? : Bool, vertical_offset? : Double, viewport_height? : Double, frame? : KeyboardAvoidingFrame, on_frame_layout? : (Double, Double, Double, Double) -> Msg, spacing? : Double, padding? : @UiHostCore.Insets, align? : @UiHostCore.Align, justify? : @UiHostCore.Justify, grow? : Bool, surface? : @UiHostCore.SurfaceToken, key? : String, testid? : String, ArrayView[@Ui.ViewNode[Msg, R]]) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R] kit_button(String, design? : @TailwindTokens.DesignSystemSpec, variant? : String, size? : String, disabled? : Bool, on_press? : Msg, label_class? : String, trailing? : String, extra_class? : String, testid? : String, key? : String) -> @Ui.ViewNode[Msg, R]
 
@@ -214,6 +220,8 @@ pub fn[Msg, R] label(String, role? : @UiHostCore.TextRole, font_size? : Double, 
 pub fn[Msg, R] link(String, href~ : String, on_navigate~ : (String) -> Msg, disabled? : Bool, key? : String, testid? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn lookup_image_bytes(String) -> Bytes?
+
+pub fn make_dyn_num_thunk(() -> Double) -> () -> String
 
 pub fn material_tonal_design_system() -> @TailwindTokens.DesignSystemSpec
 
@@ -265,7 +273,7 @@ pub fn[Msg, R] row_button(on_press~ : Msg, selected? : Bool, spacing? : Double, 
 
 pub fn[Msg, R] safe_area(insets? : @UiHostCore.Insets, surface? : @UiHostCore.SurfaceToken, key? : String, testid? : String, ArrayView[@Ui.ViewNode[Msg, R]]) -> @Ui.ViewNode[Msg, R]
 
-pub fn[Msg, R] scroll(spacing? : Double, padding? : @UiHostCore.Insets, horizontal? : Bool, on_scroll? : (Double, Double) -> Msg, align? : @UiHostCore.Align, justify? : @UiHostCore.Justify, wrap? : @UiHostCore.WrapMode, grow? : Bool, flex_grow? : Double, flex_shrink? : Double, width? : Double, height? : Double, min_width? : Double, max_width? : Double, min_height? : Double, max_height? : Double, surface? : @UiHostCore.SurfaceToken, corner_radius? : Double, border? : Bool, titlebar_safe_area? : Bool, class? : String, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String, ArrayView[@Ui.ViewNode[Msg, R]]) -> @Ui.ViewNode[Msg, R]
+pub fn[Msg, R] scroll(spacing? : Double, padding? : @UiHostCore.Insets, horizontal? : Bool, on_scroll? : (Double, Double) -> Msg, on_scroll_end? : Msg, align? : @UiHostCore.Align, justify? : @UiHostCore.Justify, wrap? : @UiHostCore.WrapMode, grow? : Bool, flex_grow? : Double, flex_shrink? : Double, width? : Double, height? : Double, min_width? : Double, max_width? : Double, min_height? : Double, max_height? : Double, surface? : @UiHostCore.SurfaceToken, corner_radius? : Double, border? : Bool, titlebar_safe_area? : Bool, class? : String, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String, ArrayView[@Ui.ViewNode[Msg, R]]) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R, N] scroll_into_view(@Ui.ElemRef[N], margin? : Double, on_done? : (Bool) -> Msg) -> @Ui.IssuedCmd[Msg, R]
 
@@ -349,7 +357,7 @@ pub fn[Msg, R] vibrate(style? : @UiHostCore.HapticStyle, on_done? : (Bool) -> Ms
 
 pub fn[R] virtual_list_component(name? : String) -> @Ui.UiEmitComp[VirtualListProps[R], VirtualListState, VirtualListMsg, @Ui.ScrolledEvent, R]
 
-pub fn[Msg, R] virtual_list_view(VirtualListState, @Ui.VirtualizerProps, on_scroll~ : (Double, Double) -> Msg, on_item_measure? : (Int32, Double) -> Msg, on_viewport_measure? : (Double) -> Msg, spacing? : Double, padding? : @UiHostCore.Insets, grow? : Bool, width? : Double, height? : Double, max_width? : Double, max_height? : Double, surface? : @UiHostCore.SurfaceToken, key? : String, testid? : String, render_item~ : (Int32) -> @Ui.ViewNode[Msg, R]) -> @Ui.ViewNode[Msg, R]
+pub fn[Msg, R] virtual_list_view(VirtualListState, @Ui.VirtualizerProps, on_scroll~ : (Double, Double) -> Msg, on_scroll_end? : Msg, on_item_measure? : (Int32, Double) -> Msg, on_viewport_measure? : (Double) -> Msg, on_item_focus? : (Int32) -> Msg, on_item_blur? : (Int32) -> Msg, spacing? : Double, padding? : @UiHostCore.Insets, grow? : Bool, width? : Double, height? : Double, max_width? : Double, max_height? : Double, surface? : @UiHostCore.SurfaceToken, key? : String, testid? : String, render_item~ : (Int32) -> @Ui.ViewNode[Msg, R]) -> @Ui.ViewNode[Msg, R]
 
 pub fn[T, Msg, R] virtual_scroll(items~ : ArrayView[T], item_height~ : (Int32, T) -> Double, scroll_y~ : Double, viewport_height~ : Double, on_scroll~ : (Double, Double) -> Msg, overscan? : Double, spacing? : Double, padding? : @UiHostCore.Insets, grow? : Bool, width? : Double, max_width? : Double, surface? : @UiHostCore.SurfaceToken, key? : String, testid? : String, render_item~ : (Int32, T) -> @Ui.ViewNode[Msg, R]) -> @Ui.ViewNode[Msg, R]
 
@@ -432,6 +440,16 @@ pub fn DeviceHub::trigger_back(Self) -> Bool
 pub fn DeviceHub::window_active(Self) -> Bool
 pub fn[Msg, R] DeviceHub::window_active_sub(Self, (Bool) -> Msg, key? : String) -> @Ui.SubItem[Msg, R]
 
+#derive(Eq, @debug.Debug)
+pub(all) struct KeyboardAvoidingFrame {
+  x : Double
+  y : Double
+  w : Double
+  h : Double
+  initial_height : Double
+}
+pub fn KeyboardAvoidingFrame::from_layout(Self?, Double, Double, Double, Double, keyboard_visible? : Bool) -> Self
+
 pub struct NativeRouter[Route] {
   // private fields
 }
@@ -488,6 +506,9 @@ pub(all) enum VirtualListMsg {
   ItemMeasured(Int32, Double)
   RequestScroll(@Ui.ScrollTo)
   ScrollEnded
+  FocusedItem(Int32)
+  BlurredItem(Int32)
+  BlurredItems
 }
 
 pub struct VirtualListProps[R] {
@@ -512,6 +533,9 @@ pub struct VirtualListState {
 }
 pub fn VirtualListState::init(@Ui.VirtualizerProps, viewport_size? : Double, scale? : Double) -> Self
 pub fn VirtualListState::model(Self) -> @Ui.VirtualizerModel
+pub fn VirtualListState::on_blur_item(Self, @Ui.VirtualizerProps, Int32) -> Self
+pub fn VirtualListState::on_blur_items(Self, @Ui.VirtualizerProps) -> Self
+pub fn VirtualListState::on_focus_item(Self, @Ui.VirtualizerProps, Int32) -> Self
 pub fn VirtualListState::on_measure(Self, @Ui.VirtualizerProps, Int32, Double) -> (Self, Double?)
 pub fn VirtualListState::on_scroll(Self, @Ui.VirtualizerProps, Double, Double, viewport_size? : Double, content_length? : Double, user_initiated? : Bool) -> (Self, Array[@Ui.ScrolledEvent])
 pub fn VirtualListState::on_scroll_end(Self, @Ui.VirtualizerProps) -> (Self, Array[@Ui.ScrolledEvent])

@@ -76,6 +76,18 @@ pub fn UiKitHostRegistry::supported_tags() -> Array[String] {
 }
 
 ///|
+let supported_kit_actions : Array[String] = [
+  "clear", "close", "decrement", "dismiss", "increment", "open", "pop", "pop_to_root",
+  "press", "select", "set_checked", "set_value", "toggle", "toggle_sidebar", "toggle_trailing",
+]
+
+///|
+/// Canonical snake_case command actions supported by `UiKitHostRegistry::command`.
+pub fn UiKitHostRegistry::supported_actions() -> Array[String] {
+  supported_kit_actions.copy()
+}
+
+///|
 fn is_overlay_kit_tag(tag : String) -> Bool {
   tag == "kit:Dialog" ||
   tag == "kit:Sheet" ||
@@ -219,6 +231,94 @@ fn prop_json_str_array(
     }
   }
   out
+}
+
+///|
+fn encode_json_str_array(items : Array[String]) -> String {
+  Json::array(items.map(Json::string)).stringify()
+}
+
+///|
+fn toggle_in_str_array(
+  items : Array[String],
+  target : String,
+) -> (Array[String], Bool) {
+  let next : Array[String] = []
+  let mut removed = false
+  for item in items {
+    if item == target {
+      removed = true
+    } else {
+      next.push(item)
+    }
+  }
+  if !removed {
+    next.push(target)
+  }
+  (next, !removed)
+}
+
+///|
+fn parse_bool_cmd_arg(raw : String) -> Bool? {
+  match raw.trim().to_owned().to_lower() {
+    "true" | "1" => Some(true)
+    "false" | "0" => Some(false)
+    _ => None
+  }
+}
+
+///|
+fn toggle_tree_row_expanded(
+  props : Map[String, @UiHostCore.HostPropValue],
+  row_id : String,
+) -> Bool {
+  match prop_str_opt(props, "rows") {
+    Some(raw) =>
+      match parse_json_safe(raw) {
+        Some(Array(arr)) => {
+          let mut found = false
+          let mut now_expanded = true
+          let updated : Array[Json] = Array(capacity=arr.length())
+          for item in arr {
+            match item {
+              Object(obj) => {
+                let id_match = match obj.get("id") {
+                  Some(String(s)) => s == row_id
+                  _ => false
+                }
+                if id_match {
+                  found = true
+                  let was_exp = match obj.get("expanded") {
+                    Some(True) => true
+                    _ => false
+                  }
+                  now_expanded = !was_exp
+                  let next_obj : Map[String, Json] = Map([])
+                  obj.each(fn(k, v) { next_obj.set(k, v) })
+                  next_obj.set("expanded", Json::boolean(now_expanded))
+                  updated.push(Json::object(next_obj))
+                } else {
+                  updated.push(item)
+                }
+              }
+              _ => updated.push(item)
+            }
+          }
+          if found {
+            props.set("rows", Str(Json::array(updated).stringify()))
+            return now_expanded
+          }
+        }
+        _ => ()
+      }
+    None => ()
+  }
+  let (next_ids, now_expanded) = toggle_in_str_array(
+    prop_json_str_array(props, "expanded_ids"),
+    row_id,
+  )
+  props.set("expanded_ids", Str(encode_json_str_array(next_ids)))
+  now_expanded
 }
 
 ///|
@@ -617,9 +717,10 @@ fn[Node] render_kit_instance(
     "kit:Accordion" => {
       let raw_items = prop_json_pairs(props, "items")
       let active = prop_str(props, "active")
+      let open_ids = prop_json_str_array(props, "open_ids")
       let items : Array[@UiKit.AccordionItem[Int32, @Ui.NoEnv]] = []
       for pair in raw_items {
-        let is_open = pair.0 == active
+        let is_open = pair.0 == active || open_ids.contains(pair.0)
         items.push({
           id: pair.0,
           title: pair.1,
@@ -1533,8 +1634,9 @@ pub fn[Node] UiKitHostRegistry::remove_child(
 
 ///|
 /// Execute a component method or metadata query (`"component_specs"`, `"open"`,
-/// `"close"`, `"toggle"`, `"select"`, `"set_value"`, `"pop"`, `"pop_to_root"`,
-/// `"toggle_sidebar"`, `"toggle_trailing"`).
+/// `"close"`, `"dismiss"`, `"press"`, `"toggle"`, `"set_checked"`, `"select"`,
+/// `"set_value"`, `"clear"`, `"increment"`, `"decrement"`, `"pop"`,
+/// `"pop_to_root"`, `"toggle_sidebar"`, `"toggle_trailing"`).
 pub fn[Node] UiKitHostRegistry::command(
   self : UiKitHostRegistry[Node],
   id : Int32,
@@ -1547,7 +1649,8 @@ pub fn[Node] UiKitHostRegistry::command(
   guard self.instances.get(id) is Some(inst) else {
     return Err(NotFound("component \{id} not found"))
   }
-  match name {
+  let canon = @UiKitSpec.to_snake_case(name)
+  match canon {
     "open" => {
       inst.props.set("open", Bool(true))
       sync_slot_visibility(self.session, inst)
@@ -1560,12 +1663,122 @@ pub fn[Node] UiKitHostRegistry::command(
       bump_instance(inst)
       Ok("")
     }
+    "dismiss" => {
+      inst.props.set("open", Bool(false))
+      sync_slot_visibility(self.session, inst)
+      self.emit(id, "dismiss", [])
+      bump_instance(inst)
+      Ok("")
+    }
+    "press" => {
+      if !prop_bool(inst.props, "disabled") {
+        self.emit(id, "press", [])
+      }
+      Ok("")
+    }
+    "set_checked" => {
+      guard parse_bool_cmd_arg(arg) is Some(next) else {
+        return Err(BadArgs("set_checked expects boolean arg, got: \{arg}"))
+      }
+      inst.props.set("checked", Bool(next))
+      self.emit(id, "change", [Bool(next)])
+      bump_instance(inst)
+      Ok(next.to_string())
+    }
+    "clear" => {
+      inst.props.set("value", Str(""))
+      if inst.tag == "kit:Combobox" || inst.tag == "kit:CommandPalette" {
+        inst.props.set("query", Str(""))
+        self.emit(id, "query", [Str("")])
+      } else {
+        self.emit(id, "input", [Str("")])
+      }
+      bump_instance(inst)
+      Ok("")
+    }
+    "increment" | "decrement" => {
+      let min_v = prop_num(inst.props, "min", default=0.0)
+      let max_v = prop_num(inst.props, "max", default=100.0)
+      let lo = if min_v <= max_v { min_v } else { max_v }
+      let hi = if min_v <= max_v { max_v } else { min_v }
+      let cur = prop_num(
+        inst.props,
+        "value",
+        default=prop_num(inst.props, "num_value", default=lo),
+      )
+      let raw_step = prop_num(inst.props, "step", default=1.0)
+      let step = if raw_step > 0.0 { raw_step } else { 1.0 }
+      let delta = if canon == "increment" { step } else { -step }
+      let next = (cur + delta).max(lo).min(hi)
+      inst.props.set("value", Num(next))
+      inst.props.set("num_value", Num(next))
+      self.emit(id, "change", [Num(next)])
+      bump_instance(inst)
+      Ok(next.to_string())
+    }
     "toggle" =>
       if inst.tag == "kit:Switch" || inst.tag == "kit:Checkbox" {
         let next = !prop_bool(inst.props, "checked")
         inst.props.set("checked", Bool(next))
+        self.emit(id, "change", [Bool(next)])
         bump_instance(inst)
         Ok(next.to_string())
+      } else if inst.tag == "kit:ToggleGroup" {
+        let now_on = if inst.props.contains("selected_ids") {
+          let (next_ids, on) = toggle_in_str_array(
+            prop_json_str_array(inst.props, "selected_ids"),
+            arg,
+          )
+          inst.props.set("selected_ids", Str(encode_json_str_array(next_ids)))
+          if on {
+            inst.props.set("active", Str(arg))
+            inst.props.set("value", Str(arg))
+          } else if prop_str(inst.props, "active") == arg {
+            inst.props.set("active", Str(""))
+            inst.props.set("value", Str(""))
+          }
+          on
+        } else {
+          let cur = prop_str(
+            inst.props,
+            "active",
+            default=prop_str(inst.props, "value"),
+          )
+          let on = cur != arg
+          let next_val = if on { arg } else { "" }
+          inst.props.set("active", Str(next_val))
+          inst.props.set("value", Str(next_val))
+          on
+        }
+        self.emit(id, "toggle", [Str(arg)])
+        bump_instance(inst)
+        Ok(now_on.to_string())
+      } else if inst.tag == "kit:Accordion" {
+        let now_open = if inst.props.contains("open_ids") {
+          let (next_ids, on) = toggle_in_str_array(
+            prop_json_str_array(inst.props, "open_ids"),
+            arg,
+          )
+          inst.props.set("open_ids", Str(encode_json_str_array(next_ids)))
+          if on {
+            inst.props.set("active", Str(arg))
+          } else if prop_str(inst.props, "active") == arg {
+            inst.props.set("active", Str(""))
+          }
+          on
+        } else {
+          let on = prop_str(inst.props, "active") != arg
+          inst.props.set("active", Str(if on { arg } else { "" }))
+          on
+        }
+        self.emit(id, "toggle", [Str(arg)])
+        bump_instance(inst)
+        Ok(now_open.to_string())
+      } else if inst.tag == "kit:TreeView" {
+        let now_expanded = toggle_tree_row_expanded(inst.props, arg)
+        self.emit(id, "toggle", [Str(arg)])
+        bump_instance(inst)
+        Ok(now_expanded.to_string())
       } else {
         let next = !prop_bool(inst.props, "open")
         inst.props.set("open", Bool(next))
@@ -1588,11 +1801,37 @@ pub fn[Node] UiKitHostRegistry::command(
       bump_instance(inst)
       Ok(arg)
     }
-    "set_value" => {
-      inst.props.set("value", Str(arg))
-      bump_instance(inst)
-      Ok(arg)
-    }
+    "set_value" =>
+      if inst.tag == "kit:Combobox" || inst.tag == "kit:CommandPalette" {
+        inst.props.set("query", Str(arg))
+        inst.props.set("value", Str(arg))
+        self.emit(id, "query", [Str(arg)])
+        bump_instance(inst)
+        Ok(arg)
+      } else if inst.tag == "kit:Slider" {
+        guard @UiHostCore.parse_double_wire(arg[:]) is Some(raw_v) else {
+          return Err(
+            BadArgs("slider set_value expects numeric arg, got: \{arg}"),
+          )
+        }
+        let min_v = prop_num(inst.props, "min", default=0.0)
+        let max_v = prop_num(inst.props, "max", default=100.0)
+        let lo = if min_v <= max_v { min_v } else { max_v }
+        let hi = if min_v <= max_v { max_v } else { min_v }
+        let clamped = raw_v.max(lo).min(hi)
+        inst.props.set("value", Num(clamped))
+        inst.props.set("num_value", Num(clamped))
+        self.emit(id, "change", [Num(clamped)])
+        bump_instance(inst)
+        Ok(clamped.to_string())
+      } else {
+        inst.props.set("value", Str(arg))
+        if inst.tag == "kit:Input" || inst.tag == "kit:TextArea" {
+          self.emit(id, "input", [Str(arg)])
+        }
+        bump_instance(inst)
+        Ok(arg)
+      }
     "pop" if inst.tag == "kit:NavStack" => {
       self.emit(id, "back", [])
       Ok("")

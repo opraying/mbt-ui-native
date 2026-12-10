@@ -68,6 +68,111 @@ fn[Msg, R] with_props_and_events(
 }
 
 ///|
+let dyn_num_channel : Ref[Double] = Ref(0.0)
+
+///|
+/// Prefix identifying a zero-boxing numeric reactive attribute (`"ui_num:<prop>"`).
+pub const DYN_NUM_ATTR_PREFIX : String = "ui_num:"
+
+///|
+/// Wrap a numeric reactive getter `() -> Double` into a zero-allocation `dyn_attr`
+/// thunk paired with `eval_dyn_num` (avoids per-tick `Double::to_string` formatting
+/// and string parsing on animated channels).
+pub fn make_dyn_num_thunk(compute : () -> Double) -> () -> String {
+  fn() {
+    let v = compute()
+    dyn_num_channel.val = v
+    ""
+  }
+}
+
+///|
+/// Evaluate a numeric reactive thunk created by `make_dyn_num_thunk` and read
+/// the unboxed `Double` directly with zero string allocation or parsing.
+/// If a caller provided a hand-written string-returning thunk for `"ui_num:*"`,
+/// falls back to parsing the returned string so it never reads a stale channel
+/// value.
+pub fn eval_dyn_num(thunk : () -> String) -> Double {
+  let s = thunk()
+  if s.is_empty() {
+    dyn_num_channel.val
+  } else {
+    @UiHostCore.parse_double_wire(s[:]).unwrap_or(dyn_num_channel.val)
+  }
+}
+
+///|
+fn[Msg, R] with_dyn_num_props(
+  node : @Ui.ViewNode[Msg, R],
+  bindings : ArrayView[(String, () -> Double)],
+) -> @Ui.ViewNode[Msg, R] {
+  if bindings.is_empty() {
+    return node
+  }
+  match node.to_vnode() {
+    Element(
+      tag~,
+      key~,
+      ref_name~,
+      attrs~,
+      dyn_attrs~,
+      props~,
+      events~,
+      children~,
+    ) => {
+      let mut b : @Ui.ViewBuilder[Msg, R] = @Ui.ViewBuilder::make(tag)
+      match key {
+        Some(k) => b = b.key(k)
+        Option::None => ()
+      }
+      match ref_name {
+        Some(r) => {
+          let er : @Ui.ElemRef[Unit] = @Ui.elem_ref(r)
+          b = b.ref_(er)
+        }
+        Option::None => ()
+      }
+      for pair in attrs {
+        b = b.attr(pair.0, pair.1)
+      }
+      for pair in dyn_attrs {
+        b = b.dyn_attr(pair.0, pair.1)
+      }
+      for pair in bindings {
+        b = b.dyn_attr(DYN_NUM_ATTR_PREFIX + pair.0, make_dyn_num_thunk(pair.1))
+      }
+      for pair in props {
+        match pair.1 {
+          Str(s) => b = b.prop_str(pair.0, s)
+          Bool(flag) => b = b.prop_bool(pair.0, flag)
+          Num(n) => b = b.prop_num(pair.0, n)
+        }
+      }
+      for ev in events {
+        b = b.on_ex(ev.event, ev.handler, prevent_default=ev.prevent_default)
+      }
+      let wrapped : Array[@Ui.ViewNode[Msg, R]] = Array(
+        capacity=children.length(),
+      )
+      for c in children {
+        wrapped.push(@Ui.ViewNode::from_vnode(c))
+      }
+      b.children(wrapped)
+    }
+    _ => node
+  }
+}
+
+///|
+fn[Msg, R] with_dyn_num_prop(
+  node : @Ui.ViewNode[Msg, R],
+  prop_name : String,
+  compute : () -> Double,
+) -> @Ui.ViewNode[Msg, R] {
+  with_dyn_num_props(node, [(prop_name, compute)])
+}
+
+///|
 fn[Msg, R] with_dyn_prop(
   node : @Ui.ViewNode[Msg, R],
   prop_name : String,
@@ -307,7 +412,7 @@ pub fn[Msg, R] dyn_progress(
     .attr("role", "progressbar")
     .prop_num("min", min)
     .prop_num("max", max)
-    .dyn_attr("ui_prop:num_value", fn() { value().to_string() })
+    .dyn_attr(DYN_NUM_ATTR_PREFIX + "num_value", make_dyn_num_thunk(value))
   match indeterminate {
     Some(ind) =>
       b = b.dyn_attr("ui_prop:indeterminate", fn() {
@@ -357,7 +462,7 @@ pub fn[Msg, R] bind_num_value(
   node : @Ui.ViewNode[Msg, R],
   compute : () -> Double,
 ) -> @Ui.ViewNode[Msg, R] {
-  with_dyn_prop(node, "num_value", fn() { compute().to_string() })
+  with_dyn_num_prop(node, "num_value", compute)
 }
 
 ///|

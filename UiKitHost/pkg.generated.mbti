@@ -41,6 +41,7 @@ pub fn[Node] UiKitHostRegistry::is_component(Self[Node], Int32) -> Bool
 pub fn[Node] UiKitHostRegistry::new(@UiHost.UiHostSession[Node]) -> Self[Node]
 pub fn[Node] UiKitHostRegistry::remove_child(Self[Node], Int32, Int32) -> Result[Unit, KitHostError]
 pub fn[Node] UiKitHostRegistry::set_prop(Self[Node], Int32, String, @UiHostCore.HostPropValue) -> Result[Unit, KitHostError]
+pub fn UiKitHostRegistry::supported_actions() -> Array[String]
 pub fn UiKitHostRegistry::supported_tags() -> Array[String]
 pub fn[Node] UiKitHostRegistry::unset_prop(Self[Node], Int32, String) -> Result[Unit, KitHostError]
 

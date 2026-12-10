@@ -21,7 +21,9 @@ pub struct AppKitSurface {
 
 ///|
 pub fn AppKitSurface::new(window : @AppKit.NSWindow) -> AppKitSurface {
-  { raw: @HostAppKit.AppKitSurface::new(window), }
+  let raw = @HostAppKit.AppKitSurface::new(window)
+  register_system_extended_views_on_surface(raw)
+  { raw, }
 }
 
 ///|
@@ -29,7 +31,9 @@ pub fn AppKitSurface::new_headless(
   width~ : Double = 800.0,
   height~ : Double = 600.0,
 ) -> AppKitSurface {
-  { raw: @HostAppKit.AppKitSurface::new_headless(width~, height~), }
+  let raw = @HostAppKit.AppKitSurface::new_headless(width~, height~)
+  register_system_extended_views_on_surface(raw)
+  { raw, }
 }
 
 ///|
@@ -51,9 +55,9 @@ pub fn AppKitSurface::register_gpu_view(
   @HostAppKit.register_gpu_view(
     self.raw,
     session,
-    on_surface_ready?=on_surface_ready,
-    on_surface_resize?=on_surface_resize,
-    on_surface_destroy?=on_surface_destroy,
+    on_surface_ready?,
+    on_surface_resize?,
+    on_surface_destroy?,
   )
 }
 
@@ -79,6 +83,7 @@ pub fn AppKitSurface::register_default_plugins(
   session : @UiHost.UiHostSession[Int32],
 ) -> Unit {
   @HostAppKit.register_default_plugins(self.raw, session)
+  self.register_system_extended_views(session)
 }
 
 ///|
