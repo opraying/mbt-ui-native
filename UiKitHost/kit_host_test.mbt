@@ -7,7 +7,9 @@ test "UiKitHostRegistry mounts kit:Button and kit:Switch onto UiHostSession and 
   let session = @UiHost.UiHostSession::new(mock.host_ops())
   let reg = @UiKitHost.UiKitHostRegistry::new(session)
 
-  assert_true(@UiKitHost.UiKitHostRegistry::supported_tags().contains("kit:Button"))
+  assert_true(
+    @UiKitHost.UiKitHostRegistry::supported_tags().contains("kit:Button"),
+  )
   assert_true(
     reg.create("kit:NonExistent") is Err(@UiKitHost.KitHostError::UnknownTag(_)),
   )
@@ -50,11 +52,7 @@ test "UiKitHostRegistry handles commands, component_specs, and slot child persis
 
   let sel_id = reg.create("kit:Select").unwrap()
   ignore(
-    reg.set_prop(
-      sel_id,
-      "options",
-      Str("[[\"a\",\"Alpha\"],[\"b\",\"Beta\"]]"),
-    ),
+    reg.set_prop(sel_id, "options", Str("[[\"a\",\"Alpha\"],[\"b\",\"Beta\"]]")),
   )
   ignore(reg.set_prop(sel_id, "value", Str("a")))
   session.insert_before(session.root_id(), sel_id)
@@ -191,13 +189,10 @@ test "UiKitHostRegistry kit:NavStack and kit:NavScreen manage screen stack, head
   assert_eq(reg.command(stack, "pop", ""), Ok(""))
   assert_eq(reg.command(stack, "pop_to_root", ""), Ok(""))
   let evs = reg.drain_events()
-  assert_eq(
-    evs,
-    [
-      { node: stack, name: "back", args: [], },
-      { node: stack, name: "pop_to_root", args: [], },
-    ],
-  )
+  assert_eq(evs, [
+    { node: stack, name: "back", args: [], },
+    { node: stack, name: "pop_to_root", args: [], },
+  ])
 
   ignore(reg.remove_child(stack, s2))
   session.flush()
@@ -225,7 +220,9 @@ test "UiKitHostRegistry kit:NavTabs switches panels on click/select and supports
     reg.set_prop(
       tabs,
       "items",
-      Str("[{\"value\":\"home\",\"label\":\"Home\"},{\"value\":\"settings\",\"label\":\"Settings\"}]"),
+      Str(
+        "[{\"value\":\"home\",\"label\":\"Home\"},{\"value\":\"settings\",\"label\":\"Settings\"}]",
+      ),
     ),
   )
   ignore(reg.set_prop(tabs, "active", Str("home")))
@@ -251,10 +248,9 @@ test "UiKitHostRegistry kit:NavTabs switches panels on click/select and supports
   let tab_set_btn = mock.node_by_testid("tabs-settings").unwrap()
   mock.click(tab_set_btn)
   session.flush()
-  assert_eq(
-    reg.drain_events(),
-    [{ node: tabs, name: "change", args: [Str("settings")], }],
-  )
+  assert_eq(reg.drain_events(), [
+    { node: tabs, name: "change", args: [Str("settings")], },
+  ])
   let l_set_r = session.frame_of_id(l_set).unwrap()
   assert_true(l_set_r.h > 0.0)
 
@@ -293,19 +289,22 @@ test "UiKitHostRegistry kit:NavSplit manages sidebar, main, trailing widths and 
   session.flush()
 
   let sb_rect = session.frame_of_id(session.parent_of(sb).unwrap()).unwrap()
-  let main_rect = session.frame_of_id(session.parent_of(main_lbl).unwrap()).unwrap()
+  let main_rect = session
+    .frame_of_id(session.parent_of(main_lbl).unwrap())
+    .unwrap()
   assert_eq(sb_rect.w, 240.0)
   assert_eq(main_rect.w, 720.0)
   assert_eq(session.audit_layout_tree().issue_count(), 0)
 
   assert_eq(reg.command(split, "toggle_trailing", ""), Ok("true"))
   session.flush()
-  assert_eq(
-    reg.drain_events(),
-    [{ node: split, name: "trailing_open_change", args: [Bool(true)], }],
-  )
+  assert_eq(reg.drain_events(), [
+    { node: split, name: "trailing_open_change", args: [Bool(true)], },
+  ])
   let tr_rect = session.frame_of_id(session.parent_of(tr_lbl).unwrap()).unwrap()
-  let main_rect2 = session.frame_of_id(session.parent_of(main_lbl).unwrap()).unwrap()
+  let main_rect2 = session
+    .frame_of_id(session.parent_of(main_lbl).unwrap())
+    .unwrap()
   assert_eq(tr_rect.w, 280.0)
   assert_eq(main_rect2.w, 440.0)
   assert_eq(session.audit_layout_tree().issue_count(), 0)

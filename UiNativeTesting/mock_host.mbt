@@ -110,6 +110,22 @@ pub fn MockNativeHost::register_gpu_view(
 }
 
 ///|
+pub fn MockNativeHost::register_webview_view(
+  self : MockNativeHost,
+  session : @UiHost.UiHostSession[Int32],
+) -> Unit {
+  @HostTesting.register_webview_view(self.inner, session)
+}
+
+///|
+pub fn MockNativeHost::register_video_view(
+  self : MockNativeHost,
+  session : @UiHost.UiHostSession[Int32],
+) -> Unit {
+  @HostTesting.register_video_view(self.inner, session)
+}
+
+///|
 pub fn MockNativeHost::register_default_plugins(
   self : MockNativeHost,
   session : @UiHost.UiHostSession[Int32],

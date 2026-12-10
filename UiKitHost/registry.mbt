@@ -46,7 +46,7 @@ pub struct UiKitHostRegistry[Node] {
 pub fn[Node] UiKitHostRegistry::new(
   session : @UiHost.UiHostSession[Node],
 ) -> UiKitHostRegistry[Node] {
-  { session, instances: Map([]), outbox: [] }
+  { session, instances: Map([]), outbox: [], }
 }
 
 ///|
@@ -61,13 +61,12 @@ fn normalize_kit_tag(tag : String) -> String {
 ///|
 let supported_kit_tags : Array[String] = [
   "kit:Button", "kit:Badge", "kit:Card", "kit:Switch", "kit:Checkbox", "kit:Input",
-  "kit:TextArea", "kit:Field", "kit:Slider", "kit:Progress", "kit:RadioGroup",
-  "kit:ToggleGroup", "kit:Callout", "kit:Separator", "kit:Avatar", "kit:Kbd",
-  "kit:Skeleton", "kit:Tabs", "kit:Accordion", "kit:Dialog", "kit:Sheet",
-  "kit:Popover", "kit:Tooltip", "kit:Menu", "kit:Select", "kit:Toast",
-  "kit:Breadcrumb", "kit:Pagination", "kit:EmptyState", "kit:Combobox",
-  "kit:CommandPalette", "kit:DataTable", "kit:TreeView", "kit:NavStack", "kit:NavScreen",
-  "kit:NavTabs", "kit:NavSplit",
+  "kit:TextArea", "kit:Field", "kit:Slider", "kit:Progress", "kit:RadioGroup", "kit:ToggleGroup",
+  "kit:Callout", "kit:Separator", "kit:Avatar", "kit:Kbd", "kit:Skeleton", "kit:Tabs",
+  "kit:Accordion", "kit:Dialog", "kit:Sheet", "kit:Popover", "kit:Tooltip", "kit:Menu",
+  "kit:Select", "kit:Toast", "kit:Breadcrumb", "kit:Pagination", "kit:EmptyState",
+  "kit:Combobox", "kit:CommandPalette", "kit:DataTable", "kit:TreeView", "kit:NavStack",
+  "kit:NavScreen", "kit:NavTabs", "kit:NavSplit",
 ]
 
 ///|
@@ -92,7 +91,7 @@ fn[Node] UiKitHostRegistry::emit(
   name : String,
   args : Array[@UiHostCore.HostPropValue],
 ) -> Unit {
-  self.outbox.push({ node, name, args })
+  self.outbox.push({ node, name, args, })
 }
 
 ///|
@@ -161,7 +160,7 @@ fn parse_json_safe(raw : String) -> Json? {
   if raw.is_empty() {
     return None
   }
-  try Some(@json.parse(raw)) catch {
+  Some(@json.parse(raw)) catch {
     _ => None
   }
 }
@@ -230,7 +229,9 @@ fn prop_json_menu_items(
   let out : Array[@UiKit.MenuItemSpec] = []
   let subtitles : Map[String, String] = Map([])
   guard prop_str_opt(props, key) is Some(raw) else { return (out, subtitles) }
-  guard parse_json_safe(raw) is Some(Array(arr)) else { return (out, subtitles) }
+  guard parse_json_safe(raw) is Some(Array(arr)) else {
+    return (out, subtitles)
+  }
   for item in arr {
     match item {
       Object(obj) => {
@@ -380,7 +381,8 @@ fn[Node] render_kit_instance(
 ) -> @Ui.ViewNode[Int32, @Ui.NoEnv] {
   let props = inst.props
   let id = inst.anchor_id
-  let ds : @TailwindTokens.DesignSystemSpec = match prop_str_opt(props, "design") {
+  let ds : @TailwindTokens.DesignSystemSpec = match
+    prop_str_opt(props, "design") {
     Some(name) => @UiKitRecipes.kit_design_system_by_name(name)
     None => @UiKitRecipes.active_design_system()
   }
@@ -389,7 +391,11 @@ fn[Node] render_kit_instance(
   match inst.tag {
     "kit:Button" =>
       @UiKit.button(
-        prop_str(props, "label", default=prop_str(props, "text", default="Button")),
+        prop_str(
+          props,
+          "label",
+          default=prop_str(props, "text", default="Button"),
+        ),
         design=ds,
         variant=prop_str(props, "variant", default="primary"),
         size=prop_str(props, "size", default="md"),
@@ -401,7 +407,11 @@ fn[Node] render_kit_instance(
       )
     "kit:Badge" =>
       @UiKit.badge(
-        prop_str(props, "label", default=prop_str(props, "text", default="Badge")),
+        prop_str(
+          props,
+          "label",
+          default=prop_str(props, "text", default="Badge"),
+        ),
         design=ds,
         tone=prop_str(props, "tone", default="neutral"),
         dot=prop_bool(props, "dot"),
@@ -555,7 +565,11 @@ fn[Node] render_kit_instance(
       )
     "kit:Avatar" =>
       @UiKit.avatar(
-        prop_str(props, "initials", default=prop_str(props, "label", default="?")),
+        prop_str(
+          props,
+          "initials",
+          default=prop_str(props, "label", default="?"),
+        ),
         size=prop_str(props, "size", default="md"),
         tone=prop_str(props, "tone", default="accent"),
         design=ds,
@@ -563,7 +577,16 @@ fn[Node] render_kit_instance(
         testid?,
       )
     "kit:Kbd" =>
-      @UiKit.kbd(prop_str(props, "text", default=prop_str(props, "label", default="⌘K")), design=ds, extra_class~, testid?)
+      @UiKit.kbd(
+        prop_str(
+          props,
+          "text",
+          default=prop_str(props, "label", default="⌘K"),
+        ),
+        design=ds,
+        extra_class~,
+        testid?,
+      )
     "kit:Skeleton" =>
       @UiKit.skeleton(
         variant=prop_str(props, "variant", default="block"),
@@ -608,7 +631,11 @@ fn[Node] render_kit_instance(
         items[:],
         design=ds,
         on_toggle_cb=fn(item_id) {
-          let next = if prop_str(props, "active") == item_id { "" } else { item_id }
+          let next = if prop_str(props, "active") == item_id {
+            ""
+          } else {
+            item_id
+          }
           props.set("active", Str(next))
           reg.emit(id, "toggle", [Str(item_id)])
           bump_instance(inst)
@@ -814,7 +841,11 @@ fn[Node] render_kit_instance(
             filtered.push(cmd)
           }
         }
-        let panel_cls = @UiKit.part_class(ds, "command.panel", extra=extra_class)
+        let panel_cls = @UiKit.part_class(
+          ds,
+          "command.panel",
+          extra=extra_class,
+        )
         let list_cls = @UiKit.part_class(ds, "command.list")
         let content = @Ui.ViewBuilder::make("ui:vstack")
           .prop_str("chrome", "styled")
@@ -822,7 +853,11 @@ fn[Node] render_kit_instance(
           .children([
             @UiKit.input(
               value=query,
-              placeholder=prop_str(props, "placeholder", default="Type a command…"),
+              placeholder=prop_str(
+                props,
+                "placeholder",
+                default="Type a command…",
+              ),
               input_type="search",
               design=ds,
               on_input=fn(next_q) {
@@ -1026,9 +1061,7 @@ fn[Node] nav_stack_active_screen(
   reg : UiKitHostRegistry[Node],
   inst : KitInstance[Node],
 ) -> (Int32, Int32?) {
-  guard inst.slot_hosts.get("default") is Some(sh_id) else {
-    return (0, None)
-  }
+  guard inst.slot_hosts.get("default") is Some(sh_id) else { return (0, None) }
   let children = reg.session.children_of(sh_id)
   let count = children.length()
   if count == 0 {
@@ -1116,13 +1149,17 @@ fn[Node] sync_nav_instance(
     return
   }
   match prop_str_opt(inst.props, "testid") {
-    Some(tid) => reg.session.set_prop(inst.anchor_id, @UiHostCore.HostProp::TestId(tid))
+    Some(tid) =>
+      reg.session.set_prop(inst.anchor_id, @UiHostCore.HostProp::TestId(tid))
     None => ()
   }
   let extra = prop_str(inst.props, "class")
   match inst.tag {
     "kit:NavStack" => {
-      reg.session.set_class(inst.anchor_id, merge_nav_class("w-full h-full flex-col", extra))
+      reg.session.set_class(
+        inst.anchor_id,
+        merge_nav_class("w-full h-full flex-col", extra),
+      )
       let (_, active_opt) = nav_stack_active_screen(reg, inst)
       let header_hidden = if inst.props.contains("header_hidden") {
         prop_bool(inst.props, "header_hidden")
@@ -1186,15 +1223,24 @@ fn[Node] sync_nav_instance(
     }
     "kit:NavTabs" => {
       let placement = prop_str(inst.props, "placement", default="top")
-      reg.session.set_class(inst.anchor_id, merge_nav_class("w-full h-full flex-col", extra))
+      reg.session.set_class(
+        inst.anchor_id,
+        merge_nav_class("w-full h-full flex-col", extra),
+      )
       reg.session.set_class(inst.render_host_id, "w-full shrink-0 flex-col")
       match inst.slot_hosts.get("default") {
         Some(sh_id) => {
           reg.session.set_class(sh_id, "w-full flex-1 min-h-0 flex-col")
           if placement == "bottom" {
-            ensure_nav_anchor_order(reg.session, inst.anchor_id, [sh_id, inst.render_host_id])
+            ensure_nav_anchor_order(reg.session, inst.anchor_id, [
+              sh_id,
+              inst.render_host_id,
+            ])
           } else {
-            ensure_nav_anchor_order(reg.session, inst.anchor_id, [inst.render_host_id, sh_id])
+            ensure_nav_anchor_order(reg.session, inst.anchor_id, [
+              inst.render_host_id,
+              sh_id,
+            ])
           }
           let children = reg.session.children_of(sh_id)
           if !children.is_empty() {
@@ -1230,7 +1276,10 @@ fn[Node] sync_nav_instance(
       }
     }
     "kit:NavSplit" => {
-      reg.session.set_class(inst.anchor_id, merge_nav_class("w-full h-full flex-row", extra))
+      reg.session.set_class(
+        inst.anchor_id,
+        merge_nav_class("w-full h-full flex-row", extra),
+      )
       reg.session.set_class(inst.render_host_id, "hidden")
       let order : Array[Int32] = []
       for slot_name in ["sidebar", "default", "trailing"] {
@@ -1244,12 +1293,13 @@ fn[Node] sync_nav_instance(
         Some(sh_id) =>
           if prop_bool(inst.props, "sidebar_open", default=true) {
             reg.session.set_class(
-              sh_id,
-              "h-full shrink-0 flex-col border-r border-border bg-panel",
+              sh_id, "h-full shrink-0 flex-col border-r border-border bg-panel",
             )
             reg.session.set_prop(
               sh_id,
-              @UiHostCore.HostProp::Width(prop_num(inst.props, "sidebar_width", default=240.0)),
+              @UiHostCore.HostProp::Width(
+                prop_num(inst.props, "sidebar_width", default=240.0),
+              ),
             )
           } else {
             reg.session.set_class(sh_id, "hidden")
@@ -1265,12 +1315,13 @@ fn[Node] sync_nav_instance(
         Some(sh_id) =>
           if prop_bool(inst.props, "trailing_open", default=false) {
             reg.session.set_class(
-              sh_id,
-              "h-full shrink-0 flex-col border-l border-border bg-panel",
+              sh_id, "h-full shrink-0 flex-col border-l border-border bg-panel",
             )
             reg.session.set_prop(
               sh_id,
-              @UiHostCore.HostProp::Width(prop_num(inst.props, "trailing_width", default=280.0)),
+              @UiHostCore.HostProp::Width(
+                prop_num(inst.props, "trailing_width", default=280.0),
+              ),
             )
           } else {
             reg.session.set_class(sh_id, "hidden")
@@ -1329,8 +1380,12 @@ pub fn[Node] UiKitHostRegistry::create(
   if !supported_kit_tags.contains(canonical) {
     return Err(UnknownTag("unknown kit component: \{tag}"))
   }
-  let anchor_live = self.session.create_host_node(@UiHostCore.NativeKind::VStack)
-  let render_live = self.session.create_host_node(@UiHostCore.NativeKind::VStack)
+  let anchor_live = self.session.create_host_node(
+    @UiHostCore.NativeKind::VStack,
+  )
+  let render_live = self.session.create_host_node(
+    @UiHostCore.NativeKind::VStack,
+  )
   self.session.insert_before_nodes(anchor_live, render_live, None)
   let inst : KitInstance[Node] = {
     anchor_id: anchor_live.id,
@@ -1428,7 +1483,10 @@ pub fn[Node] UiKitHostRegistry::insert_child(
     Some(existing) => existing
     None => {
       let sh_id = self.session.create_node(@UiHostCore.NativeKind::VStack)
-      self.session.set_prop(sh_id, @UiHostCore.HostProp::TestId("\{inst.tag}:\{slot_name}"))
+      self.session.set_prop(
+        sh_id,
+        @UiHostCore.HostProp::TestId("\{inst.tag}:\{slot_name}"),
+      )
       self.session.insert_before(inst.anchor_id, sh_id)
       inst.slot_hosts.set(slot_name, sh_id)
       sync_slot_visibility(self.session, inst)
@@ -1502,7 +1560,7 @@ pub fn[Node] UiKitHostRegistry::command(
       bump_instance(inst)
       Ok("")
     }
-    "toggle" => {
+    "toggle" =>
       if inst.tag == "kit:Switch" || inst.tag == "kit:Checkbox" {
         let next = !prop_bool(inst.props, "checked")
         inst.props.set("checked", Bool(next))
@@ -1515,7 +1573,6 @@ pub fn[Node] UiKitHostRegistry::command(
         bump_instance(inst)
         Ok(next.to_string())
       }
-    }
     "select" => {
       if inst.tag == "kit:Tabs" {
         inst.props.set("active", Str(arg))
@@ -1558,7 +1615,12 @@ pub fn[Node] UiKitHostRegistry::command(
       self.emit(id, "trailing_open_change", [Bool(next)])
       Ok(next.to_string())
     }
-    _ => Err(UnsupportedAction("unsupported component command \{name} on \{inst.tag}"))
+    _ =>
+      Err(
+        UnsupportedAction(
+          "unsupported component command \{name} on \{inst.tag}",
+        ),
+      )
   }
 }
 

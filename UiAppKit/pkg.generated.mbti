@@ -60,7 +60,9 @@ pub fn AppKitSurface::raw(Self) -> @HostAppKit.AppKitSurface
 pub fn AppKitSurface::register_canvas_view(Self, @UiHost.UiHostSession[Int32]) -> Unit
 pub fn AppKitSurface::register_default_plugins(Self, @UiHost.UiHostSession[Int32]) -> Unit
 pub fn AppKitSurface::register_gpu_view(Self, @UiHost.UiHostSession[Int32]) -> @HostAppKit.AppKitGpuRegistry
+pub fn AppKitSurface::register_video_view(Self, @UiHost.UiHostSession[Int32]) -> @HostAppKit.AppKitVideoRegistry
 pub fn AppKitSurface::register_view(Self, @AppKit.NSView) -> Int32
+pub fn AppKitSurface::register_webview_view(Self, @UiHost.UiHostSession[Int32]) -> @HostAppKit.AppKitWebViewRegistry
 pub fn AppKitSurface::root_nsview(Self) -> @AppKit.NSView
 pub fn AppKitSurface::scroll_testid(Self, String, Double, Double) -> Bool
 pub fn AppKitSurface::select_testid(Self, String, String) -> Bool

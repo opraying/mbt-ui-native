@@ -48,6 +48,22 @@ pub fn AppKitSurface::register_gpu_view(
 }
 
 ///|
+pub fn AppKitSurface::register_webview_view(
+  self : AppKitSurface,
+  session : @UiHost.UiHostSession[Int32],
+) -> @HostAppKit.AppKitWebViewRegistry {
+  @HostAppKit.register_webview_view(self.raw, session)
+}
+
+///|
+pub fn AppKitSurface::register_video_view(
+  self : AppKitSurface,
+  session : @UiHost.UiHostSession[Int32],
+) -> @HostAppKit.AppKitVideoRegistry {
+  @HostAppKit.register_video_view(self.raw, session)
+}
+
+///|
 pub fn AppKitSurface::register_default_plugins(
   self : AppKitSurface,
   session : @UiHost.UiHostSession[Int32],

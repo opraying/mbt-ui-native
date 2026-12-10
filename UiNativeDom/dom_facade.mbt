@@ -97,6 +97,22 @@ pub fn DomNativeSurface::register_gpu_view(
 }
 
 ///|
+pub fn DomNativeSurface::register_webview_view(
+  self : DomNativeSurface,
+  session : @UiHost.UiHostSession[Int32],
+) -> Unit {
+  @HostDom.register_webview_view(self.raw, session)
+}
+
+///|
+pub fn DomNativeSurface::register_video_view(
+  self : DomNativeSurface,
+  session : @UiHost.UiHostSession[Int32],
+) -> Unit {
+  @HostDom.register_video_view(self.raw, session)
+}
+
+///|
 pub fn DomNativeSurface::register_default_plugins(
   self : DomNativeSurface,
   session : @UiHost.UiHostSession[Int32],

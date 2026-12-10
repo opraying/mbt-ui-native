@@ -299,12 +299,10 @@ pub struct CustomViewSpec[Node] {
   measure_leaf : (Node, Double?, Double?) -> (Double, Double)
   set_frame : (Node, Double, Double, Double, Double) -> Unit
   on_event : ((Node, NativeEvent) -> Unit)?
-  run_command : (
-    (Node, String, @UiHostCore.HostPropValue) -> Result[
-      @UiHostCore.HostPropValue,
-      String,
-    ]
-  )?
+  run_command : ((Node, String, @UiHostCore.HostPropValue) -> Result[
+    @UiHostCore.HostPropValue,
+    String,
+  ])?
   destroy : (Node) -> Unit
 }
 

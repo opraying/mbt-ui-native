@@ -12,19 +12,11 @@ test "Pure Native MoonBit UiComp stacks custom canvas and CAMetalLayer gpu plugi
           height=60.0,
           testid="paint",
         ),
-        @UiNative.custom_view(
-          "gpu",
-          width=180.0,
-          height=120.0,
-          testid="metal",
-        ),
+        @UiNative.custom_view("gpu", width=180.0, height=120.0, testid="metal"),
       ])
     },
   )
-  let surface = @UiAppKit.AppKitSurface::new_headless(
-    width=300.0,
-    height=300.0,
-  )
+  let surface = @UiAppKit.AppKitSurface::new_headless(width=300.0, height=300.0)
   let events : Array[String] = []
   let root = @UiNativeReconciler.mount_root_host(
     surface.raw().host_ops(),

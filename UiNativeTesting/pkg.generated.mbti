@@ -64,6 +64,8 @@ pub fn MockNativeHost::prop_of(Self, Int32, String) -> @UiNativeReconciler.Nativ
 pub fn MockNativeHost::register_canvas_view(Self, @UiHost.UiHostSession[Int32]) -> Unit
 pub fn MockNativeHost::register_default_plugins(Self, @UiHost.UiHostSession[Int32]) -> Unit
 pub fn MockNativeHost::register_gpu_view(Self, @UiHost.UiHostSession[Int32]) -> Unit
+pub fn MockNativeHost::register_video_view(Self, @UiHost.UiHostSession[Int32]) -> Unit
+pub fn MockNativeHost::register_webview_view(Self, @UiHost.UiHostSession[Int32]) -> Unit
 pub fn MockNativeHost::reset_counters(Self) -> Unit
 pub fn MockNativeHost::root_id(Self) -> Int32
 pub fn MockNativeHost::scroll_content_size_of(Self, Int32) -> (Double, Double)?

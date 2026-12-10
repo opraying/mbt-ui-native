@@ -15,10 +15,7 @@ test "Pure Native MoonBit UiComp mounts custom canvas on AppKit CoreGraphics" {
       ])
     },
   )
-  let surface = @UiAppKit.AppKitSurface::new_headless(
-    width=200.0,
-    height=150.0,
-  )
+  let surface = @UiAppKit.AppKitSurface::new_headless(width=200.0, height=150.0)
   let rendered : Array[String] = []
   let root = @UiNativeReconciler.mount_root_host(
     surface.raw().host_ops(),
@@ -43,7 +40,11 @@ test "Pure Native MoonBit UiComp mounts custom canvas on AppKit CoreGraphics" {
 
   let sess = root.session()
   assert_true(
-    sess.run_op("set_batch", target_id=canvas_host_id, arg=Bytes(batch.to_bytes()))
+    sess.run_op(
+      "set_batch",
+      target_id=canvas_host_id,
+      arg=Bytes(batch.to_bytes()),
+    )
     is Ok(Num(_)),
   )
   let rgba = match sess.run_op("readback_rgba", target_id=canvas_host_id) {
