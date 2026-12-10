@@ -1,8 +1,8 @@
 # opraying/ui-native
 
-Native UI hosts for `opraying/ui`. One MoonBit view tree runs on AppKit, UIKit, GTK, Android, Win32, and the DOM, plus a headless test host.
+Native UI hosts and semantic DSL for `opraying/ui`, integrated with `opraying/ui-kit` (`UiNative/kit.mbt` ambient theme re-exports) and backed by `opraying/ui-host` across **macOS (AppKit)**, **iOS (UIKit)**, **GTK4**, **Android**, **Windows (Win32 & WinUI 3)**, and the **DOM**, plus a headless test host. Consumed by `opraying/design-studio` and Holt Mode-3 (`holt/runtime/native`).
 
-The native hosts do not embed a JavaScript engine and do not open a web view. Layout is computed by `opraying/taffy` and applied in the platform's coordinates.
+The native hosts do not embed a JavaScript engine and do not open a web view. Retained tree state, `@FabricStyle.StyleEngine`, and `@Taffy.LayoutTree` execution live in `opraying/ui-host`, while `UiNativeReconciler` reconciles `@Ui.ViewNode` trees onto it.
 
 ## Scripts
 
@@ -10,7 +10,7 @@ The native hosts do not embed a JavaScript engine and do not open a web view. La
 
 ## Design
 
-`UiNative` is the widget vocabulary. `UiNativeReconciler` diffs that tree with `opraying/reconciler` and lays it out with `opraying/taffy`. Each platform package implements the same host operations: create a view, set a property, and place it. Those operations call `opraying/objc2`, `opraying/jni`, `opraying/linux`, `opraying/win32`, or `opraying/js`.
+`UiNative` is the semantic widget vocabulary (including `UiNative/kit.mbt` over `@UiKitRecipes` ambient theme context) and `UiNativeSystem` provides native OS controls. `UiNativeReconciler` diffs trees with `opraying/reconciler` and drives `opraying/ui-host` (`UiHostSession`), while platform facades (`UiAppKit`, `UiUIKit`, `UiGtk`, `UiAndroid`, `UiWin32`, `UiWinUI3`, `UiNativeDom`, `UiNativeTesting`) and `UiMotion*` bridges delegate to the corresponding `opraying/ui-host` backends (`HostAppKit`..`HostWinUI3`, `HostMotion*`).
 
 ## Example
 
@@ -35,7 +35,7 @@ This needs a browser document with an `#app` element. The macOS, iOS, Android, a
 
 ## Backends & Motion Bridges
 
-`UiAppKit` is macOS. `UiUIKit` is iOS, iPadOS, and visionOS. `UiGtk` is Linux. `UiAndroid` is Android. `UiWin32` is Windows. `UiNativeDom` is the browser and lets the document do its own layout. `UiNativeTesting` is the headless host.
+`UiAppKit` is macOS. `UiUIKit` is iOS, iPadOS, and visionOS. `UiGtk` is Linux. `UiAndroid` is Android. `UiWin32` and `UiWinUI3` are Windows. `UiNativeDom` is the browser and lets the document do its own layout. `UiNativeTesting` is the headless host. Each delegates retained host ops to `opraying/ui-host`.
 
 Compositor-first motion bridges over `opraying/motion` live alongside the hosts: `UiMotionAppKit` (macOS Core Animation + `MotionHost`), `UiMotionUIKit` (iOS/UIKit Core Animation with centered `anchorPoint = (0.5, 0.5)`), `UiMotionDom` (browser WAAPI), and `UiMotionSampler` (zero-FFI `native+js` sampler).
 

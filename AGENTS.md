@@ -1,25 +1,26 @@
 # ui-native (`mbt-ui-native`)
 
-Native UI hosts for `opraying/ui` (`opraying/ui-native`): one MoonBit view tree running on AppKit, UIKit, GTK, Android, Win32, Web DOM, and a headless test host — no embedded JS engine and no web view. Layout is computed by `opraying/taffy` and reconciled by `opraying/reconciler`.
+Native UI hosts and semantic DSL for `opraying/ui` (`opraying/ui-native`), integrated with `opraying/ui-kit` and delegating retained tree/backend execution to `opraying/ui-host`: one MoonBit view tree running on AppKit, UIKit, GTK4, Android, Win32, WinUI 3, Web DOM, and a headless test host — consumed by `opraying/design-studio` and Holt Mode-3 (`holt/runtime/native`).
 
 ## Layout
 
 | Path | Role |
 | --- | --- |
-| `UiNative/` | Shared widget vocabulary and host contract (`native+js`, zero FFI) |
-| `UiNativeReconciler/` | Bridges `UiNative` trees onto `opraying/reconciler` and `opraying/taffy` layout (`native+js`) |
-| `UiNativeTesting/` | Headless in-memory test host (`native+js`) |
-| `UiAppKit/`, `UiUIKit/`, `UiGtk/`, `UiAndroid/`, `UiWin32/` | Native platform backends (`opraying/{objc2,linux,jni,win32}`) |
-| `UiNativeDom/` | Browser DOM backend (`js` over `opraying/js`) |
-| `UiMotionCommon/`, `UiMotionAppKit/`, `UiMotionUIKit/`, `UiMotionDom/`, `UiMotionSampler/` | Compositor-first `MotionOps` bridges over `opraying/motion` (shared zero-FFI lowering, Core Animation on macOS/iOS, WAAPI on Web, zero-FFI `SamplerBackend` on `native+js`) |
+| `UiNative/` | Shared widget vocabulary, host contract, and `kit.mbt` (`UiKitRecipes` ambient theme re-exports) (`native+js`, zero FFI) |
+| `UiNativeSystem/` | Standalone native OS controls (`ChromeMode::System`) |
+| `UiNativeReconciler/` | Bridges `UiNative` trees onto `opraying/reconciler` and `opraying/ui-host` (`native+js`) |
+| `UiNativeTesting/` | Headless in-memory test facade over `HostTesting` (`native+js`) |
+| `UiAppKit/`, `UiUIKit/`, `UiGtk/`, `UiAndroid/`, `UiWin32/`, `UiWinUI3/` | Native platform facades delegating to `opraying/ui-host` (`HostAppKit`..`HostWinUI3`) |
+| `UiNativeDom/` | Browser DOM facade over `HostDom` (`js`) |
+| `UiMotionCommon/`, `UiMotionAppKit/`, `UiMotionUIKit/`, `UiMotionDom/`, `UiMotionSampler/` | Compositor-first `MotionOps` facades delegating to `opraying/ui-host` (`HostMotion*`) |
 | `examples/` | `examples/notebook`, `examples/motion_demo`, `examples/motion_web_demo` |
 | `scripts/` | `ui-native.sh`, `setup-env.sh`, `verify-web-motion.sh`, `record-motion-qa.sh` |
 | `README.md` | Host architecture design and human introduction |
 
 ## Invariants
 
-- **Shared core stays FFI-free**: `UiNative/`, `UiNativeReconciler/`, `UiNativeTesting/`, `UiMotionCommon/`, and `UiMotionSampler/` contain zero platform FFI and must compile/test on both `--target native` and `--target js`.
-- **Platform isolation**: Each backend (`UiAppKit`, `UiUIKit`, `UiGtk`, `UiAndroid`, `UiWin32`, `UiNativeDom`) owns only its host adapter and calls the corresponding `opraying/*` platform binding — no JS engine embedding or web view fallbacks.
+- **Shared core stays FFI-free**: `UiNative/`, `UiNativeSystem/`, `UiNativeReconciler/`, `UiNativeTesting/`, `UiMotionCommon/`, and `UiMotionSampler/` contain zero platform FFI and must compile/test on both `--target native` and `--target js`.
+- **Platform isolation**: Each backend facade (`UiAppKit`, `UiUIKit`, `UiGtk`, `UiAndroid`, `UiWin32`, `UiWinUI3`, `UiNativeDom`) delegates to `opraying/ui-host` / `opraying/*` platform bindings — no JS engine embedding or web view fallbacks.
 - **Single-process checking & loop bans**: Use `./scripts/ui-native.sh` subcommands; never loop `for p in ...; moon check "$p"` and never `rm -rf _build` blindly.
 - **No machine-local paths or credentials**: Resolve tools and platform SDKs via `PATH`, `MOON_HOME`, and `scripts/setup-env.sh`.
 
