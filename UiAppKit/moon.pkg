@@ -3,6 +3,7 @@ import {
   "opraying/reactive/Reactive",
   "opraying/taffy/Taffy",
   "opraying/ui/Ui",
+  "opraying/ui-host/UiHost",
   "opraying/ui-host/HostAppKit",
   "opraying/ui-native/UiNative",
   "opraying/ui-native/UiNativeReconciler",
@@ -11,6 +12,7 @@ import {
 
 import {
   "moonbitlang/core/math",
+  "opraying/ui-host/UiCanvas",
   "opraying/objc2/Objc2Runtime",
   "opraying/objc2/Foundation",
   "opraying/objc2/QuartzCore",

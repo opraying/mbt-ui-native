@@ -24,6 +24,22 @@ pub fn AppKitSurface::new(window : @AppKit.NSWindow) -> AppKitSurface {
 }
 
 ///|
+pub fn AppKitSurface::new_headless(
+  width~ : Double = 800.0,
+  height~ : Double = 600.0,
+) -> AppKitSurface {
+  { raw: @HostAppKit.AppKitSurface::new_headless(width~, height~), }
+}
+
+///|
+pub fn AppKitSurface::register_canvas_view(
+  self : AppKitSurface,
+  session : @UiHost.UiHostSession[Int32],
+) -> Unit {
+  @HostAppKit.register_canvas_view(self.raw, session)
+}
+
+///|
 pub fn AppKitSurface::raw(self : AppKitSurface) -> @HostAppKit.AppKitSurface {
   self.raw
 }
@@ -303,6 +319,7 @@ pub fn[Props, Model, Msg] mount_window(
   graph? : @Reactive.Graph,
   device_hub? : @UiNative.DeviceHub,
   setup? : (AppKitSurface) -> Unit,
+  setup_session? : (AppKitSurface, @UiHost.UiHostSession[Int32]) -> Unit,
 ) -> (AppKitSurface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg]) {
   let surface = AppKitSurface::new(window)
   match device_hub {
@@ -321,6 +338,7 @@ pub fn[Props, Model, Msg] mount_window(
     hydrated_state?,
     graph?,
     device?=device_hub,
+    setup_session?=setup_session.map(fn(cb) { fn(sess) { cb(surface, sess) } }),
   )
   root.set_dark_mode(surface.is_dark_mode())
   root.set_reduce_motion(@AppKit.is_reduce_motion_enabled())

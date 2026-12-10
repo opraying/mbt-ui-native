@@ -500,6 +500,14 @@ pub fn[Node, Model, Msg] MountedNativeRoot::runtime(
 }
 
 ///|
+/// Access the underlying `@UiHost.UiHostSession[Node]`.
+pub fn[Node, Model, Msg] MountedNativeRoot::session(
+  self : MountedNativeRoot[Node, Model, Msg],
+) -> @UiHost.UiHostSession[Node] {
+  self.session
+}
+
+///|
 /// Unmount the application, detach & destroy all live native widgets, and dispose subscriptions.
 pub fn[Node, Model, Msg] MountedNativeRoot::dispose(
   self : MountedNativeRoot[Node, Model, Msg],
@@ -1062,6 +1070,7 @@ pub fn[Node, Props, Model, Msg] mount_root_host(
   design? : @TailwindTokens.DesignSystemSpec,
   profiler? : @Fabric.FrameProfiler,
   clock_us? : () -> Int64,
+  setup_session? : (@UiHost.UiHostSession[Node]) -> Unit,
 ) -> MountedNativeRoot[Node, Model, Msg] {
   let effective_design : @TailwindTokens.DesignSystemSpec = match design {
     Some(d) => d
@@ -1079,6 +1088,10 @@ pub fn[Node, Props, Model, Msg] mount_root_host(
     profiler?,
     clock_us?,
   )
+  match setup_session {
+    Some(f) => f(session)
+    None => ()
+  }
   mount_into_session(
     session,
     session.root_node(),

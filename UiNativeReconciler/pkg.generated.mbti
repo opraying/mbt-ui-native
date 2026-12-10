@@ -36,7 +36,7 @@ pub fn[Node, Props, Model, Msg] mount_into_session(@UiHost.UiHostSession[Node], 
 
 pub fn[Node, Props, Model, Msg] mount_root(HostOps[Node], @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, auto_flush? : Bool, device? : @UiNative.DeviceHub, design? : @TailwindTokens.DesignSystemSpec, profiler? : @Fabric.FrameProfiler, clock_us? : () -> Int64) -> MountedNativeRoot[Node, Model, Msg]
 
-pub fn[Node, Props, Model, Msg] mount_root_host(@UiHostCore.HostOps[Node], @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, use_engine_layout? : Bool, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, auto_flush? : Bool, device? : @UiNative.DeviceHub, design? : @TailwindTokens.DesignSystemSpec, profiler? : @Fabric.FrameProfiler, clock_us? : () -> Int64) -> MountedNativeRoot[Node, Model, Msg]
+pub fn[Node, Props, Model, Msg] mount_root_host(@UiHostCore.HostOps[Node], @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, use_engine_layout? : Bool, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, auto_flush? : Bool, device? : @UiNative.DeviceHub, design? : @TailwindTokens.DesignSystemSpec, profiler? : @Fabric.FrameProfiler, clock_us? : () -> Int64, setup_session? : (@UiHost.UiHostSession[Node]) -> Unit) -> MountedNativeRoot[Node, Model, Msg]
 
 pub fn[Node, Props, Model, Msg] mount_root_host_layout(HostOps[Node], @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, auto_flush? : Bool, device? : @UiNative.DeviceHub, design? : @TailwindTokens.DesignSystemSpec, profiler? : @Fabric.FrameProfiler, clock_us? : () -> Int64) -> MountedNativeRoot[Node, Model, Msg]
 
@@ -117,6 +117,7 @@ pub fn[Node, Model, Msg] MountedNativeRoot::relayout(Self[Node, Model, Msg]) -> 
 pub fn[Node, Model, Msg] MountedNativeRoot::reload_state_json(Self[Node, Model, Msg], @json.Json) -> Unit
 pub fn[Node, Model, Msg] MountedNativeRoot::runtime(Self[Node, Model, Msg]) -> @Ui.RuntimeContext
 pub fn[Node, Model, Msg] MountedNativeRoot::send(Self[Node, Model, Msg], Msg) -> Unit
+pub fn[Node, Model, Msg] MountedNativeRoot::session(Self[Node, Model, Msg]) -> @UiHost.UiHostSession[Node]
 pub fn[Node, Model, Msg] MountedNativeRoot::set_dark_mode(Self[Node, Model, Msg], Bool) -> Unit
 pub fn[Node, Model, Msg] MountedNativeRoot::set_design_system(Self[Node, Model, Msg], @TailwindTokens.DesignSystemSpec) -> Unit
 pub fn[Node, Model, Msg] MountedNativeRoot::set_reduce_motion(Self[Node, Model, Msg], Bool) -> Unit

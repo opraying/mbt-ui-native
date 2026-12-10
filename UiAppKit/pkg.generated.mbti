@@ -8,6 +8,7 @@ import {
   "opraying/reactive/Reactive",
   "opraying/taffy/Taffy",
   "opraying/ui-host/HostAppKit",
+  "opraying/ui-host/UiHost",
   "opraying/ui-host/UiHostCore",
   "opraying/ui-native/UiNative",
   "opraying/ui-native/UiNativeReconciler",
@@ -19,7 +20,7 @@ pub fn configure_window_chrome(@AppKit.NSWindow, @HostAppKit.WindowChromeOptions
 
 pub fn make_vibrant_window(title~ : String, width? : Double, height? : Double, min_width? : Double, min_height? : Double, chromeless? : Bool, fit_screen? : Bool, material? : @AppKit.NSVisualEffectMaterial, chrome? : @HostAppKit.WindowChromeOptions) -> @AppKit.NSWindow
 
-pub fn[Props, Model, Msg] mount_window(@AppKit.NSWindow, @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, device_hub? : @UiNative.DeviceHub, setup? : (AppKitSurface) -> Unit) -> (AppKitSurface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg])
+pub fn[Props, Model, Msg] mount_window(@AppKit.NSWindow, @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, device_hub? : @UiNative.DeviceHub, setup? : (AppKitSurface) -> Unit, setup_session? : (AppKitSurface, @UiHost.UiHostSession[Int32]) -> Unit) -> (AppKitSurface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg])
 
 pub fn set_app_appearance(@AppKit.NSApplication, Bool?) -> Unit
 
@@ -52,9 +53,11 @@ pub fn AppKitSurface::is_window_drag(Self, Int32) -> Bool
 pub fn AppKitSurface::last_announcement(Self) -> String
 pub fn AppKitSurface::last_shared(Self) -> String
 pub fn AppKitSurface::new(@AppKit.NSWindow) -> Self
+pub fn AppKitSurface::new_headless(width? : Double, height? : Double) -> Self
 pub fn AppKitSurface::node_by_testid(Self, String) -> Int32?
 pub fn AppKitSurface::press_key_testid(Self, String, String) -> Bool
 pub fn AppKitSurface::raw(Self) -> @HostAppKit.AppKitSurface
+pub fn AppKitSurface::register_canvas_view(Self, @UiHost.UiHostSession[Int32]) -> Unit
 pub fn AppKitSurface::register_view(Self, @AppKit.NSView) -> Int32
 pub fn AppKitSurface::root_nsview(Self) -> @AppKit.NSView
 pub fn AppKitSurface::scroll_testid(Self, String, Double, Double) -> Bool

@@ -3,6 +3,7 @@ import {
   "opraying/taffy/Taffy",
   "opraying/fabric/FabricStyle",
   "opraying/ui/Ui",
+  "opraying/ui-host/UiHost",
   "opraying/ui-host/HostTesting",
   "opraying/ui-native/UiNative",
   "opraying/ui-native/UiNativeReconciler",
@@ -14,6 +15,7 @@ import {
   "opraying/reactive/Reactive",
   "opraying/ui-kit/UiKitReactive",
   "opraying/ui-native/UiNativeSystem",
+  "opraying/ui-host/UiCanvas",
 } for "test"
 
 supported_targets = "native+js"

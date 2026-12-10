@@ -94,6 +94,14 @@ pub fn MockNativeHost::alloc_custom_node(
 }
 
 ///|
+pub fn MockNativeHost::register_canvas_view(
+  self : MockNativeHost,
+  session : @UiHost.UiHostSession[Int32],
+) -> Unit {
+  @HostTesting.register_canvas_view(self.inner, session)
+}
+
+///|
 /// Mount `comp` onto a fresh `MockNativeHost` and return `(host, root)`.
 pub fn[Props, Model, Msg] mount_root(
   comp : @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv],
@@ -105,6 +113,7 @@ pub fn[Props, Model, Msg] mount_root(
   viewport_h~ : Double = 820.0,
   scale~ : Double = 1.0,
   titlebar_safe_left~ : Double = 0.0,
+  setup_session? : (MockNativeHost, @UiHost.UiHostSession[Int32]) -> Unit,
 ) -> (MockNativeHost, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg]) {
   let host = MockNativeHost::new(
     echo_controlled~,
@@ -119,6 +128,7 @@ pub fn[Props, Model, Msg] mount_root(
     props,
     initial_url~,
     hydrated_state?,
+    setup_session?=setup_session.map(fn(cb) { fn(sess) { cb(host, sess) } }),
   )
   (host, root)
 }

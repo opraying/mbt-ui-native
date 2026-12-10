@@ -81,6 +81,14 @@ pub fn DomNativeSurface::close(self : DomNativeSurface) -> Unit {
 }
 
 ///|
+pub fn DomNativeSurface::register_canvas_view(
+  self : DomNativeSurface,
+  session : @UiHost.UiHostSession[Int32],
+) -> Unit {
+  @HostDom.register_canvas_view(self.raw, session)
+}
+
+///|
 pub fn[Props, Model, Msg] mount(
   doc : @Dom.Document,
   container : @Dom.Element,
@@ -90,6 +98,7 @@ pub fn[Props, Model, Msg] mount(
   hydrated_state? : @json.Json,
   device_hub? : @UiNative.DeviceHub,
   setup? : (DomNativeSurface) -> Unit,
+  setup_session? : (DomNativeSurface, @UiHost.UiHostSession[Int32]) -> Unit,
 ) -> (
   DomNativeSurface,
   @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg],
@@ -111,6 +120,7 @@ pub fn[Props, Model, Msg] mount(
     initial_url~,
     hydrated_state?,
     device?=device_hub,
+    setup_session?=setup_session.map(fn(cb) { fn(sess) { cb(surface, sess) } }),
   )
   (surface, mounted)
 }

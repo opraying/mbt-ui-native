@@ -5,6 +5,7 @@ import {
   "moonbitlang/core/json",
   "opraying/fabric/FabricStyle",
   "opraying/taffy/Taffy",
+  "opraying/ui-host/UiHost",
   "opraying/ui-host/UiHostCore",
   "opraying/ui-native/UiNative",
   "opraying/ui-native/UiNativeReconciler",
@@ -12,7 +13,7 @@ import {
 }
 
 // Values
-pub fn[Props, Model, Msg] mount_root(@Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, echo_controlled? : Bool, viewport_w? : Double, viewport_h? : Double, scale? : Double, titlebar_safe_left? : Double) -> (MockNativeHost, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg])
+pub fn[Props, Model, Msg] mount_root(@Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, echo_controlled? : Bool, viewport_w? : Double, viewport_h? : Double, scale? : Double, titlebar_safe_left? : Double, setup_session? : (MockNativeHost, @UiHost.UiHostSession[Int32]) -> Unit) -> (MockNativeHost, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg])
 
 // Errors
 
@@ -60,6 +61,7 @@ pub fn MockNativeHost::press_in(Self, Int32) -> Unit
 pub fn MockNativeHost::press_key(Self, Int32, String) -> Unit
 pub fn MockNativeHost::press_out(Self, Int32) -> Unit
 pub fn MockNativeHost::prop_of(Self, Int32, String) -> @UiNativeReconciler.NativeProp?
+pub fn MockNativeHost::register_canvas_view(Self, @UiHost.UiHostSession[Int32]) -> Unit
 pub fn MockNativeHost::reset_counters(Self) -> Unit
 pub fn MockNativeHost::root_id(Self) -> Int32
 pub fn MockNativeHost::scroll_content_size_of(Self, Int32) -> (Double, Double)?
