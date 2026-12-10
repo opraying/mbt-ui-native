@@ -179,6 +179,8 @@ test "UiKitHostRegistry kit:NavStack and kit:NavScreen manage screen stack, head
 
   let report1 = session.audit_layout_tree()
   assert_eq(report1.issue_count(), 0)
+  assert_eq(mock.visuals_of(s1).unwrap().view.hidden, true)
+  assert_eq(mock.visuals_of(s2).unwrap().view.hidden, false)
   let r2 = session.frame_of_id(l2).unwrap()
   assert_true(r2.w > 100.0 && r2.h > 0.0)
 
@@ -200,6 +202,7 @@ test "UiKitHostRegistry kit:NavStack and kit:NavScreen manage screen stack, head
   ignore(reg.remove_child(stack, s2))
   session.flush()
   assert_true(mock.node_by_testid("ns-back") is None)
+  assert_eq(mock.visuals_of(s1).unwrap().view.hidden, false)
   let report2 = session.audit_layout_tree()
   assert_eq(report2.issue_count(), 0)
 
