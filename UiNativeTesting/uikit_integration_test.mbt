@@ -187,8 +187,6 @@ test "UiKit components run interactively inside UiNativeReconciler with scoped D
     @UiNative.kit_design_system(AppleHig),
     dark=true,
   )
-  // Buttons include `transition-all duration-150`; settle the transition on MockNativeHost.
-  ignore(root.advance_frame_ms(200.0))
   let root_card_vis_after = host.visuals_of(root_card_id).unwrap()
   let preview_vis_dark = host.visuals_of(preview_card_id).unwrap()
   let btn_vis_after = host.visuals_of(preview_btn_id).unwrap()

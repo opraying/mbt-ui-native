@@ -35,7 +35,7 @@ description = "Native UI hosts for opraying/ui: semantic native UI DSL, LIS keye
 import {
   "opraying/ui@0.5.3",
   "opraying/ui-host@0.1.2",
-  "opraying/ui-kit@0.5.1",
+  "opraying/ui-kit@0.5.2",
   "opraying/reactive@0.1.4",
   "opraying/reconciler@0.1.4",
   "opraying/taffy@0.3.9",
