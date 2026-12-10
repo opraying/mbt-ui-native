@@ -1,0 +1,1155 @@
+///|
+/// Hosted `@UiKit` component event emitted for a guest-visible component node id.
+#derive(Eq, Debug)
+pub(all) struct KitHostEvent {
+  node : Int32
+  name : String
+  args : Array[@UiHostCore.HostPropValue]
+}
+
+///|
+/// Errors raised by `UiKitHostRegistry` operations.
+#derive(Eq, Debug)
+pub(all) enum KitHostError {
+  UnknownTag(String)
+  NotFound(String)
+  BadArgs(String)
+  UnsupportedAction(String)
+}
+
+///|
+priv struct KitInstance[Node] {
+  anchor_id : Int32
+  render_host_id : Int32
+  tag : String
+  props : Map[String, @UiHostCore.HostPropValue]
+  slot_hosts : Map[String, Int32]
+  child_slots : Map[Int32, String]
+  mut rev : Int32
+  mut mounted : @UiNativeReconciler.MountedNativeRoot[Node, Int32, Int32]?
+}
+
+///|
+/// Registry mounting stateful/styled `@UiKit` components (`kit:<Name>`) directly
+/// inside a shared `@UiHost.UiHostSession[Node]`.
+///
+/// Component anchors are real kernel `VStack` nodes so tree operations, layout
+/// audit, and DevTools treat them like native nodes while `@UiNativeReconciler`
+/// renders the component interior inside a dedicated child subtree.
+pub struct UiKitHostRegistry[Node] {
+  session : @UiHost.UiHostSession[Node]
+  priv instances : Map[Int32, KitInstance[Node]]
+  priv outbox : Array[KitHostEvent]
+}
+
+///|
+pub fn[Node] UiKitHostRegistry::new(
+  session : @UiHost.UiHostSession[Node],
+) -> UiKitHostRegistry[Node] {
+  { session, instances: Map([]), outbox: [] }
+}
+
+///|
+let supported_kit_tags : Array[String] = [
+  "kit:Button", "kit:Badge", "kit:Card", "kit:Switch", "kit:Checkbox", "kit:Input",
+  "kit:Textarea", "kit:Slider", "kit:Progress", "kit:RadioGroup", "kit:ToggleGroup",
+  "kit:Callout", "kit:Separator", "kit:Avatar", "kit:Kbd", "kit:Skeleton", "kit:Tabs",
+  "kit:Accordion", "kit:Dialog", "kit:Sheet", "kit:Popover", "kit:Tooltip", "kit:Menu",
+  "kit:Select", "kit:Toast", "kit:Breadcrumb", "kit:Pagination", "kit:EmptyState",
+  "kit:Combobox", "kit:CommandPalette", "kit:DataTable", "kit:TreeView",
+]
+
+///|
+/// Canonical `kit:<Name>` tags supported by `UiKitHostRegistry`.
+pub fn UiKitHostRegistry::supported_tags() -> Array[String] {
+  supported_kit_tags.copy()
+}
+
+///|
+fn is_supported_kit_tag(tag : String) -> Bool {
+  supported_kit_tags.contains(tag)
+}
+
+///|
+fn is_overlay_kit_tag(tag : String) -> Bool {
+  tag == "kit:Dialog" ||
+  tag == "kit:Sheet" ||
+  tag == "kit:Popover" ||
+  tag == "kit:Tooltip" ||
+  tag == "kit:Toast"
+}
+
+///|
+fn[Node] UiKitHostRegistry::emit(
+  self : UiKitHostRegistry[Node],
+  node : Int32,
+  name : String,
+  args : Array[@UiHostCore.HostPropValue],
+) -> Unit {
+  self.outbox.push({ node, name, args })
+}
+
+///|
+fn[Node] bump_instance(inst : KitInstance[Node]) -> Unit {
+  inst.rev += 1
+  match inst.mounted {
+    Some(m) => m.send(inst.rev)
+    None => ()
+  }
+}
+
+///|
+fn prop_str(
+  props : Map[String, @UiHostCore.HostPropValue],
+  key : String,
+  default~ : String = "",
+) -> String {
+  match props.get(key) {
+    Some(Str(s)) => s
+    Some(Num(n)) => n.to_string()
+    Some(Bool(b)) => b.to_string()
+    None => default
+  }
+}
+
+///|
+fn prop_str_opt(
+  props : Map[String, @UiHostCore.HostPropValue],
+  key : String,
+) -> String? {
+  match props.get(key) {
+    Some(Str(s)) if !s.is_empty() => Some(s)
+    _ => None
+  }
+}
+
+///|
+fn prop_bool(
+  props : Map[String, @UiHostCore.HostPropValue],
+  key : String,
+  default~ : Bool = false,
+) -> Bool {
+  match props.get(key) {
+    Some(Bool(b)) => b
+    Some(Num(n)) => n != 0.0
+    Some(Str(s)) => s == "true" || s == "1"
+    None => default
+  }
+}
+
+///|
+fn prop_num(
+  props : Map[String, @UiHostCore.HostPropValue],
+  key : String,
+  default~ : Double = 0.0,
+) -> Double {
+  match props.get(key) {
+    Some(Num(n)) => n
+    Some(Str(s)) => @UiHostCore.parse_double_wire(s[:]).unwrap_or(default)
+    _ => default
+  }
+}
+
+///|
+fn parse_json_safe(raw : String) -> Json? {
+  if raw.is_empty() {
+    return None
+  }
+  try Some(@json.parse(raw)) catch {
+    _ => None
+  }
+}
+
+///|
+fn prop_json_pairs(
+  props : Map[String, @UiHostCore.HostPropValue],
+  key : String,
+) -> Array[(String, String)] {
+  let out : Array[(String, String)] = []
+  guard prop_str_opt(props, key) is Some(raw) else { return out }
+  guard parse_json_safe(raw) is Some(Array(arr)) else { return out }
+  for item in arr {
+    match item {
+      String(s) => out.push((s, s))
+      Array([String(id), String(lbl), ..]) => out.push((id, lbl))
+      Object(obj) => {
+        let id = match obj.get("id") {
+          Some(String(s)) => s
+          _ =>
+            match obj.get("value") {
+              Some(String(s)) => s
+              _ => ""
+            }
+        }
+        let lbl = match obj.get("label") {
+          Some(String(s)) => s
+          _ =>
+            match obj.get("title") {
+              Some(String(s)) => s
+              _ => id
+            }
+        }
+        if !id.is_empty() || !lbl.is_empty() {
+          out.push((id, lbl))
+        }
+      }
+      _ => ()
+    }
+  }
+  out
+}
+
+///|
+fn prop_json_str_array(
+  props : Map[String, @UiHostCore.HostPropValue],
+  key : String,
+) -> Array[String] {
+  let out : Array[String] = []
+  guard prop_str_opt(props, key) is Some(raw) else { return out }
+  guard parse_json_safe(raw) is Some(Array(arr)) else { return out }
+  for item in arr {
+    match item {
+      String(s) => out.push(s)
+      _ => ()
+    }
+  }
+  out
+}
+
+///|
+fn prop_json_menu_items(
+  props : Map[String, @UiHostCore.HostPropValue],
+  key : String,
+) -> (Array[@UiKit.MenuItemSpec], Map[String, String]) {
+  let out : Array[@UiKit.MenuItemSpec] = []
+  let subtitles : Map[String, String] = Map([])
+  guard prop_str_opt(props, key) is Some(raw) else { return (out, subtitles) }
+  guard parse_json_safe(raw) is Some(Array(arr)) else { return (out, subtitles) }
+  for item in arr {
+    match item {
+      Object(obj) => {
+        let id = match obj.get("id") {
+          Some(String(s)) => s
+          _ => ""
+        }
+        let label = match obj.get("label") {
+          Some(String(s)) => s
+          _ =>
+            match obj.get("title") {
+              Some(String(s)) => s
+              _ => id
+            }
+        }
+        let disabled = match obj.get("disabled") {
+          Some(True) => true
+          _ => false
+        }
+        let shortcut = match obj.get("shortcut") {
+          Some(String(s)) => s
+          _ => ""
+        }
+        match obj.get("subtitle") {
+          Some(String(sub)) if !sub.is_empty() => subtitles.set(id, sub)
+          _ => ()
+        }
+        out.push(@UiKit.MenuItemSpec::new(id, label, disabled~, shortcut~))
+      }
+      String(s) => out.push(@UiKit.MenuItemSpec::new(s, s))
+      _ => ()
+    }
+  }
+  (out, subtitles)
+}
+
+///|
+fn prop_json_table(
+  props : Map[String, @UiHostCore.HostPropValue],
+) -> (Array[@UiKit.DataTableColumn], Array[@UiKit.DataTableRow]) {
+  let cols : Array[@UiKit.DataTableColumn] = []
+  let rows : Array[@UiKit.DataTableRow] = []
+  match prop_str_opt(props, "columns") {
+    Some(raw) =>
+      match parse_json_safe(raw) {
+        Some(Array(arr)) =>
+          for c in arr {
+            match c {
+              Object(obj) => {
+                let id = match obj.get("id") {
+                  Some(String(s)) => s
+                  _ => ""
+                }
+                let label = match obj.get("label") {
+                  Some(String(s)) => s
+                  _ => id
+                }
+                cols.push({ id, label, })
+              }
+              String(s) => cols.push({ id: s, label: s, })
+              _ => ()
+            }
+          }
+        _ => ()
+      }
+    None => ()
+  }
+  match prop_str_opt(props, "rows") {
+    Some(raw) =>
+      match parse_json_safe(raw) {
+        Some(Array(arr)) =>
+          for r in arr {
+            match r {
+              Object(obj) => {
+                let id = match obj.get("id") {
+                  Some(String(s)) => s
+                  _ => ""
+                }
+                let cells : Array[String] = []
+                match obj.get("cells") {
+                  Some(Array(cs)) =>
+                    for cell in cs {
+                      match cell {
+                        String(s) => cells.push(s)
+                        Number(n, ..) => cells.push(n.to_string())
+                        True => cells.push("true")
+                        False => cells.push("false")
+                        _ => ()
+                      }
+                    }
+                  _ => ()
+                }
+                rows.push({ id, cells, })
+              }
+              _ => ()
+            }
+          }
+        _ => ()
+      }
+    None => ()
+  }
+  (cols, rows)
+}
+
+///|
+fn prop_json_tree_rows(
+  props : Map[String, @UiHostCore.HostPropValue],
+) -> Array[@UiKit.TreeViewRow] {
+  let out : Array[@UiKit.TreeViewRow] = []
+  guard prop_str_opt(props, "rows") is Some(raw) else { return out }
+  guard parse_json_safe(raw) is Some(Array(arr)) else { return out }
+  for r in arr {
+    match r {
+      Object(obj) => {
+        let id = match obj.get("id") {
+          Some(String(s)) => s
+          _ => ""
+        }
+        let label = match obj.get("label") {
+          Some(String(s)) => s
+          _ => id
+        }
+        let depth = match obj.get("depth") {
+          Some(Number(n, ..)) => n.to_int()
+          _ => 0
+        }
+        let has_children = match obj.get("has_children") {
+          Some(True) => true
+          _ => false
+        }
+        let expanded = match obj.get("expanded") {
+          Some(True) => true
+          _ => false
+        }
+        out.push({ id, label, depth, has_children, expanded, })
+      }
+      _ => ()
+    }
+  }
+  out
+}
+
+///|
+fn[Node] render_kit_instance(
+  reg : UiKitHostRegistry[Node],
+  inst : KitInstance[Node],
+) -> @Ui.ViewNode[Int32, @Ui.NoEnv] {
+  let props = inst.props
+  let id = inst.anchor_id
+  let ds : @TailwindTokens.DesignSystemSpec = match prop_str_opt(props, "design") {
+    Some(name) => @UiKitRecipes.kit_design_system_by_name(name)
+    None => @UiKitRecipes.active_design_system()
+  }
+  let extra_class = prop_str(props, "class")
+  let testid = prop_str_opt(props, "testid")
+  match inst.tag {
+    "kit:Button" =>
+      @UiKit.button(
+        prop_str(props, "label", default=prop_str(props, "text", default="Button")),
+        design=ds,
+        variant=prop_str(props, "variant", default="primary"),
+        size=prop_str(props, "size", default="md"),
+        disabled=prop_bool(props, "disabled"),
+        on_press_cb=fn() { reg.emit(id, "press", []) },
+        trailing=prop_str(props, "trailing"),
+        extra_class~,
+        testid?,
+      )
+    "kit:Badge" =>
+      @UiKit.badge(
+        prop_str(props, "label", default=prop_str(props, "text", default="Badge")),
+        design=ds,
+        tone=prop_str(props, "tone", default="neutral"),
+        dot=prop_bool(props, "dot"),
+        extra_class~,
+        testid?,
+      )
+    "kit:Card" =>
+      @UiKit.card(
+        [],
+        design=ds,
+        title?=prop_str_opt(props, "title"),
+        detail?=prop_str_opt(props, "detail"),
+        extra_class~,
+        testid?,
+      )
+    "kit:Switch" =>
+      @UiKit.switch_toggle(
+        checked=prop_bool(props, "checked"),
+        design=ds,
+        disabled=prop_bool(props, "disabled"),
+        label=prop_str(props, "label"),
+        on_toggle_cb=fn() {
+          let next = !prop_bool(props, "checked")
+          props.set("checked", Bool(next))
+          reg.emit(id, "change", [Bool(next)])
+          bump_instance(inst)
+        },
+        extra_class~,
+        testid?,
+      )
+    "kit:Checkbox" =>
+      @UiKit.checkbox(
+        checked=prop_bool(props, "checked"),
+        label=prop_str(props, "label", default="Option"),
+        design=ds,
+        disabled=prop_bool(props, "disabled"),
+        on_toggle_cb=fn() {
+          let next = !prop_bool(props, "checked")
+          props.set("checked", Bool(next))
+          reg.emit(id, "change", [Bool(next)])
+          bump_instance(inst)
+        },
+        extra_class~,
+        testid?,
+      )
+    "kit:Input" =>
+      @UiKit.input(
+        value=prop_str(props, "value"),
+        placeholder=prop_str(props, "placeholder"),
+        input_type=prop_str(props, "input_type", default="text"),
+        design=ds,
+        disabled=prop_bool(props, "disabled"),
+        invalid=prop_bool(props, "invalid"),
+        on_input=fn(val) {
+          props.set("value", Str(val))
+          reg.emit(id, "input", [Str(val)])
+          inst.rev
+        },
+        extra_class~,
+        testid?,
+      )
+    "kit:Textarea" =>
+      @UiKit.textarea(
+        value=prop_str(props, "value"),
+        placeholder=prop_str(props, "placeholder"),
+        design=ds,
+        disabled=prop_bool(props, "disabled"),
+        on_input=fn(val) {
+          props.set("value", Str(val))
+          reg.emit(id, "input", [Str(val)])
+          inst.rev
+        },
+        extra_class~,
+        testid?,
+      )
+    "kit:Slider" =>
+      @UiKit.slider(
+        value=prop_num(props, "value", default=prop_num(props, "num_value")),
+        min=prop_num(props, "min"),
+        max=prop_num(props, "max", default=100.0),
+        design=ds,
+        disabled=prop_bool(props, "disabled"),
+        label=prop_str(props, "label"),
+        on_change=fn(val) {
+          props.set("value", Num(val))
+          reg.emit(id, "change", [Num(val)])
+          inst.rev
+        },
+        extra_class~,
+        testid?,
+      )
+    "kit:Progress" =>
+      @UiKit.progress(
+        value=prop_num(props, "value"),
+        indeterminate=prop_bool(props, "indeterminate"),
+        label=prop_str(props, "label"),
+        design=ds,
+        extra_class~,
+        testid?,
+      )
+    "kit:RadioGroup" => {
+      let opts = prop_json_pairs(props, "options")
+      @UiKit.radio_group(
+        opts[:],
+        value=prop_str(props, "value"),
+        design=ds,
+        disabled=prop_bool(props, "disabled"),
+        on_change_cb=fn(val) {
+          props.set("value", Str(val))
+          reg.emit(id, "change", [Str(val)])
+          bump_instance(inst)
+        },
+        extra_class~,
+        testid?,
+      )
+    }
+    "kit:ToggleGroup" => {
+      let opts = prop_json_pairs(props, "options")
+      let selected_ids = prop_json_str_array(props, "selected_ids")
+      @UiKit.toggle_group(
+        opts[:],
+        active=prop_str(props, "active", default=prop_str(props, "value")),
+        selected_ids=selected_ids[:],
+        design=ds,
+        disabled=prop_bool(props, "disabled"),
+        fill=prop_bool(props, "fill"),
+        on_toggle_cb=fn(val) {
+          props.set("active", Str(val))
+          reg.emit(id, "toggle", [Str(val)])
+          bump_instance(inst)
+        },
+        extra_class~,
+        testid?,
+      )
+    }
+    "kit:Callout" =>
+      @UiKit.callout(
+        [],
+        title=prop_str(props, "title"),
+        tone=prop_str(props, "tone", default="neutral"),
+        design=ds,
+        extra_class~,
+        testid?,
+      )
+    "kit:Separator" =>
+      @UiKit.separator(
+        vertical=prop_bool(props, "vertical"),
+        design=ds,
+        extra_class~,
+        testid?,
+      )
+    "kit:Avatar" =>
+      @UiKit.avatar(
+        prop_str(props, "initials", default=prop_str(props, "label", default="?")),
+        size=prop_str(props, "size", default="md"),
+        tone=prop_str(props, "tone", default="accent"),
+        design=ds,
+        extra_class~,
+        testid?,
+      )
+    "kit:Kbd" =>
+      @UiKit.kbd(prop_str(props, "text", default=prop_str(props, "label", default="⌘K")), design=ds, extra_class~, testid?)
+    "kit:Skeleton" =>
+      @UiKit.skeleton(
+        variant=prop_str(props, "variant", default="block"),
+        design=ds,
+        extra_class~,
+        testid?,
+      )
+    "kit:Tabs" => {
+      let items = prop_json_pairs(props, "items")
+      let active = prop_str(
+        props,
+        "active",
+        default=if items.is_empty() { "" } else { items[0].0 },
+      )
+      @UiKit.tabs(
+        items[:],
+        active~,
+        design=ds,
+        on_select_cb=fn(tab_id) {
+          props.set("active", Str(tab_id))
+          reg.emit(id, "select", [Str(tab_id)])
+          bump_instance(inst)
+        },
+        extra_class~,
+        testid?,
+      )
+    }
+    "kit:Accordion" => {
+      let raw_items = prop_json_pairs(props, "items")
+      let active = prop_str(props, "active")
+      let items : Array[@UiKit.AccordionItem[Int32, @Ui.NoEnv]] = []
+      for pair in raw_items {
+        let is_open = pair.0 == active
+        items.push({
+          id: pair.0,
+          title: pair.1,
+          open: is_open,
+          body: @Ui.ViewNode::empty(),
+        })
+      }
+      @UiKit.accordion(
+        items[:],
+        design=ds,
+        on_toggle_cb=fn(item_id) {
+          let next = if prop_str(props, "active") == item_id { "" } else { item_id }
+          props.set("active", Str(next))
+          reg.emit(id, "toggle", [Str(item_id)])
+          bump_instance(inst)
+        },
+        extra_class~,
+        testid?,
+      )
+    }
+    "kit:Dialog" =>
+      @UiKit.dialog(
+        [],
+        open=prop_bool(props, "open"),
+        title=prop_str(props, "title"),
+        design=ds,
+        close_on_backdrop=prop_bool(props, "close_on_backdrop", default=true),
+        on_dismiss_cb=fn() {
+          props.set("open", Bool(false))
+          reg.emit(id, "dismiss", [])
+          bump_instance(inst)
+        },
+        extra_class~,
+        testid?,
+      )
+    "kit:Sheet" =>
+      @UiKit.sheet(
+        [],
+        open=prop_bool(props, "open"),
+        side=prop_str(props, "side", default="right"),
+        design=ds,
+        close_on_backdrop=prop_bool(props, "close_on_backdrop", default=true),
+        on_dismiss_cb=fn() {
+          props.set("open", Bool(false))
+          reg.emit(id, "dismiss", [])
+          bump_instance(inst)
+        },
+        extra_class~,
+        testid?,
+      )
+    "kit:Popover" =>
+      @UiKit.popover(
+        [],
+        open=prop_bool(props, "open"),
+        design=ds,
+        extra_class~,
+        testid?,
+      )
+    "kit:Tooltip" =>
+      @UiKit.tooltip(
+        prop_str(props, "text", default=prop_str(props, "label")),
+        open=prop_bool(props, "open", default=true),
+        design=ds,
+        extra_class~,
+        testid?,
+      )
+    "kit:Menu" => {
+      let (items, subtitles) = prop_json_menu_items(props, "items")
+      @UiKit.menu(
+        items[:],
+        open=prop_bool(props, "open", default=true),
+        highlighted=prop_str(props, "highlighted"),
+        subtitles~,
+        design=ds,
+        on_select_cb=fn(item_id) { reg.emit(id, "select", [Str(item_id)]) },
+        extra_class~,
+        testid?,
+      )
+    }
+    "kit:Select" => {
+      let opts = prop_json_pairs(props, "options")
+      @UiKit.select(
+        opts[:],
+        value=prop_str(props, "value"),
+        placeholder=prop_str(props, "placeholder", default="Select…"),
+        open=prop_bool(props, "open"),
+        highlighted=prop_str(props, "highlighted"),
+        design=ds,
+        disabled=prop_bool(props, "disabled"),
+        on_toggle_cb=fn() {
+          let next = !prop_bool(props, "open")
+          props.set("open", Bool(next))
+          reg.emit(id, "open_change", [Bool(next)])
+          bump_instance(inst)
+        },
+        on_select_cb=fn(val) {
+          props.set("value", Str(val))
+          props.set("open", Bool(false))
+          reg.emit(id, "select", [Str(val)])
+          bump_instance(inst)
+        },
+        extra_class~,
+        testid?,
+      )
+    }
+    "kit:Toast" =>
+      if !prop_bool(props, "open", default=true) {
+        @Ui.ViewNode::empty()
+      } else {
+        @UiKit.toast(
+          title=prop_str(props, "title", default="Notification"),
+          body=prop_str(props, "body"),
+          design=ds,
+          on_dismiss_cb=fn() {
+            props.set("open", Bool(false))
+            reg.emit(id, "dismiss", [])
+            bump_instance(inst)
+          },
+          extra_class~,
+          testid?,
+        )
+      }
+    "kit:Breadcrumb" => {
+      let items = prop_json_pairs(props, "items")
+      @UiKit.breadcrumb(
+        items[:],
+        design=ds,
+        on_navigate_cb=fn(item_id) { reg.emit(id, "navigate", [Str(item_id)]) },
+        separator_text=prop_str(props, "separator", default="/"),
+        extra_class~,
+        testid?,
+      )
+    }
+    "kit:Pagination" =>
+      @UiKit.pagination(
+        page=prop_num(props, "page", default=1.0).to_int(),
+        total_pages=prop_num(props, "total_pages", default=1.0).to_int(),
+        disabled=prop_bool(props, "disabled"),
+        prev_label=prop_str(props, "prev_label", default="Prev"),
+        next_label=prop_str(props, "next_label", default="Next"),
+        design=ds,
+        on_page_cb=fn(p) {
+          props.set("page", Num(p.to_double()))
+          reg.emit(id, "change", [Num(p.to_double())])
+          bump_instance(inst)
+        },
+        extra_class~,
+        testid?,
+      )
+    "kit:EmptyState" =>
+      @UiKit.empty_state(
+        title=prop_str(props, "title", default="Empty"),
+        detail=prop_str(props, "detail"),
+        design=ds,
+        extra_class~,
+        testid?,
+      )
+    "kit:Combobox" => {
+      let opts = prop_json_pairs(props, "options")
+      let query = prop_str(props, "query")
+      let q = query.trim().to_owned().to_lower()
+      let filtered : Array[(String, String)] = []
+      for opt in opts {
+        if q.is_empty() || opt.1.to_lower().contains(q) {
+          filtered.push(opt)
+        }
+      }
+      let rows : Array[@Ui.ViewNode[Int32, @Ui.NoEnv]] = [
+        @UiKit.input(
+          value=query,
+          placeholder=prop_str(props, "placeholder", default="Search…"),
+          input_type="search",
+          design=ds,
+          on_input=fn(next_q) {
+            props.set("query", Str(next_q))
+            reg.emit(id, "query", [Str(next_q)])
+            inst.rev
+          },
+          extra_class~,
+          testid?,
+        ),
+      ]
+      if prop_bool(props, "open") {
+        rows.push(
+          @UiKit.select_panel(
+            filtered[:],
+            value=prop_str(props, "selected", default=prop_str(props, "value")),
+            panel_part_key="combobox.panel",
+            design=ds,
+            on_select_cb=fn(val) {
+              props.set("selected", Str(val))
+              props.set("open", Bool(false))
+              reg.emit(id, "select", [Str(val)])
+              bump_instance(inst)
+            },
+          ),
+        )
+      }
+      @Ui.ViewBuilder::make("ui:vstack")
+      .attr("class", "flex-col gap-1")
+      .prop_str("class", "flex-col gap-1")
+      .prop_str("chrome", "styled")
+      .children(rows)
+    }
+    "kit:CommandPalette" =>
+      if !prop_bool(props, "open") {
+        @Ui.ViewNode::empty()
+      } else {
+        let (items, subtitles) = prop_json_menu_items(props, "commands")
+        let query = prop_str(props, "query")
+        let q = query.trim().to_owned().to_lower()
+        let filtered : Array[@UiKit.MenuItemSpec] = []
+        for cmd in items {
+          if q.is_empty() || cmd.label.to_lower().contains(q) {
+            filtered.push(cmd)
+          }
+        }
+        let panel_cls = @UiKit.part_class(ds, "command.panel", extra=extra_class)
+        let list_cls = @UiKit.part_class(ds, "command.list")
+        let content = @Ui.ViewBuilder::make("ui:vstack")
+          .prop_str("chrome", "styled")
+          .prop_str("class", panel_cls)
+          .children([
+            @UiKit.input(
+              value=query,
+              placeholder=prop_str(props, "placeholder", default="Type a command…"),
+              input_type="search",
+              design=ds,
+              on_input=fn(next_q) {
+                props.set("query", Str(next_q))
+                reg.emit(id, "query", [Str(next_q)])
+                inst.rev
+              },
+            ),
+            @Ui.ViewBuilder::make("ui:vstack")
+            .prop_str("chrome", "styled")
+            .prop_str("class", list_cls)
+            .children([
+              @UiKit.menu(
+                filtered[:],
+                open=true,
+                highlighted=prop_str(props, "highlighted"),
+                subtitles~,
+                design=ds,
+                on_select_cb=fn(cmd_id) {
+                  props.set("open", Bool(false))
+                  reg.emit(id, "select", [Str(cmd_id)])
+                  bump_instance(inst)
+                },
+              ),
+            ]),
+          ])
+        @UiKit.dialog(
+          [content],
+          open=true,
+          design=ds,
+          on_dismiss_cb=fn() {
+            props.set("open", Bool(false))
+            reg.emit(id, "dismiss", [])
+            bump_instance(inst)
+          },
+          testid?,
+        )
+      }
+    "kit:DataTable" => {
+      let (cols, rows) = prop_json_table(props)
+      @UiKit.data_table(
+        cols[:],
+        rows[:],
+        selected_id=prop_str(props, "selected_id"),
+        sort_column=prop_str(props, "sort_column"),
+        sort_dir=prop_str(props, "sort_dir"),
+        design=ds,
+        on_sort_cb=fn(col_id) { reg.emit(id, "sort", [Str(col_id)]) },
+        on_select_row_cb=fn(row_id) {
+          props.set("selected_id", Str(row_id))
+          reg.emit(id, "select", [Str(row_id)])
+          bump_instance(inst)
+        },
+        extra_class~,
+        testid?,
+      )
+    }
+    "kit:TreeView" => {
+      let rows = prop_json_tree_rows(props)
+      @UiKit.tree_view(
+        rows[:],
+        selected_id=prop_str(props, "selected_id"),
+        design=ds,
+        on_toggle_cb=fn(row_id) { reg.emit(id, "toggle", [Str(row_id)]) },
+        on_select_cb=fn(row_id) {
+          props.set("selected_id", Str(row_id))
+          reg.emit(id, "select", [Str(row_id)])
+          bump_instance(inst)
+        },
+        extra_class~,
+        testid?,
+      )
+    }
+    _ => @Ui.ViewNode::empty()
+  }
+}
+
+///|
+fn[Node] sync_slot_visibility(
+  session : @UiHost.UiHostSession[Node],
+  inst : KitInstance[Node],
+) -> Unit {
+  if !is_overlay_kit_tag(inst.tag) {
+    return
+  }
+  let def_open = inst.tag == "kit:Tooltip" || inst.tag == "kit:Toast"
+  let vis_cls = if prop_bool(inst.props, "open", default=def_open) {
+    "flex-col"
+  } else {
+    "hidden"
+  }
+  for _, sh_id in inst.slot_hosts {
+    session.set_class(sh_id, vis_cls)
+  }
+}
+
+///|
+/// Create a hosted `@UiKit` component instance for `tag` (`"kit:<Name>"`)
+/// returning its kernel anchor `VStack` node id.
+pub fn[Node] UiKitHostRegistry::create(
+  self : UiKitHostRegistry[Node],
+  tag : String,
+) -> Result[Int32, KitHostError] {
+  if !is_supported_kit_tag(tag) {
+    return Err(UnknownTag("unknown kit component: \{tag}"))
+  }
+  let anchor_live = self.session.create_host_node(@UiHostCore.NativeKind::VStack)
+  let render_live = self.session.create_host_node(@UiHostCore.NativeKind::VStack)
+  self.session.insert_before_nodes(anchor_live, render_live, None)
+  let inst : KitInstance[Node] = {
+    anchor_id: anchor_live.id,
+    render_host_id: render_live.id,
+    tag,
+    props: Map([]),
+    slot_hosts: Map([]),
+    child_slots: Map([]),
+    rev: 0,
+    mounted: None,
+  }
+  let comp : @Ui.UiComp[Unit, Int32, Int32, @Ui.NoEnv] = @Ui.UiComp::make(
+    tag,
+    init=fn(ctx) { ctx.set(0) },
+    update=fn(ctx, next) { ctx.set(next) },
+    view=fn(_ctx, _rev) { render_kit_instance(self, inst) },
+  )
+  let mounted = @UiNativeReconciler.mount_into_session(
+    self.session,
+    render_live,
+    comp,
+    (),
+    owns_session=false,
+  )
+  inst.mounted = Some(mounted)
+  self.instances.set(anchor_live.id, inst)
+  Ok(anchor_live.id)
+}
+
+///|
+pub fn[Node] UiKitHostRegistry::is_component(
+  self : UiKitHostRegistry[Node],
+  id : Int32,
+) -> Bool {
+  self.instances.get(id) is Some(_)
+}
+
+///|
+pub fn[Node] UiKitHostRegistry::set_prop(
+  self : UiKitHostRegistry[Node],
+  id : Int32,
+  key : String,
+  value : @UiHostCore.HostPropValue,
+) -> Result[Unit, KitHostError] {
+  guard self.instances.get(id) is Some(inst) else {
+    return Err(NotFound("component \{id} not found"))
+  }
+  inst.props.set(key, value)
+  sync_slot_visibility(self.session, inst)
+  bump_instance(inst)
+  Ok(())
+}
+
+///|
+pub fn[Node] UiKitHostRegistry::unset_prop(
+  self : UiKitHostRegistry[Node],
+  id : Int32,
+  key : String,
+) -> Result[Unit, KitHostError] {
+  guard self.instances.get(id) is Some(inst) else {
+    return Err(NotFound("component \{id} not found"))
+  }
+  inst.props.remove(key)
+  sync_slot_visibility(self.session, inst)
+  bump_instance(inst)
+  Ok(())
+}
+
+///|
+/// Insert a guest-created child node into the named `slot` (`None` = `"default"`)
+/// of component `comp_id`, preserved across component prop re-renders.
+pub fn[Node] UiKitHostRegistry::insert_child(
+  self : UiKitHostRegistry[Node],
+  comp_id : Int32,
+  child_id : Int32,
+  slot : String?,
+  before_id : Int32?,
+) -> Result[Unit, KitHostError] {
+  guard self.instances.get(comp_id) is Some(inst) else {
+    return Err(NotFound("component \{comp_id} not found"))
+  }
+  if self.session.get_node(child_id) is None {
+    return Err(NotFound("child \{child_id} not found"))
+  }
+  let slot_name = match slot {
+    Some(s) if !s.is_empty() => s
+    _ => "default"
+  }
+  let slot_host_id = match inst.slot_hosts.get(slot_name) {
+    Some(existing) => existing
+    None => {
+      let sh_id = self.session.create_node(@UiHostCore.NativeKind::VStack)
+      self.session.set_prop(sh_id, @UiHostCore.HostProp::TestId("\{inst.tag}:\{slot_name}"))
+      self.session.insert_before(inst.anchor_id, sh_id)
+      inst.slot_hosts.set(slot_name, sh_id)
+      sync_slot_visibility(self.session, inst)
+      sh_id
+    }
+  }
+  inst.child_slots.set(child_id, slot_name)
+  match before_id {
+    Some(b) => {
+      if self.session.get_node(b) is None {
+        return Err(NotFound("before node \{b} not found"))
+      }
+      self.session.insert_before(slot_host_id, child_id, before_id=b)
+    }
+    None => self.session.insert_before(slot_host_id, child_id)
+  }
+  Ok(())
+}
+
+///|
+pub fn[Node] UiKitHostRegistry::remove_child(
+  self : UiKitHostRegistry[Node],
+  comp_id : Int32,
+  child_id : Int32,
+) -> Result[Unit, KitHostError] {
+  guard self.instances.get(comp_id) is Some(inst) else {
+    return Err(NotFound("component \{comp_id} not found"))
+  }
+  if self.session.get_node(child_id) is None {
+    return Err(NotFound("child \{child_id} not found"))
+  }
+  inst.child_slots.remove(child_id)
+  self.session.detach_node(child_id)
+  Ok(())
+}
+
+///|
+/// Execute a component method or metadata query (`"component_specs"`, `"open"`,
+/// `"close"`, `"toggle"`, `"select"`, `"set_value"`).
+pub fn[Node] UiKitHostRegistry::command(
+  self : UiKitHostRegistry[Node],
+  id : Int32,
+  name : String,
+  arg : String,
+) -> Result[String, KitHostError] {
+  if name == "component_specs" {
+    return Ok(@UiKitSpec.component_catalog_json().stringify())
+  }
+  guard self.instances.get(id) is Some(inst) else {
+    return Err(NotFound("component \{id} not found"))
+  }
+  match name {
+    "open" => {
+      inst.props.set("open", Bool(true))
+      sync_slot_visibility(self.session, inst)
+      bump_instance(inst)
+      Ok("")
+    }
+    "close" => {
+      inst.props.set("open", Bool(false))
+      sync_slot_visibility(self.session, inst)
+      bump_instance(inst)
+      Ok("")
+    }
+    "toggle" => {
+      if inst.tag == "kit:Switch" || inst.tag == "kit:Checkbox" {
+        let next = !prop_bool(inst.props, "checked")
+        inst.props.set("checked", Bool(next))
+        bump_instance(inst)
+        Ok(next.to_string())
+      } else {
+        let next = !prop_bool(inst.props, "open")
+        inst.props.set("open", Bool(next))
+        sync_slot_visibility(self.session, inst)
+        bump_instance(inst)
+        Ok(next.to_string())
+      }
+    }
+    "select" => {
+      if inst.tag == "kit:Tabs" {
+        inst.props.set("active", Str(arg))
+      } else {
+        inst.props.set("value", Str(arg))
+        inst.props.set("selected", Str(arg))
+        inst.props.set("selected_id", Str(arg))
+        inst.props.set("open", Bool(false))
+      }
+      bump_instance(inst)
+      Ok(arg)
+    }
+    "set_value" => {
+      inst.props.set("value", Str(arg))
+      bump_instance(inst)
+      Ok(arg)
+    }
+    _ => Err(UnsupportedAction("unsupported component command \{name} on \{inst.tag}"))
+  }
+}
+
+///|
+pub fn[Node] UiKitHostRegistry::destroy(
+  self : UiKitHostRegistry[Node],
+  id : Int32,
+) -> Unit {
+  guard self.instances.get(id) is Some(inst) else { return }
+  self.instances.remove(id)
+  match inst.mounted {
+    Some(m) => {
+      m.dispose()
+      inst.mounted = None
+    }
+    None => ()
+  }
+  let _ = inst.render_host_id
+  self.session.destroy_node(inst.anchor_id)
+}
+
+///|
+pub fn[Node] UiKitHostRegistry::drain_events(
+  self : UiKitHostRegistry[Node],
+) -> Array[KitHostEvent] {
+  let out = self.outbox.copy()
+  self.outbox.clear()
+  out
+}
+
+///|
+pub fn[Node] UiKitHostRegistry::dispose(self : UiKitHostRegistry[Node]) -> Unit {
+  let ids : Array[Int32] = []
+  self.instances.each(fn(id, _inst) { ids.push(id) })
+  for id in ids {
+    self.destroy(id)
+  }
+  self.outbox.clear()
+}

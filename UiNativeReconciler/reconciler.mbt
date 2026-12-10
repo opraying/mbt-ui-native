@@ -572,40 +572,30 @@ pub fn[Node, Props, Model, Msg] mount_root_host_layout(
 }
 
 ///|
-/// Mount a requirement-free `@Ui.UiComp` directly onto `@UiHostCore.HostOps[Node]`.
-pub fn[Node, Props, Model, Msg] mount_root_host(
-  host : @UiHostCore.HostOps[Node],
+/// Mount a requirement-free `@Ui.UiComp` into an existing `@UiHost.UiHostSession[Node]`
+/// under `anchor`. When `owns_session` is `false` (shared session hosting e.g.
+/// `UiKitHostRegistry` or `HostGuestUi`), session-wide hooks, default-graph schedule
+/// hooks, and `session.dispose()` remain under the caller's ownership.
+pub fn[Node, Props, Model, Msg] mount_into_session(
+  session : @UiHost.UiHostSession[Node],
+  anchor : @UiHost.HostNode[Node],
   comp : @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv],
   props : Props,
-  use_engine_layout~ : Bool = host.engine_layout,
+  schedule_flush? : ((() -> Unit) -> Unit)?,
   initial_url~ : String = "/",
   hydrated_state? : Json,
   graph? : @Reactive.Graph,
-  auto_flush? : Bool,
-  device? : @UiNative.DeviceHub,
-  design? : @TailwindTokens.DesignSystemSpec,
-  profiler? : @Fabric.FrameProfiler,
-  clock_us? : () -> Int64,
+  auto_flush~ : Bool = true,
+  owns_session~ : Bool = false,
 ) -> MountedNativeRoot[Node, Model, Msg] {
-  let effective_design : @TailwindTokens.DesignSystemSpec = match design {
-    Some(d) => d
-    None =>
-      match device {
-        Some(hub) => hub.design_system()
-        None => @TailwindTokens.default_design_system()
-      }
-  }
-  let session = @UiHost.UiHostSession::new(
-    host,
-    use_engine_layout~,
-    device?=device.map(fn(d) { d.raw() }),
-    design=effective_design,
-    profiler?,
-    clock_us?,
-  )
-  let root_live = session.root_node()
+  let root_live = anchor
   let dyn_graph = graph.unwrap_or(@Reactive.Graph::default_graph())
-  let effective_auto_flush = auto_flush.unwrap_or(true)
+  let effective_auto_flush = auto_flush
+  let effective_schedule_flush : ((() -> Unit) -> Unit)? = match
+    schedule_flush {
+    Some(s) => s
+    None => None
+  }
   let disposed : Ref[Bool] = Ref(false)
   let dirty : Ref[Bool] = Ref(false)
   let scheduled : Ref[Bool] = Ref(false)
@@ -628,27 +618,29 @@ pub fn[Node, Props, Model, Msg] mount_root_host(
       (flush_ref.val)()
     }
   }
-  session.set_runtime_hooks(
-    on_before_input=fn() { in_send_depth.val += 1 },
-    on_after_input=fn() {
-      if in_send_depth.val > 0 {
-        in_send_depth.val -= 1
-      }
-      if in_send_depth.val == 0 {
-        flush_if_dirty()
-      }
-    },
-    on_async_style_dirty=Some(fn() {
-      if disposed.val {
-        return
-      }
-      if in_send_depth.val > 0 {
-        dirty.val = true
-      } else {
-        session.restyle_and_commit()
-      }
-    }),
-  )
+  if owns_session {
+    session.set_runtime_hooks(
+      on_before_input=fn() { in_send_depth.val += 1 },
+      on_after_input=fn() {
+        if in_send_depth.val > 0 {
+          in_send_depth.val -= 1
+        }
+        if in_send_depth.val == 0 {
+          flush_if_dirty()
+        }
+      },
+      on_async_style_dirty=Some(fn() {
+        if disposed.val {
+          return
+        }
+        if in_send_depth.val > 0 {
+          dirty.val = true
+        } else {
+          session.restyle_and_commit()
+        }
+      }),
+    )
+  }
   fn dispatch_host_event(
     live : @UiHost.HostNode[Node],
     ev : @UiHostCore.HostEvent,
@@ -790,11 +782,7 @@ pub fn[Node, Props, Model, Msg] mount_root_host(
       }
       let live = session.create_host_node(nkind)
       match nkind {
-        Scroll => sync_node_listener(live, live.has_events)
-        Custom(name) =>
-          if host.custom_views.get(name) is Some(_) {
-            sync_node_listener(live, live.has_events)
-          }
+        Scroll | Custom(_) => sync_node_listener(live, live.has_events)
         _ => ()
       }
       live
@@ -947,7 +935,7 @@ pub fn[Node, Props, Model, Msg] mount_root_host(
         needs_reflush.val = true
         return
       }
-      match host.schedule_flush {
+      match effective_schedule_flush {
         Some(sched) =>
           if !scheduled.val {
             scheduled.val = true
@@ -959,7 +947,7 @@ pub fn[Node, Props, Model, Msg] mount_root_host(
   }
   let initial_rt = @Ui.RuntimeContext::new(initial_url~, hydrated_state?)
   wire_runtime(initial_rt)
-  if !effective_auto_flush {
+  if owns_session && !effective_auto_flush {
     dyn_graph.set_schedule_hook(
       Some(fn() {
         if disposed.val {
@@ -970,7 +958,7 @@ pub fn[Node, Props, Model, Msg] mount_root_host(
           needs_reflush.val = true
           return
         }
-        match host.schedule_flush {
+        match effective_schedule_flush {
           Some(sched) =>
             if !scheduled.val {
               scheduled.val = true
@@ -999,7 +987,7 @@ pub fn[Node, Props, Model, Msg] mount_root_host(
         in_send_depth.val -= 1
       }
       if in_send_depth.val == 0 && dirty.val && !disposed.val {
-        match host.schedule_flush {
+        match effective_schedule_flush {
           Some(sched) =>
             if !scheduled.val {
               scheduled.val = true
@@ -1031,7 +1019,7 @@ pub fn[Node, Props, Model, Msg] mount_root_host(
         return
       }
       disposed.val = true
-      if !effective_auto_flush {
+      if owns_session && !effective_auto_flush {
         dyn_graph.set_schedule_hook(None)
       }
       match live_tree_ref.val {
@@ -1041,8 +1029,56 @@ pub fn[Node, Props, Model, Msg] mount_root_host(
         }
         None => ()
       }
-      session.dispose()
+      if owns_session {
+        session.dispose()
+      }
       tree_box.val.dispose()
     },
   }
+}
+
+///|
+/// Mount a requirement-free `@Ui.UiComp` directly onto `@UiHostCore.HostOps[Node]`.
+pub fn[Node, Props, Model, Msg] mount_root_host(
+  host : @UiHostCore.HostOps[Node],
+  comp : @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv],
+  props : Props,
+  use_engine_layout~ : Bool = host.engine_layout,
+  initial_url~ : String = "/",
+  hydrated_state? : Json,
+  graph? : @Reactive.Graph,
+  auto_flush? : Bool,
+  device? : @UiNative.DeviceHub,
+  design? : @TailwindTokens.DesignSystemSpec,
+  profiler? : @Fabric.FrameProfiler,
+  clock_us? : () -> Int64,
+) -> MountedNativeRoot[Node, Model, Msg] {
+  let effective_design : @TailwindTokens.DesignSystemSpec = match design {
+    Some(d) => d
+    None =>
+      match device {
+        Some(hub) => hub.design_system()
+        None => @TailwindTokens.default_design_system()
+      }
+  }
+  let session = @UiHost.UiHostSession::new(
+    host,
+    use_engine_layout~,
+    device?=device.map(fn(d) { d.raw() }),
+    design=effective_design,
+    profiler?,
+    clock_us?,
+  )
+  mount_into_session(
+    session,
+    session.root_node(),
+    comp,
+    props,
+    schedule_flush=host.schedule_flush,
+    initial_url~,
+    hydrated_state?,
+    graph?,
+    auto_flush=auto_flush.unwrap_or(true),
+    owns_session=true,
+  )
 }

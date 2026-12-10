@@ -9,6 +9,7 @@ import {
   "opraying/reactive/Reactive",
   "opraying/taffy/Taffy",
   "opraying/tailwind/TailwindTokens",
+  "opraying/ui-host/UiHost",
   "opraying/ui-host/UiHostCore",
   "opraying/ui-native/UiNative",
   "opraying/ui/Ui",
@@ -30,6 +31,8 @@ pub fn[Node] from_host_ops(@UiHostCore.HostOps[Node]) -> HostOps[Node]
 pub fn from_host_prop(@UiHostCore.HostProp) -> NativeProp
 
 pub fn from_host_prop_value(@UiHostCore.HostPropValue) -> @Ui.PropValue
+
+pub fn[Node, Props, Model, Msg] mount_into_session(@UiHost.UiHostSession[Node], @UiHost.HostNode[Node], @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, schedule_flush? : ((() -> Unit) -> Unit)?, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, auto_flush? : Bool, owns_session? : Bool) -> MountedNativeRoot[Node, Model, Msg]
 
 pub fn[Node, Props, Model, Msg] mount_root(HostOps[Node], @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, auto_flush? : Bool, device? : @UiNative.DeviceHub, design? : @TailwindTokens.DesignSystemSpec, profiler? : @Fabric.FrameProfiler, clock_us? : () -> Int64) -> MountedNativeRoot[Node, Model, Msg]
 

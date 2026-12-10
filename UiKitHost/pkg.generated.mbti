@@ -1,0 +1,49 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "opraying/ui-native/UiKitHost"
+
+import {
+  "moonbitlang/core/debug",
+  "opraying/ui-host/UiHost",
+  "opraying/ui-host/UiHostCore",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum KitHostError {
+  UnknownTag(String)
+  NotFound(String)
+  BadArgs(String)
+  UnsupportedAction(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct KitHostEvent {
+  node : Int32
+  name : String
+  args : Array[@UiHostCore.HostPropValue]
+}
+
+pub struct UiKitHostRegistry[Node] {
+  session : @UiHost.UiHostSession[Node]
+  // private fields
+}
+pub fn[Node] UiKitHostRegistry::command(Self[Node], Int32, String, String) -> Result[String, KitHostError]
+pub fn[Node] UiKitHostRegistry::create(Self[Node], String) -> Result[Int32, KitHostError]
+pub fn[Node] UiKitHostRegistry::destroy(Self[Node], Int32) -> Unit
+pub fn[Node] UiKitHostRegistry::dispose(Self[Node]) -> Unit
+pub fn[Node] UiKitHostRegistry::drain_events(Self[Node]) -> Array[KitHostEvent]
+pub fn[Node] UiKitHostRegistry::insert_child(Self[Node], Int32, Int32, String?, Int32?) -> Result[Unit, KitHostError]
+pub fn[Node] UiKitHostRegistry::is_component(Self[Node], Int32) -> Bool
+pub fn[Node] UiKitHostRegistry::new(@UiHost.UiHostSession[Node]) -> Self[Node]
+pub fn[Node] UiKitHostRegistry::remove_child(Self[Node], Int32, Int32) -> Result[Unit, KitHostError]
+pub fn[Node] UiKitHostRegistry::set_prop(Self[Node], Int32, String, @UiHostCore.HostPropValue) -> Result[Unit, KitHostError]
+pub fn UiKitHostRegistry::supported_tags() -> Array[String]
+pub fn[Node] UiKitHostRegistry::unset_prop(Self[Node], Int32, String) -> Result[Unit, KitHostError]
+
+// Type aliases
+
+// Traits

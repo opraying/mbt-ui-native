@@ -1,0 +1,21 @@
+// Zero-VM hosted component registry mounting `@UiKit` controls onto an existing
+// `@UiHost.UiHostSession[Node]` via `@UiNativeReconciler.mount_into_session`.
+import {
+  "moonbitlang/core/json",
+  "opraying/ui/Ui",
+  "opraying/tailwind/TailwindTokens",
+  "opraying/ui-host/UiHost",
+  "opraying/ui-host/UiHostCore",
+  "opraying/ui-kit/UiKit",
+  "opraying/ui-kit/UiKitRecipes",
+  "opraying/ui-kit/UiKitSpec",
+  "opraying/ui-native/UiNativeReconciler",
+}
+
+import {
+  "opraying/ui-host/HostTesting",
+  "opraying/ui-host/UiHost",
+  "opraying/ui-native/UiKitHost",
+} for "test"
+
+supported_targets = "native+js"
