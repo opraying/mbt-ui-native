@@ -5,6 +5,7 @@ import {
   "moonbitlang/core/json",
   "opraying/fabric/FabricStyle",
   "opraying/taffy/Taffy",
+  "opraying/ui-host/HostTesting",
   "opraying/ui-host/UiHost",
   "opraying/ui-host/UiHostCore",
   "opraying/ui-native/UiNative",
@@ -63,7 +64,7 @@ pub fn MockNativeHost::press_out(Self, Int32) -> Unit
 pub fn MockNativeHost::prop_of(Self, Int32, String) -> @UiNativeReconciler.NativeProp?
 pub fn MockNativeHost::register_canvas_view(Self, @UiHost.UiHostSession[Int32]) -> Unit
 pub fn MockNativeHost::register_default_plugins(Self, @UiHost.UiHostSession[Int32]) -> Unit
-pub fn MockNativeHost::register_gpu_view(Self, @UiHost.UiHostSession[Int32]) -> Unit
+pub fn MockNativeHost::register_gpu_view(Self, @UiHost.UiHostSession[Int32], on_surface_ready? : (@HostTesting.MockGpuSurfaceEvent) -> Unit, on_surface_resize? : (@HostTesting.MockGpuSurfaceEvent) -> Unit, on_surface_destroy? : (Int32, Int32) -> Unit) -> Unit
 pub fn MockNativeHost::register_video_view(Self, @UiHost.UiHostSession[Int32]) -> Unit
 pub fn MockNativeHost::register_webview_view(Self, @UiHost.UiHostSession[Int32]) -> Unit
 pub fn MockNativeHost::reset_counters(Self) -> Unit
@@ -104,5 +105,6 @@ pub fn TestDevice::set_layout_direction(Self, @UiHostCore.LayoutDirection) -> Un
 pub fn TestDevice::set_status_bar_style(Self, @UiHostCore.StatusBarStyle) -> Unit
 
 // Type aliases
+pub using @HostTesting {type MockGpuSurfaceEvent}
 
 // Traits

@@ -1,7 +1,7 @@
 /// - **Overlay**: host-facade — Thin Effect UI / `@Ui.UiComp` facade over `@HostDom`.
 
 ///|
-pub using @HostDom {sf_symbol_to_glyph}
+pub using @HostDom {type DomGpuSurfaceEvent, sf_symbol_to_glyph}
 
 ///|
 pub struct DomNativeSurface {
@@ -92,8 +92,17 @@ pub fn DomNativeSurface::register_canvas_view(
 pub fn DomNativeSurface::register_gpu_view(
   self : DomNativeSurface,
   session : @UiHost.UiHostSession[Int32],
+  on_surface_ready? : (@HostDom.DomGpuSurfaceEvent) -> Unit,
+  on_surface_resize? : (@HostDom.DomGpuSurfaceEvent) -> Unit,
+  on_surface_destroy? : (Int32, Int32) -> Unit,
 ) -> Unit {
-  @HostDom.register_gpu_view(self.raw, session)
+  @HostDom.register_gpu_view(
+    self.raw,
+    session,
+    on_surface_ready?=on_surface_ready,
+    on_surface_resize?=on_surface_resize,
+    on_surface_destroy?=on_surface_destroy,
+  )
 }
 
 ///|

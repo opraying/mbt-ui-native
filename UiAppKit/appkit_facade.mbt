@@ -2,6 +2,7 @@
 
 ///|
 pub using @HostAppKit {
+  type AppKitGpuSurfaceEvent,
   type WindowChromeOptions,
   type WindowLevel,
   type WindowTitlebarStyle,
@@ -43,8 +44,17 @@ pub fn AppKitSurface::register_canvas_view(
 pub fn AppKitSurface::register_gpu_view(
   self : AppKitSurface,
   session : @UiHost.UiHostSession[Int32],
+  on_surface_ready? : (@HostAppKit.AppKitGpuSurfaceEvent) -> Unit,
+  on_surface_resize? : (@HostAppKit.AppKitGpuSurfaceEvent) -> Unit,
+  on_surface_destroy? : (Int32, Int32) -> Unit,
 ) -> @HostAppKit.AppKitGpuRegistry {
-  @HostAppKit.register_gpu_view(self.raw, session)
+  @HostAppKit.register_gpu_view(
+    self.raw,
+    session,
+    on_surface_ready?=on_surface_ready,
+    on_surface_resize?=on_surface_resize,
+    on_surface_destroy?=on_surface_destroy,
+  )
 }
 
 ///|

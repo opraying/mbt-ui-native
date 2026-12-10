@@ -1,6 +1,9 @@
 /// - **Overlay**: host-facade — Headless test host wrapping `@HostTesting.MockNativeHost`.
 
 ///|
+pub using @HostTesting {type MockGpuSurfaceEvent}
+
+///|
 pub struct MockNativeHost {
   priv inner : @HostTesting.MockNativeHost
 }
@@ -105,8 +108,17 @@ pub fn MockNativeHost::register_canvas_view(
 pub fn MockNativeHost::register_gpu_view(
   self : MockNativeHost,
   session : @UiHost.UiHostSession[Int32],
+  on_surface_ready? : (@HostTesting.MockGpuSurfaceEvent) -> Unit,
+  on_surface_resize? : (@HostTesting.MockGpuSurfaceEvent) -> Unit,
+  on_surface_destroy? : (Int32, Int32) -> Unit,
 ) -> Unit {
-  @HostTesting.register_gpu_view(self.inner, session)
+  @HostTesting.register_gpu_view(
+    self.inner,
+    session,
+    on_surface_ready?=on_surface_ready,
+    on_surface_resize?=on_surface_resize,
+    on_surface_destroy?=on_surface_destroy,
+  )
 }
 
 ///|
