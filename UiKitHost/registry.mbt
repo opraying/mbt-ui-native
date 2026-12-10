@@ -66,7 +66,8 @@ let supported_kit_tags : Array[String] = [
   "kit:Skeleton", "kit:Tabs", "kit:Accordion", "kit:Dialog", "kit:Sheet",
   "kit:Popover", "kit:Tooltip", "kit:Menu", "kit:Select", "kit:Toast",
   "kit:Breadcrumb", "kit:Pagination", "kit:EmptyState", "kit:Combobox",
-  "kit:CommandPalette", "kit:DataTable", "kit:TreeView",
+  "kit:CommandPalette", "kit:DataTable", "kit:TreeView", "kit:NavStack", "kit:NavScreen",
+  "kit:NavTabs", "kit:NavSplit",
 ]
 
 ///|
@@ -905,7 +906,396 @@ fn[Node] render_kit_instance(
         testid?,
       )
     }
+    "kit:NavStack" => {
+      let (screen_count, active_opt) = nav_stack_active_screen(reg, inst)
+      let active_props = match active_opt {
+        Some(cid) =>
+          match reg.instances.get(cid) {
+            Some(sub) if sub.tag == "kit:NavScreen" => Some(sub.props)
+            _ => None
+          }
+        None => None
+      }
+      let header_hidden = if props.contains("header_hidden") {
+        prop_bool(props, "header_hidden")
+      } else {
+        match active_props {
+          Some(ap) => prop_bool(ap, "header_hidden")
+          None => false
+        }
+      }
+      if header_hidden {
+        @Ui.ViewNode::empty()
+      } else {
+        let title = match prop_str_opt(props, "title") {
+          Some(t) => t
+          None =>
+            match active_props {
+              Some(ap) => prop_str(ap, "title")
+              None => ""
+            }
+        }
+        let subtitle = match prop_str_opt(props, "subtitle") {
+          Some(s) => s
+          None =>
+            match active_props {
+              Some(ap) => prop_str(ap, "subtitle")
+              None => ""
+            }
+        }
+        let can_back = if props.contains("can_back") {
+          prop_bool(props, "can_back")
+        } else {
+          screen_count > 1
+        }
+        let hdr_tid = match testid {
+          Some(t) => Some("\{t}-header")
+          None => None
+        }
+        let back_tid = match testid {
+          Some(t) => Some("\{t}-back")
+          None => None
+        }
+        @UiKit.nav_header_bar(
+          title~,
+          subtitle~,
+          back_label=prop_str(props, "back_label", default="Back"),
+          can_back~,
+          large_title=prop_bool(props, "large_title"),
+          design=ds,
+          on_back_cb=fn() { reg.emit(id, "back", []) },
+          back_testid?=back_tid,
+          testid?=hdr_tid,
+        )
+      }
+    }
+    "kit:NavTabs" => {
+      let pairs = prop_json_pairs(props, "items")
+      let active = prop_str(props, "active")
+      let placement = prop_str(props, "placement", default="top")
+      let bar_tid = match testid {
+        Some(t) => Some("\{t}-bar")
+        None => None
+      }
+      @UiKit.nav_tabs_bar(
+        pairs[:],
+        active~,
+        placement~,
+        design=ds,
+        on_change_cb=fn(val) {
+          props.set("active", Str(val))
+          sync_nav_instance(reg, inst)
+          reg.emit(id, "change", [Str(val)])
+          bump_instance(inst)
+        },
+        item_testid_prefix?=testid,
+        testid?=bar_tid,
+      )
+    }
+    "kit:NavScreen" | "kit:NavSplit" => @Ui.ViewNode::empty()
     _ => @Ui.ViewNode::empty()
+  }
+}
+
+///|
+fn merge_nav_class(base : String, extra : String) -> String {
+  if extra.is_empty() {
+    base
+  } else {
+    "\{base} \{extra}"
+  }
+}
+
+///|
+fn[Node] find_screen_key(
+  reg : UiKitHostRegistry[Node],
+  node_id : Int32,
+) -> String? {
+  match reg.instances.get(node_id) {
+    Some(sub) if sub.tag == "kit:NavScreen" =>
+      match prop_str_opt(sub.props, "screen_key") {
+        Some(k) => Some(k)
+        None => reg.session.node_testid_of(node_id)
+      }
+    _ => reg.session.node_testid_of(node_id)
+  }
+}
+
+///|
+fn[Node] nav_stack_active_screen(
+  reg : UiKitHostRegistry[Node],
+  inst : KitInstance[Node],
+) -> (Int32, Int32?) {
+  guard inst.slot_hosts.get("default") is Some(sh_id) else {
+    return (0, None)
+  }
+  let children = reg.session.children_of(sh_id)
+  let count = children.length()
+  if count == 0 {
+    return (0, None)
+  }
+  match prop_str_opt(inst.props, "active_key") {
+    Some(key) => {
+      for cid in children {
+        if find_screen_key(reg, cid) == Some(key) {
+          return (count, Some(cid))
+        }
+      }
+      (count, Some(children[count - 1]))
+    }
+    None => (count, Some(children[count - 1]))
+  }
+}
+
+///|
+fn is_nav_tag(tag : String) -> Bool {
+  tag == "kit:NavStack" ||
+  tag == "kit:NavScreen" ||
+  tag == "kit:NavTabs" ||
+  tag == "kit:NavSplit"
+}
+
+///|
+fn[Node] parent_navigator_instance(
+  reg : UiKitHostRegistry[Node],
+  inst : KitInstance[Node],
+) -> KitInstance[Node]? {
+  match reg.session.parent_of(inst.anchor_id) {
+    Some(sh_id) =>
+      match reg.session.parent_of(sh_id) {
+        Some(parent_id) =>
+          match reg.instances.get(parent_id) {
+            Some(pinst) if pinst.tag == "kit:NavStack" ||
+              pinst.tag == "kit:NavTabs" => Some(pinst)
+            _ => None
+          }
+        None => None
+      }
+    None => None
+  }
+}
+
+///|
+fn[Node] ensure_nav_anchor_order(
+  session : @UiHost.UiHostSession[Node],
+  anchor_id : Int32,
+  desired : Array[Int32],
+) -> Unit {
+  if desired.length() < 2 {
+    return
+  }
+  let cur = session.children_of(anchor_id)
+  let filtered : Array[Int32] = []
+  for id in cur {
+    if desired.contains(id) {
+      filtered.push(id)
+    }
+  }
+  let mut matches = filtered.length() == desired.length()
+  if matches {
+    for i in 0..<desired.length() {
+      if filtered[i] != desired[i] {
+        matches = false
+        break
+      }
+    }
+  }
+  if !matches {
+    for id in desired {
+      session.insert_before(anchor_id, id)
+    }
+  }
+}
+
+///|
+fn[Node] sync_nav_instance(
+  reg : UiKitHostRegistry[Node],
+  inst : KitInstance[Node],
+) -> Unit {
+  if !is_nav_tag(inst.tag) {
+    return
+  }
+  match prop_str_opt(inst.props, "testid") {
+    Some(tid) => reg.session.set_prop(inst.anchor_id, @UiHostCore.HostProp::TestId(tid))
+    None => ()
+  }
+  let extra = prop_str(inst.props, "class")
+  match inst.tag {
+    "kit:NavStack" => {
+      reg.session.set_class(inst.anchor_id, merge_nav_class("w-full h-full flex-col", extra))
+      let (_, active_opt) = nav_stack_active_screen(reg, inst)
+      let header_hidden = if inst.props.contains("header_hidden") {
+        prop_bool(inst.props, "header_hidden")
+      } else {
+        match active_opt {
+          Some(cid) =>
+            match reg.instances.get(cid) {
+              Some(sub) if sub.tag == "kit:NavScreen" =>
+                prop_bool(sub.props, "header_hidden")
+              _ => false
+            }
+          None => false
+        }
+      }
+      reg.session.set_class(
+        inst.render_host_id,
+        if header_hidden {
+          "hidden"
+        } else {
+          "w-full shrink-0 flex-col"
+        },
+      )
+      match inst.slot_hosts.get("default") {
+        Some(sh_id) => {
+          reg.session.set_class(sh_id, "w-full flex-1 min-h-0 flex-col")
+          for cid in reg.session.children_of(sh_id) {
+            reg.session.set_class(
+              cid,
+              if Some(cid) == active_opt {
+                "w-full flex-1 min-h-0 flex-col"
+              } else {
+                "hidden"
+              },
+            )
+          }
+        }
+        None => ()
+      }
+    }
+    "kit:NavScreen" => {
+      reg.session.set_class(inst.render_host_id, "hidden")
+      match inst.slot_hosts.get("default") {
+        Some(sh_id) =>
+          reg.session.set_class(sh_id, "w-full flex-1 min-h-0 flex-col")
+        None => ()
+      }
+      if parent_navigator_instance(reg, inst) is None {
+        let active = match inst.props.get("active") {
+          Some(Bool(false)) => false
+          _ => true
+        }
+        reg.session.set_class(
+          inst.anchor_id,
+          if active {
+            merge_nav_class("w-full flex-1 min-h-0 flex-col", extra)
+          } else {
+            "hidden"
+          },
+        )
+      }
+    }
+    "kit:NavTabs" => {
+      let placement = prop_str(inst.props, "placement", default="top")
+      reg.session.set_class(inst.anchor_id, merge_nav_class("w-full h-full flex-col", extra))
+      reg.session.set_class(inst.render_host_id, "w-full shrink-0 flex-col")
+      match inst.slot_hosts.get("default") {
+        Some(sh_id) => {
+          reg.session.set_class(sh_id, "w-full flex-1 min-h-0 flex-col")
+          if placement == "bottom" {
+            ensure_nav_anchor_order(reg.session, inst.anchor_id, [sh_id, inst.render_host_id])
+          } else {
+            ensure_nav_anchor_order(reg.session, inst.anchor_id, [inst.render_host_id, sh_id])
+          }
+          let children = reg.session.children_of(sh_id)
+          if !children.is_empty() {
+            let active = prop_str(inst.props, "active")
+            let pairs = prop_json_pairs(inst.props, "items")
+            let mut active_cid : Int32? = None
+            if !active.is_empty() {
+              for i, cid in children {
+                let by_key = find_screen_key(reg, cid) == Some(active)
+                let by_pair = i < pairs.length() && pairs[i].0 == active
+                let by_idx = i.to_string() == active
+                if by_key || by_pair || by_idx {
+                  active_cid = Some(cid)
+                  break
+                }
+              }
+            } else {
+              active_cid = Some(children[0])
+            }
+            for cid in children {
+              reg.session.set_class(
+                cid,
+                if Some(cid) == active_cid {
+                  "w-full flex-1 min-h-0 flex-col"
+                } else {
+                  "hidden"
+                },
+              )
+            }
+          }
+        }
+        None => ()
+      }
+    }
+    "kit:NavSplit" => {
+      reg.session.set_class(inst.anchor_id, merge_nav_class("w-full h-full flex-row", extra))
+      reg.session.set_class(inst.render_host_id, "hidden")
+      let order : Array[Int32] = []
+      for slot_name in ["sidebar", "default", "trailing"] {
+        match inst.slot_hosts.get(slot_name) {
+          Some(sh_id) => order.push(sh_id)
+          None => ()
+        }
+      }
+      ensure_nav_anchor_order(reg.session, inst.anchor_id, order)
+      match inst.slot_hosts.get("sidebar") {
+        Some(sh_id) =>
+          if prop_bool(inst.props, "sidebar_open", default=true) {
+            reg.session.set_class(
+              sh_id,
+              "h-full shrink-0 flex-col border-r border-border bg-panel",
+            )
+            reg.session.set_prop(
+              sh_id,
+              @UiHostCore.HostProp::Width(prop_num(inst.props, "sidebar_width", default=240.0)),
+            )
+          } else {
+            reg.session.set_class(sh_id, "hidden")
+          }
+        None => ()
+      }
+      match inst.slot_hosts.get("default") {
+        Some(sh_id) =>
+          reg.session.set_class(sh_id, "h-full flex-1 min-w-0 flex-col")
+        None => ()
+      }
+      match inst.slot_hosts.get("trailing") {
+        Some(sh_id) =>
+          if prop_bool(inst.props, "trailing_open", default=false) {
+            reg.session.set_class(
+              sh_id,
+              "h-full shrink-0 flex-col border-l border-border bg-panel",
+            )
+            reg.session.set_prop(
+              sh_id,
+              @UiHostCore.HostProp::Width(prop_num(inst.props, "trailing_width", default=280.0)),
+            )
+          } else {
+            reg.session.set_class(sh_id, "hidden")
+          }
+        None => ()
+      }
+    }
+    _ => ()
+  }
+}
+
+///|
+fn[Node] notify_parent_navigator(
+  reg : UiKitHostRegistry[Node],
+  inst : KitInstance[Node],
+) -> Unit {
+  if inst.tag != "kit:NavScreen" {
+    return
+  }
+  match parent_navigator_instance(reg, inst) {
+    Some(pinst) => {
+      sync_nav_instance(reg, pinst)
+      bump_instance(pinst)
+    }
+    None => ()
   }
 }
 
@@ -967,6 +1357,7 @@ pub fn[Node] UiKitHostRegistry::create(
   )
   inst.mounted = Some(mounted)
   self.instances.set(anchor_live.id, inst)
+  sync_nav_instance(self, inst)
   Ok(anchor_live.id)
 }
 
@@ -990,6 +1381,8 @@ pub fn[Node] UiKitHostRegistry::set_prop(
   }
   inst.props.set(key, value)
   sync_slot_visibility(self.session, inst)
+  sync_nav_instance(self, inst)
+  notify_parent_navigator(self, inst)
   bump_instance(inst)
   Ok(())
 }
@@ -1005,6 +1398,8 @@ pub fn[Node] UiKitHostRegistry::unset_prop(
   }
   inst.props.remove(key)
   sync_slot_visibility(self.session, inst)
+  sync_nav_instance(self, inst)
+  notify_parent_navigator(self, inst)
   bump_instance(inst)
   Ok(())
 }
@@ -1050,6 +1445,10 @@ pub fn[Node] UiKitHostRegistry::insert_child(
     }
     None => self.session.insert_before(slot_host_id, child_id)
   }
+  if is_nav_tag(inst.tag) {
+    sync_nav_instance(self, inst)
+    bump_instance(inst)
+  }
   Ok(())
 }
 
@@ -1067,12 +1466,17 @@ pub fn[Node] UiKitHostRegistry::remove_child(
   }
   inst.child_slots.remove(child_id)
   self.session.detach_node(child_id)
+  if is_nav_tag(inst.tag) {
+    sync_nav_instance(self, inst)
+    bump_instance(inst)
+  }
   Ok(())
 }
 
 ///|
 /// Execute a component method or metadata query (`"component_specs"`, `"open"`,
-/// `"close"`, `"toggle"`, `"select"`, `"set_value"`).
+/// `"close"`, `"toggle"`, `"select"`, `"set_value"`, `"pop"`, `"pop_to_root"`,
+/// `"toggle_sidebar"`, `"toggle_trailing"`).
 pub fn[Node] UiKitHostRegistry::command(
   self : UiKitHostRegistry[Node],
   id : Int32,
@@ -1115,6 +1519,9 @@ pub fn[Node] UiKitHostRegistry::command(
     "select" => {
       if inst.tag == "kit:Tabs" {
         inst.props.set("active", Str(arg))
+      } else if inst.tag == "kit:NavTabs" {
+        inst.props.set("active", Str(arg))
+        sync_nav_instance(self, inst)
       } else {
         inst.props.set("value", Str(arg))
         inst.props.set("selected", Str(arg))
@@ -1128,6 +1535,28 @@ pub fn[Node] UiKitHostRegistry::command(
       inst.props.set("value", Str(arg))
       bump_instance(inst)
       Ok(arg)
+    }
+    "pop" if inst.tag == "kit:NavStack" => {
+      self.emit(id, "back", [])
+      Ok("")
+    }
+    "pop_to_root" if inst.tag == "kit:NavStack" => {
+      self.emit(id, "pop_to_root", [])
+      Ok("")
+    }
+    "toggle_sidebar" if inst.tag == "kit:NavSplit" => {
+      let next = !prop_bool(inst.props, "sidebar_open", default=true)
+      inst.props.set("sidebar_open", Bool(next))
+      sync_nav_instance(self, inst)
+      self.emit(id, "sidebar_open_change", [Bool(next)])
+      Ok(next.to_string())
+    }
+    "toggle_trailing" if inst.tag == "kit:NavSplit" => {
+      let next = !prop_bool(inst.props, "trailing_open", default=false)
+      inst.props.set("trailing_open", Bool(next))
+      sync_nav_instance(self, inst)
+      self.emit(id, "trailing_open_change", [Bool(next)])
+      Ok(next.to_string())
     }
     _ => Err(UnsupportedAction("unsupported component command \{name} on \{inst.tag}"))
   }

@@ -89,7 +89,7 @@ test "UiKitHostRegistry handles commands, component_specs, and slot child persis
 }
 
 ///|
-test "UiKitHostRegistry matches all 33 UiKitSpec catalog tags and Textarea alias" {
+test "UiKitHostRegistry matches all 37 UiKitSpec catalog tags and Textarea alias" {
   let mock = @HostTesting.MockNativeHost::new(
     viewport_w=640.0,
     viewport_h=480.0,
@@ -99,7 +99,7 @@ test "UiKitHostRegistry matches all 33 UiKitSpec catalog tags and Textarea alias
 
   let specs = @UiKitSpec.all_component_specs()
   let supported = @UiKitHost.UiKitHostRegistry::supported_tags()
-  assert_eq(specs.length(), 33)
+  assert_eq(specs.length(), 37)
   assert_eq(supported.length(), specs.length())
   for spec in specs {
     assert_true(supported.contains(spec.host_tag()))
@@ -142,6 +142,170 @@ test "UiKitHostRegistry bottom-up mount preserves parent class layout" {
   assert_true(lbl_rect.w < 720.0)
   assert_eq(card_rect.x, 16.0)
   assert_true(card_rect.y >= lbl_rect.y + lbl_rect.h + 7.5)
+
+  reg.dispose()
+  session.dispose()
+}
+
+///|
+test "UiKitHostRegistry kit:NavStack and kit:NavScreen manage screen stack, header chrome, and back events" {
+  let mock = @HostTesting.MockNativeHost::new(
+    viewport_w=720.0,
+    viewport_h=480.0,
+  )
+  let session = @UiHost.UiHostSession::new(mock.host_ops())
+  let reg = @UiKitHost.UiKitHostRegistry::new(session)
+
+  let stack = reg.create("kit:NavStack").unwrap()
+  ignore(reg.set_prop(stack, "testid", Str("ns")))
+  session.insert_before(session.root_id(), stack)
+
+  let s1 = reg.create("kit:NavScreen").unwrap()
+  ignore(reg.set_prop(s1, "screen_key", Str("home")))
+  ignore(reg.set_prop(s1, "title", Str("Library")))
+  let l1 = session.create_node(Label)
+  session.set_prop(l1, Text("Home Body"))
+  ignore(reg.insert_child(s1, l1, None, None))
+  ignore(reg.insert_child(stack, s1, None, None))
+
+  let s2 = reg.create("kit:NavScreen").unwrap()
+  ignore(reg.set_prop(s2, "screen_key", Str("detail")))
+  ignore(reg.set_prop(s2, "title", Str("Inspector")))
+  let l2 = session.create_node(Label)
+  session.set_prop(l2, Text("Detail Body"))
+  ignore(reg.insert_child(s2, l2, None, None))
+  ignore(reg.insert_child(stack, s2, None, None))
+  session.flush()
+
+  let report1 = session.audit_layout_tree()
+  assert_eq(report1.issue_count(), 0)
+  let r2 = session.frame_of_id(l2).unwrap()
+  assert_true(r2.w > 100.0 && r2.h > 0.0)
+
+  let back_btn = mock.node_by_testid("ns-back").unwrap()
+  mock.click(back_btn)
+  assert_eq(reg.drain_events(), [{ node: stack, name: "back", args: [], }])
+
+  assert_eq(reg.command(stack, "pop", ""), Ok(""))
+  assert_eq(reg.command(stack, "pop_to_root", ""), Ok(""))
+  let evs = reg.drain_events()
+  assert_eq(
+    evs,
+    [
+      { node: stack, name: "back", args: [], },
+      { node: stack, name: "pop_to_root", args: [], },
+    ],
+  )
+
+  ignore(reg.remove_child(stack, s2))
+  session.flush()
+  assert_true(mock.node_by_testid("ns-back") is None)
+  let report2 = session.audit_layout_tree()
+  assert_eq(report2.issue_count(), 0)
+
+  reg.dispose()
+  session.dispose()
+}
+
+///|
+test "UiKitHostRegistry kit:NavTabs switches panels on click/select and supports bottom bar placement" {
+  let mock = @HostTesting.MockNativeHost::new(
+    viewport_w=640.0,
+    viewport_h=400.0,
+  )
+  let session = @UiHost.UiHostSession::new(mock.host_ops())
+  let reg = @UiKitHost.UiKitHostRegistry::new(session)
+
+  let tabs = reg.create("kit:NavTabs").unwrap()
+  ignore(reg.set_prop(tabs, "testid", Str("nt")))
+  ignore(
+    reg.set_prop(
+      tabs,
+      "items",
+      Str("[{\"value\":\"home\",\"label\":\"Home\"},{\"value\":\"settings\",\"label\":\"Settings\"}]"),
+    ),
+  )
+  ignore(reg.set_prop(tabs, "active", Str("home")))
+  ignore(reg.set_prop(tabs, "placement", Str("bottom")))
+  session.insert_before(session.root_id(), tabs)
+
+  let p_home = reg.create("kit:NavScreen").unwrap()
+  ignore(reg.set_prop(p_home, "screen_key", Str("home")))
+  let p_set = reg.create("kit:NavScreen").unwrap()
+  ignore(reg.set_prop(p_set, "screen_key", Str("settings")))
+  let l_set = session.create_node(Label)
+  session.set_prop(l_set, Text("Settings Content"))
+  ignore(reg.insert_child(p_set, l_set, None, None))
+  ignore(reg.insert_child(tabs, p_home, None, None))
+  ignore(reg.insert_child(tabs, p_set, None, None))
+  session.flush()
+
+  let bar_id = mock.node_by_testid("nt-bar").unwrap()
+  let bar_host_id = session.parent_of(bar_id).unwrap()
+  let bar_y = session.frame_of_id(bar_host_id).unwrap().y
+  assert_true(bar_y > 200.0)
+
+  let tab_set_btn = mock.node_by_testid("tabs-settings").unwrap()
+  mock.click(tab_set_btn)
+  session.flush()
+  assert_eq(
+    reg.drain_events(),
+    [{ node: tabs, name: "change", args: [Str("settings")], }],
+  )
+  let l_set_r = session.frame_of_id(l_set).unwrap()
+  assert_true(l_set_r.h > 0.0)
+
+  assert_eq(reg.command(tabs, "select", "home"), Ok("home"))
+  session.flush()
+  assert_eq(session.audit_layout_tree().issue_count(), 0)
+
+  reg.dispose()
+  session.dispose()
+}
+
+///|
+test "UiKitHostRegistry kit:NavSplit manages sidebar, main, trailing widths and toggle commands" {
+  let mock = @HostTesting.MockNativeHost::new(
+    viewport_w=960.0,
+    viewport_h=540.0,
+  )
+  let session = @UiHost.UiHostSession::new(mock.host_ops())
+  let reg = @UiKitHost.UiKitHostRegistry::new(session)
+
+  let split = reg.create("kit:NavSplit").unwrap()
+  ignore(reg.set_prop(split, "testid", Str("nsplit")))
+  ignore(reg.set_prop(split, "sidebar_width", Num(240.0)))
+  ignore(reg.set_prop(split, "trailing_width", Num(280.0)))
+  session.insert_before(session.root_id(), split)
+
+  let sb = session.create_node(Label)
+  session.set_prop(sb, Text("Sidebar"))
+  let main_lbl = session.create_node(Label)
+  session.set_prop(main_lbl, Text("Main Content"))
+  let tr_lbl = session.create_node(Label)
+  session.set_prop(tr_lbl, Text("Inspector"))
+  ignore(reg.insert_child(split, tr_lbl, Some("trailing"), None))
+  ignore(reg.insert_child(split, main_lbl, None, None))
+  ignore(reg.insert_child(split, sb, Some("sidebar"), None))
+  session.flush()
+
+  let sb_rect = session.frame_of_id(session.parent_of(sb).unwrap()).unwrap()
+  let main_rect = session.frame_of_id(session.parent_of(main_lbl).unwrap()).unwrap()
+  assert_eq(sb_rect.w, 240.0)
+  assert_eq(main_rect.w, 720.0)
+  assert_eq(session.audit_layout_tree().issue_count(), 0)
+
+  assert_eq(reg.command(split, "toggle_trailing", ""), Ok("true"))
+  session.flush()
+  assert_eq(
+    reg.drain_events(),
+    [{ node: split, name: "trailing_open_change", args: [Bool(true)], }],
+  )
+  let tr_rect = session.frame_of_id(session.parent_of(tr_lbl).unwrap()).unwrap()
+  let main_rect2 = session.frame_of_id(session.parent_of(main_lbl).unwrap()).unwrap()
+  assert_eq(tr_rect.w, 280.0)
+  assert_eq(main_rect2.w, 440.0)
+  assert_eq(session.audit_layout_tree().issue_count(), 0)
 
   reg.dispose()
   session.dispose()
