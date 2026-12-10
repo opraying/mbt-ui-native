@@ -12,6 +12,7 @@ import {
   "opraying/fabric/Fabric",
   "opraying/tailwind/Tailwind",
   "opraying/reactive/Reactive",
+  "opraying/ui-kit/UiKitReactive",
   "opraying/ui-native/UiNativeSystem",
 } for "test"
 
