@@ -102,6 +102,22 @@ pub fn MockNativeHost::register_canvas_view(
 }
 
 ///|
+pub fn MockNativeHost::register_gpu_view(
+  self : MockNativeHost,
+  session : @UiHost.UiHostSession[Int32],
+) -> Unit {
+  @HostTesting.register_gpu_view(self.inner, session)
+}
+
+///|
+pub fn MockNativeHost::register_default_plugins(
+  self : MockNativeHost,
+  session : @UiHost.UiHostSession[Int32],
+) -> Unit {
+  @HostTesting.register_default_plugins(self.inner, session)
+}
+
+///|
 /// Mount `comp` onto a fresh `MockNativeHost` and return `(host, root)`.
 pub fn[Props, Model, Msg] mount_root(
   comp : @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv],

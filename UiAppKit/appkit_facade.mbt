@@ -40,6 +40,22 @@ pub fn AppKitSurface::register_canvas_view(
 }
 
 ///|
+pub fn AppKitSurface::register_gpu_view(
+  self : AppKitSurface,
+  session : @UiHost.UiHostSession[Int32],
+) -> @HostAppKit.AppKitGpuRegistry {
+  @HostAppKit.register_gpu_view(self.raw, session)
+}
+
+///|
+pub fn AppKitSurface::register_default_plugins(
+  self : AppKitSurface,
+  session : @UiHost.UiHostSession[Int32],
+) -> Unit {
+  @HostAppKit.register_default_plugins(self.raw, session)
+}
+
+///|
 pub fn AppKitSurface::raw(self : AppKitSurface) -> @HostAppKit.AppKitSurface {
   self.raw
 }

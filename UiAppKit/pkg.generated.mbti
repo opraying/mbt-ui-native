@@ -58,6 +58,8 @@ pub fn AppKitSurface::node_by_testid(Self, String) -> Int32?
 pub fn AppKitSurface::press_key_testid(Self, String, String) -> Bool
 pub fn AppKitSurface::raw(Self) -> @HostAppKit.AppKitSurface
 pub fn AppKitSurface::register_canvas_view(Self, @UiHost.UiHostSession[Int32]) -> Unit
+pub fn AppKitSurface::register_default_plugins(Self, @UiHost.UiHostSession[Int32]) -> Unit
+pub fn AppKitSurface::register_gpu_view(Self, @UiHost.UiHostSession[Int32]) -> @HostAppKit.AppKitGpuRegistry
 pub fn AppKitSurface::register_view(Self, @AppKit.NSView) -> Int32
 pub fn AppKitSurface::root_nsview(Self) -> @AppKit.NSView
 pub fn AppKitSurface::scroll_testid(Self, String, Double, Double) -> Bool

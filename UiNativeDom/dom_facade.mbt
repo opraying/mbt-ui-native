@@ -89,6 +89,22 @@ pub fn DomNativeSurface::register_canvas_view(
 }
 
 ///|
+pub fn DomNativeSurface::register_gpu_view(
+  self : DomNativeSurface,
+  session : @UiHost.UiHostSession[Int32],
+) -> Unit {
+  @HostDom.register_gpu_view(self.raw, session)
+}
+
+///|
+pub fn DomNativeSurface::register_default_plugins(
+  self : DomNativeSurface,
+  session : @UiHost.UiHostSession[Int32],
+) -> Unit {
+  @HostDom.register_default_plugins(self.raw, session)
+}
+
+///|
 pub fn[Props, Model, Msg] mount(
   doc : @Dom.Document,
   container : @Dom.Element,
