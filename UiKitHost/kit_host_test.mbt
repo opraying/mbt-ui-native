@@ -113,3 +113,36 @@ test "UiKitHostRegistry matches all 33 UiKitSpec catalog tags and Textarea alias
   reg.dispose()
   session.dispose()
 }
+
+///|
+test "UiKitHostRegistry bottom-up mount preserves parent class layout" {
+  let mock = @HostTesting.MockNativeHost::new(
+    viewport_w=720.0,
+    viewport_h=480.0,
+  )
+  let session = @UiHost.UiHostSession::new(mock.host_ops())
+  let reg = @UiKitHost.UiKitHostRegistry::new(session)
+
+  let col = session.create_node(VStack)
+  session.set_class(col, "p-4 gap-2")
+  let lbl = session.create_node(Label)
+  session.set_prop(lbl, Text("Hello"))
+  let card = reg.create("kit:Card").unwrap()
+  ignore(reg.set_prop(card, "title", Str("Card Title")))
+
+  session.insert_before(col, lbl)
+  session.insert_before(col, card)
+  session.insert_before(session.root_id(), col)
+  session.flush()
+
+  let lbl_rect = session.frame_of_id(lbl).unwrap()
+  let card_rect = session.frame_of_id(card).unwrap()
+  assert_eq(lbl_rect.x, 16.0)
+  assert_eq(lbl_rect.y, 16.0)
+  assert_true(lbl_rect.w < 720.0)
+  assert_eq(card_rect.x, 16.0)
+  assert_true(card_rect.y >= lbl_rect.y + lbl_rect.h + 7.5)
+
+  reg.dispose()
+  session.dispose()
+}
