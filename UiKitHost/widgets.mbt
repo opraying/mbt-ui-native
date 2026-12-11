@@ -1,8 +1,8 @@
 ///|
-/// Hosted Layer 3 `UiKitWidgets` renderers (`kit:Icon`, `kit:MetricCard`,
-/// `kit:BarChart`, `kit:StackedBar`, `kit:LineChart`, `kit:AreaChart`,
-/// `kit:PieChart`, `kit:BandBarChart`, `kit:CodeView`, `kit:DiffView`,
-/// `kit:MathFormula`, `kit:RichText`, `kit:MarkdownDocument`).
+/// Hosted Layer 3 `UiKitWidgets` renderers (`Icon`, `MetricCard`,
+/// `BarChart`, `StackedBar`, `LineChart`, `AreaChart`,
+/// `PieChart`, `BandBarChart`, `CodeView`, `DiffView`,
+/// `MathFormula`, `RichText`, `MarkdownDocument`).
 
 ///|
 fn parse_series_tone(raw : String) -> @UiKitWidgets.SeriesTone {
@@ -181,7 +181,7 @@ fn[Node] render_widget_tag(
   let id = inst.anchor_id
   let wid = prop_str(props, "testid")
   match inst.tag {
-    "kit:Icon" =>
+    "Icon" =>
       @UiKitWidgets.icon_by_name(
         prop_str(props, "name", default="star"),
         size=prop_num(props, "size", default=20.0),
@@ -190,7 +190,7 @@ fn[Node] render_widget_tag(
         on_click=Some(fn() { reg.emit(id, "press", []) }),
         id=wid,
       )
-    "kit:MetricCard" => {
+    "MetricCard" => {
       let val = prop_str(props, "value")
       @UiKitWidgets.metric_card(
         prop_str(props, "title"),
@@ -202,7 +202,7 @@ fn[Node] render_widget_tag(
         id=wid,
       )
     }
-    "kit:BarChart" => {
+    "BarChart" => {
       let max_v = if props.contains("max_val") {
         Some(prop_num(props, "max_val"))
       } else {
@@ -218,7 +218,7 @@ fn[Node] render_widget_tag(
         id=wid,
       )
     }
-    "kit:StackedBar" => {
+    "StackedBar" => {
       let max_v = if props.contains("max_val") {
         Some(prop_num(props, "max_val"))
       } else {
@@ -231,7 +231,7 @@ fn[Node] render_widget_tag(
         id=wid,
       )
     }
-    "kit:LineChart" =>
+    "LineChart" =>
       @UiKitWidgets.line_chart(
         prop_json_numbers(props, "xs"),
         prop_json_numbers(props, "ys"),
@@ -243,7 +243,7 @@ fn[Node] render_widget_tag(
         stroke_width=prop_num(props, "stroke_width", default=2.0),
         id=wid,
       )
-    "kit:AreaChart" =>
+    "AreaChart" =>
       @UiKitWidgets.area_chart(
         prop_json_numbers(props, "xs"),
         prop_json_numbers(props, "ys"),
@@ -254,21 +254,21 @@ fn[Node] render_widget_tag(
         tone=parse_series_tone(prop_str(props, "tone")),
         id=wid,
       )
-    "kit:PieChart" =>
+    "PieChart" =>
       @UiKitWidgets.pie_chart(
         prop_json_chart_slices(props, "slices"),
         size=prop_num(props, "size", default=120.0),
         inner_ratio=prop_num(props, "inner_ratio", default=0.0),
         id=wid,
       )
-    "kit:BandBarChart" =>
+    "BandBarChart" =>
       @UiKitWidgets.band_bar_chart(
         prop_json_chart_slices(props, "items"),
         width=prop_num(props, "width", default=260.0),
         height=prop_num(props, "height", default=120.0),
         id=wid,
       )
-    "kit:CodeView" => {
+    "CodeView" => {
       let hl = if props.contains("highlight_line") {
         Some(prop_num(props, "highlight_line").to_int())
       } else {
@@ -283,14 +283,14 @@ fn[Node] render_widget_tag(
         id=wid,
       )
     }
-    "kit:DiffView" =>
+    "DiffView" =>
       @UiKitWidgets.diff_view(
         prop_str(props, "before"),
         prop_str(props, "after"),
         context_lines=prop_num(props, "context_lines", default=3.0).to_int(),
         id=wid,
       )
-    "kit:MathFormula" =>
+    "MathFormula" =>
       @UiKitWidgets.math_formula_view(
         prop_str(props, "formula"),
         font_size=prop_num(props, "font_size", default=18.0),
@@ -298,9 +298,9 @@ fn[Node] render_widget_tag(
         color=parse_hex_u32_opt(prop_str(props, "color")),
         id=wid,
       )
-    "kit:RichText" =>
+    "RichText" =>
       @UiKitWidgets.rich_text_view(prop_str(props, "markdown"), id=wid)
-    "kit:MarkdownDocument" =>
+    "MarkdownDocument" =>
       @UiKitWidgets.markdown_document(
         prop_str(props, "source"),
         streaming=prop_bool(props, "streaming"),

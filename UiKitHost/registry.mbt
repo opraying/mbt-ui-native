@@ -144,7 +144,7 @@ pub fn KitComponentHandler::make(
 }
 
 ///|
-/// Registry mounting stateful/styled `@UiKit` components (`kit:<Name>`) directly
+/// Registry mounting stateful/styled `@UiKit` components (addressed by bare component name, e.g. `Button`) directly
 /// inside a shared `@UiHost.UiHostSession[Node]`.
 ///
 /// Component anchors are real kernel `VStack` nodes so tree operations, layout
@@ -165,13 +165,22 @@ pub fn[Node] UiKitHostRegistry::new(
 }
 
 ///|
-/// Register or override a custom `kit:<Name>` component handler on this registry.
+/// Register or override a component handler on this registry. `tag` is the
+/// component's wire name: a built-in bare name (override) or a namespaced
+/// third-party `<ns>:<Name>` (§3.5 rule 4). Bare non-built-in names and the
+/// retired `kit:` prefix are rejected (`InvalidName`).
 pub fn[Node] UiKitHostRegistry::register_component(
   self : UiKitHostRegistry[Node],
   tag : String,
   handler : KitComponentHandler,
-) -> Unit {
-  self.custom_handlers.set(tag, handler)
+) -> Result[Unit, @UiKitAuthoring.RegisterError] {
+  match @UiKitAuthoring.validate_component_name(tag) {
+    Ok(_) => {
+      self.custom_handlers.set(tag, handler)
+      Ok(())
+    }
+    Err(e) => Err(e)
+  }
 }
 
 ///|
@@ -186,8 +195,8 @@ pub fn[Node] UiKitHostRegistry::has_tag(
 
 ///|
 fn normalize_kit_tag(tag : String) -> String {
-  if tag == "kit:Textarea" {
-    "kit:TextArea"
+  if tag == "Textarea" {
+    "TextArea"
   } else {
     tag
   }
@@ -195,19 +204,18 @@ fn normalize_kit_tag(tag : String) -> String {
 
 ///|
 let supported_kit_tags : Array[String] = [
-  "kit:Button", "kit:Badge", "kit:Card", "kit:Switch", "kit:Checkbox", "kit:Input",
-  "kit:TextArea", "kit:Field", "kit:Slider", "kit:Progress", "kit:RadioGroup", "kit:ToggleGroup",
-  "kit:Callout", "kit:Separator", "kit:Avatar", "kit:Kbd", "kit:Skeleton", "kit:Tabs",
-  "kit:Accordion", "kit:Dialog", "kit:Sheet", "kit:Popover", "kit:Tooltip", "kit:Menu",
-  "kit:Select", "kit:Toast", "kit:Breadcrumb", "kit:Pagination", "kit:EmptyState",
-  "kit:Combobox", "kit:CommandPalette", "kit:DataTable", "kit:TreeView", "kit:NavStack",
-  "kit:NavScreen", "kit:NavTabs", "kit:NavSplit", "kit:Icon", "kit:MetricCard", "kit:BarChart",
-  "kit:StackedBar", "kit:LineChart", "kit:AreaChart", "kit:PieChart", "kit:BandBarChart",
-  "kit:CodeView", "kit:DiffView", "kit:MathFormula", "kit:RichText", "kit:MarkdownDocument",
+  "Button", "Badge", "Card", "Switch", "Checkbox", "Input", "TextArea", "Field",
+  "Slider", "Progress", "RadioGroup", "ToggleGroup", "Callout", "Separator", "Avatar",
+  "Kbd", "Skeleton", "Tabs", "Accordion", "Dialog", "Sheet", "Popover", "Tooltip",
+  "Menu", "Select", "Toast", "Breadcrumb", "Pagination", "EmptyState", "Combobox",
+  "CommandPalette", "DataTable", "TreeView", "NavStack", "NavScreen", "NavTabs",
+  "NavSplit", "Icon", "MetricCard", "BarChart", "StackedBar", "LineChart", "AreaChart",
+  "PieChart", "BandBarChart", "CodeView", "DiffView", "MathFormula", "RichText",
+  "MarkdownDocument",
 ]
 
 ///|
-/// Canonical `kit:<Name>` tags supported by `UiKitHostRegistry` (50 total).
+/// Canonical bare component-name tags supported by `UiKitHostRegistry` (50 total).
 pub fn UiKitHostRegistry::supported_tags() -> Array[String] {
   supported_kit_tags.copy()
 }
@@ -226,11 +234,11 @@ pub fn UiKitHostRegistry::supported_actions() -> Array[String] {
 
 ///|
 fn is_overlay_kit_tag(tag : String) -> Bool {
-  tag == "kit:Dialog" ||
-  tag == "kit:Sheet" ||
-  tag == "kit:Popover" ||
-  tag == "kit:Tooltip" ||
-  tag == "kit:Toast"
+  tag == "Dialog" ||
+  tag == "Sheet" ||
+  tag == "Popover" ||
+  tag == "Tooltip" ||
+  tag == "Toast"
 }
 
 ///|
@@ -644,7 +652,7 @@ fn[Node] render_kit_instance(
   let extra_class = prop_str(props, "class")
   let testid = prop_str_opt(props, "testid")
   match inst.tag {
-    "kit:Button" =>
+    "Button" =>
       @UiKit.button(
         prop_str(
           props,
@@ -660,7 +668,7 @@ fn[Node] render_kit_instance(
         extra_class~,
         testid?,
       )
-    "kit:Badge" =>
+    "Badge" =>
       @UiKit.badge(
         prop_str(
           props,
@@ -673,7 +681,7 @@ fn[Node] render_kit_instance(
         extra_class~,
         testid?,
       )
-    "kit:Card" =>
+    "Card" =>
       @UiKit.card(
         [],
         design=ds,
@@ -682,7 +690,7 @@ fn[Node] render_kit_instance(
         extra_class~,
         testid?,
       )
-    "kit:Switch" =>
+    "Switch" =>
       @UiKit.switch_toggle(
         checked=prop_bool(props, "checked"),
         design=ds,
@@ -697,7 +705,7 @@ fn[Node] render_kit_instance(
         extra_class~,
         testid?,
       )
-    "kit:Checkbox" =>
+    "Checkbox" =>
       @UiKit.checkbox(
         checked=prop_bool(props, "checked"),
         label=prop_str(props, "label", default="Option"),
@@ -712,7 +720,7 @@ fn[Node] render_kit_instance(
         extra_class~,
         testid?,
       )
-    "kit:Input" =>
+    "Input" =>
       @UiKit.input(
         value=prop_str(props, "value"),
         placeholder=prop_str(props, "placeholder"),
@@ -728,7 +736,7 @@ fn[Node] render_kit_instance(
         extra_class~,
         testid?,
       )
-    "kit:TextArea" =>
+    "TextArea" =>
       @UiKit.textarea(
         value=prop_str(props, "value"),
         placeholder=prop_str(props, "placeholder"),
@@ -742,7 +750,7 @@ fn[Node] render_kit_instance(
         extra_class~,
         testid?,
       )
-    "kit:Slider" =>
+    "Slider" =>
       @UiKit.slider(
         value=prop_num(props, "value", default=prop_num(props, "num_value")),
         min=prop_num(props, "min"),
@@ -758,7 +766,7 @@ fn[Node] render_kit_instance(
         extra_class~,
         testid?,
       )
-    "kit:Progress" =>
+    "Progress" =>
       @UiKit.progress(
         value=prop_num(props, "value"),
         indeterminate=prop_bool(props, "indeterminate"),
@@ -767,7 +775,7 @@ fn[Node] render_kit_instance(
         extra_class~,
         testid?,
       )
-    "kit:RadioGroup" => {
+    "RadioGroup" => {
       let opts = prop_json_pairs(props, "options")
       @UiKit.radio_group(
         opts[:],
@@ -783,7 +791,7 @@ fn[Node] render_kit_instance(
         testid?,
       )
     }
-    "kit:ToggleGroup" => {
+    "ToggleGroup" => {
       let opts = prop_json_pairs(props, "options")
       let selected_ids = prop_json_str_array(props, "selected_ids")
       @UiKit.toggle_group(
@@ -802,7 +810,7 @@ fn[Node] render_kit_instance(
         testid?,
       )
     }
-    "kit:Callout" =>
+    "Callout" =>
       @UiKit.callout(
         [],
         title=prop_str(props, "title"),
@@ -811,14 +819,14 @@ fn[Node] render_kit_instance(
         extra_class~,
         testid?,
       )
-    "kit:Separator" =>
+    "Separator" =>
       @UiKit.separator(
         vertical=prop_bool(props, "vertical"),
         design=ds,
         extra_class~,
         testid?,
       )
-    "kit:Avatar" =>
+    "Avatar" =>
       @UiKit.avatar(
         prop_str(
           props,
@@ -831,7 +839,7 @@ fn[Node] render_kit_instance(
         extra_class~,
         testid?,
       )
-    "kit:Kbd" =>
+    "Kbd" =>
       @UiKit.kbd(
         prop_str(
           props,
@@ -842,14 +850,14 @@ fn[Node] render_kit_instance(
         extra_class~,
         testid?,
       )
-    "kit:Skeleton" =>
+    "Skeleton" =>
       @UiKit.skeleton(
         variant=prop_str(props, "variant", default="block"),
         design=ds,
         extra_class~,
         testid?,
       )
-    "kit:Tabs" => {
+    "Tabs" => {
       let items = prop_json_pairs(props, "items")
       let active = prop_str(
         props,
@@ -869,7 +877,7 @@ fn[Node] render_kit_instance(
         testid?,
       )
     }
-    "kit:Accordion" => {
+    "Accordion" => {
       let raw_items = prop_json_pairs(props, "items")
       let active = prop_str(props, "active")
       let open_ids = prop_json_str_array(props, "open_ids")
@@ -900,7 +908,7 @@ fn[Node] render_kit_instance(
         testid?,
       )
     }
-    "kit:Dialog" =>
+    "Dialog" =>
       @UiKit.dialog(
         [],
         open=prop_bool(props, "open"),
@@ -915,7 +923,7 @@ fn[Node] render_kit_instance(
         extra_class~,
         testid?,
       )
-    "kit:Sheet" =>
+    "Sheet" =>
       @UiKit.sheet(
         [],
         open=prop_bool(props, "open"),
@@ -930,7 +938,7 @@ fn[Node] render_kit_instance(
         extra_class~,
         testid?,
       )
-    "kit:Popover" =>
+    "Popover" =>
       @UiKit.popover(
         [],
         open=prop_bool(props, "open"),
@@ -938,7 +946,7 @@ fn[Node] render_kit_instance(
         extra_class~,
         testid?,
       )
-    "kit:Tooltip" =>
+    "Tooltip" =>
       @UiKit.tooltip(
         prop_str(props, "text", default=prop_str(props, "label")),
         open=prop_bool(props, "open", default=true),
@@ -946,7 +954,7 @@ fn[Node] render_kit_instance(
         extra_class~,
         testid?,
       )
-    "kit:Menu" => {
+    "Menu" => {
       let (items, subtitles) = prop_json_menu_items(props, "items")
       @UiKit.menu(
         items[:],
@@ -959,7 +967,7 @@ fn[Node] render_kit_instance(
         testid?,
       )
     }
-    "kit:Select" => {
+    "Select" => {
       let opts = prop_json_pairs(props, "options")
       @UiKit.select(
         opts[:],
@@ -985,7 +993,7 @@ fn[Node] render_kit_instance(
         testid?,
       )
     }
-    "kit:Toast" =>
+    "Toast" =>
       if !prop_bool(props, "open", default=true) {
         @Ui.ViewNode::empty()
       } else {
@@ -1002,7 +1010,7 @@ fn[Node] render_kit_instance(
           testid?,
         )
       }
-    "kit:Breadcrumb" => {
+    "Breadcrumb" => {
       let items = prop_json_pairs(props, "items")
       @UiKit.breadcrumb(
         items[:],
@@ -1013,7 +1021,7 @@ fn[Node] render_kit_instance(
         testid?,
       )
     }
-    "kit:Pagination" =>
+    "Pagination" =>
       @UiKit.pagination(
         page=prop_num(props, "page", default=1.0).to_int(),
         total_pages=prop_num(props, "total_pages", default=1.0).to_int(),
@@ -1029,7 +1037,7 @@ fn[Node] render_kit_instance(
         extra_class~,
         testid?,
       )
-    "kit:EmptyState" =>
+    "EmptyState" =>
       @UiKit.empty_state(
         title=prop_str(props, "title", default="Empty"),
         detail=prop_str(props, "detail"),
@@ -1037,7 +1045,7 @@ fn[Node] render_kit_instance(
         extra_class~,
         testid?,
       )
-    "kit:Combobox" => {
+    "Combobox" => {
       let opts = prop_json_pairs(props, "options")
       let query = prop_str(props, "query")
       let q = query.trim().to_owned().to_lower()
@@ -1084,7 +1092,7 @@ fn[Node] render_kit_instance(
       .prop_str("chrome", "styled")
       .children(rows)
     }
-    "kit:CommandPalette" =>
+    "CommandPalette" =>
       if !prop_bool(props, "open") {
         @Ui.ViewNode::empty()
       } else {
@@ -1152,7 +1160,7 @@ fn[Node] render_kit_instance(
           testid?,
         )
       }
-    "kit:DataTable" => {
+    "DataTable" => {
       let (cols, rows) = prop_json_table(props)
       @UiKit.data_table(
         cols[:],
@@ -1171,7 +1179,7 @@ fn[Node] render_kit_instance(
         testid?,
       )
     }
-    "kit:Field" =>
+    "Field" =>
       @UiKit.field(
         @Ui.ViewNode::empty(),
         label=prop_str(props, "label"),
@@ -1181,7 +1189,7 @@ fn[Node] render_kit_instance(
         extra_class~,
         testid?,
       )
-    "kit:TreeView" => {
+    "TreeView" => {
       let rows = prop_json_tree_rows(props)
       @UiKit.tree_view(
         rows[:],
@@ -1197,12 +1205,12 @@ fn[Node] render_kit_instance(
         testid?,
       )
     }
-    "kit:NavStack" => {
+    "NavStack" => {
       let (screen_count, active_opt) = nav_stack_active_screen(reg, inst)
       let active_props = match active_opt {
         Some(cid) =>
           match reg.instances.get(cid) {
-            Some(sub) if sub.tag == "kit:NavScreen" => Some(sub.props)
+            Some(sub) if sub.tag == "NavScreen" => Some(sub.props)
             _ => None
           }
         None => None
@@ -1260,7 +1268,7 @@ fn[Node] render_kit_instance(
         )
       }
     }
-    "kit:NavTabs" => {
+    "NavTabs" => {
       let pairs = prop_json_pairs(props, "items")
       let active = prop_str(props, "active")
       let placement = prop_str(props, "placement", default="top")
@@ -1283,7 +1291,7 @@ fn[Node] render_kit_instance(
         testid?=bar_tid,
       )
     }
-    "kit:NavScreen" | "kit:NavSplit" => @Ui.ViewNode::empty()
+    "NavScreen" | "NavSplit" => @Ui.ViewNode::empty()
     _ => render_widget_tag(reg, inst)
   }
 }
@@ -1303,7 +1311,7 @@ fn[Node] find_screen_key(
   node_id : Int32,
 ) -> String? {
   match reg.instances.get(node_id) {
-    Some(sub) if sub.tag == "kit:NavScreen" =>
+    Some(sub) if sub.tag == "NavScreen" =>
       match prop_str_opt(sub.props, "screen_key") {
         Some(k) => Some(k)
         None => reg.session.node_testid_of(node_id)
@@ -1338,10 +1346,10 @@ fn[Node] nav_stack_active_screen(
 
 ///|
 fn is_nav_tag(tag : String) -> Bool {
-  tag == "kit:NavStack" ||
-  tag == "kit:NavScreen" ||
-  tag == "kit:NavTabs" ||
-  tag == "kit:NavSplit"
+  tag == "NavStack" ||
+  tag == "NavScreen" ||
+  tag == "NavTabs" ||
+  tag == "NavSplit"
 }
 
 ///|
@@ -1354,8 +1362,8 @@ fn[Node] parent_navigator_instance(
       match reg.session.parent_of(sh_id) {
         Some(parent_id) =>
           match reg.instances.get(parent_id) {
-            Some(pinst) if pinst.tag == "kit:NavStack" ||
-              pinst.tag == "kit:NavTabs" => Some(pinst)
+            Some(pinst) if pinst.tag == "NavStack" || pinst.tag == "NavTabs" =>
+              Some(pinst)
             _ => None
           }
         None => None
@@ -1411,7 +1419,7 @@ fn[Node] sync_nav_instance(
   }
   let extra = prop_str(inst.props, "class")
   match inst.tag {
-    "kit:NavStack" => {
+    "NavStack" => {
       reg.session.set_class(
         inst.anchor_id,
         merge_nav_class("w-full h-full flex-col", extra),
@@ -1423,7 +1431,7 @@ fn[Node] sync_nav_instance(
         match active_opt {
           Some(cid) =>
             match reg.instances.get(cid) {
-              Some(sub) if sub.tag == "kit:NavScreen" =>
+              Some(sub) if sub.tag == "NavScreen" =>
                 prop_bool(sub.props, "header_hidden")
               _ => false
             }
@@ -1455,7 +1463,7 @@ fn[Node] sync_nav_instance(
         None => ()
       }
     }
-    "kit:NavScreen" => {
+    "NavScreen" => {
       reg.session.set_class(inst.render_host_id, "hidden")
       match inst.slot_hosts.get("default") {
         Some(sh_id) =>
@@ -1477,7 +1485,7 @@ fn[Node] sync_nav_instance(
         )
       }
     }
-    "kit:NavTabs" => {
+    "NavTabs" => {
       let placement = prop_str(inst.props, "placement", default="top")
       reg.session.set_class(
         inst.anchor_id,
@@ -1531,7 +1539,7 @@ fn[Node] sync_nav_instance(
         None => ()
       }
     }
-    "kit:NavSplit" => {
+    "NavSplit" => {
       reg.session.set_class(
         inst.anchor_id,
         merge_nav_class("w-full h-full flex-row", extra),
@@ -1594,7 +1602,7 @@ fn[Node] notify_parent_navigator(
   reg : UiKitHostRegistry[Node],
   inst : KitInstance[Node],
 ) -> Unit {
-  if inst.tag != "kit:NavScreen" {
+  if inst.tag != "NavScreen" {
     return
   }
   match parent_navigator_instance(reg, inst) {
@@ -1625,7 +1633,7 @@ fn[Node] sync_slot_visibility_for(
   if !is_overlay_for_registry(reg, inst.tag) {
     return
   }
-  let def_open = inst.tag == "kit:Tooltip" || inst.tag == "kit:Toast"
+  let def_open = inst.tag == "Tooltip" || inst.tag == "Toast"
   let vis_cls = if prop_bool(inst.props, "open", default=def_open) {
     "flex-col"
   } else {
@@ -1637,7 +1645,7 @@ fn[Node] sync_slot_visibility_for(
 }
 
 ///|
-/// Create a hosted `@UiKit` component instance for `tag` (`"kit:<Name>"`)
+/// Create a hosted `@UiKit` component instance for `tag` (`"<Name>"`)
 /// returning its kernel anchor `VStack` node id.
 pub fn[Node] UiKitHostRegistry::create(
   self : UiKitHostRegistry[Node],
@@ -1650,7 +1658,15 @@ pub fn[Node] UiKitHostRegistry::create(
   }
   if !self.custom_handlers.contains(canonical) &&
     !supported_kit_tags.contains(canonical) {
-    return Err(UnknownTag("unknown kit component: \{tag}"))
+    return Err(
+      UnknownTag(
+        if tag.has_prefix("kit:") {
+          "unknown component: \{tag} (the kit: wire prefix is retired; use the bare name)"
+        } else {
+          "unknown component: \{tag}"
+        },
+      ),
+    )
   }
   let anchor_live = self.session.create_host_node(
     @UiHostCore.NativeKind::VStack,
@@ -1870,7 +1886,7 @@ pub fn[Node] UiKitHostRegistry::command(
     }
     "clear" => {
       inst.props.set("value", Str(""))
-      if inst.tag == "kit:Combobox" || inst.tag == "kit:CommandPalette" {
+      if inst.tag == "Combobox" || inst.tag == "CommandPalette" {
         inst.props.set("query", Str(""))
         self.emit(id, "query", [Str("")])
       } else {
@@ -1900,13 +1916,13 @@ pub fn[Node] UiKitHostRegistry::command(
       Ok(next.to_string())
     }
     "toggle" =>
-      if inst.tag == "kit:Switch" || inst.tag == "kit:Checkbox" {
+      if inst.tag == "Switch" || inst.tag == "Checkbox" {
         let next = !prop_bool(inst.props, "checked")
         inst.props.set("checked", Bool(next))
         self.emit(id, "change", [Bool(next)])
         bump_instance(inst)
         Ok(next.to_string())
-      } else if inst.tag == "kit:ToggleGroup" {
+      } else if inst.tag == "ToggleGroup" {
         let now_on = if inst.props.contains("selected_ids") {
           let (next_ids, on) = toggle_in_str_array(
             prop_json_str_array(inst.props, "selected_ids"),
@@ -1936,7 +1952,7 @@ pub fn[Node] UiKitHostRegistry::command(
         self.emit(id, "toggle", [Str(arg)])
         bump_instance(inst)
         Ok(now_on.to_string())
-      } else if inst.tag == "kit:Accordion" {
+      } else if inst.tag == "Accordion" {
         let now_open = if inst.props.contains("open_ids") {
           let (next_ids, on) = toggle_in_str_array(
             prop_json_str_array(inst.props, "open_ids"),
@@ -1957,7 +1973,7 @@ pub fn[Node] UiKitHostRegistry::command(
         self.emit(id, "toggle", [Str(arg)])
         bump_instance(inst)
         Ok(now_open.to_string())
-      } else if inst.tag == "kit:TreeView" {
+      } else if inst.tag == "TreeView" {
         let now_expanded = toggle_tree_row_expanded(inst.props, arg)
         self.emit(id, "toggle", [Str(arg)])
         bump_instance(inst)
@@ -1970,9 +1986,9 @@ pub fn[Node] UiKitHostRegistry::command(
         Ok(next.to_string())
       }
     "select" => {
-      if inst.tag == "kit:Tabs" {
+      if inst.tag == "Tabs" {
         inst.props.set("active", Str(arg))
-      } else if inst.tag == "kit:NavTabs" {
+      } else if inst.tag == "NavTabs" {
         inst.props.set("active", Str(arg))
         sync_nav_instance(self, inst)
       } else {
@@ -1985,13 +2001,13 @@ pub fn[Node] UiKitHostRegistry::command(
       Ok(arg)
     }
     "set_value" =>
-      if inst.tag == "kit:Combobox" || inst.tag == "kit:CommandPalette" {
+      if inst.tag == "Combobox" || inst.tag == "CommandPalette" {
         inst.props.set("query", Str(arg))
         inst.props.set("value", Str(arg))
         self.emit(id, "query", [Str(arg)])
         bump_instance(inst)
         Ok(arg)
-      } else if inst.tag == "kit:Slider" {
+      } else if inst.tag == "Slider" {
         guard @UiHostCore.parse_double_wire(arg[:]) is Some(raw_v) else {
           return Err(
             BadArgs("slider set_value expects numeric arg, got: \{arg}"),
@@ -2009,28 +2025,28 @@ pub fn[Node] UiKitHostRegistry::command(
         Ok(clamped.to_string())
       } else {
         inst.props.set("value", Str(arg))
-        if inst.tag == "kit:Input" || inst.tag == "kit:TextArea" {
+        if inst.tag == "Input" || inst.tag == "TextArea" {
           self.emit(id, "input", [Str(arg)])
         }
         bump_instance(inst)
         Ok(arg)
       }
-    "pop" if inst.tag == "kit:NavStack" => {
+    "pop" if inst.tag == "NavStack" => {
       self.emit(id, "back", [])
       Ok("")
     }
-    "pop_to_root" if inst.tag == "kit:NavStack" => {
+    "pop_to_root" if inst.tag == "NavStack" => {
       self.emit(id, "pop_to_root", [])
       Ok("")
     }
-    "toggle_sidebar" if inst.tag == "kit:NavSplit" => {
+    "toggle_sidebar" if inst.tag == "NavSplit" => {
       let next = !prop_bool(inst.props, "sidebar_open", default=true)
       inst.props.set("sidebar_open", Bool(next))
       sync_nav_instance(self, inst)
       self.emit(id, "sidebar_open_change", [Bool(next)])
       Ok(next.to_string())
     }
-    "toggle_trailing" if inst.tag == "kit:NavSplit" => {
+    "toggle_trailing" if inst.tag == "NavSplit" => {
       let next = !prop_bool(inst.props, "trailing_open", default=false)
       inst.props.set("trailing_open", Bool(next))
       sync_nav_instance(self, inst)

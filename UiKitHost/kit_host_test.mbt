@@ -1,5 +1,5 @@
 ///|
-test "UiKitHostRegistry mounts kit:Button and kit:Switch onto UiHostSession and emits events" {
+test "UiKitHostRegistry mounts Button and Switch onto UiHostSession and emits events" {
   let mock = @HostTesting.MockNativeHost::new(
     viewport_w=480.0,
     viewport_h=320.0,
@@ -7,20 +7,18 @@ test "UiKitHostRegistry mounts kit:Button and kit:Switch onto UiHostSession and 
   let session = @UiHost.UiHostSession::new(mock.host_ops())
   let reg = @UiKitHost.UiKitHostRegistry::new(session)
 
+  assert_true(@UiKitHost.UiKitHostRegistry::supported_tags().contains("Button"))
   assert_true(
-    @UiKitHost.UiKitHostRegistry::supported_tags().contains("kit:Button"),
-  )
-  assert_true(
-    reg.create("kit:NonExistent") is Err(@UiKitHost.KitHostError::UnknownTag(_)),
+    reg.create("NonExistent") is Err(@UiKitHost.KitHostError::UnknownTag(_)),
   )
 
-  let btn_id = reg.create("kit:Button").unwrap()
+  let btn_id = reg.create("Button").unwrap()
   assert_true(reg.is_component(btn_id))
   ignore(reg.set_prop(btn_id, "label", Str("Save")))
   ignore(reg.set_prop(btn_id, "testid", Str("kh-btn")))
   session.insert_before(session.root_id(), btn_id)
 
-  let sw_id = reg.create("kit:Switch").unwrap()
+  let sw_id = reg.create("Switch").unwrap()
   ignore(reg.set_prop(sw_id, "label", Str("Auto Save")))
   ignore(reg.set_prop(sw_id, "checked", Bool(false)))
   ignore(reg.set_prop(sw_id, "testid", Str("kh-sw")))
@@ -50,7 +48,7 @@ test "UiKitHostRegistry handles commands, component_specs, and slot child persis
   let session = @UiHost.UiHostSession::new(mock.host_ops())
   let reg = @UiKitHost.UiKitHostRegistry::new(session)
 
-  let sel_id = reg.create("kit:Select").unwrap()
+  let sel_id = reg.create("Select").unwrap()
   ignore(
     reg.set_prop(sel_id, "options", Str("[[\"a\",\"Alpha\"],[\"b\",\"Beta\"]]")),
   )
@@ -61,7 +59,7 @@ test "UiKitHostRegistry handles commands, component_specs, and slot child persis
   let specs_json = reg.command(sel_id, "component_specs", "").unwrap()
   assert_true(specs_json.contains("\"Button\""))
 
-  let card_id = reg.create("kit:Card").unwrap()
+  let card_id = reg.create("Card").unwrap()
   ignore(reg.set_prop(card_id, "title", Str("Profile")))
   session.insert_before(session.root_id(), card_id)
 
@@ -70,7 +68,7 @@ test "UiKitHostRegistry handles commands, component_specs, and slot child persis
   session.set_prop(guest_lbl, TestId("kh-slot-child"))
   ignore(reg.insert_child(card_id, guest_lbl, Some("body"), None))
 
-  // Subsequent prop updates re-render kit:Card without detaching guest slot child.
+  // Subsequent prop updates re-render Card without detaching guest slot child.
   ignore(reg.set_prop(card_id, "title", Str("Updated Profile")))
   session.flush()
   assert_eq(session.node_testid_of(guest_lbl), Some("kh-slot-child"))
@@ -104,8 +102,8 @@ test "UiKitHostRegistry matches all 50 UiKitSpec catalog tags and Textarea alias
     assert_true(reg.create(spec.host_tag()) is Ok(_))
   }
   // Legacy alias and Field smoke check
-  assert_true(reg.create("kit:Textarea") is Ok(_))
-  assert_true(reg.create("kit:Field") is Ok(_))
+  assert_true(reg.create("Textarea") is Ok(_))
+  assert_true(reg.create("Field") is Ok(_))
   session.flush()
 
   reg.dispose()
@@ -125,7 +123,7 @@ test "UiKitHostRegistry bottom-up mount preserves parent class layout" {
   session.set_class(col, "p-4 gap-2")
   let lbl = session.create_node(Label)
   session.set_prop(lbl, Text("Hello"))
-  let card = reg.create("kit:Card").unwrap()
+  let card = reg.create("Card").unwrap()
   ignore(reg.set_prop(card, "title", Str("Card Title")))
 
   session.insert_before(col, lbl)
@@ -146,7 +144,7 @@ test "UiKitHostRegistry bottom-up mount preserves parent class layout" {
 }
 
 ///|
-test "UiKitHostRegistry kit:NavStack and kit:NavScreen manage screen stack, header chrome, and back events" {
+test "UiKitHostRegistry NavStack and NavScreen manage screen stack, header chrome, and back events" {
   let mock = @HostTesting.MockNativeHost::new(
     viewport_w=720.0,
     viewport_h=480.0,
@@ -154,11 +152,11 @@ test "UiKitHostRegistry kit:NavStack and kit:NavScreen manage screen stack, head
   let session = @UiHost.UiHostSession::new(mock.host_ops())
   let reg = @UiKitHost.UiKitHostRegistry::new(session)
 
-  let stack = reg.create("kit:NavStack").unwrap()
+  let stack = reg.create("NavStack").unwrap()
   ignore(reg.set_prop(stack, "testid", Str("ns")))
   session.insert_before(session.root_id(), stack)
 
-  let s1 = reg.create("kit:NavScreen").unwrap()
+  let s1 = reg.create("NavScreen").unwrap()
   ignore(reg.set_prop(s1, "screen_key", Str("home")))
   ignore(reg.set_prop(s1, "title", Str("Library")))
   let l1 = session.create_node(Label)
@@ -166,7 +164,7 @@ test "UiKitHostRegistry kit:NavStack and kit:NavScreen manage screen stack, head
   ignore(reg.insert_child(s1, l1, None, None))
   ignore(reg.insert_child(stack, s1, None, None))
 
-  let s2 = reg.create("kit:NavScreen").unwrap()
+  let s2 = reg.create("NavScreen").unwrap()
   ignore(reg.set_prop(s2, "screen_key", Str("detail")))
   ignore(reg.set_prop(s2, "title", Str("Inspector")))
   let l2 = session.create_node(Label)
@@ -206,7 +204,7 @@ test "UiKitHostRegistry kit:NavStack and kit:NavScreen manage screen stack, head
 }
 
 ///|
-test "UiKitHostRegistry kit:NavTabs switches panels on click/select and supports bottom bar placement" {
+test "UiKitHostRegistry NavTabs switches panels on click/select and supports bottom bar placement" {
   let mock = @HostTesting.MockNativeHost::new(
     viewport_w=640.0,
     viewport_h=400.0,
@@ -214,7 +212,7 @@ test "UiKitHostRegistry kit:NavTabs switches panels on click/select and supports
   let session = @UiHost.UiHostSession::new(mock.host_ops())
   let reg = @UiKitHost.UiKitHostRegistry::new(session)
 
-  let tabs = reg.create("kit:NavTabs").unwrap()
+  let tabs = reg.create("NavTabs").unwrap()
   ignore(reg.set_prop(tabs, "testid", Str("nt")))
   ignore(
     reg.set_prop(
@@ -229,9 +227,9 @@ test "UiKitHostRegistry kit:NavTabs switches panels on click/select and supports
   ignore(reg.set_prop(tabs, "placement", Str("bottom")))
   session.insert_before(session.root_id(), tabs)
 
-  let p_home = reg.create("kit:NavScreen").unwrap()
+  let p_home = reg.create("NavScreen").unwrap()
   ignore(reg.set_prop(p_home, "screen_key", Str("home")))
-  let p_set = reg.create("kit:NavScreen").unwrap()
+  let p_set = reg.create("NavScreen").unwrap()
   ignore(reg.set_prop(p_set, "screen_key", Str("settings")))
   let l_set = session.create_node(Label)
   session.set_prop(l_set, Text("Settings Content"))
@@ -263,7 +261,7 @@ test "UiKitHostRegistry kit:NavTabs switches panels on click/select and supports
 }
 
 ///|
-test "UiKitHostRegistry kit:NavSplit manages sidebar, main, trailing widths and toggle commands" {
+test "UiKitHostRegistry NavSplit manages sidebar, main, trailing widths and toggle commands" {
   let mock = @HostTesting.MockNativeHost::new(
     viewport_w=960.0,
     viewport_h=540.0,
@@ -271,7 +269,7 @@ test "UiKitHostRegistry kit:NavSplit manages sidebar, main, trailing widths and 
   let session = @UiHost.UiHostSession::new(mock.host_ops())
   let reg = @UiKitHost.UiKitHostRegistry::new(session)
 
-  let split = reg.create("kit:NavSplit").unwrap()
+  let split = reg.create("NavSplit").unwrap()
   ignore(reg.set_prop(split, "testid", Str("nsplit")))
   ignore(reg.set_prop(split, "sidebar_width", Num(240.0)))
   ignore(reg.set_prop(split, "trailing_width", Num(280.0)))
@@ -367,7 +365,7 @@ test "B-P0-08-HOST: all 6 newly wired canonical actions and #55 handoff semantic
   let reg = @UiKitHost.UiKitHostRegistry::new(session)
 
   // 1. Button press (respects disabled)
-  let btn_id = reg.create("kit:Button").unwrap()
+  let btn_id = reg.create("Button").unwrap()
   ignore(reg.set_prop(btn_id, "label", Str("Go")))
   session.insert_before(session.root_id(), btn_id)
   assert_eq(reg.command(btn_id, "press", ""), Ok(""))
@@ -377,8 +375,8 @@ test "B-P0-08-HOST: all 6 newly wired canonical actions and #55 handoff semantic
   assert_eq(reg.drain_events(), [])
 
   // 2. Switch & Checkbox set_checked (+ legacy setChecked alias & BadArgs validation)
-  let sw_id = reg.create("kit:Switch").unwrap()
-  let cb_id = reg.create("kit:Checkbox").unwrap()
+  let sw_id = reg.create("Switch").unwrap()
+  let cb_id = reg.create("Checkbox").unwrap()
   session.insert_before(session.root_id(), sw_id)
   session.insert_before(session.root_id(), cb_id)
   assert_eq(reg.command(sw_id, "set_checked", "true"), Ok("true"))
@@ -395,8 +393,8 @@ test "B-P0-08-HOST: all 6 newly wired canonical actions and #55 handoff semantic
   ])
 
   // 3. Input & TextArea set_value + clear
-  let inp_id = reg.create("kit:Input").unwrap()
-  let ta_id = reg.create("kit:TextArea").unwrap()
+  let inp_id = reg.create("Input").unwrap()
+  let ta_id = reg.create("TextArea").unwrap()
   session.insert_before(session.root_id(), inp_id)
   session.insert_before(session.root_id(), ta_id)
   assert_eq(reg.command(inp_id, "setValue", "hello"), Ok("hello"))
@@ -411,7 +409,7 @@ test "B-P0-08-HOST: all 6 newly wired canonical actions and #55 handoff semantic
   ])
 
   // 4. Slider increment / decrement clamped to [min, max] by step
-  let sl_id = reg.create("kit:Slider").unwrap()
+  let sl_id = reg.create("Slider").unwrap()
   ignore(reg.set_prop(sl_id, "min", Num(10.0)))
   ignore(reg.set_prop(sl_id, "max", Num(20.0)))
   ignore(reg.set_prop(sl_id, "step", Num(4.0)))
@@ -429,9 +427,9 @@ test "B-P0-08-HOST: all 6 newly wired canonical actions and #55 handoff semantic
   ])
 
   // 5. Toast, Dialog, Sheet dismiss
-  let toast_id = reg.create("kit:Toast").unwrap()
-  let dlg_id = reg.create("kit:Dialog").unwrap()
-  let sheet_id = reg.create("kit:Sheet").unwrap()
+  let toast_id = reg.create("Toast").unwrap()
+  let dlg_id = reg.create("Dialog").unwrap()
+  let sheet_id = reg.create("Sheet").unwrap()
   ignore(reg.set_prop(dlg_id, "open", Bool(true)))
   ignore(reg.set_prop(sheet_id, "open", Bool(true)))
   session.insert_before(session.root_id(), toast_id)
@@ -447,7 +445,7 @@ test "B-P0-08-HOST: all 6 newly wired canonical actions and #55 handoff semantic
   ])
 
   // 6. #55 handoff: ToggleGroup / Accordion / TreeView item-id toggle
-  let tg_id = reg.create("kit:ToggleGroup").unwrap()
+  let tg_id = reg.create("ToggleGroup").unwrap()
   ignore(
     reg.set_prop(
       tg_id,
@@ -455,7 +453,7 @@ test "B-P0-08-HOST: all 6 newly wired canonical actions and #55 handoff semantic
       Str("[[\"bold\",\"Bold\"],[\"italic\",\"Italic\"]]"),
     ),
   )
-  let acc_id = reg.create("kit:Accordion").unwrap()
+  let acc_id = reg.create("Accordion").unwrap()
   ignore(
     reg.set_prop(
       acc_id,
@@ -463,7 +461,7 @@ test "B-P0-08-HOST: all 6 newly wired canonical actions and #55 handoff semantic
       Str("[[\"s1\",\"Section 1\"],[\"s2\",\"Section 2\"]]"),
     ),
   )
-  let tv_id = reg.create("kit:TreeView").unwrap()
+  let tv_id = reg.create("TreeView").unwrap()
   ignore(
     reg.set_prop(
       tv_id,
@@ -492,7 +490,7 @@ test "B-P0-08-HOST: all 6 newly wired canonical actions and #55 handoff semantic
   ])
 
   // 7. #55 handoff: Combobox & CommandPalette set_value updates query so render reflects it
-  let combo_id = reg.create("kit:Combobox").unwrap()
+  let combo_id = reg.create("Combobox").unwrap()
   ignore(reg.set_prop(combo_id, "testid", Str("combo-q")))
   ignore(reg.set_prop(combo_id, "open", Bool(true)))
   ignore(
@@ -502,7 +500,7 @@ test "B-P0-08-HOST: all 6 newly wired canonical actions and #55 handoff semantic
       Str("[[\"a\",\"Alpha\"],[\"b\",\"Beta\"]]"),
     ),
   )
-  let cmd_id = reg.create("kit:CommandPalette").unwrap()
+  let cmd_id = reg.create("CommandPalette").unwrap()
   ignore(reg.set_prop(cmd_id, "open", Bool(true)))
   ignore(
     reg.set_prop(
@@ -546,9 +544,21 @@ test "UiKitHostRegistry supports pluggable register_component custom tags, comma
   let session = @UiHost.UiHostSession::new(mock.host_ops())
   let reg = @UiKitHost.UiKitHostRegistry::new(session)
 
-  assert_false(reg.has_tag("kit:CustomCounter"))
-  reg.register_component(
-    "kit:CustomCounter",
+  assert_false(reg.has_tag("acme:CustomCounter"))
+  // Bare non-built-in names and the retired kit: prefix are rejected (§3.5).
+  let noop = @UiKitHost.KitComponentHandler::make(
+    render=fn(_) { @Ui.ViewBuilder::make("ui:vstack").to_node() },
+    command=fn(_, name, _) {
+      Err(@UiKitHost.KitHostError::UnsupportedAction(name))
+    },
+  )
+  assert_true(reg.register_component("CustomCounter", noop) is Err(_))
+  assert_true(reg.register_component("kit:CustomCounter", noop) is Err(_))
+  assert_false(reg.has_tag("CustomCounter"))
+  assert_true(reg.create("kit:Button") is Err(_))
+  reg
+  .register_component(
+    "acme:CustomCounter",
     @UiKitHost.KitComponentHandler::make(
       render=fn(ctx) {
         let count = ctx.prop_num("count", default=0.0).to_int()
@@ -570,9 +580,10 @@ test "UiKitHostRegistry supports pluggable register_component custom tags, comma
       },
     ),
   )
-  assert_true(reg.has_tag("kit:CustomCounter"))
+  .unwrap()
+  assert_true(reg.has_tag("acme:CustomCounter"))
 
-  let id = reg.create("kit:CustomCounter").unwrap()
+  let id = reg.create("acme:CustomCounter").unwrap()
   ignore(reg.set_prop(id, "count", Num(3.0)))
   session.insert_before(session.root_id(), id)
 
@@ -613,12 +624,12 @@ test "UiKitHostRegistry Layer 3 widgets emit zero-copy HDB1 bytes to ui:custom:c
   @HostTesting.register_canvas_view(mock, session)
   let reg = @UiKitHost.UiKitHostRegistry::new(session)
 
-  let icon_id = reg.create("kit:Icon").unwrap()
+  let icon_id = reg.create("Icon").unwrap()
   ignore(reg.set_prop(icon_id, "name", Str("search")))
   ignore(reg.set_prop(icon_id, "size", Num(24.0)))
   session.insert_before(session.root_id(), icon_id)
 
-  let chart_id = reg.create("kit:LineChart").unwrap()
+  let chart_id = reg.create("LineChart").unwrap()
   ignore(reg.set_prop(chart_id, "xs", Str("[0,1,2,3]")))
   ignore(reg.set_prop(chart_id, "ys", Str("[10,25,15,40]")))
   ignore(reg.set_prop(chart_id, "width", Num(240.0)))
