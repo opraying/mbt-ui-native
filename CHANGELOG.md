@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## 0.14.4
+
+- **Adopt `opraying/ui-kit@0.7.21` (`P6b` ratchet shrink)**:
+  - Update `UiNativeTesting/kit_reactive_test.mbt` onto `UiKitComponents` facade entries (`with_kit_ctx`, `kit_env_share`) while keeping `lazy_grid[T]` as the generic `UiKitReactive` exception.
+
+## 0.14.3
+
+- **Wire P6a Batch 1–3 typed `UiKitAuthoring` entries into `UiKitHost`**:
+  - Handle all 19 typed registry components in `UiKitHost/typed_host.mbt`, `render.mbt`, `registry.mbt`, and `UiNative/kit.mbt` (`supported_tags()` = 78, `supported_actions()` = 30 canonical actions).
+  - Align `UiNativeTesting/system_controls_test.mbt` fallback container assertions with `opraying/ui-host@0.1.32`.
+
 ## 0.14.2
 
 - **Adopt `opraying/ui-host@0.1.28`, `opraying/ui-kit@0.7.15`, and `opraying/taffy@0.3.12`**:
