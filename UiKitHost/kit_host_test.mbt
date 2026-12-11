@@ -677,3 +677,121 @@ test "UiKitHostRegistry Layer 3 widgets emit zero-copy HDB1 bytes to ui:custom:c
   reg.dispose()
   session.dispose()
 }
+
+///|
+fn pilot_tree(mock : @HostTesting.MockNativeHost, id : Int32) -> String {
+  let kind = match mock.kind_of(id) {
+    Some(k) => k.tag()
+    None => "?"
+  }
+  let kids = mock.children_of(id)
+  if kids.is_empty() {
+    kind + "\"" + mock.text_of(id) + "\""
+  } else {
+    kind + "(" + kids.map(fn(c) { pilot_tree(mock, c) }).join(",") + ")"
+  }
+}
+
+///|
+priv struct PilotNativeModel {
+  env_ref : @UiKitAuthoring.KitEnvRef
+  checked : @Reactive.Signal[Bool]
+  open : @Reactive.Signal[Bool]
+}
+
+///|
+fn pilot_native_app(
+  m : PilotNativeModel,
+) -> @Ui.UiComp[Unit, PilotNativeModel, Unit, @Ui.NoEnv] {
+  @Ui.UiComp::make(
+    "PilotParityNative",
+    init=fn(ctx) { ctx.set(m) },
+    update=fn(ctx, _) { ctx.set(ctx.model()) },
+    shares=[
+      @UiKitAuthoring.kit_env_share(fn(m : PilotNativeModel) { Some(m.env_ref) }),
+    ],
+    view=fn(h, model) {
+      h
+      .el("ui:vstack")
+      .children([
+        @UiKitAuthoring.button(h, "Save", variant="secondary", testid="p-btn"),
+        @UiKitAuthoring.switch(h, checked=model.checked, testid="p-sw"),
+        @UiKitAuthoring.dialog(
+          h,
+          h.el("ui:vstack").to_node(),
+          open=model.open,
+          testid="p-dlg",
+        ),
+      ])
+    },
+  )
+}
+
+///|
+test "P2 parity: bare-name guest path and MoonBit-native path render the pilots identically" {
+  let design = @UiKitRecipes.active_design_system()
+  // Guest path: bare wire names through UiKitHostRegistry.
+  let mock_g = @HostTesting.MockNativeHost::new(
+    viewport_w=480.0,
+    viewport_h=320.0,
+  )
+  let session = @UiHost.UiHostSession::new(mock_g.host_ops())
+  let reg = @UiKitHost.UiKitHostRegistry::new(session)
+  let btn = reg.create("Button").unwrap()
+  ignore(reg.set_prop(btn, "label", Str("Save")))
+  ignore(reg.set_prop(btn, "variant", Str("secondary")))
+  ignore(reg.set_prop(btn, "testid", Str("p-btn")))
+  let sw = reg.create("Switch").unwrap()
+  ignore(reg.set_prop(sw, "checked", Bool(true)))
+  ignore(reg.set_prop(sw, "testid", Str("p-sw")))
+  let dlg = reg.create("Dialog").unwrap()
+  ignore(reg.set_prop(dlg, "testid", Str("p-dlg")))
+  ignore(reg.command(dlg, "open", ""))
+  for n in [btn, sw, dlg] {
+    session.insert_before(session.root_id(), n)
+  }
+  session.flush()
+  // Native path: the same components called as MoonBit functions.
+  let mock_n = @HostTesting.MockNativeHost::new(
+    viewport_w=480.0,
+    viewport_h=320.0,
+  )
+  let env = @UiKitAuthoring.builtin_env(design)
+  let model : PilotNativeModel = {
+    env_ref: @UiKitAuthoring.KitEnvRef::new(env),
+    checked: @Reactive.Signal::new(true),
+    open: @Reactive.Signal::new(true),
+  }
+  let root = @UiNativeReconciler.mount_root_host(
+    mock_n.host_ops(),
+    pilot_native_app(model),
+    (),
+  )
+  root.flush()
+  for tid in ["p-btn", "p-sw", "p-dlg"] {
+    let g = mock_g.node_by_testid(tid).unwrap()
+    let n = mock_n.node_by_testid(tid).unwrap()
+    let tree = pilot_tree(mock_g, g)
+    assert_true(tree.contains("("))
+    assert_eq(tree, pilot_tree(mock_n, n))
+  }
+  // Agent snapshots agree above the element layer.
+  let snaps_g = reg.kit_env().unwrap().agents.snapshot()
+  let snaps_n = env.agents.snapshot()
+  assert_eq(snaps_g.length(), 3)
+  for i in 0..<3 {
+    assert_eq(snaps_g[i].component, snaps_n[i].component)
+    assert_eq(snaps_g[i].role, snaps_n[i].role)
+    assert_eq(snaps_g[i].state, snaps_n[i].state)
+    assert_eq(snaps_g[i].actions, snaps_n[i].actions)
+  }
+  // Guest events: press and change arrive on the bare-name instance.
+  mock_g.click(mock_g.node_by_testid("p-btn").unwrap())
+  mock_g.click(mock_g.node_by_testid("p-sw").unwrap())
+  let evs = reg.drain_events().map(fn(e) { e.name })
+  assert_true(evs.contains("press"))
+  assert_true(evs.contains("change"))
+  root.dispose()
+  reg.dispose()
+  session.dispose()
+}

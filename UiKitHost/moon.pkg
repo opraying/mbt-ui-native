@@ -3,6 +3,7 @@
 import {
   "moonbitlang/core/json",
   "opraying/ui/Ui",
+  "opraying/reactive/Reactive",
   "opraying/tailwind/TailwindTokens",
   "opraying/ui-host/UiHost",
   "opraying/ui-host/UiHostCore",

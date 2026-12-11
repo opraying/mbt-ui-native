@@ -62,9 +62,11 @@ pub fn[Node] UiKitHostRegistry::drain_events(Self[Node]) -> Array[KitHostEvent]
 pub fn[Node] UiKitHostRegistry::has_tag(Self[Node], String) -> Bool
 pub fn[Node] UiKitHostRegistry::insert_child(Self[Node], Int32, Int32, String?, Int32?) -> Result[Unit, KitHostError]
 pub fn[Node] UiKitHostRegistry::is_component(Self[Node], Int32) -> Bool
+pub fn[Node] UiKitHostRegistry::kit_env(Self[Node]) -> @UiKitAuthoring.KitEnv?
 pub fn[Node] UiKitHostRegistry::new(@UiHost.UiHostSession[Node]) -> Self[Node]
 pub fn[Node] UiKitHostRegistry::register_component(Self[Node], String, KitComponentHandler) -> Result[Unit, @UiKitAuthoring.RegisterError]
 pub fn[Node] UiKitHostRegistry::remove_child(Self[Node], Int32, Int32) -> Result[Unit, KitHostError]
+pub fn[Node] UiKitHostRegistry::set_kit_env_before_mount(Self[Node], @UiKitAuthoring.KitEnv) -> Unit
 pub fn[Node] UiKitHostRegistry::set_prop(Self[Node], Int32, String, @UiHostCore.HostPropValue) -> Result[Unit, KitHostError]
 pub fn UiKitHostRegistry::supported_actions() -> Array[String]
 pub fn UiKitHostRegistry::supported_tags() -> Array[String]

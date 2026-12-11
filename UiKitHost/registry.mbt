@@ -27,6 +27,9 @@ priv struct KitInstance[Node] {
   child_slots : Map[Int32, String]
   mut rev : Int32
   mut mounted : @UiNativeReconciler.MountedNativeRoot[Node, Int32, Int32]?
+  /// Guest-controlled bool props of authoring pilots (`checked`, `open`)
+  /// mirrored into controlled Signals; synced from `props` on every bump.
+  sigs : Map[String, @Reactive.Signal[Bool]]
 }
 
 ///|
@@ -155,13 +158,45 @@ pub struct UiKitHostRegistry[Node] {
   priv instances : Map[Int32, KitInstance[Node]]
   priv custom_handlers : Map[String, KitComponentHandler]
   priv outbox : Array[KitHostEvent]
+  /// The `UiKitAuthoring` env shared into every instance (pilots
+  /// `Button` / `Switch` / `Dialog` render through its registry).
+  priv kit_env : @UiKitAuthoring.KitEnvRef
 }
 
 ///|
 pub fn[Node] UiKitHostRegistry::new(
   session : @UiHost.UiHostSession[Node],
 ) -> UiKitHostRegistry[Node] {
-  { session, instances: Map([]), custom_handlers: Map([]), outbox: [], }
+  {
+    session,
+    instances: Map([]),
+    custom_handlers: Map([]),
+    outbox: [],
+    kit_env: @UiKitAuthoring.KitEnvRef::new(
+      @UiKitAuthoring.builtin_env(@UiKitRecipes.active_design_system()),
+    ),
+  }
+}
+
+///|
+/// The `UiKitAuthoring` env the pilot components (`Button`, `Switch`,
+/// `Dialog`) render with; its `agents` registry carries their agent
+/// snapshots.
+pub fn[Node] UiKitHostRegistry::kit_env(
+  self : UiKitHostRegistry[Node],
+) -> @UiKitAuthoring.KitEnv? {
+  self.kit_env.env()
+}
+
+///|
+/// Replace the authoring env (design, binding policy, registry). Must be
+/// called before the first instance is created (`KitEnvRef` identity is
+/// what instances share).
+pub fn[Node] UiKitHostRegistry::set_kit_env_before_mount(
+  self : UiKitHostRegistry[Node],
+  env : @UiKitAuthoring.KitEnv,
+) -> Unit {
+  self.kit_env.set_env_before_mount(Some(env))
 }
 
 ///|
@@ -253,6 +288,9 @@ fn[Node] UiKitHostRegistry::emit(
 
 ///|
 fn[Node] bump_instance(inst : KitInstance[Node]) -> Unit {
+  for key, sig in inst.sigs {
+    ignore(sig.set(prop_bool(inst.props, key)))
+  }
   inst.rev += 1
   match inst.mounted {
     Some(m) => m.send(inst.rev)
@@ -634,9 +672,25 @@ fn[Node] make_component_ctx(
 }
 
 ///|
+fn[Node] inst_bool_sig(
+  inst : KitInstance[Node],
+  key : String,
+) -> @Reactive.Signal[Bool] {
+  match inst.sigs.get(key) {
+    Some(s) => s
+    None => {
+      let s = @Reactive.Signal::new(prop_bool(inst.props, key))
+      inst.sigs.set(key, s)
+      s
+    }
+  }
+}
+
+///|
 fn[Node] render_kit_instance(
   reg : UiKitHostRegistry[Node],
   inst : KitInstance[Node],
+  h : @Ui.ViewCtx[Unit],
 ) -> @Ui.ViewNode[Int32, @Ui.NoEnv] {
   match reg.custom_handlers.get(inst.tag) {
     Some(handler) => return (handler.render)(make_component_ctx(reg, inst))
@@ -652,21 +706,22 @@ fn[Node] render_kit_instance(
   let extra_class = prop_str(props, "class")
   let testid = prop_str_opt(props, "testid")
   match inst.tag {
+    // P2 pilots render through the UiKitAuthoring registry (same
+    // implementation as the MoonBit-native path; guest-only styling extras
+    // such as `class` / `trailing` are not part of the component contract).
     "Button" =>
-      @UiKit.button(
+      @UiKitAuthoring.button(
+        h,
         prop_str(
           props,
           "label",
           default=prop_str(props, "text", default="Button"),
         ),
-        design=ds,
         variant=prop_str(props, "variant", default="primary"),
         size=prop_str(props, "size", default="md"),
         disabled=prop_bool(props, "disabled"),
-        on_press_cb=fn() { reg.emit(id, "press", []) },
-        trailing=prop_str(props, "trailing"),
-        extra_class~,
-        testid?,
+        on_press=fn(_) { reg.emit(id, "press", []) },
+        testid=testid.unwrap_or(""),
       )
     "Badge" =>
       @UiKit.badge(
@@ -691,19 +746,16 @@ fn[Node] render_kit_instance(
         testid?,
       )
     "Switch" =>
-      @UiKit.switch_toggle(
-        checked=prop_bool(props, "checked"),
-        design=ds,
+      @UiKitAuthoring.switch(
+        h,
+        checked=inst_bool_sig(inst, "checked"),
         disabled=prop_bool(props, "disabled"),
-        label=prop_str(props, "label"),
-        on_toggle_cb=fn() {
-          let next = !prop_bool(props, "checked")
+        on_change=fn(next, _) {
           props.set("checked", Bool(next))
           reg.emit(id, "change", [Bool(next)])
           bump_instance(inst)
         },
-        extra_class~,
-        testid?,
+        testid=testid.unwrap_or(""),
       )
     "Checkbox" =>
       @UiKit.checkbox(
@@ -909,19 +961,17 @@ fn[Node] render_kit_instance(
       )
     }
     "Dialog" =>
-      @UiKit.dialog(
-        [],
-        open=prop_bool(props, "open"),
-        title=prop_str(props, "title"),
-        design=ds,
-        close_on_backdrop=prop_bool(props, "close_on_backdrop", default=true),
-        on_dismiss_cb=fn() {
+      @UiKitAuthoring.dialog(
+        h,
+        h.el("ui:vstack").to_node(),
+        open=inst_bool_sig(inst, "open"),
+        on_close=fn(_) {
           props.set("open", Bool(false))
           reg.emit(id, "dismiss", [])
+          sync_slot_visibility_for(reg, inst)
           bump_instance(inst)
         },
-        extra_class~,
-        testid?,
+        testid=testid.unwrap_or(""),
       )
     "Sheet" =>
       @UiKit.sheet(
@@ -1684,12 +1734,14 @@ pub fn[Node] UiKitHostRegistry::create(
     child_slots: Map([]),
     rev: 0,
     mounted: None,
+    sigs: Map([]),
   }
   let comp : @Ui.UiComp[Unit, Int32, Int32, @Ui.NoEnv] = @Ui.UiComp::make(
     canonical,
     init=fn(ctx) { ctx.set(0) },
     update=fn(ctx, next) { ctx.set(next) },
-    view=fn(_ctx, _rev) { render_kit_instance(self, inst) },
+    shares=[@UiKitAuthoring.kit_env_share(fn(_) { Some(self.kit_env) })],
+    view=fn(h, _rev) { render_kit_instance(self, inst, h) },
   )
   let mounted = @UiNativeReconciler.mount_into_session(
     self.session,

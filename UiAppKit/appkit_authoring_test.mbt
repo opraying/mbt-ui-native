@@ -321,3 +321,96 @@ test "P1 gate ④ (AppKit): controlled run_command set_checked cannot bypass the
   root.dispose()
   surface.close()
 }
+
+///|
+priv struct PilotAppModel {
+  env_ref : @UiKitAuthoring.KitEnvRef
+  open : @Reactive.Signal[Bool]
+  log : Ref[Array[String]]
+}
+
+///|
+fn make_pilot_app(
+  model : PilotAppModel,
+) -> @Ui.UiComp[Unit, PilotAppModel, Unit, @Ui.NoEnv] {
+  @Ui.UiComp::make(
+    "AppKitAuthoringPilotApp",
+    init=fn(ctx) { ctx.set(model) },
+    update=fn(ctx, _) { ctx.set(ctx.model()) },
+    shares=[
+      @UiKitAuthoring.kit_env_share(fn(m : PilotAppModel) { Some(m.env_ref) }),
+    ],
+    view=fn(h, model) {
+      let log = model.log
+      h
+      .el("ui:vstack")
+      .children([
+        @UiKitAuthoring.button(
+          h,
+          "Save",
+          on_press=fn(src) { log.val.push("press:" + src.name()) },
+          testid="pilot-button",
+        ),
+        @UiKitAuthoring.dialog(
+          h,
+          h
+          .el("ui:label")
+          .prop_str("testid", "pilot-dialog-body")
+          .text_child("Body"),
+          open=model.open,
+          on_close=fn(src) {
+            log.val.push("close:" + src.name())
+            ignore(model.open.set(false))
+          },
+          testid="pilot-dialog",
+        ),
+      ])
+    },
+  )
+}
+
+///|
+test "P2 pilots (AppKit): System Button is a real NSButton; click and agent press share on_press; Dialog mounts content via Presence" {
+  let design = @UiKitRecipes.kit_design_system(@UiKitRecipes.KitPreset::Default)
+  let env = @UiKitAuthoring.builtin_env(design)
+    .with_binding("Button", System)
+    .unwrap()
+  assert_true(env.validate() is Ok(_))
+  let open = @Reactive.Signal::new(false)
+  let model : PilotAppModel = {
+    env_ref: @UiKitAuthoring.KitEnvRef::new(env),
+    open,
+    log: Ref([]),
+  }
+  let surface = @UiAppKit.AppKitSurface::new_headless(width=400.0, height=300.0)
+  let root = @UiNativeReconciler.mount_root_host(
+    surface.raw().host_ops(),
+    make_pilot_app(model),
+    (),
+  )
+  root.relayout()
+  let btn_id = surface.node_by_testid("pilot-button").unwrap()
+  let view = surface.view_of(btn_id).unwrap()
+  assert_true(view.as_nsobject().is_kind_of_class(@AppKit.NSButton::class()))
+  let nsbtn = @AppKit.NSButton::from_object(view.as_object())
+  nsbtn.as_nscontrol().perform_click()
+  let snap = env.agents.query(component="Button")[0]
+  assert_eq(env.agents.act(snap.id, "press"), Ok(@json.Json::null()))
+  assert_eq(model.log.val, ["press:user", "press:agent"])
+  // Dialog: closed -> nothing mounted; open -> content node present.
+  assert_true(surface.node_by_testid("pilot-dialog-body") is None)
+  ignore(open.set(true))
+  root.flush()
+  root.relayout()
+  assert_true(surface.node_by_testid("pilot-dialog-body") is Some(_))
+  let dlg = env.agents.query(component="Dialog")[0]
+  assert_eq(dlg.state.get("phase"), Some(@json.Json::string("open")))
+  assert_eq(env.agents.act(dlg.id, "close"), Ok(@json.Json::boolean(false)))
+  root.flush()
+  root.relayout()
+  assert_true(surface.node_by_testid("pilot-dialog-body") is None)
+  assert_eq(model.log.val, ["press:user", "press:agent", "close:agent"])
+  root.dispose()
+  assert_eq(env.agents.snapshot().length(), 0)
+  surface.close()
+}
