@@ -566,3 +566,27 @@ test "Segmented filter and Hide Completed animate task rows via FLIP and presenc
   assert_true(host.destroyed_count() > destroys_before)
   root.dispose()
 }
+
+///|
+test "filter switch shrinks group height (no stale blank gap from taffy 0.3.13 regression)" {
+  let (host, root) = @UiNativeTesting.mount_root(
+    @app.notebook_app(),
+    (),
+    viewport_w=1440.0,
+    viewport_h=900.0,
+  )
+  let grp0 = host
+    .frame_of(host.node_by_testid("grp-alpine-trip").unwrap())
+    .unwrap()
+  host.click(host.node_by_testid("task-filter-Upcoming").unwrap())
+  assert_eq(root.model().filter, "Upcoming")
+  ignore(root.advance_frame_ms(1000.0))
+  let grp1 = host
+    .frame_of(host.node_by_testid("grp-alpine-trip").unwrap())
+    .unwrap()
+  // Three of six rows filtered out: group height must shrink by their
+  // 26px rows (78px), not retain the pre-filter height (blank gap bug
+  // from taffy 0.3.13's skipped cross probe, fixed in 0.3.14).
+  assert_true(grp1.h < grp0.h - 60.0)
+  root.dispose()
+}
