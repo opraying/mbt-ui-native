@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## 0.14.7 - 2026-12-11
+
+### Changed
+
+- Align `opraying/ui-host@0.1.38` (`Custom` view `mark_dirty` layout cache parity fix) and `opraying/ui-kit@0.7.27`.
+
 ## 0.14.6
 
 - **Adopt `opraying/ui@0.6.0`, `opraying/ui-host@0.1.37`, and `opraying/ui-kit@0.7.26` (Phase C/D alignment)**:
