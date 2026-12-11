@@ -82,7 +82,7 @@ fn schedule_smoke_test(
 
       // 4. Switch All | Today | Upcoming segmented control
       assert_cond(
-        surface.select_testid("task-filter", "Today"),
+        surface.click_testid("task-filter-Today"),
         "failed to select Today filter",
       )
       assert_cond(
@@ -92,7 +92,7 @@ fn schedule_smoke_test(
         "Today filter mismatch",
       )
       assert_cond(
-        surface.select_testid("task-filter", "Upcoming"),
+        surface.click_testid("task-filter-Upcoming"),
         "failed to select Upcoming filter",
       )
       assert_cond(
@@ -102,7 +102,7 @@ fn schedule_smoke_test(
         "Upcoming filter mismatch",
       )
       assert_cond(
-        surface.select_testid("task-filter", "All"),
+        surface.click_testid("task-filter-All"),
         "failed to reset filter to All",
       )
 
@@ -137,7 +137,7 @@ fn schedule_smoke_test(
         "failed to click sec-Naples",
       )
       assert_cond(
-        surface.toggle_testid("task-check-notebook", true),
+        surface.click_testid("task-check-notebook"),
         "failed to toggle task-check-notebook",
       )
       assert_cond(
@@ -160,7 +160,7 @@ fn schedule_smoke_test(
         "failed to click sec-Tasks",
       )
       assert_cond(
-        surface.toggle_testid("task-check-hut", true),
+        surface.click_testid("task-check-hut"),
         "failed to toggle task-check-hut",
       )
       assert_cond(

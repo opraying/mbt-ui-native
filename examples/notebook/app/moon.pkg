@@ -2,6 +2,10 @@ import {
   "moonbitlang/core/json",
   "opraying/ui/Ui",
   "opraying/ui-native/UiNative",
+  "opraying/reactive/Reactive",
+  "opraying/ui-kit/UiKitAuthoring",
+  "opraying/ui-kit/UiKitComponents",
+  "opraying/ui-kit/UiKitSkinCore",
 }
 
 import {

@@ -37,15 +37,14 @@ test "Sidebar navigation, live search, and All|Today|Upcoming segmented filter" 
   let (host, root) = @UiNativeTesting.mount_root(@app.notebook_app(), ())
 
   // Segmented filter: Today shows only Postcards from Naples (due=Today)
-  let seg_id = host.node_by_testid("task-filter").unwrap()
-  host.select_item(seg_id, "Today")
+  host.click(host.node_by_testid("task-filter-Today").unwrap())
   assert_eq(root.model().filter, "Today")
   assert_true(host.node_by_testid("doc-row-naples") is Some(_))
   assert_eq(host.node_by_testid("doc-row-alpine-trip"), None)
   assert_true(host.node_by_testid("task-check-notebook") is Some(_))
 
   // Segmented filter: Upcoming shows only From Naples to the Alps
-  host.select_item(seg_id, "Upcoming")
+  host.click(host.node_by_testid("task-filter-Upcoming").unwrap())
   assert_eq(root.model().filter, "Upcoming")
   assert_true(host.node_by_testid("doc-row-alpine-trip") is Some(_))
   assert_eq(host.node_by_testid("doc-row-naples"), None)
@@ -53,7 +52,7 @@ test "Sidebar navigation, live search, and All|Today|Upcoming segmented filter" 
   assert_eq(host.node_by_testid("task-check-levanto"), None)
 
   // Reset to All and switch to All Notes
-  host.select_item(seg_id, "All")
+  host.click(host.node_by_testid("task-filter-All").unwrap())
   let all_notes_row = host.node_by_testid("sec-All Notes").unwrap()
   host.click(all_notes_row)
   assert_eq(root.model().section, "All Notes")
@@ -133,7 +132,7 @@ test "Creating a note via popover, adding a task, toggling tasks, archiving, cli
   assert_eq(root.model().document_id, "naples")
   assert_eq(host.node_by_testid("archive-doc-btn"), None)
   let nb_chk = host.node_by_testid("task-check-notebook").unwrap()
-  host.toggle_bool(nb_chk, true)
+  host.click(nb_chk)
   assert_eq(root.model().done_task_count(), 4)
   let archive_btn = host.node_by_testid("archive-doc-btn").unwrap()
   host.click(archive_btn)
@@ -484,7 +483,7 @@ test "Archive banner with_presence enters on task completion and retires cleanly
   assert_eq(host.node_by_testid("archive-banner"), None)
 
   let enters_before = enters.val
-  host.toggle_bool(host.node_by_testid("task-check-notebook").unwrap(), true)
+  host.click(host.node_by_testid("task-check-notebook").unwrap())
   assert_true(host.node_by_testid("archive-banner") is Some(_))
   assert_true(enters.val > enters_before)
   assert_false(root.has_active_animations())
@@ -547,15 +546,14 @@ test "Segmented filter and Hide Completed animate task rows via FLIP and presenc
   assert_false(root.has_active_animations())
 
   // Switch segmented filter All -> Today -> All triggers retire + enter with 0 main-thread ticks
-  let seg_id = host.node_by_testid("task-filter").unwrap()
   let retires_before_today = retires.val
-  host.select_item(seg_id, "Today")
+  host.click(host.node_by_testid("task-filter-Today").unwrap())
   assert_eq(root.model().filter, "Today")
   assert_true(retires.val > retires_before_today)
   assert_false(root.has_active_animations())
 
   let enters_before_all = enters.val
-  host.select_item(seg_id, "All")
+  host.click(host.node_by_testid("task-filter-All").unwrap())
   assert_eq(root.model().filter, "All")
   assert_true(enters.val > enters_before_all)
   assert_false(root.has_active_animations())

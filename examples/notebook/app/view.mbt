@@ -27,6 +27,14 @@ let motion_presence_enter : @UiNative.AnimTransition = @UiNative.anim_spring(
 )
 
 ///|
+fn dispatch_msg(
+  dispatch_ref : Ref[(NotebookMsg) -> Unit],
+  msg : NotebookMsg,
+) -> Unit {
+  (dispatch_ref.val)(msg)
+}
+
+///|
 fn completion_symbol(
   done : Int32,
   total : Int32,
@@ -93,7 +101,11 @@ fn render_sidebar_row(
 }
 
 ///|
-fn render_sidebar(m : NotebookModel) -> @Ui.ViewNode[NotebookMsg, @Ui.NoEnv] {
+fn render_sidebar(
+  ctx : @Ui.ViewCtx[Unit],
+  dispatch_ref : Ref[(NotebookMsg) -> Unit],
+  m : NotebookModel,
+) -> @Ui.ViewNode[NotebookMsg, @Ui.NoEnv] {
   let nav_items : Array[@Ui.ViewNode[NotebookMsg, @Ui.NoEnv]] = [
     @UiNative.popover(
       open=m.composing_note,
@@ -108,12 +120,13 @@ fn render_sidebar(m : NotebookModel) -> @Ui.ViewNode[NotebookMsg, @Ui.NoEnv] {
       [
         @UiNative.vstack(spacing=10.0, padding=@UiNative.Insets::all(14.0), [
           @UiNative.label("New Note", font_size=14.0, weight=Semibold),
-          @UiNative.text_field(
+          @UiKitComponents.input(
+            ctx,
             value=m.note_title_draft,
             placeholder="Note title",
-            on_edit=fn(s) { EditNoteTitle(s) },
-            key="note-title-input",
+            on_input=fn(s) { dispatch_msg(dispatch_ref, EditNoteTitle(s)) },
             testid="note-title-input",
+            key="note-title-input",
           ),
           @UiNative.text_field(
             value=m.note_body_draft,
@@ -125,21 +138,24 @@ fn render_sidebar(m : NotebookModel) -> @Ui.ViewNode[NotebookMsg, @Ui.NoEnv] {
           ),
           @UiNative.hstack(spacing=8.0, align=Center, [
             @UiNative.spacer(),
-            @UiNative.button(
+            @UiKitComponents.button(
+              ctx,
               "Cancel",
-              on_press=DismissQuickNotePopover,
-              variant="bezel",
-              color=Primary,
-              key="cancel-note-btn",
+              variant="secondary",
+              on_press=fn(_) {
+                dispatch_msg(dispatch_ref, DismissQuickNotePopover)
+              },
               testid="cancel-note-btn",
+              key="cancel-note-btn",
             ),
-            @UiNative.button(
+            @UiKitComponents.button(
+              ctx,
               "Add to Inbox",
-              on_press=SubmitQuickNote,
-              variant="accent",
+              variant="primary",
               disabled=m.note_title_draft.trim().is_empty(),
-              key="save-note-btn",
+              on_press=fn(_) { dispatch_msg(dispatch_ref, SubmitQuickNote) },
               testid="save-note-btn",
+              key="save-note-btn",
             ),
           ]),
         ]),
@@ -229,12 +245,13 @@ fn render_sidebar(m : NotebookModel) -> @Ui.ViewNode[NotebookMsg, @Ui.NoEnv] {
         ],
       ),
       @UiNative.vstack(padding=@UiNative.Insets::xy(10.0, 0.0), [
-        @UiNative.search_field(
+        @UiKitComponents.input(
+          ctx,
           value=m.query,
           placeholder="Search trip notes…",
-          on_edit=fn(q) { SetQuery(q) },
-          key="search-notes",
+          on_input=fn(q) { dispatch_msg(dispatch_ref, SetQuery(q)) },
           testid="search-notes",
+          key="search-notes",
         ),
       ]),
       @UiNative.scroll(
@@ -316,9 +333,17 @@ fn render_stat_card(
 
 ///|
 fn render_queue_pane(
+  ctx : @Ui.ViewCtx[Unit],
+  dispatch_ref : Ref[(NotebookMsg) -> Unit],
+  seg_sig : @Reactive.Signal[String],
   m : NotebookModel,
   selected_doc : TravelDoc?,
 ) -> @Ui.ViewNode[NotebookMsg, @Ui.NoEnv] {
+  // Keep the facade-owned filter signal in step with the TEA model
+  // (covers reload_state_json, which bypasses update).
+  if seg_sig.peek() != m.filter {
+    ignore(seg_sig.set(m.filter))
+  }
   let docs = visible_documents(m)
   let header_children : Array[@Ui.ViewNode[NotebookMsg, @Ui.NoEnv]] = []
   if !m.show_sidebar {
@@ -350,11 +375,12 @@ fn render_queue_pane(
   )
   header_children.push(@UiNative.spacer())
   header_children.push(
-    @UiNative.segmented(
+    @UiKitComponents.segmented_control(
+      ctx,
       [("All", "All"), ("Today", "Today"), ("Upcoming", "Upcoming")],
-      selected=m.filter,
-      on_change=fn(f) { SetFilter(f) },
-      key="task-filter",
+      seg_sig,
+      on_change=fn(f) { dispatch_msg(dispatch_ref, SetFilter(f)) },
+      id="task-filter",
       testid="task-filter",
     ),
   )
@@ -461,14 +487,13 @@ fn render_queue_pane(
       for task in group_tasks {
         let tid = task.id
         let row_children : Array[@Ui.ViewNode[NotebookMsg, @Ui.NoEnv]] = [
-          @UiNative.checkbox(
-            task.title,
+          @UiKitComponents.checkbox(
+            ctx,
             checked=task.done,
-            on_change=fn(c) { SetTaskDone(tid, c) },
-            font_size=13.0,
-            color=if task.done { Tertiary } else { Primary },
-            key="task-check-\{tid}",
+            label=task.title,
+            on_change=fn(c) { dispatch_msg(dispatch_ref, SetTaskDone(tid, c)) },
             testid="task-check-\{tid}",
+            key="task-check-\{tid}",
           ),
           @UiNative.spacer(),
         ]
@@ -610,13 +635,16 @@ fn render_queue_pane(
                       color=Secondary,
                     ),
                     @UiNative.spacer(),
-                    @UiNative.button(
+                    @UiKitComponents.button(
+                      ctx,
                       "Archive",
-                      on_press=ArchiveDoc(doc.id),
-                      variant="capsule",
-                      color=Accent,
-                      key="archive-doc-btn",
+                      variant="primary",
+                      size="sm",
+                      on_press=fn(_) {
+                        dispatch_msg(dispatch_ref, ArchiveDoc(doc.id))
+                      },
                       testid="archive-doc-btn",
+                      key="archive-doc-btn",
                     ),
                   ],
                 ),
@@ -666,31 +694,36 @@ fn render_queue_pane(
               [
                 @UiNative.label("New Task", font_size=14.0, weight=Semibold),
                 @UiNative.label(selected_title, font_size=12.0, color=Secondary),
-                @UiNative.text_field(
+                @UiKitComponents.input(
+                  ctx,
                   value=m.task_draft,
                   placeholder="Task title",
-                  on_edit=fn(s) { EditTaskDraft(s) },
-                  on_submit=fn(_) { SubmitNewTask },
-                  key="new-task-input",
+                  on_input=fn(s) {
+                    dispatch_msg(dispatch_ref, EditTaskDraft(s))
+                  },
                   testid="new-task-input",
+                  key="new-task-input",
                 ),
                 @UiNative.hstack(spacing=8.0, align=Center, [
                   @UiNative.spacer(),
-                  @UiNative.button(
+                  @UiKitComponents.button(
+                    ctx,
                     "Cancel",
-                    on_press=DismissAddTaskPopover,
-                    variant="bezel",
-                    color=Primary,
-                    key="cancel-task-btn",
+                    variant="secondary",
+                    on_press=fn(_) {
+                      dispatch_msg(dispatch_ref, DismissAddTaskPopover)
+                    },
                     testid="cancel-task-btn",
+                    key="cancel-task-btn",
                   ),
-                  @UiNative.button(
+                  @UiKitComponents.button(
+                    ctx,
                     "Add Task",
-                    on_press=SubmitNewTask,
-                    variant="accent",
+                    variant="primary",
                     disabled=m.task_draft.trim().is_empty(),
-                    key="confirm-task-btn",
+                    on_press=fn(_) { dispatch_msg(dispatch_ref, SubmitNewTask) },
                     testid="confirm-task-btn",
+                    key="confirm-task-btn",
                   ),
                 ]),
               ],
@@ -718,6 +751,8 @@ fn render_queue_pane(
 
 ///|
 fn render_reader_pane(
+  ctx : @Ui.ViewCtx[Unit],
+  dispatch_ref : Ref[(NotebookMsg) -> Unit],
   m : NotebookModel,
   selected_doc : TravelDoc?,
 ) -> @Ui.ViewNode[NotebookMsg, @Ui.NoEnv] {
@@ -792,15 +827,14 @@ fn render_reader_pane(
         )
       }
       toolbar_items.push(
-        @UiNative.button(
+        @UiKitComponents.button(
+          ctx,
           "Copy Note",
-          on_press=CopySelectedNote,
-          symbol="doc.on.doc",
-          variant="toolbar",
-          color=Primary,
-          height=26.0,
-          key="copy-note-btn",
+          variant="secondary",
+          size="sm",
+          on_press=fn(_) { dispatch_msg(dispatch_ref, CopySelectedNote) },
           testid="copy-note-btn",
+          key="copy-note-btn",
         ),
       )
       toolbar_items.push(
@@ -973,14 +1007,11 @@ fn render_reader_pane(
       if total_cnt > 0 {
         article.push(
           @UiNative.hstack(spacing=10.0, align=Center, [
-            @UiNative.progress(
-              value=done_cnt.to_double(),
-              min=0.0,
-              max=total_cnt.to_double(),
-              grow=true,
-              height=6.0,
-              key="reader-progress",
+            @UiKitComponents.progress(
+              ctx,
+              value=done_cnt.to_double() * 100.0 / total_cnt.to_double(),
               testid="reader-progress",
+              key="reader-progress",
             ),
             @UiNative.label(
               "\{done_cnt} of \{total_cnt} done",
@@ -1008,14 +1039,15 @@ fn render_reader_pane(
         for task in doc_tasks {
           let tid = task.id
           let r_row : Array[@Ui.ViewNode[NotebookMsg, @Ui.NoEnv]] = [
-            @UiNative.checkbox(
-              task.title,
+            @UiKitComponents.checkbox(
+              ctx,
               checked=task.done,
-              on_change=fn(c) { SetTaskDone(tid, c) },
-              font_size=m.text_size,
-              color=if task.done { Tertiary } else { Primary },
-              key="reader-task-check-\{tid}",
+              label=task.title,
+              on_change=fn(c) {
+                dispatch_msg(dispatch_ref, SetTaskDone(tid, c))
+              },
               testid="reader-task-check-\{tid}",
+              key="reader-task-check-\{tid}",
             ),
             @UiNative.spacer(),
           ]
@@ -1183,9 +1215,30 @@ fn render_reader_pane(
 /// Build the cross-platform pure-MoonBit Kestrel Travel Notebook `@Ui.UiComp`.
 /// Runs unchanged on macOS (`UiAppKit`), Linux (`UiGtk`), Web (`UiNativeDom`), and headless tests (`UiNativeTesting`).
 pub fn notebook_app() -> @Ui.UiComp[Unit, NotebookModel, NotebookMsg, @Ui.NoEnv] {
+  // Effect UI form: the root binds the app `KitEnv` (Default skin,
+  // catalog registry) for descendants via `kit_env_share`, captures the
+  // Msg dispatch function through a sync subscription for facade
+  // callbacks (which are Unit closures, not typed Msg values), and owns
+  // the segmented filter's Signal (synced from `model.filter`).
+  let env_ref = @UiKitAuthoring.KitEnvRef::new(
+    @UiKitComponents.catalog_env(@UiKitSkinCore.default_skin()),
+  )
+  let dispatch_ref : Ref[(NotebookMsg) -> Unit] = Ref(fn(_) { () })
+  let seg_sig = @Reactive.Signal::new("All")
   @Ui.UiComp::make(
     "KestrelTravelNotebook",
     model_codec=@Ui.Codec::json(),
+    shares=[
+      @UiKitAuthoring.kit_env_share(fn(_m : NotebookModel) { Some(env_ref) }),
+    ],
+    subscriptions=fn(_m, _p) {
+      [
+        @Ui.SubItem::make_sync("notebook-dispatch", fn(emit) {
+          dispatch_ref.val = emit
+          fn() { dispatch_ref.val = fn(_) { () } }
+        }),
+      ]
+    },
     init=fn(ctx) {
       let m = initial_notebook()
       ctx.set(m).run_one(@UiNative.set_window_title(window_title_for(m)))
@@ -1392,15 +1445,15 @@ pub fn notebook_app() -> @Ui.UiComp[Unit, NotebookModel, NotebookMsg, @Ui.NoEnv]
           }
       }
     },
-    view=fn(_ctx, m) {
+    view=fn(ctx, m) {
       let selected_doc = find_document(m.documents, m.document_id)
       let panes : Array[@Ui.ViewNode[NotebookMsg, @Ui.NoEnv]] = []
       if m.show_sidebar {
-        panes.push(render_sidebar(m))
+        panes.push(render_sidebar(ctx, dispatch_ref, m))
         panes.push(@UiNative.divider(vertical=true, key="sidebar-divider"))
       }
-      panes.push(render_queue_pane(m, selected_doc))
-      panes.push(render_reader_pane(m, selected_doc))
+      panes.push(render_queue_pane(ctx, dispatch_ref, seg_sig, m, selected_doc))
+      panes.push(render_reader_pane(ctx, dispatch_ref, m, selected_doc))
       @UiNative.hstack(
         spacing=0.0,
         fill_cross=true,
