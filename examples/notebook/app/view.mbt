@@ -487,13 +487,14 @@ fn render_queue_pane(
       for task in group_tasks {
         let tid = task.id
         let row_children : Array[@Ui.ViewNode[NotebookMsg, @Ui.NoEnv]] = [
-          @UiKitComponents.checkbox(
-            ctx,
+          @UiNative.checkbox(
+            task.title,
             checked=task.done,
-            label=task.title,
-            on_change=fn(c) { dispatch_msg(dispatch_ref, SetTaskDone(tid, c)) },
-            testid="task-check-\{tid}",
+            on_change=fn(c) { SetTaskDone(tid, c) },
+            font_size=13.0,
+            color=if task.done { Tertiary } else { Primary },
             key="task-check-\{tid}",
+            testid="task-check-\{tid}",
           ),
           @UiNative.spacer(),
         ]
@@ -1039,15 +1040,14 @@ fn render_reader_pane(
         for task in doc_tasks {
           let tid = task.id
           let r_row : Array[@Ui.ViewNode[NotebookMsg, @Ui.NoEnv]] = [
-            @UiKitComponents.checkbox(
-              ctx,
+            @UiNative.checkbox(
+              task.title,
               checked=task.done,
-              label=task.title,
-              on_change=fn(c) {
-                dispatch_msg(dispatch_ref, SetTaskDone(tid, c))
-              },
-              testid="reader-task-check-\{tid}",
+              on_change=fn(c) { SetTaskDone(tid, c) },
+              font_size=m.text_size,
+              color=if task.done { Tertiary } else { Primary },
               key="reader-task-check-\{tid}",
+              testid="reader-task-check-\{tid}",
             ),
             @UiNative.spacer(),
           ]

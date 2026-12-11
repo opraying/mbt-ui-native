@@ -132,7 +132,7 @@ test "Creating a note via popover, adding a task, toggling tasks, archiving, cli
   assert_eq(root.model().document_id, "naples")
   assert_eq(host.node_by_testid("archive-doc-btn"), None)
   let nb_chk = host.node_by_testid("task-check-notebook").unwrap()
-  host.click(nb_chk)
+  host.toggle_bool(nb_chk, true)
   assert_eq(root.model().done_task_count(), 4)
   let archive_btn = host.node_by_testid("archive-doc-btn").unwrap()
   host.click(archive_btn)
@@ -483,7 +483,7 @@ test "Archive banner with_presence enters on task completion and retires cleanly
   assert_eq(host.node_by_testid("archive-banner"), None)
 
   let enters_before = enters.val
-  host.click(host.node_by_testid("task-check-notebook").unwrap())
+  host.toggle_bool(host.node_by_testid("task-check-notebook").unwrap(), true)
   assert_true(host.node_by_testid("archive-banner") is Some(_))
   assert_true(enters.val > enters_before)
   assert_false(root.has_active_animations())
