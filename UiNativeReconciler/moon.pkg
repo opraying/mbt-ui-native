@@ -6,7 +6,6 @@ import {
   "opraying/reactive/Reactive",
   "opraying/reconciler/Reconciler",
   "opraying/ui/Ui",
-  "opraying/ui-kit/UiKitRecipes",
   "opraying/ui-host/UiHostCore",
   "opraying/ui-host/UiHost",
   "opraying/ui-native/UiNative",

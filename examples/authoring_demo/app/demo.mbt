@@ -146,7 +146,7 @@ pub fn authoring_demo_app() -> @Ui.UiComp[
   AuthoringDemoMsg,
   @Ui.NoEnv,
 ] {
-  let design = @UiKitRecipes.kit_design_system(@UiKitRecipes.KitPreset::Default)
+  let design = @UiKitSkinCore.default_skin()
   let root_env = @UiKitAuthoring.builtin_env(design)
   let system_env = match
     root_env.with_binding("Switch", @UiKitAuthoring.Realization::System) {

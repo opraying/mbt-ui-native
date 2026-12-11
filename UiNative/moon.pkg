@@ -5,7 +5,7 @@ import {
   "opraying/fabric/Fabric",
   "opraying/fabric/FabricStyle",
   "opraying/ui-kit/UiKit",
-  "opraying/ui-kit/UiKitRecipes",
+  "opraying/ui-kit/UiKitSkinCore",
   "opraying/ui-kit/UiKitBehaviors",
   "opraying/ui-kit/UiKitSpec",
 }

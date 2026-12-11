@@ -140,9 +140,7 @@ test "P1 gate ④ (AppKit): Authoring Switch bound to System renders a real NSSw
 ///|
 test "P1 gate ④ (AppKit): Authoring Switch bound to Styled does not create the custom NSSwitch node" {
   let sig = @Reactive.Signal::new(true)
-  let env = @UiKitAuthoring.builtin_env(
-    @UiKitRecipes.kit_design_system(@UiKitRecipes.KitPreset::Default),
-  )
+  let env = @UiKitAuthoring.builtin_env(@UiKitSkinCore.default_skin())
   let env_ref = @UiKitAuthoring.KitEnvRef::new(env)
   let model : AuthoringAppModel = {
     env_ref,
@@ -371,7 +369,7 @@ fn make_pilot_app(
 
 ///|
 test "P2 pilots (AppKit): System Button is a real NSButton; click and agent press share on_press; Dialog mounts content via Presence" {
-  let design = @UiKitRecipes.kit_design_system(@UiKitRecipes.KitPreset::Default)
+  let design = @UiKitSkinCore.default_skin()
   let env = @UiKitAuthoring.builtin_env(design)
     .with_binding("Button", System)
     .unwrap()

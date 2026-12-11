@@ -9,7 +9,7 @@ import {
   "opraying/ui-host/UiHostCore",
   "opraying/ui-kit/UiKit",
   "opraying/ui-kit/UiKitBehaviors",
-  "opraying/ui-kit/UiKitRecipes",
+  "opraying/ui-kit/UiKitSkinCore",
   "opraying/ui-kit/UiKitSpec",
   "opraying/ui/Ui",
 }
@@ -18,20 +18,6 @@ import {
 pub const DYN_NUM_ATTR_PREFIX : String = "ui_num:"
 
 pub fn[Msg, R] accordion(ArrayView[@UiKit.AccordionItem[Msg, R]], design? : @TailwindTokens.DesignSystemSpec, on_toggle? : (String) -> Msg, on_toggle_cb? : (String) -> Unit, extra_class? : String, testid? : String, key? : String) -> @Ui.ViewNode[Msg, R]
-
-pub fn active_dark() -> Bool
-
-pub fn active_dark_peek() -> Bool
-
-pub fn active_design_system() -> @TailwindTokens.DesignSystemSpec
-
-pub fn active_design_system_peek() -> @TailwindTokens.DesignSystemSpec
-
-pub fn active_part_class(String, extra? : String, design? : @TailwindTokens.DesignSystemSpec?) -> String
-
-pub fn active_window_active() -> Bool
-
-pub fn active_window_active_peek() -> Bool
 
 pub fn[Msg, R] activity_indicator(animating? : Bool, key? : String, testid? : String) -> @Ui.ViewNode[Msg, R]
 
@@ -133,7 +119,11 @@ pub fn decode_resolved_rich_runs(String) -> Array[@UiHostCore.ResolvedRichRun]
 
 pub fn decode_rich_runs(String) -> Array[@UiHostCore.TextRun]
 
+pub fn default_design() -> @TailwindTokens.DesignSystemSpec
+
 pub fn default_design_system() -> @TailwindTokens.DesignSystemSpec
+
+pub fn default_skin() -> @UiKitSkinCore.Skin
 
 pub fn[Msg, R] dialog(ArrayView[@Ui.ViewNode[Msg, R]], open~ : Bool, phase? : @UiKitBehaviors.PresencePhase, title? : String, design? : @TailwindTokens.DesignSystemSpec, close_on_backdrop? : Bool, on_dismiss? : Msg, on_dismiss_cb? : () -> Unit, on_escape_cb? : () -> Unit, extra_class? : String, backdrop_extra_class? : String, panel_testid? : String, testid? : String, key? : String) -> @Ui.ViewNode[Msg, R]
 
@@ -199,10 +189,6 @@ pub fn[Msg, R] kit_button(String, design? : @TailwindTokens.DesignSystemSpec, va
 
 pub fn[Msg, R] kit_checkbox(checked~ : Bool, label~ : String, design? : @TailwindTokens.DesignSystemSpec, disabled? : Bool, on_toggle? : Msg, label_class? : String, extra_class? : String, testid? : String, key? : String) -> @Ui.ViewNode[Msg, R]
 
-pub fn kit_design_system(@UiKitRecipes.KitPreset) -> @TailwindTokens.DesignSystemSpec
-
-pub fn kit_design_system_by_name(String) -> @TailwindTokens.DesignSystemSpec
-
 pub fn[Msg, R] kit_input(value? : String, placeholder? : String, input_type? : String, design? : @TailwindTokens.DesignSystemSpec, disabled? : Bool, invalid? : Bool, on_input? : (String) -> Msg, extra_class? : String, testid? : String, key? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R] kit_menu(ArrayView[@UiKit.MenuItemSpec], open? : Bool, highlighted? : String, design? : @TailwindTokens.DesignSystemSpec, on_select? : (String) -> Msg, extra_class? : String, testid? : String, key? : String) -> @Ui.ViewNode[Msg, R]
@@ -263,7 +249,7 @@ pub fn[Msg, R] refresh_control(refreshing~ : Bool, on_refresh~ : Msg, title? : S
 
 pub fn register_image_bytes(Bytes) -> String
 
-pub fn reset_active_theme() -> Unit
+pub fn resolve_palette(@UiKitSkinCore.SemanticPalette?) -> @UiKitSkinCore.SemanticPalette
 
 pub fn resolve_platform_color(@UiHostCore.PlatformColor, @UiHostCore.ColorScheme) -> @UiHostCore.ColorToken
 
@@ -284,12 +270,6 @@ pub fn[Msg, R] segmented(ArrayView[(String, String)], selected~ : String, on_cha
 pub fn[Msg, R] select(ArrayView[(String, String)], value? : String, placeholder? : String, open? : Bool, highlighted? : String, design? : @TailwindTokens.DesignSystemSpec, disabled? : Bool, on_toggle? : Msg, on_toggle_cb? : () -> Unit, on_select? : (String) -> Msg, on_select_cb? : (String) -> Unit, extra_class? : String, testid? : String, key? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R] separator(vertical? : Bool, design? : @TailwindTokens.DesignSystemSpec, extra_class? : String, testid? : String, key? : String) -> @Ui.ViewNode[Msg, R]
-
-pub fn set_active_dark(Bool) -> Unit
-
-pub fn set_active_design_system(@TailwindTokens.DesignSystemSpec) -> Unit
-
-pub fn set_active_window_active(Bool) -> Unit
 
 pub fn[Msg, R, N] set_selection(@Ui.ElemRef[N], start~ : Int32, end~ : Int32, on_done? : (Bool) -> Msg) -> @Ui.IssuedCmd[Msg, R]
 
@@ -365,13 +345,13 @@ pub fn[Msg, R] vstack(spacing? : Double, padding? : @UiHostCore.Insets, align? :
 
 pub fn[R] with_animation(@UiHostCore.AnimTransition, () -> R) -> R
 
+pub fn with_base_parts(@TailwindTokens.DesignSystemSpec) -> @TailwindTokens.DesignSystemSpec
+
 pub fn[Msg, R] with_class(@Ui.ViewNode[Msg, R], String) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R] with_data_state(@Ui.ViewNode[Msg, R], String) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R] with_keep_alive(@Ui.ViewNode[Msg, R], enabled? : Bool) -> @Ui.ViewNode[Msg, R]
-
-pub fn with_kit_parts(@TailwindTokens.DesignSystemSpec) -> @TailwindTokens.DesignSystemSpec
 
 pub fn[Msg, R] with_matched_geometry(@Ui.ViewNode[Msg, R], String, transition? : @UiHostCore.AnimTransition) -> @Ui.ViewNode[Msg, R]
 
@@ -612,8 +592,6 @@ pub using @UiHostCore {type KeyboardAvoidingBehavior}
 
 pub using @UiHostCore {type KeyboardState}
 
-pub using @UiKitRecipes {type KitPreset}
-
 pub using @UiHostCore {type LayoutAnimationConfig}
 
 pub using @UiHostCore {type LayoutDirection}
@@ -652,9 +630,13 @@ pub using @UiHostCore {type ResolvedRichRun}
 
 pub using @TailwindTokens {type RgbaColor}
 
-pub using @UiKitRecipes {type SemanticPalette}
+pub using @UiKitSkinCore {type SemanticPalette}
 
 pub using @UiKit {type SidebarNavSection}
+
+pub using @UiKitSkinCore {type Skin}
+
+pub using @UiKitSkinCore {type SkinPalette}
 
 pub using @UiKitSpec {type SlotSpec}
 

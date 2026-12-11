@@ -4,10 +4,15 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+Local-registry builds 0.13.5+ carry the batch below until the 0.14 release.
+
 ### Breaking (Component Authoring batch → 0.14)
 - Depends on `opraying/ui-host@0.1.22`: `UiGuest` routes every non-`ui:` tag to the component host, and `UiKitGuest` mounts bare component names (`Button`), not `kit:Button`.
 - `UiKitHost` wire tags are bare component names (`Button`, `Dialog`, …); the `kit:` prefix is gone with no alias. `create("kit:Button")` fails with `UnknownTag` and a hint.
 - `UiKitHostRegistry::register_component` returns `Result[Unit, @UiKitAuthoring.RegisterError]`: built-in bare names may be overridden, third-party components must be `<ns>:<Name>`; bare non-built-in names and `kit:` are `InvalidName`.
+- **Skin contract (P2.5, ui-kit 0.7.10): no ambient theme.** `UiNative` no longer re-exports `UiKitRecipes` (`KitPreset`, `kit_design_system*`, `with_kit_parts`, `active_*` / `set_active_*` / `reset_active_theme`, `active_part_class`); it re-exports `UiKitSkinCore` (`Skin`, `SkinPalette`, `SemanticPalette`, `part_class`, `default_skin`, `default_design`, `resolve_palette`, `with_base_parts`). Builtin skins come from `opraying/ui-kit/UiKitSkinBuiltin` (`shadcn()`, `find_skin(name)`, …). `kit_*` styled wrappers default to the Default base skin.
+- `UiNativeReconciler` no longer watches an ambient design system / dark flag. Bind the theme explicitly: `root.bind_theme(design=fn() { env.design() }, dark=fn() { env.dark.get() })` (any reactive getters; re-binding replaces, `dispose` releases). `UiNativeReconciler` no longer depends on ui-kit.
+- `UiKitHost`: un-themed instances use the registry `KitEnv` skin (Default unless `set_kit_env_before_mount`); a guest `design` prop names a builtin skin (`find_skin`). `AppKitSurface::authoring_switch_system_env(skin?)` takes a `Skin` (was `design?`).
 
 ### Added
 - `UiKitHost`: the P2 pilots `Button`, `Switch`, `Dialog` render through the `UiKitAuthoring` registry (same implementation as the MoonBit-native path; guest `checked` / `open` props drive controlled Signals). `kit_env()` / `set_kit_env_before_mount` expose the shared authoring env; parity test asserts identical native trees and agent snapshots across the two paths. Guest-only extras `class` / `trailing` no longer apply to these three.

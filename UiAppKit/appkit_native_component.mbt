@@ -344,8 +344,8 @@ pub fn AppKitSurface::register_switch_system(
 /// `set_env_before_mount` mutates the shared cell in place, so the
 /// model-stored wrapper identity — and thus the slot's
 /// physical-equality pruning — is preserved; it must not be used after
-/// mount, when the slot would prune the env change.) `design` defaults
-/// to the `UiKitRecipes` `Default` preset. The `with_binding` failure
+/// mount, when the slot would prune the env change.) `skin` defaults
+/// to the SkinCore Default base skin. The `with_binding` failure
 /// branch is unreachable for the builtin registry (its `Switch`
 /// declares both impls) and aborts rather than silently falling back
 /// to `Styled` (spec §3.5).
@@ -359,13 +359,11 @@ pub fn AppKitSurface::register_switch_system(
 pub fn AppKitSurface::authoring_switch_system_env(
   self : AppKitSurface,
   session : @UiHost.UiHostSession[Int32],
-  design? : @TailwindTokens.DesignSystemSpec,
+  skin? : @UiKitSkinCore.Skin,
 ) -> @UiKitAuthoring.KitEnv {
   self.register_switch_system(session)
   let base = @UiKitAuthoring.builtin_env(
-    design.unwrap_or(
-      @UiKitRecipes.kit_design_system(@UiKitRecipes.KitPreset::Default),
-    ),
+    skin.unwrap_or(@UiKitSkinCore.default_skin()),
   )
   match base.with_binding("Switch", @UiKitAuthoring.Realization::System) {
     Ok(env) => env

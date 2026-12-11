@@ -729,7 +729,7 @@ fn pilot_native_app(
 
 ///|
 test "P2 parity: bare-name guest path and MoonBit-native path render the pilots identically" {
-  let design = @UiKitRecipes.active_design_system()
+  let design = @UiKitSkinCore.default_skin()
   // Guest path: bare wire names through UiKitHostRegistry.
   let mock_g = @HostTesting.MockNativeHost::new(
     viewport_w=480.0,

@@ -173,7 +173,7 @@ pub fn[Node] UiKitHostRegistry::new(
     custom_handlers: Map([]),
     outbox: [],
     kit_env: @UiKitAuthoring.KitEnvRef::new(
-      @UiKitAuthoring.builtin_env(@UiKitRecipes.active_design_system()),
+      @UiKitAuthoring.builtin_env(@UiKitSkinCore.default_skin()),
     ),
   }
 }
@@ -698,10 +698,20 @@ fn[Node] render_kit_instance(
   }
   let props = inst.props
   let id = inst.anchor_id
+  // No ambient theme (§3.7 v2): the registry's KitEnv skin is the default;
+  // a guest `design` prop names a builtin skin explicitly.
+  let env_design = match reg.kit_env.env() {
+    Some(e) => e.design()
+    None => @UiKitSkinCore.default_design()
+  }
   let ds : @TailwindTokens.DesignSystemSpec = match
     prop_str_opt(props, "design") {
-    Some(name) => @UiKitRecipes.kit_design_system_by_name(name)
-    None => @UiKitRecipes.active_design_system()
+    Some(name) =>
+      match @UiKitSkinBuiltin.find_skin(name) {
+        Some(s) => s.design()
+        None => env_design
+      }
+    None => env_design
   }
   let extra_class = prop_str(props, "class")
   let testid = prop_str_opt(props, "testid")

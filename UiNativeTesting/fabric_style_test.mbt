@@ -590,17 +590,12 @@ test "FabricStyle safe-area padding utilities (p-safe/pt-safe/pb-safe/px-safe/ps
 }
 
 ///|
-test "Ambient UiKitRecipes design system and dark mode sync to UiHostSession" {
-  @UiKitRecipes.reset_active_theme()
+test "bind_theme: reactive design system and dark mode sync to UiHostSession (no ambient theme)" {
+  let design_sig = @Reactive.Signal::new(@UiKitSkinBuiltin.cartridge().design())
+  let dark_sig = @Reactive.Signal::new(true)
   let comp : @Ui.UiComp[Unit, Unit, Unit, @Ui.NoEnv] = @Ui.UiComp::make(
-    "AmbientThemeSync",
-    init=fn(ctx) {
-      @UiKitRecipes.set_active_design_system(
-        @UiKitRecipes.kit_design_system(Cartridge),
-      )
-      @UiKitRecipes.set_active_dark(true)
-      ctx.set(())
-    },
+    "BoundThemeSync",
+    init=fn(ctx) { ctx.set(()) },
     update=fn(ctx, _msg) { ctx.set(()) },
     view=fn(_ctx, _m) {
       @UiNative.box(class="bg-canvas p-4", testid="canvas", [
@@ -613,6 +608,7 @@ test "Ambient UiKitRecipes design system and dark mode sync to UiHostSession" {
     },
   )
   let (host, root) = @UiNativeTesting.mount_root(comp, ())
+  root.bind_theme(design=fn() { design_sig.get() }, dark=fn() { dark_sig.get() })
   let canvas_id = host.node_by_testid("canvas").unwrap()
   let primary_id = host.node_by_testid("primary").unwrap()
   // Cartridge dark surface (#0E1A2B) and signal red accent (#E60012)
@@ -624,7 +620,7 @@ test "Ambient UiKitRecipes design system and dark mode sync to UiHostSession" {
   assert_true(vis_canvas_dark.view.background.r() < 40)
   assert_true(vis_primary_dark.view.background.r() > 200)
   // Simulate app_runner OS initial light-mode reset AND viewDidChangeEffectiveAppearance(false):
-  // repeated identical host false notifications must NOT clobber boot dark mode
+  // repeated identical host false notifications must NOT clobber the bound dark mode
   root.set_dark_mode(false)
   root.set_dark_mode(false)
   let vis_canvas_after_repeat = host.visuals_of(canvas_id).unwrap()
@@ -640,15 +636,14 @@ test "Ambient UiKitRecipes design system and dark mode sync to UiHostSession" {
   assert_true(
     vis_canvas_light.view.background != vis_canvas_dark.view.background,
   )
-  // Runtime UiKitRecipes updates immediately re-style the live UiHostSession
-  @UiKitRecipes.set_active_design_system(
-    @UiKitRecipes.kit_design_system(Tokyo90s),
-  )
-  @UiKitRecipes.set_active_dark(false)
+  // Runtime signal updates immediately re-style the live UiHostSession
+  ignore(design_sig.set(@UiKitSkinBuiltin.tokyo90s().design()))
+  ignore(dark_sig.set(false))
   let vis_tokyo_light = host.visuals_of(primary_id).unwrap()
   assert_true(
     vis_tokyo_light.view.background != vis_primary_dark.view.background,
   )
-  @UiKitRecipes.reset_active_theme()
   root.dispose()
+  // After dispose the binding is released: further changes are ignored.
+  ignore(design_sig.set(@UiKitSkinBuiltin.cartridge().design()))
 }
