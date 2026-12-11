@@ -118,7 +118,7 @@ fn web_studio_view(
   let exit_tr = web_exit_ease()
   let st = stats_fn()
 
-  // Top navigation bar with matched_geometry pill + Slow-Mo toggle + WAAPI telemetry
+  // Top navigation bar with underline matched_geometry indicator + Slow-Mo toggle + WAAPI telemetry
   let scene_names = [
     "Controls & Inspector", "Dynamic List & FLIP", "Sheets & Toasts",
   ]
@@ -129,33 +129,38 @@ fn web_studio_view(
       for idx, name in scene_names => {
         let i = idx.to_int()
         let is_active = m.scene == i
-        let slot_kids : Array[@Ui.ViewNode[WebStudioMsg, @Ui.NoEnv]] = if is_active {
-          [
-            @UiNative.with_matched_geometry(
-              @UiNative.box(
-                class="bg-blue-500 rounded-lg px-3 py-1",
-                key="studio-tab-pill-\{i}",
-                testid="studio-tab-pill",
-                [@UiNative.label(name, font_size=13.0, weight=Medium)],
-              ),
-              "web-studio-main-tab",
-              transition=tab_tr,
-            ),
-          ]
-        } else {
-          [
+        let indicator : @Ui.ViewNode[WebStudioMsg, @Ui.NoEnv] = if is_active {
+          @UiNative.with_matched_geometry(
             @UiNative.box(
-              class="bg-slate-200 rounded-lg px-3 py-1",
-              key="studio-tab-idle-\{i}",
-              [@UiNative.label(name, font_size=13.0, color=Secondary)],
+              class="h-[3px] bg-blue-500 rounded-full",
+              key="studio-tab-pill-\{i}",
+              testid="studio-tab-pill",
+              [],
             ),
-          ]
+            "web-studio-main-tab",
+            transition=tab_tr,
+          )
+        } else {
+          @UiNative.box(
+            class="h-[3px] bg-transparent",
+            key="studio-tab-idle-bar-\{i}",
+            [],
+          )
         }
-        @UiNative.pressable(
-          on_press=SelectScene(i),
-          testid="studio-tab-\{i}",
-          slot_kids,
-        )
+        @UiNative.pressable(on_press=SelectScene(i), testid="studio-tab-\{i}", [
+          @UiNative.box(
+            class="flex flex-col items-stretch gap-1 px-3 py-1 rounded-lg hover:bg-slate-100",
+            [
+              @UiNative.label(
+                name,
+                font_size=13.0,
+                weight=if is_active { Bold } else { Medium },
+                class=if is_active { "text-blue-600" } else { "text-slate-600" },
+              ),
+              indicator,
+            ],
+          ),
+        ])
       }
     ],
   )
@@ -254,13 +259,13 @@ fn web_studio_view(
               class=if m.insp_a_open {
                 "bg-white border border-blue-400 rounded-2xl overflow-hidden p-4 w-full"
               } else {
-                "bg-slate-100 border border-slate-200 rounded-xl overflow-hidden p-3 w-full"
+                "bg-slate-50 border border-slate-200 rounded-2xl overflow-hidden p-4 w-full"
               },
               key="insp-card-a-box",
               [
                 @UiNative.vstack(
                   spacing=8.0,
-                  height=if m.insp_a_open { 108.0 } else { 42.0 },
+                  align=Stretch,
                   [
                     @UiNative.hstack(align=Center, [
                       @UiNative.label(
@@ -270,13 +275,13 @@ fn web_studio_view(
                       ),
                       @UiNative.spacer(grow=true),
                       @UiNative.label(
-                        if m.insp_a_open {
-                          "Expanded"
+                        "›",
+                        font_size=16.0,
+                        class=if m.insp_a_open {
+                          "text-slate-500 leading-none transition-transform duration-150 rotate-90 shrink-0"
                         } else {
-                          "Click to expand"
+                          "text-slate-400 leading-none transition-transform duration-150 shrink-0"
                         },
-                        font_size=12.0,
-                        color=Secondary,
                       ),
                     ]),
                     ..insp_a_extra,
@@ -322,13 +327,13 @@ fn web_studio_view(
               class=if m.insp_b_open {
                 "bg-white border border-indigo-400 rounded-2xl overflow-hidden p-4 w-full"
               } else {
-                "bg-slate-100 border border-slate-200 rounded-xl overflow-hidden p-3 w-full"
+                "bg-slate-50 border border-slate-200 rounded-2xl overflow-hidden p-4 w-full"
               },
               key="insp-card-b-box",
               [
                 @UiNative.vstack(
                   spacing=8.0,
-                  height=if m.insp_b_open { 86.0 } else { 42.0 },
+                  align=Stretch,
                   [
                     @UiNative.hstack(align=Center, [
                       @UiNative.label(
@@ -338,13 +343,13 @@ fn web_studio_view(
                       ),
                       @UiNative.spacer(grow=true),
                       @UiNative.label(
-                        if m.insp_b_open {
-                          "Expanded"
+                        "›",
+                        font_size=16.0,
+                        class=if m.insp_b_open {
+                          "text-slate-500 leading-none transition-transform duration-150 rotate-90 shrink-0"
                         } else {
-                          "Click to expand"
+                          "text-slate-400 leading-none transition-transform duration-150 shrink-0"
                         },
-                        font_size=12.0,
-                        color=Secondary,
                       ),
                     ]),
                     ..insp_b_extra,
@@ -473,50 +478,63 @@ fn web_studio_view(
     1 => {
       // Scene 2: Dynamic List & FLIP
       let filter_names = ["All", "Active", "Pinned"]
-      let filter_nodes : Array[@Ui.ViewNode[WebStudioMsg, @Ui.NoEnv]] = []
+      let seg_nodes : Array[@Ui.ViewNode[WebStudioMsg, @Ui.NoEnv]] = []
       for idx, fname in filter_names {
         let i = idx.to_int()
         let active = m.list_filter == i
-        let fkids : Array[@Ui.ViewNode[WebStudioMsg, @Ui.NoEnv]] = if active {
-          [
-            @UiNative.with_matched_geometry(
-              @UiNative.box(
-                class="bg-indigo-500 rounded-md px-3 py-1",
-                key="list-filter-pill-\{i}",
-                testid="list-filter-pill",
-                [@UiNative.label(fname, font_size=12.0, weight=Medium)],
-              ),
-              "web-studio-list-filter",
-              transition=tab_tr,
-            ),
-          ]
-        } else {
-          [
+        let indicator : @Ui.ViewNode[WebStudioMsg, @Ui.NoEnv] = if active {
+          @UiNative.with_matched_geometry(
             @UiNative.box(
-              class="bg-slate-200 rounded-md px-3 py-1",
-              key="list-filter-idle-\{i}",
-              [@UiNative.label(fname, font_size=12.0, color=Secondary)],
+              class="h-[3px] bg-indigo-500 rounded-full",
+              key="list-filter-pill-\{i}",
+              testid="list-filter-pill",
+              [],
             ),
-          ]
+            "web-studio-list-filter",
+            transition=tab_tr,
+          )
+        } else {
+          @UiNative.box(
+            class="h-[3px] bg-transparent",
+            key="list-filter-idle-bar-\{i}",
+            [],
+          )
         }
-        filter_nodes.push(
+        seg_nodes.push(
           @UiNative.pressable(
             on_press=SetListFilter(i),
             testid="list-filter-\{i}",
-            fkids,
+            [
+              @UiNative.box(
+                class="flex flex-col items-stretch gap-1 px-2.5 py-1 rounded-md hover:bg-slate-200/70",
+                [
+                  @UiNative.label(
+                    fname,
+                    font_size=12.0,
+                    weight=if active { Bold } else { Medium },
+                    class=if active {
+                      "text-indigo-600"
+                    } else {
+                      "text-slate-600"
+                    },
+                  ),
+                  indicator,
+                ],
+              ),
+            ],
           ),
         )
       }
-      filter_nodes.push(@UiNative.spacer(grow=true))
-      filter_nodes.push(
+      let filter_bar = @UiNative.hstack(spacing=6.0, align=Center, [
+        @UiNative.hstack(spacing=4.0, align=Center, seg_nodes),
+        @UiNative.spacer(grow=true),
         @UiNative.button(
           "+ Add Task",
           on_press=AddTask,
           variant="accent",
           testid="studio-add-task",
         ),
-      )
-      let filter_bar = @UiNative.hstack(spacing=6.0, align=Center, filter_nodes)
+      ])
 
       let visible_tasks = m.tasks.filter(fn(t) {
         match m.list_filter {

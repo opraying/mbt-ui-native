@@ -874,8 +874,163 @@ fn verify_guardrails() -> Int32 {
     return 1
   }
   kf_root.dispose()
+
+  // ── 3. 6-rapid-click folding stress + retiring detail z_position guardrails ──
+  let sc_w = 920.0
+  let sc_h = 640.0
+  let sc_win = @AppKit.NSWindow::buffered_rect(
+    @CoreFoundation.CGRect::new(-4000.0, -4000.0, sc_w, sc_h),
+    @AppKit.NSWindowStyleMask::borderless(),
+  )
+  sc_win.set_alpha_value(0.0)
+  sc_win.order_back()
+  let sc_motion_ref : Ref[@UiMotionAppKit.AppKitMotion?] = { val: None, }
+  let sc_stats = fn() -> @UiMotionAppKit.MotionStats {
+    match sc_motion_ref.val {
+      Some(m) => m.stats()
+      None =>
+        { frame_anims: 0, visual_anims: 0, enter_anims: 0, retire_anims: 0, }
+    }
+  }
+  let (sc_surface, sc_root) = @UiAppKit.mount_window(
+    sc_win,
+    showcase_app(sc_stats, fn(_slow) { () }),
+    (),
+    setup=fn(s) {
+      sc_motion_ref.val = Some(
+        @UiMotionAppKit.AppKitMotion::attach(s, clock_origin=record_clock_base),
+      )
+      ignore(@UiMotionAppKit.MotionHost::attach(s))
+    },
+  )
+  let sc_motion = sc_motion_ref.val.unwrap()
+  guard sc_surface.root_nsview().ensure_layer() is Some(sc_root_layer) else {
+    sc_win.close()
+    println("verify-guardrails FAIL: showcase root NSView has no CALayer")
+    return 1
+  }
+  sc_root.flush()
+  sc_root.relayout()
+  freeze_layer_at(sc_root_layer, 0.0)
+  sc_win.display_if_needed()
+  @QuartzCore.CATransaction::flush()
+  guard presentation_rect_in_root(sc_surface, sc_root_layer, "insp-card-b")
+    is Some((_, y_collapsed, _, _)) else {
+    sc_win.close()
+    println("verify-guardrails FAIL: missing initial insp-card-b rect")
+    return 1
+  }
+  // Toggle open once at t=0.0 and sample settled expanded y at t=1.0s.
+  sc_root.send(ToggleInspA)
+  sc_root.flush()
+  sc_root.relayout()
+  freeze_layer_at(sc_root_layer, 1.0)
+  sc_win.display_if_needed()
+  @QuartzCore.CATransaction::flush()
+  guard presentation_rect_in_root(sc_surface, sc_root_layer, "insp-card-b")
+    is Some((_, y_expanded, _, _)) else {
+    sc_win.close()
+    println("verify-guardrails FAIL: missing expanded insp-card-b rect")
+    return 1
+  }
+  let min_b_y = y_collapsed.min(y_expanded)
+  let max_b_y = y_collapsed.max(y_expanded)
+  // Reset back to settled collapsed state at t=1.0s before rapid clicks.
+  sc_motion.set_clock_origin(Some(record_clock_base + 1.0))
+  sc_root.send(ToggleInspA)
+  sc_root.flush()
+  sc_root.relayout()
+  freeze_layer_at(sc_root_layer, 2.0)
+  sc_win.display_if_needed()
+  @QuartzCore.CATransaction::flush()
+
+  fn check_descendant_z(view : @AppKit.NSView) -> (Bool, Bool) {
+    let mut ok = true
+    let mut seen = false
+    if view.layer() is Some(l) {
+      seen = true
+      if l.z_position() < -1.0 {
+        ok = false
+      }
+    }
+    let subs = view.subviews()
+    for i in 0..<subs.len() {
+      let opt_sub : @AppKit.NSView? = subs.get_as(i)
+      if opt_sub is Some(child) {
+        let (cok, cseen) = check_descendant_z(child)
+        if !cok {
+          ok = false
+        }
+        if cseen {
+          seen = true
+        }
+      }
+    }
+    (ok, seen)
+  }
+
+  let mut rapid_min_y = 1.0e9
+  let mut rapid_max_y = -1.0e9
+  let mut checked_retire_z = false
+  for step_i in 0..<6 {
+    let t_click = 2.0 + (step_i + 1).to_double() * 0.06
+    sc_motion.set_clock_origin(Some(record_clock_base + t_click))
+    sc_root.send(ToggleInspA)
+    sc_root.flush()
+    sc_root.relayout()
+    freeze_layer_at(sc_root_layer, t_click)
+    sc_win.display_if_needed()
+    @QuartzCore.CATransaction::flush()
+    if step_i % 2 == 1 {
+      // Check retiring insp-a-detail view z_position remains >= -1.0 (not hidden behind parent fill).
+      if sc_surface.node_by_testid("insp-card-a") is Some(card_a_id) &&
+        sc_surface.view_of(card_a_id) is Some(card_a_view) {
+        let (z_ok, z_seen) = check_descendant_z(card_a_view)
+        if !z_ok {
+          sc_win.close()
+          println(
+            "verify-guardrails FAIL: retiring subview z_position < -1.0 (hidden behind parent fill)",
+          )
+          return 1
+        }
+        if z_seen {
+          checked_retire_z = true
+        }
+      }
+    }
+    // Sample 3 sub-frames across 60ms after each rapid click
+    for sub_i in 0..<3 {
+      let t_sample = t_click + sub_i.to_double() * 0.02
+      freeze_layer_at(sc_root_layer, t_sample)
+      ignore(
+        render_presentation_frame(
+          sc_win,
+          sc_root_layer,
+          sc_w,
+          sc_h,
+          scale,
+          None,
+        ),
+      )
+      if presentation_rect_in_root(sc_surface, sc_root_layer, "insp-card-b")
+        is Some((_, by, _, _)) {
+        rapid_min_y = rapid_min_y.min(by)
+        rapid_max_y = rapid_max_y.max(by)
+        if by < min_b_y - 25.0 || by > max_b_y + 25.0 {
+          sc_win.close()
+          println(
+            "verify-guardrails FAIL: 6-rapid-click teleported insp-card-b to y=\{by} outside [\{min_b_y - 25.0}, \{max_b_y + 25.0}] at step=\{step_i}",
+          )
+          return 1
+        }
+      }
+    }
+  }
+  sc_root.dispose()
+  sc_win.close()
+
   println(
-    "verify-guardrails PASS: retarget_continuity=ok slow_mo_speed=0.5 reduce_motion_anims=0 animate_diffs=(\{diff_0_25.changed_pixels}, \{diff_25_50.changed_pixels})",
+    "verify-guardrails PASS: retarget_continuity=ok slow_mo_speed=0.5 reduce_motion_anims=0 animate_diffs=(\{diff_0_25.changed_pixels}, \{diff_25_50.changed_pixels}) rapid_6_y=[\{rapid_min_y}, \{rapid_max_y}] retire_z_ok=\{checked_retire_z}",
   )
   0
 }

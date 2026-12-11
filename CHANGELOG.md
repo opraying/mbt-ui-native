@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## 0.14.11 - 2026-12-11
+
+- Adopt `opraying/ui-host@0.1.45` (rapid-click `FromPresentation` guard, persistent `bounds_mirror_layers_of` backend, `send_to_back` retiring z-order).
+- Overhaul `examples/motion_demo` & `examples/motion_web_demo` Showcase UX:
+  - Segmented tab & filter track with an empty `with_matched_geometry` indicator pill gliding behind stationary labels.
+  - Expandable inspector cards with uniform padding/radius (`p-4 rounded-2xl`), natural Taffy height, rotating `›` chevron, and unobscured `Fade` detail exit.
+  - Self-contained `save_checkmark_scene()` that pops in, draws the checkmark, and holds visible on Save (with `restart=m.saves` for repeated clicks).
+- Extend `motion_demo --verify-guardrails` with a 6-rapid-click stress test verifying bounded sibling `presentation_layer` coordinates and `z_position == 0.0` on retiring detail views.
+
 ## 0.14.10 - 2026-12-11
 
 ### Changed

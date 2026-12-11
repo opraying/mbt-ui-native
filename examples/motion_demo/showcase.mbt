@@ -81,6 +81,81 @@ fn accent_card_class(accent : Int32) -> String {
 }
 
 ///|
+/// Self-contained Save checkmark badge scene: pops in, ripples out, draws its
+/// stroke tick, and settles in the completed checkmark state (never fading away).
+fn save_checkmark_scene() -> @Motion.Scene {
+  let s = @Motion.scene(width=200, height=200, background=@Motion.hex(0x101418))
+  let green = @Motion.hex(0x30D158)
+  let badge = s.group(name="badge", at=(100, 100))
+  let ring = s.circle(
+    name="ring",
+    parent=badge,
+    radius=52,
+    stroke=green,
+    stroke_width=3,
+    opacity=0,
+  )
+  let dot = s.circle(
+    name="dot",
+    radius=4,
+    at=(0, -70),
+    fill=Solid(green),
+    opacity=0,
+  )
+  let _burst = s.replicator(
+    name="burst",
+    parent=badge,
+    count=8,
+    step_rotation=45,
+    delay=0.015,
+    color_step=(0, -0.04, 0.05, 0),
+    children=[dot],
+  )
+  let disc = s.circle(
+    name="disc",
+    parent=badge,
+    radius=48,
+    scale=0,
+    fill=@Motion.linear([(0, @Motion.hex(0x34E07A)), (1, @Motion.hex(0x1FA84A))]),
+    shadow=@Motion.shadow(color=green, opacity=0.45, radius=12, y=0),
+  )
+  let tick = @Motion.Path::new()
+    .move_to(-22, 2)
+    .line_to(-7, 17)
+    .line_to(23, -15)
+  let check = s.path(
+    tick,
+    name="check",
+    parent=badge,
+    stroke=@Motion.hex(0xFFFFFF),
+    stroke_width=9,
+    cap=Round,
+    join=Round,
+    trim=(0, 0),
+  )
+  let pop_in = disc.scale.to(1, from=0, dur=0.40, ease=OutBack)
+  let ripple = @Motion.par([
+    ring.scale.to(1.45, from=0.9, dur=0.55, ease=OutCubic),
+    ring.opacity.to(0, from=0.8, dur=0.55, ease=Linear),
+  ])
+  let sparks = @Motion.par([
+    dot.scale.to(1, from=0, dur=0.18, ease=Out),
+    dot.position.to((0, -84), from=(0, -58), dur=0.43, ease=OutCubic),
+    dot.opacity.to(0, from=1, dur=0.43, ease=In),
+  ])
+  let draw = check.trim_end.to(1, from=0, dur=0.36, ease=InOutCubic)
+  s.play(
+    @Motion.par([
+      pop_in,
+      ripple.delay(0.10),
+      sparks.delay(0.12),
+      draw.delay(0.22),
+    ]),
+  )
+  s.build()
+}
+
+///|
 fn accent_name(accent : Int32) -> String {
   match accent {
     1 => "Indigo"
@@ -124,7 +199,7 @@ fn studio_view(
   let exit_tr = studio_exit_ease()
   let st = stats_fn()
 
-  // Top navigation bar with matched_geometry pill + Slow-Mo toggle + telemetry badge
+  // Top navigation bar with underline matched_geometry indicator + Slow-Mo toggle + telemetry badge
   let scene_names = [
     "Controls & Inspector", "Dynamic List & FLIP", "Sheets & Toasts",
   ]
@@ -135,40 +210,38 @@ fn studio_view(
       for idx, name in scene_names => {
         let i = idx.to_int()
         let is_active = m.scene == i
-        let slot_kids : Array[@Ui.ViewNode[StudioMsg, @Ui.NoEnv]] = if is_active {
-          [
-            @UiNative.with_matched_geometry(
-              @UiNative.box(
-                class="bg-blue-500 rounded-lg px-3 py-1",
-                key="studio-tab-pill-\{i}",
-                testid="studio-tab-pill",
-                [
-                  @UiNative.label(
-                    name,
-                    font_size=13.0,
-                    weight=Medium,
-                    class="text-white",
-                  ),
-                ],
-              ),
-              "studio-main-tab",
-              transition=tab_tr,
-            ),
-          ]
-        } else {
-          [
+        let indicator : @Ui.ViewNode[StudioMsg, @Ui.NoEnv] = if is_active {
+          @UiNative.with_matched_geometry(
             @UiNative.box(
-              class="bg-slate-200 rounded-lg px-3 py-1",
-              key="studio-tab-idle-\{i}",
-              [@UiNative.label(name, font_size=13.0, color=Secondary)],
+              class="h-[3px] bg-blue-500 rounded-full",
+              key="studio-tab-pill-\{i}",
+              testid="studio-tab-pill",
+              [],
             ),
-          ]
+            "studio-main-tab",
+            transition=tab_tr,
+          )
+        } else {
+          @UiNative.box(
+            class="h-[3px] bg-transparent",
+            key="studio-tab-idle-bar-\{i}",
+            [],
+          )
         }
-        @UiNative.pressable(
-          on_press=SelectScene(i),
-          testid="studio-tab-\{i}",
-          slot_kids,
-        )
+        @UiNative.pressable(on_press=SelectScene(i), testid="studio-tab-\{i}", [
+          @UiNative.box(
+            class="flex flex-col items-stretch gap-1 px-3 py-1 rounded-lg hover:bg-slate-100",
+            [
+              @UiNative.label(
+                name,
+                font_size=13.0,
+                weight=if is_active { Bold } else { Medium },
+                class=if is_active { "text-blue-600" } else { "text-slate-600" },
+              ),
+              indicator,
+            ],
+          ),
+        ])
       }
     ],
   )
@@ -266,7 +339,7 @@ fn studio_view(
           class=if m.insp_a_open {
             "bg-white border border-blue-400 rounded-2xl overflow-hidden p-4"
           } else {
-            "bg-slate-100 border border-slate-200 rounded-xl overflow-hidden p-3"
+            "bg-slate-50 border border-slate-200 rounded-2xl overflow-hidden p-4"
           },
           on_press=ToggleInspA,
           key="insp-card-a",
@@ -274,7 +347,7 @@ fn studio_view(
           [
             @UiNative.vstack(
               spacing=8.0,
-              height=if m.insp_a_open { 108.0 } else { 42.0 },
+              align=Stretch,
               [
                 @UiNative.hstack(align=Center, [
                   @UiNative.label(
@@ -284,13 +357,13 @@ fn studio_view(
                   ),
                   @UiNative.spacer(grow=true),
                   @UiNative.label(
-                    if m.insp_a_open {
-                      "Expanded"
+                    "›",
+                    font_size=16.0,
+                    class=if m.insp_a_open {
+                      "text-slate-500 leading-none transition-transform duration-150 rotate-90 shrink-0"
                     } else {
-                      "Click to expand"
+                      "text-slate-400 leading-none transition-transform duration-150 shrink-0"
                     },
-                    font_size=12.0,
-                    color=Secondary,
                   ),
                 ]),
                 ..insp_a_extra,
@@ -325,7 +398,7 @@ fn studio_view(
           class=if m.insp_b_open {
             "bg-white border border-indigo-400 rounded-2xl overflow-hidden p-4"
           } else {
-            "bg-slate-100 border border-slate-200 rounded-xl overflow-hidden p-3"
+            "bg-slate-50 border border-slate-200 rounded-2xl overflow-hidden p-4"
           },
           on_press=ToggleInspB,
           key="insp-card-b",
@@ -333,7 +406,7 @@ fn studio_view(
           [
             @UiNative.vstack(
               spacing=8.0,
-              height=if m.insp_b_open { 86.0 } else { 42.0 },
+              align=Stretch,
               [
                 @UiNative.hstack(align=Center, [
                   @UiNative.label(
@@ -343,13 +416,13 @@ fn studio_view(
                   ),
                   @UiNative.spacer(grow=true),
                   @UiNative.label(
-                    if m.insp_b_open {
-                      "Expanded"
+                    "›",
+                    font_size=16.0,
+                    class=if m.insp_b_open {
+                      "text-slate-500 leading-none transition-transform duration-150 rotate-90 shrink-0"
                     } else {
-                      "Click to expand"
+                      "text-slate-400 leading-none transition-transform duration-150 shrink-0"
                     },
-                    font_size=12.0,
-                    color=Secondary,
                   ),
                 ]),
                 ..insp_b_extra,
@@ -463,10 +536,11 @@ fn studio_view(
                 @UiMotionAppKit.motion_view(
                   m.badge_ctl,
                   props=@MotionWidget.Props::new(
-                    autoplay=false,
+                    autoplay=true,
                     loop_=Once,
-                    rest_at=badge_rest,
+                    rest_at=0.65,
                   ),
+                  restart=m.saves,
                   radius=10.0,
                   width=44.0,
                   height=44.0,
@@ -508,57 +582,63 @@ fn studio_view(
     1 => {
       // Scene 2: Dynamic List & FLIP
       let filter_names = ["All", "Active", "Pinned"]
-      let filter_nodes : Array[@Ui.ViewNode[StudioMsg, @Ui.NoEnv]] = []
+      let seg_nodes : Array[@Ui.ViewNode[StudioMsg, @Ui.NoEnv]] = []
       for idx, fname in filter_names {
         let i = idx.to_int()
         let active = m.list_filter == i
-        let fkids : Array[@Ui.ViewNode[StudioMsg, @Ui.NoEnv]] = if active {
-          [
-            @UiNative.with_matched_geometry(
+        let indicator : @Ui.ViewNode[StudioMsg, @Ui.NoEnv] = if active {
+          @UiNative.with_matched_geometry(
+            @UiNative.box(
+              class="h-[3px] bg-indigo-500 rounded-full",
+              key="list-filter-pill-\{i}",
+              testid="list-filter-pill",
+              [],
+            ),
+            "studio-list-filter",
+            transition=tab_tr,
+          )
+        } else {
+          @UiNative.box(
+            class="h-[3px] bg-transparent",
+            key="list-filter-idle-bar-\{i}",
+            [],
+          )
+        }
+        seg_nodes.push(
+          @UiNative.pressable(
+            on_press=SetListFilter(i),
+            testid="list-filter-\{i}",
+            [
               @UiNative.box(
-                class="bg-indigo-500 rounded-md px-3 py-1",
-                key="list-filter-pill-\{i}",
-                testid="list-filter-pill",
+                class="flex flex-col items-stretch gap-1 px-2.5 py-1 rounded-md hover:bg-slate-200/70",
                 [
                   @UiNative.label(
                     fname,
                     font_size=12.0,
-                    weight=Medium,
-                    class="text-white",
+                    weight=if active { Bold } else { Medium },
+                    class=if active {
+                      "text-indigo-600"
+                    } else {
+                      "text-slate-600"
+                    },
                   ),
+                  indicator,
                 ],
               ),
-              "studio-list-filter",
-              transition=tab_tr,
-            ),
-          ]
-        } else {
-          [
-            @UiNative.box(
-              class="bg-slate-200 rounded-md px-3 py-1",
-              key="list-filter-idle-\{i}",
-              [@UiNative.label(fname, font_size=12.0, color=Secondary)],
-            ),
-          ]
-        }
-        filter_nodes.push(
-          @UiNative.pressable(
-            on_press=SetListFilter(i),
-            testid="list-filter-\{i}",
-            fkids,
+            ],
           ),
         )
       }
-      filter_nodes.push(@UiNative.spacer(grow=true))
-      filter_nodes.push(
+      let filter_bar = @UiNative.hstack(spacing=6.0, align=Center, [
+        @UiNative.hstack(spacing=4.0, align=Center, seg_nodes),
+        @UiNative.spacer(grow=true),
         @UiNative.button(
           "+ Add Task",
           on_press=AddTask,
           variant="accent",
           testid="studio-add-task",
         ),
-      )
-      let filter_bar = @UiNative.hstack(spacing=6.0, align=Center, filter_nodes)
+      ])
 
       let visible_tasks = m.tasks.filter(fn(t) {
         match m.list_filter {
@@ -780,7 +860,6 @@ fn showcase_app(
   @UiNative.component(
     "MotionShowcaseStudio",
     init=fn(ctx) {
-      let (badge, _) = @MotionExamples.checkmark()
       ctx.set({
         scene: 0,
         slow_mo: false,
@@ -796,7 +875,7 @@ fn showcase_app(
         toasts: [],
         next_toast_id: 1,
         switch_ctl: @MotionWidget.Controller::new(switch_scene()),
-        badge_ctl: @MotionWidget.Controller::new(badge),
+        badge_ctl: @MotionWidget.Controller::new(save_checkmark_scene()),
       })
     },
     update=fn(ctx, msg) {
@@ -812,10 +891,7 @@ fn showcase_app(
         ToggleInspB => ctx.set({ ..m, insp_b_open: !m.insp_b_open, })
         SetAccent(a) => ctx.set({ ..m, accent: a, })
         ToggleStudioNotif => ctx.set({ ..m, notifications: !m.notifications, })
-        StudioSave => {
-          m.badge_ctl.restart()
-          ctx.set({ ..m, saves: m.saves + 1, })
-        }
+        StudioSave => ctx.set({ ..m, saves: m.saves + 1, })
         SetListFilter(f) => ctx.set({ ..m, list_filter: f, })
         AddTask => {
           let id = m.next_task_id
