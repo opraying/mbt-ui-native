@@ -423,6 +423,7 @@ pub struct MountedNativeRoot[Node, Model, Msg] {
   priv session : @UiHost.UiHostSession[Node]
   priv send_fn : (Msg) -> Unit
   priv flush_fn : () -> Unit
+  priv needs_flush_fn : () -> Bool
   priv reload_fn : (Json) -> Unit
   priv dispose_fn : () -> Unit
   priv app_override_dark : Ref[Bool?]
@@ -452,6 +453,16 @@ pub fn[Node, Model, Msg] MountedNativeRoot::flush(
   self : MountedNativeRoot[Node, Model, Msg],
 ) -> Unit {
   (self.flush_fn)()
+}
+
+///|
+/// Whether rendered state changed since the last flush (a flush is due or
+/// scheduled). Hosts that drive frames themselves can skip `flush` when this
+/// is false instead of re-rendering an unchanged tree.
+pub fn[Node, Model, Msg] MountedNativeRoot::needs_flush(
+  self : MountedNativeRoot[Node, Model, Msg],
+) -> Bool {
+  (self.needs_flush_fn)()
 }
 
 ///|
@@ -1173,6 +1184,13 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
     flushing.val = false
   }
   flush_ref.val = do_flush
+  // Host-scheduled flush: a no-op when an explicit flush already ran since it
+  // was scheduled, so hosts that also flush per frame do not render twice.
+  fn scheduled_flush() -> Unit {
+    if scheduled.val {
+      do_flush()
+    }
+  }
   fn lookup_ref_live(name : String) -> @UiHost.HostNode[Node]? {
     match live_tree_ref.val {
       Some(lt) => lt.node_by_ref(name)
@@ -1196,7 +1214,7 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
         Some(sched) =>
           if !scheduled.val {
             scheduled.val = true
-            sched(do_flush)
+            sched(scheduled_flush)
           }
         None => do_flush()
       }
@@ -1219,7 +1237,7 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
           Some(sched) =>
             if !scheduled.val {
               scheduled.val = true
-              sched(do_flush)
+              sched(scheduled_flush)
             }
           None => ()
         }
@@ -1281,13 +1299,14 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
           Some(sched) =>
             if !scheduled.val {
               scheduled.val = true
-              sched(do_flush)
+              sched(scheduled_flush)
             }
           None => do_flush()
         }
       }
     },
     flush_fn: do_flush,
+    needs_flush_fn: fn() { !disposed.val && (dirty.val || scheduled.val) },
     reload_fn: fn(state : Json) {
       if disposed.val {
         return

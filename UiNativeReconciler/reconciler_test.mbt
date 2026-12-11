@@ -693,3 +693,43 @@ test "style_pass inherits leading/transform/tracking to unstyled child and resol
   assert_true(!resolved_runs[1].font_family.is_empty())
   root.dispose()
 }
+
+///|
+test "needs_flush tracks pending renders and a stale scheduled flush is a no-op" {
+  let pending : Array[() -> Unit] = []
+  let mut renders : Int32 = 0
+  let host : @UiNativeReconciler.HostOps[Int32] = @UiNativeReconciler.HostOps::make(
+    root_node=fn() { 0 },
+    create_node=fn(_k) { 1 },
+    insert_before=fn(_p, _c, _b) { () },
+    detach_node=fn(_n) { () },
+    destroy_node=fn(_n) { () },
+    set_prop=fn(_n, _p) { () },
+    set_listener=fn(_n, _l) { () },
+    schedule_flush=fn(cb) { pending.push(cb) },
+    commit=fn() { () },
+  )
+  let comp : @Ui.UiComp[Unit, Int32, Int32, @Ui.NoEnv] = @Ui.UiComp::make(
+    "NeedsFlush",
+    init=fn(ctx) { ctx.set(0) },
+    update=fn(ctx, msg) { ctx.set(msg) },
+    view=fn(_ctx, m) {
+      renders += 1
+      @UiNative.label("v=\{m}")
+    },
+  )
+  let root = @UiNativeReconciler.mount_root(host, comp, ())
+  assert_false(root.needs_flush())
+  let after_mount = renders
+  root.send(1)
+  assert_true(root.needs_flush())
+  assert_eq(pending.length(), 1)
+  // The host flushes in its own frame before the scheduled callback runs.
+  root.flush()
+  assert_false(root.needs_flush())
+  assert_eq(renders, after_mount + 1)
+  pending[0]()
+  assert_eq(renders, after_mount + 1)
+  assert_eq(root.model(), 1)
+  root.dispose()
+}
