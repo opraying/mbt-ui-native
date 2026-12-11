@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## 0.14.9 - 2026-12-11
+
+### Changed
+
+- Adopt `opraying/fabric@0.5.24`, `opraying/ui-host@0.1.42`, and `opraying/ui-kit@0.7.28` (closed-form `@MotionCore.Spring::motion`, 0-tick enforcement, scroll-aware `matched_geometry` / `presentation_frame_of`, `sync_keyframe_animation` for Tailwind `animate-*`, UIKit/Sampler/DOM backend parity).
+- Re-export `spring_velocity_for_delta` and `anim_spring_with_velocity` in `UiNative/animation.mbt`.
+- Add `--verify-guardrails` to `examples/motion_demo` verifying mid-flight interruption/retargeting continuity, Slow-Mo `set_speed(0.5)`, `reduce_motion`, and frozen-clock native `animate-spin`/`animate-pulse` pixel diffs.
+
 ## 0.14.8 - 2026-12-11
 
 ### Changed

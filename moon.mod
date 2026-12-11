@@ -1,6 +1,6 @@
 name = "opraying/ui-native"
 
-version = "0.14.8"
+version = "0.14.9"
 
 repository = "https://github.com/opraying/mbt-ui-native"
 
@@ -34,14 +34,14 @@ description = "Native UI hosts for opraying/ui: semantic native UI DSL, LIS keye
 
 import {
   "opraying/ui@0.6.0",
-  "opraying/ui-host@0.1.40",
+  "opraying/ui-host@0.1.42",
   "opraying/host-value@0.2.0",
-  "opraying/ui-kit@0.7.27",
+  "opraying/ui-kit@0.7.28",
   "opraying/reactive@0.1.6",
   "opraying/reconciler@0.1.6",
   "opraying/taffy@0.3.14",
   "opraying/tailwind@0.5.11",
-  "opraying/fabric@0.5.23",
+  "opraying/fabric@0.5.24",
   "opraying/motion@0.3.7",
   "opraying/objc2@0.9.7",
   "opraying/linux@0.1.12",

@@ -552,3 +552,330 @@ fn record_notebook(out_dir : String) -> Int32 {
   )
   0
 }
+
+///|
+fn has_tw_animate_key(
+  surface : @UiAppKit.AppKitSurface,
+  testid : String,
+) -> Bool {
+  guard surface.node_by_testid(testid) is Some(id) else { return false }
+  guard surface.view_of(id) is Some(view) else { return false }
+  guard view.layer() is Some(layer) else { return false }
+  match layer.animation_keys() {
+    Some(keys) =>
+      keys.to_array().iter().any(fn(k) { k.to_string() == "tw.animate" })
+    None => false
+  }
+}
+
+///|
+fn verify_guardrails() -> Int32 {
+  let app = @AppKit.ns_app()
+  ignore(
+    app.set_activation_policy(
+      @AppKit.NSApplicationActivationPolicy::prohibited(),
+    ),
+  )
+  @UiAppKit.set_app_appearance(app, Some(false))
+  let width = 460.0
+  let height = 540.0
+  let scale = 2.0
+  let px_w = (width * scale).ceil().to_int()
+  let px_h = (height * scale).ceil().to_int()
+
+  // ── 1. Interruption / retargeting continuity, Slow-Mo speed, reduce_motion ──
+  let window = @AppKit.NSWindow::buffered_rect(
+    @CoreFoundation.CGRect::new(-4000.0, -4000.0, width, height),
+    @AppKit.NSWindowStyleMask::borderless(),
+  )
+  window.set_alpha_value(0.0)
+  window.order_back()
+  let ui_motion_ref : Ref[@UiMotionAppKit.AppKitMotion?] = { val: None, }
+  let host_ref : Ref[@UiMotionAppKit.MotionHost?] = { val: None, }
+  let (surface, root) = @UiAppKit.mount_window(window, settings_app(), (), setup=fn(
+    s,
+  ) {
+    ui_motion_ref.val = Some(
+      @UiMotionAppKit.AppKitMotion::attach(s, clock_origin=record_clock_base),
+    )
+    let h = @UiMotionAppKit.MotionHost::attach(s)
+    h.override_visibility(Some(true))
+    host_ref.val = Some(h)
+  })
+  let ui_motion = ui_motion_ref.val.unwrap()
+  let motion_host = host_ref.val.unwrap()
+  guard surface.root_nsview().ensure_layer() is Some(root_layer) else {
+    window.close()
+    println("verify-guardrails FAIL: root NSView has no CALayer")
+    return 1
+  }
+  root.flush()
+  root.relayout()
+  motion_host.step(0.0)
+
+  // Verify Slow-Mo speed mutation on root layer before freezing clock.
+  ui_motion.set_speed(0.5)
+  let set_sp = root_layer.as_camediatiming().speed()
+  if (set_sp - 0.5).abs() > 1.0e-5 {
+    window.close()
+    println("verify-guardrails FAIL: expected speed=0.5, got \{set_sp}")
+    return 1
+  }
+  ui_motion.set_speed(1.0)
+
+  // Start expand at t=0.0, advance to t=0.08s (mid-flight), then interrupt/reverse.
+  freeze_layer_at(root_layer, 0.0)
+  ui_motion.set_clock_origin(Some(record_clock_base))
+  root.send(ToggleExpand)
+  root.flush()
+  root.relayout()
+  window.display_if_needed()
+  @QuartzCore.CATransaction::flush()
+
+  freeze_layer_at(root_layer, 0.08)
+  motion_host.step(0.08)
+  guard presentation_rect_in_root(surface, root_layer, "flip-card")
+    is Some((_, _, _, mid_h)) else {
+    window.close()
+    println(
+      "verify-guardrails FAIL: missing flip-card presentation rect at 0.08s",
+    )
+    return 1
+  }
+  guard render_presentation_frame(
+      window,
+      root_layer,
+      width,
+      height,
+      scale,
+      None,
+    )
+    is Some(rgba_mid) else {
+    window.close()
+    println("verify-guardrails FAIL: could not render mid frame")
+    return 1
+  }
+
+  // Interrupt mid-flight at t=0.08s by toggling back.
+  ui_motion.set_clock_origin(Some(record_clock_base + 0.08))
+  root.send(ToggleExpand)
+  root.flush()
+  root.relayout()
+  window.display_if_needed()
+  @QuartzCore.CATransaction::flush()
+  freeze_layer_at(root_layer, 0.08)
+  guard presentation_rect_in_root(surface, root_layer, "flip-card")
+    is Some((_, _, _, after_h)) else {
+    window.close()
+    println(
+      "verify-guardrails FAIL: missing flip-card presentation rect after retarget",
+    )
+    return 1
+  }
+  if (after_h - mid_h).abs() > 4.0 {
+    window.close()
+    println(
+      "verify-guardrails FAIL: mid-flight retarget snapped height from \{mid_h} to \{after_h}",
+    )
+    return 1
+  }
+  freeze_layer_at(root_layer, 0.14)
+  motion_host.step(0.06)
+  guard render_presentation_frame(
+      window,
+      root_layer,
+      width,
+      height,
+      scale,
+      None,
+    )
+    is Some(rgba_retarget) else {
+    window.close()
+    println("verify-guardrails FAIL: could not render retarget frame")
+    return 1
+  }
+  let retarget_diff = @HostTesting.diff_rgba_frames(
+    rgba_mid, rgba_retarget, px_w, px_h,
+  )
+  if retarget_diff.changed_pixels <= 0 {
+    window.close()
+    println("verify-guardrails FAIL: expected visual motion after retarget")
+    return 1
+  }
+  freeze_layer_at(root_layer, 0.65)
+  motion_host.step(0.51)
+  guard render_presentation_frame(
+      window,
+      root_layer,
+      width,
+      height,
+      scale,
+      None,
+    )
+    is Some(rgba_settled_1) else {
+    window.close()
+    return 1
+  }
+  freeze_layer_at(root_layer, 0.70)
+  guard render_presentation_frame(
+      window,
+      root_layer,
+      width,
+      height,
+      scale,
+      None,
+    )
+    is Some(rgba_settled_2) else {
+    window.close()
+    return 1
+  }
+  let settled_diff = @HostTesting.diff_rgba_frames(
+    rgba_settled_1, rgba_settled_2, px_w, px_h,
+  )
+  if settled_diff.changed_pixels != 0 {
+    window.close()
+    println(
+      "verify-guardrails FAIL: retarget did not settle cleanly (tail changed_pixels=\{settled_diff.changed_pixels})",
+    )
+    return 1
+  }
+  if root.has_active_animations() {
+    window.close()
+    println("verify-guardrails FAIL: expected 0 main-thread active animations")
+    return 1
+  }
+
+  // Verify reduce_motion = true emits 0 new compositor animations across actions.
+  root.set_reduce_motion(true)
+  let stats_rm_before = ui_motion.stats()
+  root.send(ToggleExpand)
+  root.send(SelectTab(1))
+  root.send(ToggleBanner)
+  root.flush()
+  root.relayout()
+  @QuartzCore.CATransaction::flush()
+  let stats_rm_after = ui_motion.stats()
+  if stats_rm_after != stats_rm_before {
+    window.close()
+    println(
+      "verify-guardrails FAIL: reduce_motion emitted compositor animations: before=\{stats_rm_before} after=\{stats_rm_after}",
+    )
+    return 1
+  }
+  root.dispose()
+  window.close()
+
+  // ── 2. Tailwind animate-spin + animate-pulse on native CALayer with frozen clock ──
+  let kf_w = 240.0
+  let kf_h = 160.0
+  let kf_px_w = (kf_w * scale).ceil().to_int()
+  let kf_px_h = (kf_h * scale).ceil().to_int()
+  let kf_win = @AppKit.NSWindow::buffered_rect(
+    @CoreFoundation.CGRect::new(-4000.0, -4000.0, kf_w, kf_h),
+    @AppKit.NSWindowStyleMask::borderless(),
+  )
+  kf_win.set_alpha_value(0.0)
+  kf_win.order_back()
+  defer kf_win.close()
+  let kf_app : @Ui.UiComp[Unit, Unit, Unit, @Ui.NoEnv] = @UiNative.component(
+    "KeyframeGuardrail",
+    init=fn(ctx) { ctx.set(()) },
+    update=fn(ctx, _msg) { ctx.set(()) },
+    view=fn(_h, _m) {
+      @UiNative.hstack(
+        class="w-full h-full items-center justify-center gap-6 bg-white p-6",
+        [
+          @UiNative.box(
+            class="w-12 h-12 rounded-lg bg-blue-600 animate-spin",
+            testid="spin-box",
+            [],
+          ),
+          @UiNative.box(
+            class="w-12 h-12 rounded-lg bg-emerald-500 animate-pulse",
+            testid="pulse-box",
+            [],
+          ),
+        ],
+      )
+    },
+  )
+  let (kf_surface, kf_root) = @UiAppKit.mount_window(kf_win, kf_app, (), setup=fn(
+    s,
+  ) {
+    ignore(
+      @UiMotionAppKit.AppKitMotion::attach(s, clock_origin=record_clock_base),
+    )
+  })
+  guard kf_surface.root_nsview().ensure_layer() is Some(kf_root_layer) else {
+    println("verify-guardrails FAIL: kf root NSView has no CALayer")
+    return 1
+  }
+  kf_root.flush()
+  kf_root.relayout()
+  if kf_root.has_active_animations() {
+    println("verify-guardrails FAIL: animate-* triggered main-thread stepping")
+    return 1
+  }
+  if !has_tw_animate_key(kf_surface, "spin-box") ||
+    !has_tw_animate_key(kf_surface, "pulse-box") {
+    println(
+      "verify-guardrails FAIL: expected tw.animate CAAnimation on spin-box & pulse-box",
+    )
+    return 1
+  }
+  freeze_layer_at(kf_root_layer, 0.0)
+  guard render_presentation_frame(
+      kf_win,
+      kf_root_layer,
+      kf_w,
+      kf_h,
+      scale,
+      None,
+    )
+    is Some(kf0) else {
+    return 1
+  }
+  freeze_layer_at(kf_root_layer, 0.25)
+  guard render_presentation_frame(
+      kf_win,
+      kf_root_layer,
+      kf_w,
+      kf_h,
+      scale,
+      None,
+    )
+    is Some(kf25) else {
+    return 1
+  }
+  freeze_layer_at(kf_root_layer, 0.50)
+  guard render_presentation_frame(
+      kf_win,
+      kf_root_layer,
+      kf_w,
+      kf_h,
+      scale,
+      None,
+    )
+    is Some(kf50) else {
+    return 1
+  }
+  let diff_0_25 = @HostTesting.diff_rgba_frames(kf0, kf25, kf_px_w, kf_px_h)
+  let diff_25_50 = @HostTesting.diff_rgba_frames(kf25, kf50, kf_px_w, kf_px_h)
+  if diff_0_25.changed_pixels <= 100 || diff_25_50.changed_pixels <= 100 {
+    println(
+      "verify-guardrails FAIL: animate-spin/pulse frozen-clock pixels did not animate (d1=\{diff_0_25.changed_pixels}, d2=\{diff_25_50.changed_pixels})",
+    )
+    return 1
+  }
+  kf_root.set_reduce_motion(true)
+  if has_tw_animate_key(kf_surface, "spin-box") ||
+    has_tw_animate_key(kf_surface, "pulse-box") {
+    println("verify-guardrails FAIL: reduce_motion did not clear tw.animate")
+    return 1
+  }
+  kf_root.dispose()
+  println(
+    "verify-guardrails PASS: retarget_continuity=ok slow_mo_speed=0.5 reduce_motion_anims=0 animate_diffs=(\{diff_0_25.changed_pixels}, \{diff_25_50.changed_pixels})",
+  )
+  0
+}

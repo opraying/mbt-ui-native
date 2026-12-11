@@ -37,6 +37,8 @@ pub fn anim_immediate() -> @UiHostCore.AnimTransition
 
 pub fn anim_spring(stiffness? : Double, damping? : Double, mass? : Double, velocity? : Double) -> @UiHostCore.AnimTransition
 
+pub fn anim_spring_with_velocity(stiffness? : Double, damping? : Double, mass? : Double, velocity_pts? : Double, delta_pts? : Double) -> @UiHostCore.AnimTransition
+
 pub fn anim_timing(duration_ms? : Double, easing? : @UiHostCore.Easing, delay_ms? : Double) -> @UiHostCore.AnimTransition
 
 pub fn[Msg, R] announce_accessibility(String, on_done? : (Bool) -> Msg) -> @Ui.IssuedCmd[Msg, R]
@@ -368,6 +370,8 @@ pub fn[PProps, Msg, R] spinner(@Ui.ViewCtx[PProps], label? : String, size? : Int
 pub fn[Msg, R] split_view(@Ui.ViewNode[Msg, R], @Ui.ViewNode[Msg, R], design? : @TailwindTokens.DesignSystemSpec, extra_class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn spring_settle_ms(stiffness~ : Double, damping~ : Double, mass? : Double) -> Double
+
+pub fn spring_velocity_for_delta(Double, Double) -> Double
 
 pub fn[Msg, R] stack(ArrayView[(String, @Ui.ViewNode[Msg, R])], transition? : StackTransition, progress? : Double, stack_width? : Double, drag_x? : Double, swipe_back? : StackSwipeConfig, on_drag? : (Double) -> Msg, on_back? : Msg, on_swipe_cancel? : Msg, key? : String, testid? : String) -> @Ui.ViewNode[Msg, R]
 

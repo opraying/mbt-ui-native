@@ -13,6 +13,8 @@ pub using @UiHostCore {
   anim_immediate,
   anim_timing,
   anim_spring,
+  spring_velocity_for_delta,
+  anim_spring_with_velocity,
   on_animation_wakeup,
   has_active_animations,
   advance_animations_ms,

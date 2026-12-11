@@ -401,6 +401,9 @@ fn main {
   if args.contains("--verify-notebook") {
     @env.exit(verify_notebook())
   }
+  if args.contains("--verify-guardrails") {
+    @env.exit(verify_guardrails())
+  }
   if arg_value(args, "--record-motion") is Some(out_dir) {
     @env.exit(record_motion(out_dir))
   }
@@ -414,7 +417,7 @@ fn main {
     Some(out) => @env.exit(snapshot(args, out))
     None => {
       println(
-        "usage: MotionUiDemo --live | --live-notebook | --verify-motion | --verify-showcase | --verify-notebook | --record-motion <dir> | --record-showcase <dir> | --record-notebook <dir> | --snapshot out.png",
+        "usage: MotionUiDemo --live | --live-notebook | --verify-motion | --verify-showcase | --verify-notebook | --verify-guardrails | --record-motion <dir> | --record-showcase <dir> | --record-notebook <dir> | --snapshot out.png",
       )
       @env.exit(2)
     }
