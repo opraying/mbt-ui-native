@@ -1,7 +1,7 @@
 ///|
-/// Web Motion Showcase Studio — 3-scene interactive browser showcase
-/// demonstrating Web Animations API (`DomMotion`) 0-tick UI transitions:
-/// Controls & Inspector, Dynamic List & FLIP, and Sheets & Toasts.
+/// Web Motion Showcase Studio — 4-scene interactive browser showcase
+/// combining Web Animations API (`DomMotion`, Face B) UI transitions with
+/// HiDPI Canvas2D vector scenes (`MotionHost`, Face A) shared 1-to-1 with macOS.
 
 ///|
 priv struct WebTask {
@@ -25,7 +25,6 @@ struct WebStudioModel {
   insp_a_open : Bool
   insp_b_open : Bool
   accent : Int32
-  notifications : Bool
   saves : Int32
   list_filter : Int32
   tasks : Array[WebTask]
@@ -33,6 +32,16 @@ struct WebStudioModel {
   sheet_open : Bool
   toasts : Array[WebToast]
   next_toast_id : Int32
+  switch_ctl : @MotionWidget.Controller
+  badge_ctl : @MotionWidget.Controller
+  heart_ctl : @MotionWidget.Controller
+  gal_heart_ctl : @MotionWidget.Controller
+  weather_ctl : @MotionWidget.Controller
+  record_ctl : @MotionWidget.Controller
+  hold_ctl : @MotionWidget.Controller
+  pin_ctl : @MotionWidget.Controller
+  ring_ctl : @MotionWidget.Controller
+  ring_progress : Double
 }
 
 ///|
@@ -43,7 +52,9 @@ enum WebStudioMsg {
   ToggleInspB
   SetAccent(Int32)
   ToggleStudioNotif
+  ToggleHeart
   StudioSave
+  SetRingProgress(Double)
   SetListFilter(Int32)
   AddTask
   TogglePinTask(Int32)
@@ -113,6 +124,90 @@ fn web_initial_tasks() -> Array[WebTask] {
 }
 
 ///|
+fn web_switch_scene() -> @Motion.Scene {
+  let s = @Motion.scene(
+    width=112,
+    height=68,
+    background=@Motion.Color::rgba(0.0, 0.0, 0.0, a=0.0),
+  )
+  ignore(@MotionExamples.switch_(s, at=(56.0, 34.0)))
+  s.build()
+}
+
+///|
+fn web_save_checkmark_scene() -> @Motion.Scene {
+  let s = @Motion.scene(width=200, height=200, background=@Motion.hex(0x101418))
+  let green = @Motion.hex(0x30D158)
+  let badge = s.group(name="badge", at=(100, 100))
+  let ring = s.circle(
+    name="ring",
+    parent=badge,
+    radius=52,
+    stroke=green,
+    stroke_width=3,
+    opacity=0,
+  )
+  let dot = s.circle(
+    name="dot",
+    radius=4,
+    at=(0, -70),
+    fill=Solid(green),
+    opacity=0,
+  )
+  let _burst = s.replicator(
+    name="burst",
+    parent=badge,
+    count=8,
+    step_rotation=45,
+    delay=0.015,
+    color_step=(0, -0.04, 0.05, 0),
+    children=[dot],
+  )
+  let disc = s.circle(
+    name="disc",
+    parent=badge,
+    radius=48,
+    scale=0,
+    fill=@Motion.linear([(0, @Motion.hex(0x34E07A)), (1, @Motion.hex(0x1FA84A))]),
+    shadow=@Motion.shadow(color=green, opacity=0.45, radius=12, y=0),
+  )
+  let tick = @Motion.Path::new()
+    .move_to(-22, 2)
+    .line_to(-7, 17)
+    .line_to(23, -15)
+  let check = s.path(
+    tick,
+    name="check",
+    parent=badge,
+    stroke=@Motion.hex(0xFFFFFF),
+    stroke_width=9,
+    cap=Round,
+    join=Round,
+    trim=(0, 0),
+  )
+  let pop_in = disc.scale.to(1, from=0, dur=0.40, ease=OutBack)
+  let ripple = @Motion.par([
+    ring.scale.to(1.45, from=0.9, dur=0.55, ease=OutCubic),
+    ring.opacity.to(0, from=0.8, dur=0.55, ease=Linear),
+  ])
+  let sparks = @Motion.par([
+    dot.scale.to(1, from=0, dur=0.18, ease=Out),
+    dot.position.to((0, -84), from=(0, -58), dur=0.43, ease=OutCubic),
+    dot.opacity.to(0, from=1, dur=0.43, ease=In),
+  ])
+  let draw = check.trim_end.to(1, from=0, dur=0.36, ease=InOutCubic)
+  s.play(
+    @Motion.par([
+      pop_in,
+      ripple.delay(0.10),
+      sparks.delay(0.12),
+      draw.delay(0.22),
+    ]),
+  )
+  s.build()
+}
+
+///|
 fn web_studio_view(
   m : WebStudioModel,
   stats_fn : () -> @UiMotionDom.DomMotionStats,
@@ -124,8 +219,9 @@ fn web_studio_view(
 
   // Top navigation bar with underline matched_geometry indicator + Slow-Mo toggle + WAAPI telemetry
   let scene_names = [
-    "Controls & Inspector", "Dynamic List & FLIP", "Sheets & Toasts",
+    "Controls & Heart", "Dynamic List & FLIP", "Sheets & Toasts", "Vector Gallery",
   ]
+  let scene_rate = if m.slow_mo { 0.35 } else { 1.0 }
   let main_tabs = @UiNative.hstack(
     spacing=6.0,
     align=Center,
@@ -417,48 +513,20 @@ fn web_studio_view(
         layout=true,
       )
 
-      let save_badge : @Ui.ViewNode[WebStudioMsg, @Ui.NoEnv] = if m.saves > 0 {
-        @UiNative.box(
-          class="bg-slate-900 rounded-xl w-[44px] h-[44px] flex flex-row items-center justify-center",
-          testid="studio-badge",
-          [
-            @UiNative.with_presence(
-              @UiNative.box(
-                class="w-[28px] h-[28px] rounded-full bg-emerald-500 flex flex-row items-center justify-center",
-                key="web-save-badge-\{m.saves}",
-                [
-                  @UiNative.label(
-                    "✓",
-                    font_size=15.0,
-                    weight=Bold,
-                    class="text-white leading-none",
-                  ),
-                ],
-              ),
-              enter=Pop(scale=0.5),
-              exit=Fade,
-              transition=card_tr,
-            ),
-          ],
-        )
-      } else {
-        @UiNative.spacer(width=44.0, height=44.0)
-      }
-
       let interactive_panel = @UiNative.box(
         class="bg-white border border-slate-200 rounded-2xl p-4",
         [
           @UiNative.vstack(spacing=12.0, align=Stretch, [
             @UiNative.label(
-              "Interactive WAAPI Scenes",
+              "Dual-Surface Vector Scenes",
               font_size=14.0,
               weight=Bold,
             ),
-            @UiNative.pressable(
-              on_press=ToggleStudioNotif,
-              testid="studio-notif-row",
-              [
-                @UiNative.hstack(align=Center, [
+            @UiNative.hstack(align=Center, [
+              @UiNative.pressable(
+                on_press=ToggleStudioNotif,
+                testid="studio-notif-row",
+                [
                   @UiNative.vstack(spacing=2.0, align=Start, [
                     @UiNative.label(
                       "Notifications",
@@ -466,41 +534,67 @@ fn web_studio_view(
                       weight=Medium,
                     ),
                     @UiNative.label(
-                      "WAAPI spring switch",
+                      "Press & stretch · spring toggle",
                       font_size=11.0,
                       color=Secondary,
                     ),
                   ]),
-                  @UiNative.spacer(grow=true),
-                  @UiNative.with_motion(
-                    @UiNative.box(
-                      class=if m.notifications {
-                        "bg-emerald-500 rounded-full w-[48px] h-[28px] p-0.5 flex flex-row items-center justify-end"
-                      } else {
-                        "bg-slate-300 rounded-full w-[48px] h-[28px] p-0.5 flex flex-row items-center justify-start"
-                      },
-                      key="web-switch-track",
-                      [
-                        @UiNative.with_motion(
-                          @UiNative.box(
-                            class="w-[24px] h-[24px] rounded-full bg-white shadow-sm",
-                            key="web-switch-knob",
-                            [],
-                          ),
-                          card_tr,
-                          layout=true,
-                        ),
-                      ],
-                    ),
-                    card_tr,
-                    layout=false,
-                  ),
-                ]),
-              ],
-            ),
+                ],
+              ),
+              @UiNative.spacer(grow=true),
+              @UiMotionDom.motion_view(
+                m.switch_ctl,
+                props=@MotionWidget.Props::new(rate=scene_rate),
+                width=56.0,
+                height=34.0,
+                testid="studio-switch",
+              ),
+            ]),
+            @UiNative.divider(),
+            @UiNative.hstack(spacing=12.0, align=Center, [
+              @UiMotionDom.motion_view(
+                m.heart_ctl,
+                props=@MotionWidget.Props::new(rate=scene_rate),
+                radius=14.0,
+                width=128.0,
+                height=128.0,
+                testid="studio-heart",
+              ),
+              @UiNative.vstack(spacing=6.0, grow=true, align=Start, [
+                @UiNative.label("Heart Reaction", font_size=13.0, weight=Bold),
+                @UiNative.label(
+                  "Squash · 16 bursts · odometer",
+                  font_size=11.0,
+                  color=Secondary,
+                ),
+                @UiNative.button(
+                  "Toggle Heart ♥",
+                  on_press=ToggleHeart,
+                  variant="accent",
+                  testid="studio-heart-btn",
+                ),
+              ]),
+            ]),
             @UiNative.divider(),
             @UiNative.hstack(spacing=10.0, align=Center, [
-              save_badge,
+              if m.saves > 0 {
+                @UiMotionDom.motion_view(
+                  m.badge_ctl,
+                  props=@MotionWidget.Props::new(
+                    autoplay=true,
+                    loop_=Once,
+                    rest_at=0.65,
+                    rate=scene_rate,
+                  ),
+                  restart=m.saves,
+                  radius=10.0,
+                  width=44.0,
+                  height=44.0,
+                  testid="studio-badge",
+                )
+              } else {
+                @UiNative.spacer(width=44.0, height=44.0)
+              },
               @UiNative.label(
                 if m.saves > 0 {
                   "Saved (\{m.saves})"
@@ -533,7 +627,7 @@ fn web_studio_view(
         @UiNative.vstack(spacing=12.0, grow=true, align=Stretch, [
           insp_a, insp_b, swatches, accent_preview,
         ]),
-        @UiNative.vstack(width=280.0, spacing=12.0, align=Stretch, [
+        @UiNative.vstack(width=340.0, spacing=12.0, align=Stretch, [
           interactive_panel,
         ]),
       ])
@@ -664,7 +758,7 @@ fn web_studio_view(
         @UiNative.vstack(spacing=10.0, align=Stretch, task_nodes),
       ])
     }
-    _ => {
+    2 => {
       // Scene 3: Sheets & Toasts
       let controls = @UiNative.hstack(spacing=10.0, align=Center, [
         @UiNative.button(
@@ -782,6 +876,186 @@ fn web_studio_view(
         ],
       )
     }
+    _ => {
+      // Scene 4: 6-Card Interactive Vector Scene Gallery (HiDPI Canvas2D Face A)
+      fn gallery_card(
+        title : String,
+        subtitle : String,
+        card_key : String,
+        content : @Ui.ViewNode[WebStudioMsg, @Ui.NoEnv],
+        footer : @Ui.ViewNode[WebStudioMsg, @Ui.NoEnv]?,
+      ) -> @Ui.ViewNode[WebStudioMsg, @Ui.NoEnv] {
+        let items : Array[@Ui.ViewNode[WebStudioMsg, @Ui.NoEnv]] = [
+          @UiNative.vstack(spacing=2.0, align=Start, [
+            @UiNative.label(title, font_size=13.0, weight=Bold),
+            @UiNative.label(subtitle, font_size=11.0, color=Secondary),
+          ]),
+          @UiNative.vstack(align=Center, [content]),
+        ]
+        if footer is Some(f) {
+          items.push(f)
+        }
+        @UiNative.box(
+          class="flex-1 bg-white border border-slate-200 rounded-2xl p-3",
+          key=card_key,
+          [@UiNative.vstack(spacing=8.0, align=Stretch, items)],
+        )
+      }
+
+      let ring_btns = @UiNative.hstack(
+        spacing=6.0,
+        align=Center,
+        [
+          for pct in [25, 65, 100] => {
+            let v = pct.to_double() / 100.0
+            let active = (m.ring_progress - v).abs() < 0.05
+            @UiNative.button(
+              "\{pct}%",
+              on_press=SetRingProgress(v),
+              variant=if active { "accent" } else { "default" },
+              testid="gal-ring-\{pct}",
+            )
+          }
+        ],
+      )
+
+      let row1 = @UiNative.hstack(spacing=12.0, align=Stretch, [
+        gallery_card(
+          "Heart Like",
+          "Squash · morph · 16 bursts · odometer",
+          "gal-card-heart",
+          @UiMotionDom.motion_view(
+            m.gal_heart_ctl,
+            props=@MotionWidget.Props::new(rate=scene_rate),
+            radius=12.0,
+            width=128.0,
+            height=128.0,
+            testid="gal-heart",
+          ),
+          None,
+        ),
+        gallery_card(
+          "Weather Morph",
+          "Sun -> Cloud -> Rain · tap to cycle",
+          "gal-card-weather",
+          @UiMotionDom.motion_view(
+            m.weather_ctl,
+            props=@MotionWidget.Props::new(rate=scene_rate),
+            radius=12.0,
+            width=128.0,
+            height=128.0,
+            testid="gal-weather",
+          ),
+          None,
+        ),
+        gallery_card(
+          "Voice Recorder",
+          "Circle <-> Stop + live waveform · tap",
+          "gal-card-record",
+          @UiMotionDom.motion_view(
+            m.record_ctl,
+            props=@MotionWidget.Props::new(rate=scene_rate),
+            radius=12.0,
+            width=128.0,
+            height=128.0,
+            testid="gal-record",
+          ),
+          None,
+        ),
+      ])
+
+      let row2 = @UiNative.hstack(spacing=12.0, align=Stretch, [
+        gallery_card(
+          "Hold to Delete",
+          "Press & hold fill · velocity drain",
+          "gal-card-hold",
+          @UiMotionDom.motion_view(
+            m.hold_ctl,
+            props=@MotionWidget.Props::new(rate=scene_rate),
+            radius=12.0,
+            width=176.0,
+            height=104.0,
+            testid="gal-hold",
+          ),
+          None,
+        ),
+        gallery_card(
+          "SVG Map Pin Drop",
+          "@MotionSvg map · interruptible pin",
+          "gal-card-pin",
+          @UiMotionDom.motion_view(
+            m.pin_ctl,
+            props=@MotionWidget.Props::new(rate=scene_rate),
+            radius=12.0,
+            width=176.0,
+            height=124.0,
+            testid="gal-pin",
+          ),
+          None,
+        ),
+        gallery_card(
+          "Spring Progress Ring",
+          "NumberInput smooth spring target",
+          "gal-card-ring",
+          @UiMotionDom.motion_view(
+            m.ring_ctl,
+            props=@MotionWidget.Props::new(rate=scene_rate),
+            numbers=[("progress", m.ring_progress)],
+            radius=12.0,
+            width=128.0,
+            height=96.0,
+            testid="gal-ring",
+          ),
+          Some(ring_btns),
+        ),
+      ])
+
+      let keyframe_strip = @UiNative.box(
+        class="bg-white border border-slate-200 rounded-2xl p-4",
+        key="studio-keyframes-card",
+        [
+          @UiNative.hstack(spacing=14.0, align=Center, [
+            @UiNative.vstack(spacing=2.0, align=Start, [
+              @UiNative.label(
+                "Compositor Keyframes (animate-*)",
+                font_size=13.0,
+                weight=Bold,
+              ),
+              @UiNative.label(
+                "Lowered to browser WAAPI KeyframeEffect with zero rAF ticks",
+                font_size=11.0,
+                color=Secondary,
+              ),
+            ]),
+            @UiNative.spacer(grow=true),
+            @UiNative.box(
+              class="w-7 h-7 rounded-md bg-blue-500 animate-spin",
+              key="kf-spin",
+              [],
+            ),
+            @UiNative.box(
+              class="w-7 h-7 rounded-full bg-emerald-500 animate-pulse",
+              key="kf-pulse",
+              [],
+            ),
+            @UiNative.box(
+              class="w-7 h-7 rounded-lg bg-amber-500 animate-bounce",
+              key="kf-bounce",
+              [],
+            ),
+            @UiNative.box(
+              class="w-6 h-6 rounded-full bg-rose-500 animate-ping",
+              key="kf-ping",
+              [],
+            ),
+          ]),
+        ],
+      )
+
+      @UiNative.vstack(spacing=12.0, align=Stretch, key="studio-scene-3", [
+        row1, row2, keyframe_strip,
+      ])
+    }
   }
 
   @UiNative.vstack(
@@ -796,6 +1070,7 @@ fn web_studio_view(
 pub fn web_showcase_app(
   stats_fn : () -> @UiMotionDom.DomMotionStats,
   on_slow_mo : (Bool) -> Unit,
+  on_wake~ : () -> Unit = fn() { () },
 ) -> @Ui.UiComp[Unit, WebStudioModel, WebStudioMsg, @Ui.NoEnv] {
   @UiNative.component(
     "WebMotionShowcaseStudio",
@@ -806,7 +1081,6 @@ pub fn web_showcase_app(
         insp_a_open: false,
         insp_b_open: false,
         accent: 0,
-        notifications: false,
         saves: 0,
         list_filter: 0,
         tasks: web_initial_tasks(),
@@ -814,6 +1088,16 @@ pub fn web_showcase_app(
         sheet_open: false,
         toasts: [],
         next_toast_id: 1,
+        switch_ctl: @MotionWidget.Controller::new(web_switch_scene()),
+        badge_ctl: @MotionWidget.Controller::new(web_save_checkmark_scene()),
+        heart_ctl: @MotionWidget.Controller::new(@MotionExamples.like().0),
+        gal_heart_ctl: @MotionWidget.Controller::new(@MotionExamples.like().0),
+        weather_ctl: @MotionWidget.Controller::new(@MotionExamples.weather().0),
+        record_ctl: @MotionWidget.Controller::new(@MotionExamples.record().0),
+        hold_ctl: @MotionWidget.Controller::new(@MotionExamples.hold().0),
+        pin_ctl: @MotionWidget.Controller::new(@MotionExamples.pin_map().0),
+        ring_ctl: @MotionWidget.Controller::new(@MotionExamples.ring().0),
+        ring_progress: 0.65,
       })
     },
     update=fn(ctx, msg) {
@@ -828,8 +1112,26 @@ pub fn web_showcase_app(
         ToggleInspA => ctx.set({ ..m, insp_a_open: !m.insp_a_open, })
         ToggleInspB => ctx.set({ ..m, insp_b_open: !m.insp_b_open, })
         SetAccent(a) => ctx.set({ ..m, accent: a, })
-        ToggleStudioNotif => ctx.set({ ..m, notifications: !m.notifications, })
-        StudioSave => ctx.set({ ..m, saves: m.saves + 1, })
+        ToggleStudioNotif => {
+          let next = !m.switch_ctl.bool_value("switch.on")
+          m.switch_ctl.set_bool("switch.on", next)
+          on_wake()
+          ctx.set(m)
+        }
+        ToggleHeart => {
+          let next = !m.heart_ctl.bool_value("like.liked")
+          m.heart_ctl.set_bool("like.liked", next)
+          on_wake()
+          ctx.set(m)
+        }
+        StudioSave => {
+          on_wake()
+          ctx.set({ ..m, saves: m.saves + 1, })
+        }
+        SetRingProgress(v) => {
+          on_wake()
+          ctx.set({ ..m, ring_progress: v, })
+        }
         SetListFilter(f) => ctx.set({ ..m, list_filter: f, })
         AddTask => {
           let id = m.next_task_id

@@ -100,6 +100,7 @@ fn main {
     )
     attach_qa_probe("notebook", root, dm_ref)
   } else {
+    let mh_ref : Ref[@UiMotionDom.MotionHost?] = { val: None, }
     let stats_fn = fn() -> @UiMotionDom.DomMotionStats {
       match dm_ref.val {
         Some(dm) => dm.stats()
@@ -108,17 +109,33 @@ fn main {
       }
     }
     let on_slow_mo = fn(slow : Bool) {
+      let rate = if slow { 0.35 } else { 1.0 }
       match dm_ref.val {
-        Some(dm) => dm.set_playback_rate(if slow { 0.35 } else { 1.0 })
+        Some(dm) => dm.set_playback_rate(rate)
+        None => ()
+      }
+      match mh_ref.val {
+        Some(mh) => mh.set_playback_rate(rate)
+        None => ()
+      }
+    }
+    let on_wake = fn() {
+      match mh_ref.val {
+        Some(mh) => mh.wake()
         None => ()
       }
     }
     let (_surface, root) = @UiNativeDom.mount(
       doc,
       container,
-      web_showcase_app(stats_fn, on_slow_mo),
+      web_showcase_app(stats_fn, on_slow_mo, on_wake~),
       (),
-      setup=fn(s) { dm_ref.val = Some(@UiMotionDom.DomMotion::attach(s)) },
+      setup=fn(s) {
+        dm_ref.val = Some(@UiMotionDom.DomMotion::attach(s))
+        let mh = @UiMotionDom.MotionHost::attach(s)
+        mh.start()
+        mh_ref.val = Some(mh)
+      },
     )
     attach_qa_probe("showcase", root, dm_ref)
   }

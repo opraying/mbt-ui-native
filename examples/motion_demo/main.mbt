@@ -285,9 +285,9 @@ fn run_live_showcase() -> Int32 {
   )
   @UiAppKit.set_app_appearance(app, Some(false))
   let window = @UiAppKit.make_vibrant_window(
-    title="Motion Showcase Studio — Core Animation 0-Tick",
-    width=920.0,
-    height=640.0,
+    title="Motion Showcase Studio — Core Animation + Vector Scenes",
+    width=980.0,
+    height=680.0,
   )
   let ui_motion_ref : Ref[@UiMotionAppKit.AppKitMotion?] = { val: None, }
   let host_ref : Ref[@UiMotionAppKit.MotionHost?] = { val: None, }
@@ -303,9 +303,10 @@ fn run_live_showcase() -> Int32 {
       m.set_speed(if slow { 0.35 } else { 1.0 })
     }
   }
+  let on_wake = fn() { if host_ref.val is Some(h) { h.wake() } }
   let (surface, root) = @UiAppKit.mount_window(
     window,
-    showcase_app(stats_fn, on_slow_mo),
+    showcase_app(stats_fn, on_slow_mo, on_wake~),
     (),
     setup=fn(s) {
       ui_motion_ref.val = Some(@UiMotionAppKit.AppKitMotion::attach(s))

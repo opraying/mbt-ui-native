@@ -1090,11 +1090,62 @@ fn verify_guardrails() -> Int32 {
     ),
   )
 
+  // ── 5. Real AppKit pointer click on Notifications switch + Heart Like ──
+  guard sc_surface.node_by_testid("studio-switch") is Some(sw_id) else {
+    sc_win.close()
+    println("verify-guardrails FAIL: missing studio-switch")
+    return 1
+  }
+  guard sc_surface.node_by_testid("studio-heart") is Some(heart_id) else {
+    sc_win.close()
+    println("verify-guardrails FAIL: missing studio-heart")
+    return 1
+  }
+  sc_surface.dispatch_event(sw_id, @UiHostCore.PointerDown(28.0, 17.0, 0.0))
+  sc_surface.dispatch_event(sw_id, @UiHostCore.PointerUp(28.0, 17.0, 16.0))
+  sc_surface.dispatch_event(heart_id, @UiHostCore.PointerDown(64.0, 54.0, 20.0))
+  sc_surface.dispatch_event(heart_id, @UiHostCore.PointerUp(64.0, 54.0, 36.0))
+  for step_i in 0..<36 {
+    freeze_layer_at(sc_root_layer, 3.8 + (step_i + 1).to_double() / 60.0)
+    sc_motion_host.step(1.0 / 60.0)
+  }
+  // Verify unrelated re-render / flush does NOT revert pointer-toggled switch or heart back to OFF
+  sc_root.send(SetAccent(1))
+  sc_root.flush()
+  sc_root.relayout()
+  sc_motion_host.step(1.0 / 60.0)
+  sc_win.display_if_needed()
+  @QuartzCore.CATransaction::flush()
+  if !sc_root.model().switch_ctl.bool_value("switch.on") {
+    sc_win.close()
+    println(
+      "verify-guardrails FAIL: studio-switch failed to stay ON after pointer click + re-render",
+    )
+    return 1
+  }
+  if !sc_root.model().heart_ctl.bool_value("like.liked") {
+    sc_win.close()
+    println(
+      "verify-guardrails FAIL: studio-heart failed to transition to liked after pointer click",
+    )
+    return 1
+  }
+  ignore(
+    render_presentation_frame(
+      sc_win,
+      sc_root_layer,
+      sc_w,
+      sc_h,
+      scale,
+      Some("/tmp/motion_rec_v7_heart_switch.png"),
+    ),
+  )
+
   sc_root.dispose()
   sc_win.close()
 
   println(
-    "verify-guardrails PASS: retarget_continuity=ok slow_mo_speed=0.5 reduce_motion_anims=0 animate_diffs=(\{diff_0_25.changed_pixels}, \{diff_25_50.changed_pixels}) rapid_6_y=[\{rapid_min_y}, \{rapid_max_y}] retire_z_ok=\{checked_retire_z} badge_stage_flipped=false",
+    "verify-guardrails PASS: retarget_continuity=ok slow_mo_speed=0.5 reduce_motion_anims=0 animate_diffs=(\{diff_0_25.changed_pixels}, \{diff_25_50.changed_pixels}) rapid_6_y=[\{rapid_min_y}, \{rapid_max_y}] retire_z_ok=\{checked_retire_z} badge_stage_flipped=false switch_on=true heart_liked=true",
   )
   0
 }

@@ -192,7 +192,7 @@ async function startFrameRecorder(page, framesDir) {
 
 async function runShowcase(browser, baseUrl) {
   const context = await browser.newContext({
-    viewport: { width: 920, height: 640 },
+    viewport: { width: 980, height: 680 },
     deviceScaleFactor: 2,
   });
   const page = await context.newPage();
@@ -269,6 +269,22 @@ async function runShowcase(browser, baseUrl) {
   await page.waitForTimeout(420);
   await sampleTelemetry(page, state);
   await page.screenshot({ path: path.join(scDir, "sc_06_settled.png") });
+
+  // 9. Vector Face-A interactions: Switch + Heart Like + Save Badge on Scene 0, then Vector Gallery (Tab 3)
+  await page.locator('[data-testid="studio-tab-0"]').click();
+  await page.waitForTimeout(260);
+  await page.locator('[data-testid="studio-switch"]').click();
+  await page.locator('[data-testid="studio-heart"]').click();
+  await page.locator('[data-testid="studio-save-btn"]').click();
+  await page.waitForTimeout(550);
+  await page.screenshot({ path: path.join(path.dirname(scDir), "web-heart-switch.png") });
+
+  await page.locator('[data-testid="studio-tab-3"]').click();
+  await page.waitForTimeout(260);
+  await page.locator('[data-testid="gal-weather"]').click();
+  await page.locator('[data-testid="gal-ring-100"]').click();
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: path.join(path.dirname(scDir), "web-gallery.png") });
 
   const frameCount = await recorder.stop();
   await context.close();

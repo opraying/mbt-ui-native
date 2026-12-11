@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## 0.14.15 - 2026-12-12
+
+- Adopt `opraying/ui-host@0.1.51` (fixing AppKit `MotionView` switch pointer/bind reset, adding Web `HostMotionDom::MotionHost` Canvas2D Face-A vector scene host with `mask_of` compositing and `[0, w] x [0, h]` local coordinates, plus peer Host fixes) and `opraying/taffy@0.3.16`.
+- Expose `UiMotionDom::MotionHost`, `register_motion_controller`, `view_name`, and `UiMotionDom::motion_view` on the JS target.
+- Upgrade both Native (`examples/motion_demo`) and Web (`examples/motion_web_demo`) Motion Showcase Studio to 4-scene 1-to-1 parity featuring the interactive Heart Like hero card (`@MotionExamples.like()`), fixed interactive Notifications switch, animated `animate-*` preview, and a 6-card interactive Vector Gallery (Heart, Weather, Record, Hold, SVG Map Pin Drop, Progress Ring), plus Check 5 AppKit pointer guardrails in `--verify-guardrails`.
+
 ## 0.14.13 - 2026-12-12
 
 - `UiWinUI3.mount_window` now sets the session's dark mode: the initial theme comes from `HostWinUI3.is_dark_mode` (the OS app theme unless `dark` is passed), and `HostWinUI3.bind_window_lifecycle` keeps dark mode, reduce motion and layout in sync with OS theme, DPI and resize changes. Before this, `dark:` classes never resolved on WinUI 3 (light search field and buttons in a dark window). `dark` is now optional and defaults to the OS theme.
