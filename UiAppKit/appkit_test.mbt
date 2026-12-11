@@ -487,6 +487,7 @@ fn layout_v2_comp() -> @Ui.UiComp[Unit, LayoutV2Model, LayoutV2Msg, @Ui.NoEnv] {
       }
       @UiNative.vstack(
         spacing=10.0,
+        grow=true,
         surface=@UiNative.SurfaceToken::Window,
         testid="v2-root",
         [

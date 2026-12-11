@@ -25,6 +25,8 @@ struct WebStudioModel {
   insp_a_open : Bool
   insp_b_open : Bool
   accent : Int32
+  notifications : Bool
+  saves : Int32
   list_filter : Int32
   tasks : Array[WebTask]
   next_task_id : Int32
@@ -40,6 +42,8 @@ enum WebStudioMsg {
   ToggleInspA
   ToggleInspB
   SetAccent(Int32)
+  ToggleStudioNotif
+  StudioSave
   SetListFilter(Int32)
   AddTask
   TogglePinTask(Int32)
@@ -413,53 +417,112 @@ fn web_studio_view(
         layout=true,
       )
 
-      let status_panel = @UiNative.box(
+      let save_badge : @Ui.ViewNode[WebStudioMsg, @Ui.NoEnv] = if m.saves > 0 {
+        @UiNative.box(
+          class="bg-slate-900 rounded-xl w-[44px] h-[44px] flex flex-row items-center justify-center",
+          testid="studio-badge",
+          [
+            @UiNative.with_presence(
+              @UiNative.box(
+                class="w-[28px] h-[28px] rounded-full bg-emerald-500 flex flex-row items-center justify-center",
+                key="web-save-badge-\{m.saves}",
+                [
+                  @UiNative.label(
+                    "✓",
+                    font_size=15.0,
+                    weight=Bold,
+                    class="text-white leading-none",
+                  ),
+                ],
+              ),
+              enter=Pop(scale=0.5),
+              exit=Fade,
+              transition=card_tr,
+            ),
+          ],
+        )
+      } else {
+        @UiNative.spacer(width=44.0, height=44.0)
+      }
+
+      let interactive_panel = @UiNative.box(
         class="bg-white border border-slate-200 rounded-2xl p-4",
         [
           @UiNative.vstack(spacing=12.0, align=Stretch, [
             @UiNative.label(
-              "WAAPI Compositor Telemetry",
+              "Interactive WAAPI Scenes",
               font_size=14.0,
               weight=Bold,
             ),
-            @UiNative.label(
-              "All UI transitions compile through MotionLower Hermite fitting into native browser KeyframeEffect animations.",
-              font_size=12.0,
-              color=Secondary,
+            @UiNative.pressable(
+              on_press=ToggleStudioNotif,
+              testid="studio-notif-row",
+              [
+                @UiNative.hstack(align=Center, [
+                  @UiNative.vstack(spacing=2.0, align=Start, [
+                    @UiNative.label(
+                      "Notifications",
+                      font_size=13.0,
+                      weight=Medium,
+                    ),
+                    @UiNative.label(
+                      "WAAPI spring switch",
+                      font_size=11.0,
+                      color=Secondary,
+                    ),
+                  ]),
+                  @UiNative.spacer(grow=true),
+                  @UiNative.with_motion(
+                    @UiNative.box(
+                      class=if m.notifications {
+                        "bg-emerald-500 rounded-full w-[48px] h-[28px] p-0.5 flex flex-row items-center justify-end"
+                      } else {
+                        "bg-slate-300 rounded-full w-[48px] h-[28px] p-0.5 flex flex-row items-center justify-start"
+                      },
+                      key="web-switch-track",
+                      [
+                        @UiNative.with_motion(
+                          @UiNative.box(
+                            class="w-[24px] h-[24px] rounded-full bg-white shadow-sm",
+                            key="web-switch-knob",
+                            [],
+                          ),
+                          card_tr,
+                          layout=true,
+                        ),
+                      ],
+                    ),
+                    card_tr,
+                    layout=false,
+                  ),
+                ]),
+              ],
             ),
             @UiNative.divider(),
-            @UiNative.hstack(align=Center, [
-              @UiNative.label("Frame FLIP", font_size=12.0, color=Secondary),
-              @UiNative.spacer(grow=true),
-              @UiNative.label("\{st.frame_anims}", font_size=13.0, weight=Bold),
-            ]),
-            @UiNative.hstack(align=Center, [
+            @UiNative.hstack(spacing=10.0, align=Center, [
+              save_badge,
               @UiNative.label(
-                "Visual Channels",
+                if m.saves > 0 {
+                  "Saved (\{m.saves})"
+                } else {
+                  "Ready to save"
+                },
                 font_size=12.0,
                 color=Secondary,
               ),
               @UiNative.spacer(grow=true),
-              @UiNative.label("\{st.visual_anims}", font_size=13.0, weight=Bold),
-            ]),
-            @UiNative.hstack(align=Center, [
-              @UiNative.label("Presence Enter", font_size=12.0, color=Secondary),
-              @UiNative.spacer(grow=true),
-              @UiNative.label("\{st.enter_anims}", font_size=13.0, weight=Bold),
-            ]),
-            @UiNative.hstack(align=Center, [
-              @UiNative.label("Retire Exit", font_size=12.0, color=Secondary),
-              @UiNative.spacer(grow=true),
-              @UiNative.label("\{st.retire_anims}", font_size=13.0, weight=Bold),
+              @UiNative.button(
+                "Save",
+                on_press=StudioSave,
+                variant="accent",
+                testid="studio-save-btn",
+              ),
             ]),
             @UiNative.divider(),
             @UiNative.label(
-              if m.slow_mo {
-                "Playback rate: 0.35x (Slow-Mo)"
-              } else {
-                "Playback rate: 1.0x (Realtime)"
-              },
-              font_size=12.0,
+              "WAAPI · FLIP \{st.frame_anims} · Vis \{st.visual_anims} · In \{st.enter_anims} · Out \{st.retire_anims}" +
+              (if m.slow_mo { " · 0.35x" } else { " · 1.0x" }),
+              font_size=11.0,
               color=Secondary,
             ),
           ]),
@@ -471,7 +534,7 @@ fn web_studio_view(
           insp_a, insp_b, swatches, accent_preview,
         ]),
         @UiNative.vstack(width=280.0, spacing=12.0, align=Stretch, [
-          status_panel,
+          interactive_panel,
         ]),
       ])
     }
@@ -743,6 +806,8 @@ pub fn web_showcase_app(
         insp_a_open: false,
         insp_b_open: false,
         accent: 0,
+        notifications: false,
+        saves: 0,
         list_filter: 0,
         tasks: web_initial_tasks(),
         next_task_id: 4,
@@ -763,6 +828,8 @@ pub fn web_showcase_app(
         ToggleInspA => ctx.set({ ..m, insp_a_open: !m.insp_a_open, })
         ToggleInspB => ctx.set({ ..m, insp_b_open: !m.insp_b_open, })
         SetAccent(a) => ctx.set({ ..m, accent: a, })
+        ToggleStudioNotif => ctx.set({ ..m, notifications: !m.notifications, })
+        StudioSave => ctx.set({ ..m, saves: m.saves + 1, })
         SetListFilter(f) => ctx.set({ ..m, list_filter: f, })
         AddTask => {
           let id = m.next_task_id

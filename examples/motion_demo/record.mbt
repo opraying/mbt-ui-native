@@ -885,6 +885,7 @@ fn verify_guardrails() -> Int32 {
   sc_win.set_alpha_value(0.0)
   sc_win.order_back()
   let sc_motion_ref : Ref[@UiMotionAppKit.AppKitMotion?] = { val: None, }
+  let sc_host_ref : Ref[@UiMotionAppKit.MotionHost?] = { val: None, }
   let sc_stats = fn() -> @UiMotionAppKit.MotionStats {
     match sc_motion_ref.val {
       Some(m) => m.stats()
@@ -900,10 +901,13 @@ fn verify_guardrails() -> Int32 {
       sc_motion_ref.val = Some(
         @UiMotionAppKit.AppKitMotion::attach(s, clock_origin=record_clock_base),
       )
-      ignore(@UiMotionAppKit.MotionHost::attach(s))
+      let mh = @UiMotionAppKit.MotionHost::attach(s)
+      mh.override_visibility(Some(true))
+      sc_host_ref.val = Some(mh)
     },
   )
   let sc_motion = sc_motion_ref.val.unwrap()
+  let sc_motion_host = sc_host_ref.val.unwrap()
   guard sc_surface.root_nsview().ensure_layer() is Some(sc_root_layer) else {
     sc_win.close()
     println("verify-guardrails FAIL: showcase root NSView has no CALayer")
@@ -1026,11 +1030,71 @@ fn verify_guardrails() -> Int32 {
       }
     }
   }
+  // ── 4. Save checkmark stage container un-double-flipped guardrail + snapshot ──
+  freeze_layer_at(sc_root_layer, 3.0)
+  sc_root.send(StudioSave)
+  sc_root.flush()
+  sc_root.relayout()
+  sc_win.display_if_needed()
+  @QuartzCore.CATransaction::flush()
+  sc_motion_host.step(0.0)
+  for step_i in 0..<45 {
+    freeze_layer_at(sc_root_layer, 3.0 + (step_i + 1).to_double() / 60.0)
+    sc_motion_host.step(1.0 / 60.0)
+  }
+  sc_win.display_if_needed()
+  @QuartzCore.CATransaction::flush()
+  guard sc_surface.node_by_testid("studio-badge") is Some(badge_id) else {
+    sc_win.close()
+    println("verify-guardrails FAIL: missing studio-badge after StudioSave")
+    return 1
+  }
+  guard sc_surface.view_of(badge_id) is Some(badge_view) else {
+    sc_win.close()
+    println("verify-guardrails FAIL: missing studio-badge NSView")
+    return 1
+  }
+  guard badge_view.layer() is Some(badge_layer) else {
+    sc_win.close()
+    println("verify-guardrails FAIL: studio-badge has no CALayer")
+    return 1
+  }
+  guard badge_layer.sublayers() is Some(badge_subs) && badge_subs.len() > 0 else {
+    sc_win.close()
+    println(
+      "verify-guardrails FAIL: studio-badge has no stage container sublayer",
+    )
+    return 1
+  }
+  let opt_stage : @QuartzCore.CALayer? = badge_subs.get_as(0)
+  guard opt_stage is Some(stage_layer) else {
+    sc_win.close()
+    println("verify-guardrails FAIL: could not read stage container sublayer")
+    return 1
+  }
+  if stage_layer.is_geometry_flipped() {
+    sc_win.close()
+    println(
+      "verify-guardrails FAIL: stage.container has is_geometry_flipped=true inside flipped NSView (checkmark upside down!)",
+    )
+    return 1
+  }
+  ignore(
+    render_presentation_frame(
+      sc_win,
+      sc_root_layer,
+      sc_w,
+      sc_h,
+      scale,
+      Some("/tmp/motion_rec_v6_save_check.png"),
+    ),
+  )
+
   sc_root.dispose()
   sc_win.close()
 
   println(
-    "verify-guardrails PASS: retarget_continuity=ok slow_mo_speed=0.5 reduce_motion_anims=0 animate_diffs=(\{diff_0_25.changed_pixels}, \{diff_25_50.changed_pixels}) rapid_6_y=[\{rapid_min_y}, \{rapid_max_y}] retire_z_ok=\{checked_retire_z}",
+    "verify-guardrails PASS: retarget_continuity=ok slow_mo_speed=0.5 reduce_motion_anims=0 animate_diffs=(\{diff_0_25.changed_pixels}, \{diff_25_50.changed_pixels}) rapid_6_y=[\{rapid_min_y}, \{rapid_max_y}] retire_z_ok=\{checked_retire_z} badge_stage_flipped=false",
   )
   0
 }

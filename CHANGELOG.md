@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## 0.14.12 - 2026-12-11
+
+- Adopt upgraded Ring-0/Kernel core stack (`opraying/taffy@0.3.15`, `opraying/reactive@0.1.7`, `opraying/reconciler@0.1.7`, `opraying/tailwind@0.5.12`, `opraying/fabric@0.5.25`, `opraying/ui-host@0.1.46` fixing upside-down `MotionView` checkmark on AppKit flipped views).
+- Align `examples/motion_web_demo` Scene 1 right-hand panel with interactive WAAPI `Notifications` spring switch and `Save` checkmark badge above compact telemetry.
+- Extend `motion_demo --verify-guardrails` to verify `studio-badge` container `is_geometry_flipped == false` and capture `/tmp/motion_rec_v6_save_check.png`.
+
 ## 0.14.11 - 2026-12-11
 
 - Adopt `opraying/ui-host@0.1.45` (rapid-click `FromPresentation` guard, persistent `bounds_mirror_layers_of` backend, `send_to_back` retiring z-order).
