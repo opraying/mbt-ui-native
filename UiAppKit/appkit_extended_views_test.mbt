@@ -2,7 +2,8 @@
 /// Regression tests for `B-P1-14`: AppKit implementations of the 6 extended
 /// `UiNativeSystem` OS controls (`text_area`, `radio`, `stepper`, `date_picker`,
 /// `color_well`, `glass_view`) with auto-registration, real AppKit views, IME
-/// safety, and non-zero intrinsic `measure_leaf`.
+/// safety, and non-zero intrinsic `measure_leaf`. The views themselves live in
+/// `opraying/ui-host` `HostAppKit.register_system_views` (since 0.13.4).
 
 ///|
 priv struct ExtAppKitModel {

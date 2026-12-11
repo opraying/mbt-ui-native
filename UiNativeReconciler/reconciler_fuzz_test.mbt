@@ -41,15 +41,14 @@ fn run_native_reconciler_fuzz(
   steps : Int32,
   seed : UInt32,
 ) -> Unit raise {
-  let rng : NativeFuzzRng = { state: seed }
+  let rng : NativeFuzzRng = { state: seed, }
   let g = @Reactive.Graph::new()
   let dyn_sig = g.signal("init")
 
   let mut next_id : Int32 = 1
   let mut creates : Int32 = 0
   let mut destroys : Int32 = 0
-  let listener_map : Map[Int32, (@UiNativeReconciler.NativeEvent) -> Unit] = Map(
-    [],
+  let listener_map : Map[Int32, (@UiNativeReconciler.NativeEvent) -> Unit] = Map([],
   )
   let pending_flushes : Array[() -> Unit] = []
 
@@ -85,15 +84,20 @@ fn run_native_reconciler_fuzz(
   let comp : @Ui.UiComp[Unit, NativeFuzzModel, NativeFuzzMsg, @Ui.NoEnv] = @Ui.UiComp::make(
     "NativeFuzz",
     init=fn(ctx) {
-      ctx.set({ count: 0, show_extra: true, with_events: true, keys: [0, 1, 2, 3] })
+      ctx.set({
+        count: 0,
+        show_extra: true,
+        with_events: true,
+        keys: [0, 1, 2, 3],
+      })
     },
     update=fn(ctx, msg) {
       let m = ctx.model()
       match msg {
-        SetCount(c) => ctx.set({ ..m, count: c })
-        ToggleExtra => ctx.set({ ..m, show_extra: !m.show_extra })
-        ToggleEvents => ctx.set({ ..m, with_events: !m.with_events })
-        Shuffle(ks) => ctx.set({ ..m, keys: ks })
+        SetCount(c) => ctx.set({ ..m, count: c, })
+        ToggleExtra => ctx.set({ ..m, show_extra: !m.show_extra, })
+        ToggleEvents => ctx.set({ ..m, with_events: !m.with_events, })
+        Shuffle(ks) => ctx.set({ ..m, keys: ks, })
       }
     },
     view=fn(_ctx, m) {
@@ -109,9 +113,7 @@ fn run_native_reconciler_fuzz(
       } else {
         kids.push(@UiNative.label("Lbl \{m.count}", key="lbl"))
       }
-      kids.push(
-        @UiNative.dyn_label(fn() { dyn_sig.get() }, key="dyn"),
-      )
+      kids.push(@UiNative.dyn_label(fn() { dyn_sig.get() }, key="dyn"))
       if m.show_extra {
         for k in m.keys {
           kids.push(@UiNative.label("item-\{k}", key="k-\{k}"))

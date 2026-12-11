@@ -4,14 +4,9 @@ import {
   "opraying/taffy/Taffy",
   "opraying/ui/Ui",
   "opraying/ui-host/UiHost",
-  "opraying/ui-host/UiHostCore",
   "opraying/ui-host/HostAppKit",
   "opraying/ui-native/UiNative",
   "opraying/ui-native/UiNativeReconciler",
-  "opraying/objc2/Objc2Runtime",
-  "opraying/objc2/CoreFoundation",
-  "opraying/objc2/Foundation",
-  "opraying/objc2/QuartzCore",
   "opraying/objc2/AppKit",
 }
 
@@ -19,6 +14,10 @@ import {
   "moonbitlang/core/math",
   "opraying/ui-host/UiCanvas",
   "opraying/ui-native/UiNativeSystem",
+  "opraying/objc2/Objc2Runtime",
+  "opraying/objc2/CoreFoundation",
+  "opraying/objc2/Foundation",
+  "opraying/objc2/QuartzCore",
 } for "test"
 
 supported_targets = "native"
