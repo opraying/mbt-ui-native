@@ -4,13 +4,19 @@
 pub using @HostWinUI3 {type WinUI3Surface}
 
 ///|
+/// Mount `comp` into a WinUI 3 `window`. The surface starts in the OS app
+/// theme (`dark` overrides it) and the session's appearance follows the
+/// surface: `dark:` classes resolve from `HostWinUI3.is_dark_mode` at mount
+/// and track OS theme / reduce-motion changes through
+/// `HostWinUI3.bind_window_lifecycle`, which also relayouts after resizes
+/// and DPI changes.
 pub fn[Props, Model, Msg] mount_window(
   window : @Microsoft_UI_Xaml.IWindow,
   comp : @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv],
   props : Props,
   width~ : Double = 1180.0,
   height~ : Double = 780.0,
-  dark~ : Bool = false,
+  dark? : Bool,
   initial_url~ : String = "/",
   hydrated_state? : @json.Json,
   device_hub? : @UiNative.DeviceHub,
@@ -20,6 +26,10 @@ pub fn[Props, Model, Msg] mount_window(
   @HostWinUI3.WinUI3Surface,
   @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg],
 ) raise @Win32Runtime.Win32Failure {
+  let dark = match dark {
+    Some(d) => d
+    None => @Win32Runtime.system_is_dark_mode()
+  }
   let surface = @HostWinUI3.WinUI3Surface::new(window, width~, height~, dark~)
   match setup {
     Some(f) => f(surface)
@@ -34,6 +44,14 @@ pub fn[Props, Model, Msg] mount_window(
     device?=device_hub,
     setup_session?=setup_session.map(fn(cb) { fn(sess) { cb(surface, sess) } }),
   )
+  let (init_dark, init_reduce) = @HostWinUI3.bind_window_lifecycle(
+    surface,
+    on_relayout=fn() { mounted.relayout() },
+    on_dark_mode=fn(d) { mounted.set_dark_mode(d) },
+    on_reduce_motion=fn(rm) { mounted.set_reduce_motion(rm) },
+  )
+  mounted.set_dark_mode(init_dark)
+  mounted.set_reduce_motion(init_reduce)
   mounted.set_safe_area(@UiNative.Insets::zero())
   mounted.relayout()
   (surface, mounted)

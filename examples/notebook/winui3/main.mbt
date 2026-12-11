@@ -32,7 +32,8 @@ fn main {
   let args = @env.args()
   let mut rect_file = ""
   let mut quit_ms = 0
-  let mut dark = false
+  // `--dark` / `--light` force a theme; otherwise the window follows the OS.
+  let mut dark : Bool? = None
   let mut i = 1
   while i < args.length() {
     if args[i] == "--rect-file" && i + 1 < args.length() {
@@ -42,7 +43,10 @@ fn main {
       quit_ms = 5500
       i += 2
     } else if args[i] == "--dark" {
-      dark = true
+      dark = Some(true)
+      i += 1
+    } else if args[i] == "--light" {
+      dark = Some(false)
       i += 1
     } else {
       i += 1
@@ -68,7 +72,7 @@ fn main {
         (),
         width=client_w,
         height=client_h,
-        dark~,
+        dark?,
       )
       keep_alive.push(fn() { mounted.relayout() })
       win.activate()
@@ -83,7 +87,7 @@ fn main {
           12,
           win_w,
           win_h,
-          if dark {
+          if surface.is_dark_mode() {
             1
           } else {
             0

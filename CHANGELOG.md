@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## 0.14.13 - 2026-12-12
+
+- `UiWinUI3.mount_window` now sets the session's dark mode: the initial theme comes from `HostWinUI3.is_dark_mode` (the OS app theme unless `dark` is passed), and `HostWinUI3.bind_window_lifecycle` keeps dark mode, reduce motion and layout in sync with OS theme, DPI and resize changes. Before this, `dark:` classes never resolved on WinUI 3 (light search field and buttons in a dark window). `dark` is now optional and defaults to the OS theme.
+- `examples/notebook/winui3` follows the OS theme by default; `--dark` / `--light` force one.
+
 ## 0.14.12 - 2026-12-11
 
 - Adopt upgraded Ring-0/Kernel core stack (`opraying/taffy@0.3.15`, `opraying/reactive@0.1.7`, `opraying/reconciler@0.1.7`, `opraying/tailwind@0.5.12`, `opraying/fabric@0.5.25`, `opraying/ui-host@0.1.46` fixing upside-down `MotionView` checkmark on AppKit flipped views).
