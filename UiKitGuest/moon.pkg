@@ -1,0 +1,19 @@
+// ComponentHost adapter over UiKitHost's registry: guest `kit:<Name>` tags
+// mount real @UiKit components on the shared kernel, so JS guests and native
+// apps use the same component implementations.
+import {
+  "opraying/host-value/HostValue",
+  "opraying/ui-host/UiGuest",
+  "opraying/ui-host/UiHost",
+  "opraying/ui-host/UiHostCore",
+  "opraying/ui-native/UiKitHost",
+}
+
+import {
+  "opraying/ui-host/UiGuest",
+  "opraying/ui-host/UiHost",
+  "opraying/ui-host/HostTesting",
+  "opraying/ui-native/UiKitGuest",
+} for "test"
+
+supported_targets = "native+js"

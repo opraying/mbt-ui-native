@@ -232,23 +232,16 @@ fn[Node] flatten_rendered(
             match decode_native_prop(pair.0, pair.1) {
               Some(np) => {
                 let k = np.key()
-                if k == "testid" {
-                  has_testid = true
-                }
-                if k == "custom:data_state" {
-                  has_data_state = true
-                }
-                if k == "custom:role" {
-                  has_role = true
-                }
-                if k == "custom:aria_label" {
-                  has_aria_label = true
-                }
-                if k == "custom:aria_checked" {
-                  has_aria_checked = true
-                }
-                if k == "custom:aria_selected" {
-                  has_aria_selected = true
+                if !attrs.is_empty() {
+                  match np {
+                    TestId(_) => has_testid = true
+                    CustomProp("data_state", _) => has_data_state = true
+                    CustomProp("role", _) => has_role = true
+                    CustomProp("aria_label", _) => has_aria_label = true
+                    CustomProp("aria_checked", _) => has_aria_checked = true
+                    CustomProp("aria_selected", _) => has_aria_selected = true
+                    _ => ()
+                  }
                 }
                 decoded_props.push((k, np))
               }
@@ -316,43 +309,48 @@ fn[Node] flatten_rendered(
           _ => ()
         }
       }
-      let decoded_dyn_props : Array[(String, () -> NativeProp?)] = Array(
-        capacity=dyn_attrs.length(),
-      )
-      for pair in dyn_attrs {
-        let attr_key = pair.0
-        let compute = pair.1
-        let resolved : (String, () -> NativeProp?)? = match
-          decode_dyn_num_prop(attr_key, compute) {
-          Some(entry) => Some(entry)
-          None =>
-            match dyn_prop_key(attr_key) {
-              Some(canon_k) =>
-                Some(
-                  (
-                    canon_k,
-                    fn() { decode_native_dyn_prop(attr_key, compute()) },
-                  ),
-                )
-              None => None
-            }
-        }
-        match resolved {
-          Some((canon_k, thunk)) => {
-            let mut replaced = false
-            for i, existing in decoded_dyn_props {
-              if existing.0 == canon_k {
-                decoded_dyn_props[i] = (canon_k, thunk)
-                replaced = true
-                break
+      let decoded_dyn_props : Array[(String, () -> NativeProp?)] = if dyn_attrs.is_empty() {
+        []
+      } else {
+        let out_dyn : Array[(String, () -> NativeProp?)] = Array(
+          capacity=dyn_attrs.length(),
+        )
+        for pair in dyn_attrs {
+          let attr_key = pair.0
+          let compute = pair.1
+          let resolved : (String, () -> NativeProp?)? = match
+            decode_dyn_num_prop(attr_key, compute) {
+            Some(entry) => Some(entry)
+            None =>
+              match dyn_prop_key(attr_key) {
+                Some(canon_k) =>
+                  Some(
+                    (
+                      canon_k,
+                      fn() { decode_native_dyn_prop(attr_key, compute()) },
+                    ),
+                  )
+                None => None
+              }
+          }
+          match resolved {
+            Some((canon_k, thunk)) => {
+              let mut replaced = false
+              for i, existing in out_dyn {
+                if existing.0 == canon_k {
+                  out_dyn[i] = (canon_k, thunk)
+                  replaced = true
+                  break
+                }
+              }
+              if !replaced {
+                out_dyn.push((canon_k, thunk))
               }
             }
-            if !replaced {
-              decoded_dyn_props.push((canon_k, thunk))
-            }
+            None => ()
           }
-          None => ()
         }
+        out_dyn
       }
       let flat_children : Array[
         @Reconciler.SpecNode[
@@ -361,11 +359,21 @@ fn[Node] flatten_rendered(
           NativeProp,
           @Ui.DomEventPayload,
         ],
-      ] = []
-      if kind.is_container() {
+      ] = if kind.is_container() && !children.is_empty() {
+        let arr : Array[
+          @Reconciler.SpecNode[
+            @UiHost.HostNode[Node],
+            UiNodeKind,
+            NativeProp,
+            @Ui.DomEventPayload,
+          ],
+        ] = Array(capacity=children.length())
         for child in children {
-          flatten_rendered(child, flat_children)
+          flatten_rendered(child, arr)
         }
+        arr
+      } else {
+        []
       }
       let clean_ref = match ref_name {
         Some(s) if !s.is_empty() => Some(s)
@@ -423,6 +431,7 @@ pub struct MountedNativeRoot[Node, Model, Msg] {
   priv session : @UiHost.UiHostSession[Node]
   priv send_fn : (Msg) -> Unit
   priv flush_fn : () -> Unit
+  priv needs_flush_fn : () -> Bool
   priv reload_fn : (Json) -> Unit
   priv dispose_fn : () -> Unit
   priv app_override_dark : Ref[Bool?]
@@ -452,6 +461,16 @@ pub fn[Node, Model, Msg] MountedNativeRoot::flush(
   self : MountedNativeRoot[Node, Model, Msg],
 ) -> Unit {
   (self.flush_fn)()
+}
+
+///|
+/// Whether rendered state changed since the last flush (a flush is due or
+/// scheduled). Hosts that drive frames themselves can skip `flush` when this
+/// is false instead of re-rendering an unchanged tree.
+pub fn[Node, Model, Msg] MountedNativeRoot::needs_flush(
+  self : MountedNativeRoot[Node, Model, Msg],
+) -> Bool {
+  (self.needs_flush_fn)()
 }
 
 ///|
@@ -807,6 +826,7 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
   }
   let disposed : Ref[Bool] = Ref(false)
   let dirty : Ref[Bool] = Ref(false)
+  let patches_dirty : Ref[Bool] = Ref(false)
   let scheduled : Ref[Bool] = Ref(false)
   let flushing : Ref[Bool] = Ref(false)
   let needs_reflush : Ref[Bool] = Ref(false)
@@ -993,6 +1013,14 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
       (live.kind.is_controlled() && live.has_controlled_prop) ||
       live.pan_recognizer is Some(_) ||
       live.kind == RefreshControl
+    let has_cb = live.event_listener is Some(_)
+    if live.has_events == has_events && has_cb == needs_cb {
+      return
+    }
+    if has_cb && needs_cb {
+      session.set_node_events(live.id, has_events)
+      return
+    }
     session.set_event_listener(
       live.id,
       has_events~,
@@ -1017,7 +1045,7 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
       }
       let live = session.create_host_node(nkind)
       match nkind {
-        Scroll | TextField | SearchField | Custom(_) =>
+        Scroll | TextField | SearchField =>
           sync_node_listener(live, live.has_events)
         _ => ()
       }
@@ -1080,7 +1108,7 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
             }
           }),
         )
-      } else {
+      } else if live.layout_listener is Some(_) {
         session.set_layout_listener(live.id, None)
       }
     },
@@ -1105,10 +1133,24 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
       needs_reflush.val = true
       return
     }
+    match live_tree_ref.val {
+      Some(lt) if !dirty.val && !needs_reflush.val => {
+        if !effective_auto_flush &&
+          (patches_dirty.val || lt.has_pending_patches()) {
+          patches_dirty.val = false
+          ignore(lt.flush_patches())
+        } else {
+          patches_dirty.val = false
+        }
+        return
+      }
+      _ => ()
+    }
     flushing.val = true
     while true {
       needs_reflush.val = false
       dirty.val = false
+      patches_dirty.val = false
       match tree_ref.val {
         Some(tree) => {
           if owns_session {
@@ -1166,13 +1208,20 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
         }
         None => ()
       }
-      if !needs_reflush.val && !dirty.val {
+      if !needs_reflush.val && !dirty.val && !patches_dirty.val {
         break
       }
     }
     flushing.val = false
   }
   flush_ref.val = do_flush
+  // Host-scheduled flush: a no-op when an explicit flush already ran since it
+  // was scheduled, so hosts that also flush per frame do not render twice.
+  fn scheduled_flush() -> Unit {
+    if scheduled.val {
+      do_flush()
+    }
+  }
   fn lookup_ref_live(name : String) -> @UiHost.HostNode[Node]? {
     match live_tree_ref.val {
       Some(lt) => lt.node_by_ref(name)
@@ -1196,7 +1245,7 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
         Some(sched) =>
           if !scheduled.val {
             scheduled.val = true
-            sched(do_flush)
+            sched(scheduled_flush)
           }
         None => do_flush()
       }
@@ -1210,7 +1259,7 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
         if disposed.val {
           return
         }
-        dirty.val = true
+        patches_dirty.val = true
         if flushing.val || in_send_depth.val > 0 {
           needs_reflush.val = true
           return
@@ -1219,7 +1268,7 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
           Some(sched) =>
             if !scheduled.val {
               scheduled.val = true
-              sched(do_flush)
+              sched(scheduled_flush)
             }
           None => ()
         }
@@ -1281,13 +1330,28 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
           Some(sched) =>
             if !scheduled.val {
               scheduled.val = true
-              sched(do_flush)
+              sched(scheduled_flush)
             }
           None => do_flush()
         }
       }
     },
     flush_fn: do_flush,
+    needs_flush_fn: fn() {
+      !disposed.val &&
+      (
+        dirty.val ||
+        patches_dirty.val ||
+        scheduled.val ||
+        (
+          !effective_auto_flush &&
+          (match live_tree_ref.val {
+            Some(lt) => lt.has_pending_patches()
+            None => false
+          })
+        )
+      )
+    },
     reload_fn: fn(state : Json) {
       if disposed.val {
         return
@@ -1302,6 +1366,7 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
       let next_tree = @Ui.MountedTree::mount(comp, props, next_rt)
       tree_box.val = next_tree
       tree_ref.val = Some(next_tree)
+      dirty.val = true
       do_flush()
     },
     dispose_fn: fn() {

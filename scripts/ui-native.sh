@@ -51,6 +51,8 @@ cmd_test() {
     UiNative
     UiNativeReconciler
     UiNativeTesting
+    UiKitHost
+    UiKitGuest
     UiMotionCommon
     UiMotionSampler
     UiUIKit

@@ -1,0 +1,30 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "opraying/ui-native/UiKitGuest"
+
+import {
+  "opraying/host-value/HostValue",
+  "opraying/ui-host/UiGuest",
+  "opraying/ui-host/UiHost",
+  "opraying/ui-native/UiKitHost",
+}
+
+// Values
+pub fn[Node] components(@UiGuest.HostGuestUi[Node]) -> () -> Unit
+
+pub fn[Node] install(@UiGuest.HostGuestUi[Node]) -> KitComponentHost[Node]
+
+pub fn supported_tags() -> Array[String]
+
+// Errors
+
+// Types and methods
+pub struct KitComponentHost[Node] {
+  registry : @UiKitHost.UiKitHostRegistry[Node]
+}
+pub fn[Node] KitComponentHost::dispose(Self[Node]) -> Unit
+pub fn[Node] KitComponentHost::new(@UiHost.UiHostSession[Node]) -> Self[Node]
+pub impl[Node] @UiGuest.ComponentHost for KitComponentHost[Node]
+
+// Type aliases
+
+// Traits
