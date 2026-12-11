@@ -229,7 +229,8 @@ fn[Node] flatten_rendered(
             )
           }
           _ =>
-            match decode_native_prop(pair.0, pair.1) {
+            match
+              @UiHostCore.decode_host_prop(pair.0, to_host_prop_value(pair.1)) {
               Some(np) => {
                 let k = np.key()
                 if !attrs.is_empty() {
@@ -249,7 +250,10 @@ fn[Node] flatten_rendered(
                 match kind {
                   Custom(_) =>
                     decoded_props.push(
-                      ("custom:" + pair.0, CustomProp(pair.0, pair.1)),
+                      (
+                        "custom:" + pair.0,
+                        CustomProp(pair.0, to_host_prop_value(pair.1)),
+                      ),
                     )
                   _ => ()
                 }
@@ -327,7 +331,9 @@ fn[Node] flatten_rendered(
                   Some(
                     (
                       canon_k,
-                      fn() { decode_native_dyn_prop(attr_key, compute()) },
+                      fn() {
+                        @UiHostCore.decode_host_dyn_prop(attr_key, compute())
+                      },
                     ),
                   )
                 None => None
@@ -756,7 +762,7 @@ pub fn[Node, Model, Msg] MountedNativeRoot::dispose(
 ///|
 /// Mount a requirement-free `@Ui.UiComp` onto a native host via `HostOps[Node]`.
 pub fn[Node, Props, Model, Msg] mount_root(
-  host : HostOps[Node],
+  host : @UiHostCore.HostOps[Node],
   comp : @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv],
   props : Props,
   initial_url~ : String = "/",
@@ -767,9 +773,10 @@ pub fn[Node, Props, Model, Msg] mount_root(
   design? : @TailwindTokens.DesignSystemSpec,
   profiler? : @Fabric.FrameProfiler,
   clock_us? : () -> Int64,
+  setup_session? : (@UiHost.UiHostSession[Node]) -> Unit,
 ) -> MountedNativeRoot[Node, Model, Msg] {
   mount_root_host(
-    to_host_ops(host),
+    host,
     comp,
     props,
     use_engine_layout=host.engine_layout,
@@ -781,6 +788,7 @@ pub fn[Node, Props, Model, Msg] mount_root(
     design?,
     profiler?,
     clock_us?,
+    setup_session?,
   )
 }
 
@@ -789,7 +797,7 @@ pub fn[Node, Props, Model, Msg] mount_root(
 /// (for example browser DOM / CSS via `UiNativeDom`). Unlike `mount_root`, this
 /// skips building the Taffy layout tree even if `host.engine_layout` were true.
 pub fn[Node, Props, Model, Msg] mount_root_host_layout(
-  host : HostOps[Node],
+  host : @UiHostCore.HostOps[Node],
   comp : @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv],
   props : Props,
   initial_url~ : String = "/",
@@ -800,9 +808,10 @@ pub fn[Node, Props, Model, Msg] mount_root_host_layout(
   design? : @TailwindTokens.DesignSystemSpec,
   profiler? : @Fabric.FrameProfiler,
   clock_us? : () -> Int64,
+  setup_session? : (@UiHost.UiHostSession[Node]) -> Unit,
 ) -> MountedNativeRoot[Node, Model, Msg] {
   mount_root_host(
-    to_host_ops(host),
+    host,
     comp,
     props,
     use_engine_layout=false,
@@ -814,6 +823,7 @@ pub fn[Node, Props, Model, Msg] mount_root_host_layout(
     design?,
     profiler?,
     clock_us?,
+    setup_session?,
   )
 }
 
@@ -1098,7 +1108,7 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
     remove=fn(parent, child) { session.remove_child_nodes(parent, child) },
     destroy=fn(live) { session.destroy_host_node(live) },
     set_prop=fn(live, key, prop) {
-      session.set_prop_on_node(live, key, to_host_prop(prop))
+      session.set_prop_on_node(live, key, prop)
       if @UiHost.is_controlled_prop_key(live.kind, key) ||
         key == "pan_enabled" ||
         key == "pan_threshold" ||
@@ -1426,7 +1436,7 @@ pub fn[Node, Props, Model, Msg] mount_root_host(
   let session = @UiHost.UiHostSession::new(
     host,
     use_engine_layout~,
-    device?=device.map(fn(d) { d.raw() }),
+    device?,
     design=effective_design,
     profiler?,
     clock_us?,

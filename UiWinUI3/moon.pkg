@@ -1,6 +1,7 @@
 import {
   "moonbitlang/core/json",
   "opraying/ui/Ui",
+  "opraying/ui-host/UiHost",
   "opraying/ui-host/HostWinUI3",
   "opraying/ui-native/UiNative",
   "opraying/ui-native/UiNativeReconciler",

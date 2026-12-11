@@ -4,7 +4,22 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
-Local-registry builds 0.13.5+ carry the batch below until the 0.14 release.
+## 0.14.0
+
+Local-registry 0.14.0 combines full `opraying/ui-host@0.1.23` de-shelling with the Component Authoring batch (0.13.5–0.13.7) below.
+
+### Breaking (`ui-host@0.1.23` De-shelling)
+- **Direct `@UiHostCore` types in `UiNative` & `UiNativeReconciler`**:
+  - `UiNative.DeviceHub` is now a `pub type` alias for `@UiHostCore.HostDeviceHub` (no `.raw()`/`from_raw()`; `DeviceChange` and `HostDeviceHub` are re-exported in `UiNative/tokens.mbt`). The 11 `@Ui.SubItem` subscriptions (`appearance_sub`, `dimensions_sub`, `linking_sub`, `keyboard_sub`, `accessibility_sub`, `window_active_sub`, `design_system_sub`, `direction_sub`, `safe_area_sub`, `back_handler_sub`, `app_state_sub`) are now top-level `@UiNative.*_sub(hub, ...)` functions.
+  - `UiNativeReconciler` removes mirrored `HostOps`, `NativeProp`, `CustomViewSpec` structs/enums and `to_host_*`/`from_host_*` converters; `HostOps`, `NativeProp`, `CustomViewSpec`, `NativeEvent`, `MotionOps`, and `HostPropValue` are direct `@UiHostCore` re-exports/aliases. `mount_root` and `mount_root_host_layout` accept `setup_session?`.
+- **De-shelled Platform & Motion Facades**:
+  - `UiAppKit`, `UiUIKit`, `UiGtk`, `UiAndroid`, `UiWin32`, `UiWinUI3`, `UiNativeDom`, `UiNativeTesting`, `UiMotionAppKit`, `UiMotionUIKit`, and `UiMotionDom` now re-export `@Host*` / `@HostMotion*` types and plugin functions directly via `pub using` instead of `priv raw` wrapper structs.
+  - `UiAppKit` extension helpers (`define_native_component`, `register_switch_system`, `authoring_switch_system_env`, `register_system_extended_views`) and `UiAndroid.mount_activity` are package-level functions taking the surface directly.
+  - `UiUIKit`, `UiGtk`, `UiAndroid`, `UiWin32`, and `UiWinUI3` mount helpers now accept `setup_session?` consistently with `UiAppKit`, `UiNativeDom`, and `UiNativeTesting`.
+
+### Added
+- `UiNative`: typed declarative builders (`canvas_view`, `gpu_surface`, `webview`, `video`) and `UiCanvas.DrawBatchBuilder` / `UiGpu.GpuPixelFormat` / `UiVideo.{VideoFit, VideoPlaybackState}` re-exports in `UiNative/plugins.mbt`.
+- Depends on `opraying/ui-host@0.1.23`, `opraying/objc2@0.9.6`, and `opraying/ui-kit@0.7.13`.
 
 ### Added (P5, ui-kit 0.7.13)
 - `examples/custom_kit/acme`: a third-party namespaced component (`acme:Rating`) defined with `define_bag_component` (own action interpreter) and registered on top of the built-in catalog using only the public ui-kit API; `UiAppKit` test renders it on a headless AppKit session next to a built-in `Badge`, with its agent snapshot visible and `set_value` driving `on_change`.

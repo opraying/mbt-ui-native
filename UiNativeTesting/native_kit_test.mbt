@@ -187,7 +187,7 @@ test "Pan threshold, rest velocity reset, pressable/scroll takeover, hover, draw
       }
     },
     subscriptions=fn(_m, _p) {
-      [dev.hub().keyboard_sub(fn(kb) { KbChanged(kb) })]
+      [@UiNative.keyboard_sub(dev.hub(), fn(kb) { KbChanged(kb) })]
     },
     view=fn(_ctx, m) {
       let press_node = @UiNative.pressable(
@@ -558,9 +558,11 @@ test "NativeRouter deep links, LIFO BackHandler priority, StackTransition, and S
       ]
       if m.modal_open {
         subs.push(
-          dev
-          .hub()
-          .back_handler_sub(fn() { Some(CloseModal) }, key="modal-back"),
+          @UiNative.back_handler_sub(
+            dev.hub(),
+            fn() { Some(CloseModal) },
+            key="modal-back",
+          ),
         )
       }
       subs
@@ -693,8 +695,8 @@ test "Complete DeviceHub, PlatformColor, and host commands (share, vibrate, dism
     },
     subscriptions=fn(_m, _p) {
       [
-        dev.hub().accessibility_sub(fn(a) { AccChanged(a) }),
-        dev.hub().direction_sub(fn(d) { DirChanged(d) }),
+        @UiNative.accessibility_sub(dev.hub(), fn(a) { AccChanged(a) }),
+        @UiNative.direction_sub(dev.hub(), fn(d) { DirChanged(d) }),
       ]
     },
     view=fn(_ctx, _) { @UiNative.label("Device") },

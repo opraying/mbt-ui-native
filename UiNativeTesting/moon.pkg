@@ -1,7 +1,5 @@
 import {
   "moonbitlang/core/json",
-  "opraying/taffy/Taffy",
-  "opraying/fabric/FabricStyle",
   "opraying/ui/Ui",
   "opraying/ui-host/UiHost",
   "opraying/ui-host/HostTesting",
@@ -10,7 +8,9 @@ import {
 }
 
 import {
+  "opraying/taffy/Taffy",
   "opraying/fabric/Fabric",
+  "opraying/fabric/FabricStyle",
   "opraying/tailwind/Tailwind",
   "opraying/reactive/Reactive",
   "opraying/ui-kit/UiKit",

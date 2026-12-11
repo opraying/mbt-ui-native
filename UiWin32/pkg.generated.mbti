@@ -4,10 +4,9 @@ package "opraying/ui-native/UiWin32"
 import {
   "moonbitlang/core/json",
   "opraying/reactive/Reactive",
-  "opraying/taffy/Taffy",
   "opraying/ui-host/HostWin32",
+  "opraying/ui-host/UiHost",
   "opraying/ui-host/UiHostCore",
-  "opraying/ui-native/UiNative",
   "opraying/ui-native/UiNativeReconciler",
   "opraying/ui/Ui",
   "opraying/win32/Winuser",
@@ -22,7 +21,7 @@ pub fn dpi_scale_px(Double, Double) -> Int32
 
 pub fn measure_text_fallback(String, Double, @UiHostCore.FontWeight, Double?, Bool) -> (Double, Double)
 
-pub fn[Props, Model, Msg] mount_window(@Winuser.Window, @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, device_hub? : @UiNative.DeviceHub, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, setup? : (Win32Surface) -> Unit) -> (Win32Surface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg])
+pub fn[Props, Model, Msg] mount_window(@Winuser.Window, @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, device_hub? : @UiHostCore.HostDeviceHub, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, setup? : (@HostWin32.Win32Surface) -> Unit, setup_session? : (@HostWin32.Win32Surface, @UiHost.UiHostSession[Int32]) -> Unit) -> (@HostWin32.Win32Surface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg])
 
 pub fn normalize_win32_vk(UInt32) -> String
 
@@ -47,38 +46,8 @@ pub fn win32_surface_colorref(@UiHostCore.SurfaceToken, dark? : Bool) -> UInt32?
 // Errors
 
 // Types and methods
-pub struct Win32Surface {
-  // private fields
-}
-pub fn Win32Surface::attach_device_hub(Self, @UiNative.DeviceHub) -> Unit
-pub fn Win32Surface::click_testid(Self, String) -> Bool
-pub fn Win32Surface::close(Self) -> Unit
-pub fn Win32Surface::define_view(Self, String, @UiNativeReconciler.CustomViewSpec[Int32]) -> Unit
-pub fn Win32Surface::dismiss_testid(Self, String) -> Bool
-pub fn Win32Surface::edit_testid(Self, String, String) -> Bool
-pub fn Win32Surface::frame_by_testid(Self, String) -> @Taffy.Rect?
-pub fn Win32Surface::host_ops(Self) -> @UiNativeReconciler.HostOps[Int32]
-pub fn Win32Surface::hwnd_of(Self, Int32) -> UInt64?
-pub fn Win32Surface::is_dark_mode(Self) -> Bool
-pub fn Win32Surface::last_clipboard(Self) -> String
-pub fn Win32Surface::last_shared(Self) -> String
-pub fn Win32Surface::new(@Winuser.Window, device_hub? : @UiNative.DeviceHub) -> Self
-pub fn Win32Surface::node_by_testid(Self, String) -> Int32?
-pub fn Win32Surface::node_clips_to_bounds(Self, Int32) -> Bool
-pub fn Win32Surface::raw(Self) -> @HostWin32.Win32Surface
-pub fn Win32Surface::root_id(Self) -> Int32
-pub fn Win32Surface::scroll_testid(Self, String, Double, Double) -> Bool
-pub fn Win32Surface::select_testid(Self, String, String) -> Bool
-pub fn Win32Surface::set_dark_mode(Self, Bool) -> Bool
-pub fn Win32Surface::set_motion_ops(Self, @UiHostCore.HostMotionOps[Int32]?) -> Unit
-pub fn Win32Surface::set_num_testid(Self, String, Double) -> Bool
-pub fn Win32Surface::set_share_handler(Self, ((String) -> Bool)?) -> Unit
-pub fn Win32Surface::snapshot_json(Self) -> @json.Json
-pub fn Win32Surface::text_by_testid(Self, String) -> String?
-pub fn Win32Surface::toggle_testid(Self, String, Bool) -> Bool
-pub fn Win32Surface::vibrate_count(Self) -> Int32
-pub fn Win32Surface::window(Self) -> @Winuser.Window
 
 // Type aliases
+pub using @HostWin32 {type Win32Surface}
 
 // Traits

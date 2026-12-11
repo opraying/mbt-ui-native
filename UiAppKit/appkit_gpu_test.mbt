@@ -18,20 +18,17 @@ test "Pure Native MoonBit UiComp stacks custom canvas and CAMetalLayer gpu plugi
   )
   let surface = @UiAppKit.AppKitSurface::new_headless(width=300.0, height=300.0)
   let events : Array[String] = []
-  let root = @UiNativeReconciler.mount_root_host(
-    surface.raw().host_ops(),
-    comp,
-    (),
-    setup_session=fn(sess) {
-      surface.register_default_plugins(sess)
-      let _ = sess.add_global_event_sink(fn(id, ev) {
-        match ev {
-          Custom(name, _) => events.push("\{id}:\{name}")
-          _ => ()
-        }
-      })
-    },
-  )
+  let root = @UiNativeReconciler.mount_root_host(surface.host_ops(), comp, (), setup_session=fn(
+    sess,
+  ) {
+    @UiAppKit.register_default_plugins(surface, sess)
+    let _ = sess.add_global_event_sink(fn(id, ev) {
+      match ev {
+        Custom(name, _) => events.push("\{id}:\{name}")
+        _ => ()
+      }
+    })
+  })
   root.relayout()
 
   let canvas_id = surface.node_by_testid("paint").unwrap()

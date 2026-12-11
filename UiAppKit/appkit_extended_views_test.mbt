@@ -100,12 +100,11 @@ test "B-P1-14: UiAppKit backs all 6 UiNativeSystem extended controls with real A
     assert_true(ops.custom_views.contains(name))
   }
 
-  let root = @UiNativeReconciler.mount_root_host(
-    surface.raw().host_ops(),
-    comp,
-    (),
-    setup_session=fn(sess) { surface.register_default_plugins(sess) },
-  )
+  let root = @UiNativeReconciler.mount_root_host(surface.host_ops(), comp, (), setup_session=fn(
+    sess,
+  ) {
+    @UiAppKit.register_default_plugins(surface, sess)
+  })
   root.relayout()
 
   // 1. Every single one of the 6 controls (including empty glass_view) must measure non-zero!
@@ -182,8 +181,8 @@ test "B-P1-14: UiAppKit backs all 6 UiNativeSystem extended controls with real A
 
   // 8. Re-registering extended views / default plugins after mount must reuse
   //    surface specs without clobbering live view state maps!
-  surface.register_system_extended_views(root.session())
-  surface.register_default_plugins(root.session())
+  @UiAppKit.register_system_extended_views(surface, root.session())
+  @UiAppKit.register_default_plugins(surface, root.session())
   root.send(EditedText("After Re-Register"))
   root.flush()
   assert_eq(tv.as_nstext().string(), "After Re-Register")

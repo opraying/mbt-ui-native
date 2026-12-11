@@ -50,12 +50,12 @@
 /// `surface.host_ops().custom_views.contains(name)` (as
 /// `register_switch_system` does) or reuse the already-registered spec for
 /// sessions (as `register_system_extended_views` does).
-pub fn AppKitSurface::define_native_component(
-  self : AppKitSurface,
+pub fn define_native_component(
+  surface : @HostAppKit.AppKitSurface,
   name : String,
   spec : @UiHostCore.HostCustomViewSpec[Int32],
 ) -> Unit {
-  self.raw.define_view(name, spec)
+  surface.define_view(name, spec)
 }
 
 ///|
@@ -308,14 +308,14 @@ fn register_switch_system_on_surface(
 /// Register the System `Switch` realization on this surface (via
 /// `define_native_component`) and onto `session`, reusing the surface's
 /// registered spec so repeated registration never clobbers live view state.
-pub fn AppKitSurface::register_switch_system(
-  self : AppKitSurface,
+pub fn register_switch_system(
+  surface : @HostAppKit.AppKitSurface,
   session : @UiHost.UiHostSession[Int32],
 ) -> Unit {
-  if !self.raw.host_ops().custom_views.contains("switch") {
-    self.define_native_component("switch", make_switch_system_spec(self.raw))
+  if !surface.host_ops().custom_views.contains("switch") {
+    define_native_component(surface, "switch", make_switch_system_spec(surface))
   }
-  match self.raw.host_ops().custom_views.get("switch") {
+  match surface.host_ops().custom_views.get("switch") {
     Some(spec) => session.define_view("switch", spec)
     None => ()
   }
@@ -356,12 +356,12 @@ pub fn AppKitSurface::register_switch_system(
 /// click channel to keep in sync. And `slot_el` no longer stamps a
 /// `chrome` prop (ui-kit 0.7.3), so the `Custom("switch")` element
 /// carries no chrome at all and resolves purely by its kind.
-pub fn AppKitSurface::authoring_switch_system_env(
-  self : AppKitSurface,
+pub fn authoring_switch_system_env(
+  surface : @HostAppKit.AppKitSurface,
   session : @UiHost.UiHostSession[Int32],
   skin? : @UiKitSkinCore.Skin,
 ) -> @UiKitAuthoring.KitEnv {
-  self.register_switch_system(session)
+  register_switch_system(surface, session)
   let base = @UiKitAuthoring.builtin_env(
     skin.unwrap_or(@UiKitSkinCore.default_skin()),
   )

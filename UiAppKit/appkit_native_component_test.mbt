@@ -44,18 +44,12 @@ test "P1 §5.4: System Switch spec (Custom(\"switch\")) renders a real NSSwitch,
   )
 
   let surface = @UiAppKit.AppKitSurface::new_headless(width=400.0, height=200.0)
-  // Auto-registered on surface creation, like the 6 extended views.
+  let root = @UiNativeReconciler.mount_root_host(surface.host_ops(), comp, (), setup_session=fn(
+    sess,
+  ) {
+    @UiAppKit.register_switch_system(surface, sess)
+  })
   assert_true(surface.host_ops().custom_views.contains("switch"))
-  // ...and registered under the same key through define_native_component's
-  // raw surface table.
-  assert_true(surface.raw().host_ops().custom_views.contains("switch"))
-
-  let root = @UiNativeReconciler.mount_root_host(
-    surface.raw().host_ops(),
-    comp,
-    (),
-    setup_session=fn(sess) { surface.register_switch_system(sess) },
-  )
   root.relayout()
 
   // 1. Real NSSwitch with non-zero intrinsic size, controlled state synced.
@@ -78,7 +72,7 @@ test "P1 §5.4: System Switch spec (Custom(\"switch\")) renders a real NSSwitch,
 
   // 3. run_command: get_checked reflects the click; set_checked applies the
   //    new state and emits ChangeBool(true) back to the app.
-  let spec = surface.raw().host_ops().custom_views.get("switch").unwrap()
+  let spec = surface.host_ops().custom_views.get("switch").unwrap()
   let run_cmd = spec.run_command.unwrap()
   match run_cmd(sw_id, "get_checked", @UiHostCore.HostPropValue::Str("")) {
     Ok(@UiHostCore.HostPropValue::Bool(b)) => assert_false(b)
@@ -115,7 +109,7 @@ test "P1 §5.4: System Switch spec (Custom(\"switch\")) renders a real NSSwitch,
 
   // 5. Re-registration reuses the surface spec: live switch state survives
   //    and clicks keep working (no clobbered state map).
-  surface.register_switch_system(root.session())
+  @UiAppKit.register_switch_system(surface, root.session())
   root.send(SetDisabled(false))
   root.flush()
   assert_eq(sw.state(), 1L)

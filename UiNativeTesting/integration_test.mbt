@@ -646,14 +646,14 @@ test "UiNative.component, TestDevice subscriptions, stack/link, and native widge
     },
     subscriptions=fn(_, _) {
       [
-        hub.appearance_sub(fn(s) {
+        @UiNative.appearance_sub(hub, fn(s) {
           match s {
             Dark => "S:dark"
             Light => "S:light"
           }
         }),
-        hub.dimensions_sub(fn(d) { "W:\{d.width}" }),
-        hub.linking_sub(fn(u) { "U:\{u}" }),
+        @UiNative.dimensions_sub(hub, fn(d) { "W:\{d.width}" }),
+        @UiNative.linking_sub(hub, fn(u) { "U:\{u}" }),
       ]
     },
     view=fn(_h, m) {

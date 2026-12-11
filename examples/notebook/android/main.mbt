@@ -21,7 +21,7 @@ let device_hub : @UiNative.DeviceHub = @UiNative.DeviceHub::new()
 
 ///|
 fn on_activity_create(activity : @AndroidApp.Activity) -> Unit {
-  let (surface, root) = @UiAndroid.AndroidSurface::mount_activity(
+  let (surface, root) = @UiAndroid.mount_activity(
     activity,
     @app.notebook_app(),
     (),

@@ -2,12 +2,11 @@
 package "opraying/ui-native/UiMotionAppKit"
 
 import {
-  "opraying/motion/MotionCa",
   "opraying/motion/MotionCurve",
   "opraying/motion/MotionWidget",
+  "opraying/ui-host/HostAppKit",
   "opraying/ui-host/HostMotionAppKit",
   "opraying/ui-host/UiHostCore",
-  "opraying/ui-native/UiAppKit",
   "opraying/ui/Ui",
 }
 
@@ -21,21 +20,11 @@ pub let view_name : String
 // Errors
 
 // Types and methods
-pub struct AppKitMotion {
-  surface : @UiAppKit.AppKitSurface
-  backend : @MotionCa.CABackend
-  // private fields
-}
-pub fn AppKitMotion::attach(@UiAppKit.AppKitSurface, clock_origin? : Double) -> Self
-pub fn AppKitMotion::motion_ops(Self) -> @UiHostCore.HostMotionOps[Int32]
-pub fn AppKitMotion::set_speed(Self, Double) -> Unit
-pub fn AppKitMotion::stats(Self) -> @HostMotionAppKit.MotionStats
-
 pub struct MotionHost {
-  surface : @UiAppKit.AppKitSurface
+  surface : @HostAppKit.AppKitSurface
   // private fields
 }
-pub fn MotionHost::attach(@UiAppKit.AppKitSurface) -> Self
+pub fn MotionHost::attach(@HostAppKit.AppKitSurface) -> Self
 pub fn MotionHost::has_active_views(Self) -> Bool
 pub fn MotionHost::override_reduce_motion(Self, Bool?) -> Unit
 pub fn MotionHost::override_visibility(Self, Bool?) -> Unit
@@ -44,6 +33,8 @@ pub fn MotionHost::step(Self, Double) -> Unit
 pub fn MotionHost::stop(Self) -> Unit
 
 // Type aliases
+pub using @HostMotionAppKit {type AppKitMotion}
+
 pub using @HostMotionAppKit {type MotionStats}
 
 // Traits

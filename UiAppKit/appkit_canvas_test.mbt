@@ -17,20 +17,17 @@ test "Pure Native MoonBit UiComp mounts custom canvas on AppKit CoreGraphics" {
   )
   let surface = @UiAppKit.AppKitSurface::new_headless(width=200.0, height=150.0)
   let rendered : Array[String] = []
-  let root = @UiNativeReconciler.mount_root_host(
-    surface.raw().host_ops(),
-    comp,
-    (),
-    setup_session=fn(sess) {
-      surface.register_canvas_view(sess)
-      let _ = sess.add_global_event_sink(fn(id, ev) {
-        match ev {
-          Custom(name, _) => rendered.push("\{id}:\{name}")
-          _ => ()
-        }
-      })
-    },
-  )
+  let root = @UiNativeReconciler.mount_root_host(surface.host_ops(), comp, (), setup_session=fn(
+    sess,
+  ) {
+    @UiAppKit.register_canvas_view(surface, sess)
+    let _ = sess.add_global_event_sink(fn(id, ev) {
+      match ev {
+        Custom(name, _) => rendered.push("\{id}:\{name}")
+        _ => ()
+      }
+    })
+  })
   root.relayout()
 
   let canvas_host_id = surface.node_by_testid("paint").unwrap()

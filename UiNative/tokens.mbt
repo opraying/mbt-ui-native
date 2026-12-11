@@ -25,6 +25,8 @@ pub using @UiHostCore {
   type LayoutDirection,
   type StatusBarStyle,
   type DeviceState,
+  type DeviceChange,
+  type HostDeviceHub,
   type HapticStyle,
   encode_grid_tracks,
   decode_grid_tracks,

@@ -3,7 +3,7 @@
 /// scene, its Core Animation native lowering plan, and the last props delivered.
 priv struct Live {
   view : @AppKit.NSView
-  props : Map[String, @Ui.PropValue]
+  props : Map[String, @UiHostCore.HostPropValue]
   mut dirty : Bool
   mut ctl : @MotionWidget.Controller?
   mut eff_scene : @MotionCore.Scene?
@@ -28,7 +28,7 @@ priv struct Live {
 /// and drives display ticks via `NSView::on_display_frame` (60–120 Hz ProMotion
 /// display link, zero `NSTimer` polling, automatic idle suspension).
 pub struct MotionHost {
-  surface : @UiAppKit.AppKitSurface
+  surface : @HostAppKit.AppKitSurface
   priv views : Map[Int32, Live]
   priv mut display_sub : @Objc2Runtime.Subscription?
   priv mut last_tick_ms : Double
@@ -46,7 +46,7 @@ pub struct MotionHost {
 ///|
 /// Registers the `"motion"` custom view with `surface`. Must run inside
 /// `@UiAppKit.mount_window(..., setup=fn(s) { ... })` before mounting.
-pub fn MotionHost::attach(surface : @UiAppKit.AppKitSurface) -> MotionHost {
+pub fn MotionHost::attach(surface : @HostAppKit.AppKitSurface) -> MotionHost {
   let host = {
     surface,
     views: Map([]),
@@ -60,7 +60,7 @@ pub fn MotionHost::attach(surface : @UiAppKit.AppKitSurface) -> MotionHost {
   }
   surface.define_view(
     view_name,
-    @UiNativeReconciler.CustomViewSpec::make(
+    @UiHostCore.HostCustomViewSpec::make(
       create=fn() { host.create() },
       set_prop=fn(id, prop) { host.set_prop(id, prop) },
       measure_leaf=fn(id, _w, _h) { host.measure(id) },
@@ -170,7 +170,7 @@ fn Live::view_to_scene(
 fn MotionHost::on_event(
   self : MotionHost,
   id : Int32,
-  ev : @UiNativeReconciler.NativeEvent,
+  ev : @UiHostCore.HostEvent,
 ) -> Unit {
   guard self.views.get(id) is Some(live) else { return }
   // Ensure props/controller are bound before the first pointer on a fresh view.
@@ -225,7 +225,7 @@ fn MotionHost::on_event(
 fn MotionHost::set_prop(
   self : MotionHost,
   id : Int32,
-  prop : @UiNativeReconciler.NativeProp,
+  prop : @UiHostCore.HostProp,
 ) -> Unit {
   guard prop is CustomProp(key, value) else { return }
   guard self.views.get(id) is Some(live) else { return }

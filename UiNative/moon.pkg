@@ -1,6 +1,10 @@
 import {
   "opraying/ui/Ui",
   "opraying/ui-host/UiHostCore",
+  "opraying/ui-host/UiCanvas",
+  "opraying/ui-host/UiGpu",
+  "opraying/ui-host/UiWebView",
+  "opraying/ui-host/UiVideo",
   "opraying/tailwind/TailwindTokens",
   "opraying/fabric/Fabric",
   "opraying/fabric/FabricStyle",

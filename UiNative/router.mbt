@@ -237,9 +237,7 @@ pub fn[Route, Msg, R] NativeRouter::deep_link_sub(
   key~ : String = "native_router:deep_link",
 ) -> @Ui.SubItem[Msg, R] {
   @Ui.SubItem::make_sync(key, fn(emit) {
-    hub
-    .raw()
-    .on_deep_link(fn(url) {
+    hub.on_deep_link(fn(url) {
       match path_of(self.prefixes, url) {
         Some(path) =>
           match self.routes.parse(path) {
@@ -265,7 +263,8 @@ pub fn[Route, Msg, R] NativeRouter::back_sub(
 ) -> @Ui.SubItem[Msg, R] {
   ignore(self)
   let eff_key = if can_go_back { key + ":active" } else { key + ":root" }
-  hub.back_handler_sub(
+  back_handler_sub(
+    hub,
     fn() { if can_go_back { Some(on_pop) } else { Option::None } },
     key=eff_key,
     bottom=true,

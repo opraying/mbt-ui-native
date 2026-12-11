@@ -7,7 +7,10 @@ import {
   "opraying/fabric/FabricStyle",
   "opraying/reactive/Reactive",
   "opraying/tailwind/TailwindTokens",
+  "opraying/ui-host/UiCanvas",
+  "opraying/ui-host/UiGpu",
   "opraying/ui-host/UiHostCore",
+  "opraying/ui-host/UiVideo",
   "opraying/ui-kit/UiKit",
   "opraying/ui-kit/UiKitBehaviors",
   "opraying/ui-kit/UiKitSkinCore",
@@ -17,6 +20,8 @@ import {
 
 // Values
 pub const DYN_NUM_ATTR_PREFIX : String = "ui_num:"
+
+pub fn[Msg, R] accessibility_sub(@UiHostCore.HostDeviceHub, (@UiHostCore.AccessibilityState) -> Msg, key? : String) -> @Ui.SubItem[Msg, R]
 
 pub fn[PProps, Msg, R] accordion(@Ui.ViewCtx[PProps], items? : Array[(String, String)], active? : String, open_ids? : Array[String], on_toggle? : (String) -> Unit, testid? : String, class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
 
@@ -34,9 +39,15 @@ pub fn anim_timing(duration_ms? : Double, easing? : @UiHostCore.Easing, delay_ms
 
 pub fn[Msg, R] announce_accessibility(String, on_done? : (Bool) -> Msg) -> @Ui.IssuedCmd[Msg, R]
 
+pub fn[Msg, R] app_state_sub(@UiHostCore.HostDeviceHub, (@UiHostCore.AppLifecycleState) -> Msg, key? : String) -> @Ui.SubItem[Msg, R]
+
+pub fn[Msg, R] appearance_sub(@UiHostCore.HostDeviceHub, (@UiHostCore.ColorScheme) -> Msg, key? : String) -> @Ui.SubItem[Msg, R]
+
 pub fn[PProps, Msg, R] avatar(@Ui.ViewCtx[PProps], initials? : String, size? : String, tone? : String, testid? : String, class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R] back_exit(on_done? : (Bool) -> Msg) -> @Ui.IssuedCmd[Msg, R]
+
+pub fn[Msg, R] back_handler_sub(@UiHostCore.HostDeviceHub, () -> Msg?, key? : String, bottom? : Bool) -> @Ui.SubItem[Msg, R]
 
 pub fn[PProps, Msg, R] badge(@Ui.ViewCtx[PProps], label? : String, tone? : String, dot? : Bool, testid? : String, class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
 
@@ -82,6 +93,8 @@ pub fn[Msg, R] button(String, on_press~ : Msg, symbol? : String, variant? : Stri
 
 pub fn[PProps, Msg, R] callout(@Ui.ViewCtx[PProps], title? : String, tone? : String, testid? : String, class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
 
+pub fn[Msg, R] canvas_view(batch? : Bytes, rgba? : Bytes, scale? : Double, clear? : Bool, width? : Double, height? : Double, min_width? : Double, max_width? : Double, min_height? : Double, max_height? : Double, grow? : Bool, surface? : @UiHostCore.SurfaceToken, corner_radius? : Double, border? : Bool, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
+
 pub fn[PProps, Msg, R] card(@Ui.ViewCtx[PProps], title? : String, detail? : String, testid? : String, class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R] checkbox(String, checked~ : Bool, on_change~ : (Bool) -> Msg, font_size? : Double, color? : @UiHostCore.ColorToken, disabled? : Bool, class? : String, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
@@ -126,7 +139,13 @@ pub fn default_design_system() -> @TailwindTokens.DesignSystemSpec
 
 pub fn default_skin() -> @UiKitSkinCore.Skin
 
+pub fn[Msg, R] design_system_sub(@UiHostCore.HostDeviceHub, (@TailwindTokens.DesignSystemSpec) -> Msg, key? : String) -> @Ui.SubItem[Msg, R]
+
 pub fn[PProps, Msg, R] dialog(@Ui.ViewCtx[PProps], @Ui.ViewNode[Msg, R], open? : @Reactive.Signal[Bool], on_close? : (@UiKitSpec.ActionSource) -> Unit, testid? : String, animated? : Bool, key? : String, content_key? : @Ui.SlotKey[Msg]) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] dimensions_sub(@UiHostCore.HostDeviceHub, (@UiHostCore.WindowDimensions) -> Msg, key? : String) -> @Ui.SubItem[Msg, R]
+
+pub fn[Msg, R] direction_sub(@UiHostCore.HostDeviceHub, (@UiHostCore.LayoutDirection) -> Msg, key? : String) -> @Ui.SubItem[Msg, R]
 
 pub fn[Msg, R] dismiss_keyboard(on_done? : (Bool) -> Msg) -> @Ui.IssuedCmd[Msg, R]
 
@@ -164,6 +183,8 @@ pub fn fluent_mica_design_system() -> @TailwindTokens.DesignSystemSpec
 
 pub fn[Msg, R, N] focus(@Ui.ElemRef[N], on_done? : (Bool) -> Msg) -> @Ui.IssuedCmd[Msg, R]
 
+pub fn[Msg, R] gpu_surface(handle? : Int32, format? : @UiGpu.GpuPixelFormat, scale? : Double, width? : Double, height? : Double, min_width? : Double, max_width? : Double, min_height? : Double, max_height? : Double, grow? : Bool, surface? : @UiHostCore.SurfaceToken, corner_radius? : Double, border? : Bool, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
+
 pub fn[Msg, R] grid(columns~ : ArrayView[@UiHostCore.GridTrack], rows? : ArrayView[@UiHostCore.GridTrack], row_gap? : Double, column_gap? : Double, padding? : @UiHostCore.Insets, align? : @UiHostCore.Align, justify? : @UiHostCore.Justify, grow? : Bool, flex_grow? : Double, flex_shrink? : Double, width? : Double, height? : Double, min_width? : Double, max_width? : Double, min_height? : Double, max_height? : Double, surface? : @UiHostCore.SurfaceToken, corner_radius? : Double, border? : Bool, titlebar_safe_area? : Bool, class? : String, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String, ArrayView[@Ui.ViewNode[Msg, R]]) -> @Ui.ViewNode[Msg, R]
 
 pub fn has_active_animations() -> Bool
@@ -188,9 +209,13 @@ pub fn keyboard_avoiding_overlap(keyboard~ : @UiHostCore.KeyboardState, viewport
 
 pub fn[Msg, R] keyboard_avoiding_view(keyboard~ : @UiHostCore.KeyboardState, behavior? : @UiHostCore.KeyboardAvoidingBehavior, enabled? : Bool, vertical_offset? : Double, viewport_height? : Double, frame? : KeyboardAvoidingFrame, on_frame_layout? : (Double, Double, Double, Double) -> Msg, spacing? : Double, padding? : @UiHostCore.Insets, align? : @UiHostCore.Align, justify? : @UiHostCore.Justify, grow? : Bool, surface? : @UiHostCore.SurfaceToken, key? : String, testid? : String, ArrayView[@Ui.ViewNode[Msg, R]]) -> @Ui.ViewNode[Msg, R]
 
+pub fn[Msg, R] keyboard_sub(@UiHostCore.HostDeviceHub, (@UiHostCore.KeyboardState) -> Msg, key? : String) -> @Ui.SubItem[Msg, R]
+
 pub fn[Msg, R] label(String, role? : @UiHostCore.TextRole, font_size? : Double, weight? : @UiHostCore.FontWeight, color? : @UiHostCore.ColorToken, surface? : @UiHostCore.SurfaceToken, padding? : @UiHostCore.Insets, corner_radius? : Double, align? : @UiHostCore.Align, justify? : @UiHostCore.Justify, wrap? : @UiHostCore.WrapMode, grow? : Bool, flex_grow? : Double, flex_shrink? : Double, width? : Double, min_width? : Double, max_width? : Double, max_height? : Double, titlebar_safe_area? : Bool, class? : String, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R] link(String, href~ : String, on_navigate~ : (String) -> Msg, disabled? : Bool, key? : String, testid? : String) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] linking_sub(@UiHostCore.HostDeviceHub, (String) -> Msg, key? : String) -> @Ui.SubItem[Msg, R]
 
 pub fn lookup_image_bytes(String) -> Bytes?
 
@@ -245,6 +270,8 @@ pub fn[Msg, R] rich_text(ArrayView[@UiHostCore.TextRun], class? : String, select
 pub fn[Msg, R] row_button(on_press~ : Msg, selected? : Bool, spacing? : Double, padding? : @UiHostCore.Insets, align? : @UiHostCore.Align, justify? : @UiHostCore.Justify, wrap? : @UiHostCore.WrapMode, fill_cross? : Bool, surface? : @UiHostCore.SurfaceToken, corner_radius? : Double, border? : Bool, width? : Double, height? : Double, min_width? : Double, max_width? : Double, min_height? : Double, max_height? : Double, grow? : Bool, flex_grow? : Double, flex_shrink? : Double, titlebar_safe_area? : Bool, disabled? : Bool, class? : String, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String, ArrayView[@Ui.ViewNode[Msg, R]]) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R] safe_area(insets? : @UiHostCore.Insets, surface? : @UiHostCore.SurfaceToken, key? : String, testid? : String, ArrayView[@Ui.ViewNode[Msg, R]]) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] safe_area_sub(@UiHostCore.HostDeviceHub, (@UiHostCore.Insets) -> Msg, key? : String) -> @Ui.SubItem[Msg, R]
 
 pub fn[Msg, R] scroll(spacing? : Double, padding? : @UiHostCore.Insets, horizontal? : Bool, on_scroll? : (Double, Double) -> Msg, on_scroll_end? : Msg, align? : @UiHostCore.Align, justify? : @UiHostCore.Justify, wrap? : @UiHostCore.WrapMode, grow? : Bool, flex_grow? : Double, flex_shrink? : Double, width? : Double, height? : Double, min_width? : Double, max_width? : Double, min_height? : Double, max_height? : Double, surface? : @UiHostCore.SurfaceToken, corner_radius? : Double, border? : Bool, titlebar_safe_area? : Bool, class? : String, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String, ArrayView[@Ui.ViewNode[Msg, R]]) -> @Ui.ViewNode[Msg, R]
 
@@ -322,6 +349,8 @@ pub fn vaporwave_pixel_design_system() -> @TailwindTokens.DesignSystemSpec
 
 pub fn[Msg, R] vibrate(style? : @UiHostCore.HapticStyle, on_done? : (Bool) -> Msg) -> @Ui.IssuedCmd[Msg, R]
 
+pub fn[Msg, R] video(src? : String, autoplay? : Bool, playing? : Bool, muted? : Bool, loop_? : Bool, volume? : Double, rate? : Double, fit? : @UiVideo.VideoFit, width? : Double, height? : Double, min_width? : Double, max_width? : Double, min_height? : Double, max_height? : Double, grow? : Bool, surface? : @UiHostCore.SurfaceToken, corner_radius? : Double, border? : Bool, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
+
 pub fn[R] virtual_list_component(name? : String) -> @Ui.UiEmitComp[VirtualListProps[R], VirtualListState, VirtualListMsg, @Ui.ScrolledEvent, R]
 
 pub fn[Msg, R] virtual_list_view(VirtualListState, @Ui.VirtualizerProps, on_scroll~ : (Double, Double) -> Msg, on_scroll_end? : Msg, on_item_measure? : (Int32, Double) -> Msg, on_viewport_measure? : (Double) -> Msg, on_item_focus? : (Int32) -> Msg, on_item_blur? : (Int32) -> Msg, spacing? : Double, padding? : @UiHostCore.Insets, grow? : Bool, width? : Double, height? : Double, max_width? : Double, max_height? : Double, surface? : @UiHostCore.SurfaceToken, key? : String, testid? : String, render_item~ : (Int32) -> @Ui.ViewNode[Msg, R]) -> @Ui.ViewNode[Msg, R]
@@ -329,6 +358,10 @@ pub fn[Msg, R] virtual_list_view(VirtualListState, @Ui.VirtualizerProps, on_scro
 pub fn[T, Msg, R] virtual_scroll(items~ : ArrayView[T], item_height~ : (Int32, T) -> Double, scroll_y~ : Double, viewport_height~ : Double, on_scroll~ : (Double, Double) -> Msg, overscan? : Double, spacing? : Double, padding? : @UiHostCore.Insets, grow? : Bool, width? : Double, max_width? : Double, surface? : @UiHostCore.SurfaceToken, key? : String, testid? : String, render_item~ : (Int32, T) -> @Ui.ViewNode[Msg, R]) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R] vstack(spacing? : Double, padding? : @UiHostCore.Insets, align? : @UiHostCore.Align, justify? : @UiHostCore.Justify, wrap? : @UiHostCore.WrapMode, fill_cross? : Bool, grow? : Bool, flex_grow? : Double, flex_shrink? : Double, width? : Double, height? : Double, min_width? : Double, max_width? : Double, min_height? : Double, max_height? : Double, surface? : @UiHostCore.SurfaceToken, corner_radius? : Double, border? : Bool, titlebar_safe_area? : Bool, window_drag? : Bool, class? : String, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String, ArrayView[@Ui.ViewNode[Msg, R]]) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] webview(src? : String, html? : String, base_url? : String, title? : String, allow_js? : Bool, width? : Double, height? : Double, min_width? : Double, max_width? : Double, min_height? : Double, max_height? : Double, grow? : Bool, surface? : @UiHostCore.SurfaceToken, corner_radius? : Double, border? : Bool, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
+
+pub fn[Msg, R] window_active_sub(@UiHostCore.HostDeviceHub, (Bool) -> Msg, key? : String) -> @Ui.SubItem[Msg, R]
 
 pub fn[R] with_animation(@UiHostCore.AnimTransition, () -> R) -> R
 
@@ -361,52 +394,6 @@ pub fn[Msg, R] zstack(padding? : @UiHostCore.Insets, align? : @UiHostCore.Align,
 // Errors
 
 // Types and methods
-pub struct DeviceHub {
-  // private fields
-}
-pub fn[Msg, R] DeviceHub::accessibility_sub(Self, (@UiHostCore.AccessibilityState) -> Msg, key? : String) -> @Ui.SubItem[Msg, R]
-pub fn[Msg, R] DeviceHub::app_state_sub(Self, (@UiHostCore.AppLifecycleState) -> Msg, key? : String) -> @Ui.SubItem[Msg, R]
-pub fn[Msg, R] DeviceHub::appearance_sub(Self, (@UiHostCore.ColorScheme) -> Msg, key? : String) -> @Ui.SubItem[Msg, R]
-pub fn[Msg, R] DeviceHub::back_handler_sub(Self, () -> Msg?, key? : String, bottom? : Bool) -> @Ui.SubItem[Msg, R]
-pub fn DeviceHub::design_system(Self) -> @TailwindTokens.DesignSystemSpec
-pub fn[Msg, R] DeviceHub::design_system_sub(Self, (@TailwindTokens.DesignSystemSpec) -> Msg, key? : String) -> @Ui.SubItem[Msg, R]
-pub fn[Msg, R] DeviceHub::dimensions_sub(Self, (@UiHostCore.WindowDimensions) -> Msg, key? : String) -> @Ui.SubItem[Msg, R]
-pub fn[Msg, R] DeviceHub::direction_sub(Self, (@UiHostCore.LayoutDirection) -> Msg, key? : String) -> @Ui.SubItem[Msg, R]
-pub fn DeviceHub::emit_deep_link(Self, String) -> Unit
-pub fn DeviceHub::from_raw(@UiHostCore.HostDeviceHub) -> Self
-pub fn DeviceHub::is_rtl(Self) -> Bool
-pub fn[Msg, R] DeviceHub::keyboard_sub(Self, (@UiHostCore.KeyboardState) -> Msg, key? : String) -> @Ui.SubItem[Msg, R]
-pub fn[Msg, R] DeviceHub::linking_sub(Self, (String) -> Msg, key? : String) -> @Ui.SubItem[Msg, R]
-pub fn DeviceHub::new(initial? : @UiHostCore.DeviceState, design? : @TailwindTokens.DesignSystemSpec, window_active? : Bool) -> Self
-pub fn DeviceHub::on_accessibility(Self, (@UiHostCore.AccessibilityState) -> Unit) -> () -> Unit
-pub fn DeviceHub::on_color_scheme(Self, (@UiHostCore.ColorScheme) -> Unit) -> () -> Unit
-pub fn DeviceHub::on_design_system(Self, (@TailwindTokens.DesignSystemSpec) -> Unit) -> () -> Unit
-pub fn DeviceHub::on_direction(Self, (@UiHostCore.LayoutDirection) -> Unit) -> () -> Unit
-pub fn DeviceHub::on_safe_area(Self, (@UiHostCore.Insets) -> Unit) -> () -> Unit
-pub fn DeviceHub::on_scoped_design(Self, (String, @TailwindTokens.DesignSystemSpec, Bool?) -> Unit) -> () -> Unit
-pub fn DeviceHub::on_window_active(Self, (Bool) -> Unit) -> () -> Unit
-pub fn DeviceHub::raw(Self) -> @UiHostCore.HostDeviceHub
-pub fn DeviceHub::register_back_handler(Self, () -> Bool, bottom? : Bool) -> () -> Unit
-pub fn DeviceHub::resolve_color(Self, @UiHostCore.PlatformColor) -> @UiHostCore.ColorToken
-pub fn[Msg, R] DeviceHub::safe_area_sub(Self, (@UiHostCore.Insets) -> Msg, key? : String) -> @Ui.SubItem[Msg, R]
-pub fn DeviceHub::scoped_design(Self, String) -> (@TailwindTokens.DesignSystemSpec, Bool?)?
-pub fn DeviceHub::scoped_designs_snapshot(Self) -> Array[(String, @TailwindTokens.DesignSystemSpec, Bool?)]
-pub fn DeviceHub::set_accessibility(Self, @UiHostCore.AccessibilityState) -> Unit
-pub fn DeviceHub::set_app_state(Self, @UiHostCore.AppLifecycleState) -> Unit
-pub fn DeviceHub::set_color_scheme(Self, @UiHostCore.ColorScheme) -> Unit
-pub fn DeviceHub::set_design_system(Self, @TailwindTokens.DesignSystemSpec) -> Unit
-pub fn DeviceHub::set_dimensions(Self, @UiHostCore.WindowDimensions) -> Unit
-pub fn DeviceHub::set_keyboard(Self, @UiHostCore.KeyboardState) -> Unit
-pub fn DeviceHub::set_layout_direction(Self, @UiHostCore.LayoutDirection) -> Unit
-pub fn DeviceHub::set_safe_area(Self, @UiHostCore.Insets) -> Unit
-pub fn DeviceHub::set_scoped_design(Self, String, @TailwindTokens.DesignSystemSpec, dark? : Bool) -> Unit
-pub fn DeviceHub::set_status_bar_style(Self, @UiHostCore.StatusBarStyle) -> Unit
-pub fn DeviceHub::set_window_active(Self, Bool) -> Unit
-pub fn DeviceHub::state(Self) -> @UiHostCore.DeviceState
-pub fn DeviceHub::trigger_back(Self) -> Bool
-pub fn DeviceHub::window_active(Self) -> Bool
-pub fn[Msg, R] DeviceHub::window_active_sub(Self, (Bool) -> Msg, key? : String) -> @Ui.SubItem[Msg, R]
-
 #derive(Eq, @debug.Debug)
 pub(all) struct KeyboardAvoidingFrame {
   x : Double
@@ -420,8 +407,8 @@ pub fn KeyboardAvoidingFrame::from_layout(Self?, Double, Double, Double, Double,
 pub struct NativeRouter[Route] {
   // private fields
 }
-pub fn[Route, Msg, R] NativeRouter::back_sub(Self[Route], DeviceHub, can_go_back~ : Bool, on_pop~ : Msg, key? : String) -> @Ui.SubItem[Msg, R]
-pub fn[Route, Msg, R] NativeRouter::deep_link_sub(Self[Route], DeviceHub, (Route) -> Msg, key? : String) -> @Ui.SubItem[Msg, R]
+pub fn[Route, Msg, R] NativeRouter::back_sub(Self[Route], @UiHostCore.HostDeviceHub, can_go_back~ : Bool, on_pop~ : Msg, key? : String) -> @Ui.SubItem[Msg, R]
+pub fn[Route, Msg, R] NativeRouter::deep_link_sub(Self[Route], @UiHostCore.HostDeviceHub, (Route) -> Msg, key? : String) -> @Ui.SubItem[Msg, R]
 pub fn[Route] NativeRouter::go_back(Self[Route], RouteStack[Route]) -> RouteStack[Route]?
 pub fn[Route] NativeRouter::initial_stack(Self[Route], initial_url? : String) -> RouteStack[Route]
 pub fn[Route] NativeRouter::new(@Ui.TypedRoutes[Route], default_route~ : Route, prefixes? : ArrayView[String]) -> Self[Route]
@@ -547,7 +534,13 @@ pub using @FabricStyle {type ControlSize}
 
 pub using @TailwindTokens {type DesignSystemSpec}
 
+pub using @UiHostCore {type DeviceChange}
+
+pub using @UiHostCore {type HostDeviceHub as DeviceHub}
+
 pub using @UiHostCore {type DeviceState}
+
+pub using @UiCanvas {type DrawBatchBuilder}
 
 pub using @UiHostCore {type DrawerEdge}
 
@@ -557,9 +550,13 @@ pub using @UiHostCore {type Extrapolate}
 
 pub using @UiHostCore {type FontWeight}
 
+pub using @UiGpu {type GpuPixelFormat}
+
 pub using @UiHostCore {type GridTrack}
 
 pub using @UiHostCore {type HapticStyle}
+
+pub using @UiHostCore {type HostDeviceHub}
 
 pub using @UiHostCore {type ImageFit}
 
@@ -646,6 +643,10 @@ pub using @FabricStyle {type TextVisuals}
 pub using @TailwindTokens {type ThemeShape}
 
 pub using @FabricStyle {type Transform2D}
+
+pub using @UiVideo {type VideoFit}
+
+pub using @UiVideo {type VideoPlaybackState}
 
 pub using @FabricStyle {type ViewVisuals}
 

@@ -23,7 +23,9 @@ fn main {
     window,
     @app.authoring_demo_app(),
     (),
-    setup_session=fn(surface, sess) { surface.register_switch_system(sess) },
+    setup_session=fn(surface, sess) {
+      @UiAppKit.register_switch_system(surface, sess)
+    },
   )
 
   let app_del = @AppKit.app_delegate(

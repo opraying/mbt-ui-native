@@ -66,12 +66,12 @@ test "P1 gate ④ (AppKit): Authoring Switch bound to System renders a real NSSw
   }
   let surface = @UiAppKit.AppKitSurface::new_headless(width=400.0, height=200.0)
   let root = @UiNativeReconciler.mount_root_host(
-    surface.raw().host_ops(),
+    surface.host_ops(),
     make_authoring_app(model),
     (),
     setup_session=fn(sess) {
       env_ref.set_env_before_mount(
-        Some(surface.authoring_switch_system_env(sess)),
+        Some(@UiAppKit.authoring_switch_system_env(surface, sess)),
       )
     },
   )
@@ -108,7 +108,7 @@ test "P1 gate ④ (AppKit): Authoring Switch bound to System renders a real NSSw
   //    ui-kit 0.7.4's `switch_apply` short-circuits the same value at
   //    the app layer: no on_change fires and nothing changes. The
   //    command still returns the actual checked state (true).
-  let spec = surface.raw().host_ops().custom_views.get("switch").unwrap()
+  let spec = surface.host_ops().custom_views.get("switch").unwrap()
   let run_cmd = spec.run_command.unwrap()
   match run_cmd(sw_id, "set_checked", @UiHostCore.HostPropValue::Bool(true)) {
     Ok(@UiHostCore.HostPropValue::Bool(b)) => assert_true(b)
@@ -151,12 +151,12 @@ test "P1 gate ④ (AppKit): Authoring Switch bound to Styled does not create the
   }
   let surface = @UiAppKit.AppKitSurface::new_headless(width=400.0, height=200.0)
   let root = @UiNativeReconciler.mount_root_host(
-    surface.raw().host_ops(),
+    surface.host_ops(),
     make_authoring_app(model),
     (),
     // Register the System spec on the session anyway: the Styled
     // binding must still render the styled tree, not the native node.
-    setup_session=fn(sess) { surface.register_switch_system(sess) },
+    setup_session=fn(sess) { @UiAppKit.register_switch_system(surface, sess) },
   )
   root.relayout()
 
@@ -196,12 +196,12 @@ test "P1 gate ④ (AppKit): controlled System Switch reverts the native switch w
   }
   let surface = @UiAppKit.AppKitSurface::new_headless(width=400.0, height=200.0)
   let root = @UiNativeReconciler.mount_root_host(
-    surface.raw().host_ops(),
+    surface.host_ops(),
     make_authoring_app(model),
     (),
     setup_session=fn(sess) {
       env_ref.set_env_before_mount(
-        Some(surface.authoring_switch_system_env(sess)),
+        Some(@UiAppKit.authoring_switch_system_env(surface, sess)),
       )
     },
   )
@@ -254,12 +254,12 @@ test "P1 gate ④ (AppKit): controlled run_command set_checked cannot bypass the
   }
   let surface = @UiAppKit.AppKitSurface::new_headless(width=400.0, height=200.0)
   let root = @UiNativeReconciler.mount_root_host(
-    surface.raw().host_ops(),
+    surface.host_ops(),
     make_authoring_app(model),
     (),
     setup_session=fn(sess) {
       env_ref.set_env_before_mount(
-        Some(surface.authoring_switch_system_env(sess)),
+        Some(@UiAppKit.authoring_switch_system_env(surface, sess)),
       )
     },
   )
@@ -270,7 +270,7 @@ test "P1 gate ④ (AppKit): controlled run_command set_checked cannot bypass the
   let sw = @AppKit.NSSwitch::from_object(view.as_object())
   assert_eq(sw.state(), 1L)
 
-  let spec = surface.raw().host_ops().custom_views.get("switch").unwrap()
+  let spec = surface.host_ops().custom_views.get("switch").unwrap()
   let run_cmd = spec.run_command.unwrap()
 
   // Parent rejects: run_command proposes false on the single channel,
@@ -382,7 +382,7 @@ test "P2 pilots (AppKit): System Button is a real NSButton; click and agent pres
   }
   let surface = @UiAppKit.AppKitSurface::new_headless(width=400.0, height=300.0)
   let root = @UiNativeReconciler.mount_root_host(
-    surface.raw().host_ops(),
+    surface.host_ops(),
     make_pilot_app(model),
     (),
   )

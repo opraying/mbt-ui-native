@@ -2,6 +2,7 @@ import {
   "moonbitlang/core/json",
   "opraying/linux/Gtk",
   "opraying/ui/Ui",
+  "opraying/ui-host/UiHost",
   "opraying/ui-host/HostGtk",
   "opraying/ui-native/UiNative",
   "opraying/ui-native/UiNativeReconciler",

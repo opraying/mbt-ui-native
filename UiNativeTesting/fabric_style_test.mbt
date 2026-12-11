@@ -507,7 +507,7 @@ test "FabricStyle safe-area padding utilities (p-safe/pt-safe/pb-safe/px-safe/ps
       observed_safe.push(ins)
       ctx.set(())
     },
-    subscriptions=fn(_m, _p) { [hub.safe_area_sub(fn(ins) { ins })] },
+    subscriptions=fn(_m, _p) { [@UiNative.safe_area_sub(hub, fn(ins) { ins })] },
     view=fn(_ctx, _m) {
       @UiNative.vstack(class="items-start", [
         @UiNative.box(class="px-4 py-3 pt-safe", testid="sa-hdr", [

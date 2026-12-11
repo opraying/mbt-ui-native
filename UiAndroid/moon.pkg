@@ -1,12 +1,16 @@
 import {
   "moonbitlang/core/json",
   "opraying/jni/AndroidApp",
-  "opraying/jni/AndroidView",
   "opraying/reactive/Reactive",
   "opraying/ui/Ui",
+  "opraying/ui-host/UiHost",
   "opraying/ui-host/HostAndroid",
   "opraying/ui-native/UiNative",
   "opraying/ui-native/UiNativeReconciler",
 }
+
+import {
+  "opraying/jni/AndroidView",
+} for "test"
 
 supported_targets = "native"

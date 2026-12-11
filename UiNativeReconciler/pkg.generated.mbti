@@ -2,16 +2,13 @@
 package "opraying/ui-native/UiNativeReconciler"
 
 import {
-  "moonbitlang/core/debug",
   "moonbitlang/core/json",
   "opraying/fabric/Fabric",
-  "opraying/fabric/FabricStyle",
   "opraying/reactive/Reactive",
   "opraying/taffy/Taffy",
   "opraying/tailwind/TailwindTokens",
   "opraying/ui-host/UiHost",
   "opraying/ui-host/UiHostCore",
-  "opraying/ui-native/UiNative",
   "opraying/ui/Ui",
 }
 
@@ -24,78 +21,21 @@ pub const TRACKED_STATE_PRESSED : UInt32 = 1
 
 pub fn dyn_prop_key(String) -> String?
 
-pub fn[Node] from_host_custom_view(@UiHostCore.HostCustomViewSpec[Node]) -> CustomViewSpec[Node]
-
-pub fn[Node] from_host_ops(@UiHostCore.HostOps[Node]) -> HostOps[Node]
-
-pub fn from_host_prop(@UiHostCore.HostProp) -> NativeProp
-
 pub fn from_host_prop_value(@UiHostCore.HostPropValue) -> @Ui.PropValue
 
 pub fn[Node, Props, Model, Msg] mount_into_session(@UiHost.UiHostSession[Node], @UiHost.HostNode[Node], @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, schedule_flush? : ((() -> Unit) -> Unit)?, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, auto_flush? : Bool, owns_session? : Bool) -> MountedNativeRoot[Node, Model, Msg]
 
-pub fn[Node, Props, Model, Msg] mount_root(HostOps[Node], @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, auto_flush? : Bool, device? : @UiNative.DeviceHub, design? : @TailwindTokens.DesignSystemSpec, profiler? : @Fabric.FrameProfiler, clock_us? : () -> Int64) -> MountedNativeRoot[Node, Model, Msg]
+pub fn[Node, Props, Model, Msg] mount_root(@UiHostCore.HostOps[Node], @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, auto_flush? : Bool, device? : @UiHostCore.HostDeviceHub, design? : @TailwindTokens.DesignSystemSpec, profiler? : @Fabric.FrameProfiler, clock_us? : () -> Int64, setup_session? : (@UiHost.UiHostSession[Node]) -> Unit) -> MountedNativeRoot[Node, Model, Msg]
 
-pub fn[Node, Props, Model, Msg] mount_root_host(@UiHostCore.HostOps[Node], @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, use_engine_layout? : Bool, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, auto_flush? : Bool, device? : @UiNative.DeviceHub, design? : @TailwindTokens.DesignSystemSpec, profiler? : @Fabric.FrameProfiler, clock_us? : () -> Int64, setup_session? : (@UiHost.UiHostSession[Node]) -> Unit) -> MountedNativeRoot[Node, Model, Msg]
+pub fn[Node, Props, Model, Msg] mount_root_host(@UiHostCore.HostOps[Node], @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, use_engine_layout? : Bool, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, auto_flush? : Bool, device? : @UiHostCore.HostDeviceHub, design? : @TailwindTokens.DesignSystemSpec, profiler? : @Fabric.FrameProfiler, clock_us? : () -> Int64, setup_session? : (@UiHost.UiHostSession[Node]) -> Unit) -> MountedNativeRoot[Node, Model, Msg]
 
-pub fn[Node, Props, Model, Msg] mount_root_host_layout(HostOps[Node], @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, auto_flush? : Bool, device? : @UiNative.DeviceHub, design? : @TailwindTokens.DesignSystemSpec, profiler? : @Fabric.FrameProfiler, clock_us? : () -> Int64) -> MountedNativeRoot[Node, Model, Msg]
-
-pub fn[Node] to_host_custom_view(CustomViewSpec[Node]) -> @UiHostCore.HostCustomViewSpec[Node]
-
-pub fn[Node] to_host_ops(HostOps[Node]) -> @UiHostCore.HostOps[Node]
-
-pub fn to_host_prop(NativeProp) -> @UiHostCore.HostProp
+pub fn[Node, Props, Model, Msg] mount_root_host_layout(@UiHostCore.HostOps[Node], @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, auto_flush? : Bool, device? : @UiHostCore.HostDeviceHub, design? : @TailwindTokens.DesignSystemSpec, profiler? : @Fabric.FrameProfiler, clock_us? : () -> Int64, setup_session? : (@UiHost.UiHostSession[Node]) -> Unit) -> MountedNativeRoot[Node, Model, Msg]
 
 pub fn to_host_prop_value(@Ui.PropValue) -> @UiHostCore.HostPropValue
 
 // Errors
 
 // Types and methods
-pub struct CustomViewSpec[Node] {
-  create : () -> Node
-  attach : ((Node, (@UiHostCore.HostEvent) -> Unit) -> Unit)?
-  set_prop : (Node, NativeProp) -> Unit
-  unset_prop : ((Node, String) -> Unit)?
-  measure_leaf : (Node, Double?, Double?) -> (Double, Double)
-  set_frame : (Node, Double, Double, Double, Double) -> Unit
-  on_event : ((Node, @UiHostCore.HostEvent) -> Unit)?
-  run_command : ((Node, String, @UiHostCore.HostPropValue) -> Result[@UiHostCore.HostPropValue, String])?
-  destroy : (Node) -> Unit
-}
-pub fn[Node] CustomViewSpec::make(create~ : () -> Node, attach? : (Node, (@UiHostCore.HostEvent) -> Unit) -> Unit, set_prop? : (Node, NativeProp) -> Unit, unset_prop? : (Node, String) -> Unit, measure_leaf? : (Node, Double?, Double?) -> (Double, Double), set_frame? : (Node, Double, Double, Double, Double) -> Unit, on_event? : (Node, @UiHostCore.HostEvent) -> Unit, run_command? : (Node, String, @UiHostCore.HostPropValue) -> Result[@UiHostCore.HostPropValue, String], destroy? : (Node) -> Unit) -> Self[Node]
-
-pub struct HostOps[Node] {
-  root_node : () -> Node
-  create_node : (@UiHostCore.NativeKind) -> Node
-  insert_before : (Node, Node, Node?) -> Unit
-  detach_node : (Node) -> Unit
-  destroy_node : (Node) -> Unit
-  set_prop : (Node, NativeProp) -> Unit
-  set_listener : (Node, ((@UiHostCore.HostEvent) -> Unit)?) -> Unit
-  run_host_effect : (String, Node?, String) -> String
-  set_window_title : (String) -> Unit
-  schedule_flush : ((() -> Unit) -> Unit)?
-  schedule_frame : (((Double) -> Unit) -> Unit)?
-  commit : () -> Unit
-  engine_layout : Bool
-  viewport_size : () -> (Double, Double, Double)
-  titlebar_safe_insets : () -> @UiHostCore.Insets
-  measure_leaf : (Node, Double?, Double?) -> (Double, Double)
-  leaf_baseline : (Node) -> Double?
-  set_frame : (Node, Double, Double, Double, Double) -> Unit
-  set_scroll_content_size : (Node, Double, Double) -> Unit
-  set_scroll_offset : (Node, Double, Double) -> Unit
-  bring_to_front : (Node, Node) -> Unit
-  set_popover_frame : (Node, Double, Double) -> Unit
-  apply_visuals : (Node, @FabricStyle.NodeVisuals, @FabricStyle.VisualPatch) -> Unit
-  apply_layout : (Node, @Taffy.LayoutStyle?) -> Unit
-  set_tracked_states : (Node, UInt32) -> Unit
-  custom_views : Map[String, CustomViewSpec[Node]]
-  motion : @UiHostCore.HostMotionOps[Node]?
-}
-pub fn[Node] HostOps::define_view(Self[Node], String, CustomViewSpec[Node]) -> Unit
-pub fn[Node] HostOps::make(root_node~ : () -> Node, create_node~ : (@UiHostCore.NativeKind) -> Node, insert_before~ : (Node, Node, Node?) -> Unit, detach_node~ : (Node) -> Unit, destroy_node~ : (Node) -> Unit, set_prop~ : (Node, NativeProp) -> Unit, set_listener~ : (Node, ((@UiHostCore.HostEvent) -> Unit)?) -> Unit, run_host_effect? : (String, Node?, String) -> String, set_window_title? : (String) -> Unit, schedule_flush? : (() -> Unit) -> Unit, schedule_frame? : ((Double) -> Unit) -> Unit, commit? : () -> Unit, engine_layout? : Bool, viewport_size? : () -> (Double, Double, Double), titlebar_safe_insets? : () -> @UiHostCore.Insets, measure_leaf? : (Node, Double?, Double?) -> (Double, Double), leaf_baseline? : (Node) -> Double?, set_frame? : (Node, Double, Double, Double, Double) -> Unit, set_scroll_content_size? : (Node, Double, Double) -> Unit, set_scroll_offset? : (Node, Double, Double) -> Unit, bring_to_front? : (Node, Node) -> Unit, set_popover_frame? : (Node, Double, Double) -> Unit, apply_visuals? : (Node, @FabricStyle.NodeVisuals, @FabricStyle.VisualPatch) -> Unit, apply_layout? : (Node, @Taffy.LayoutStyle?) -> Unit, set_tracked_states? : (Node, UInt32) -> Unit, custom_views? : Map[String, CustomViewSpec[Node]], motion? : @UiHostCore.HostMotionOps[Node]) -> Self[Node]
-
 pub struct MountedNativeRoot[Node, Model, Msg] {
   // private fields
 }
@@ -129,86 +69,25 @@ pub fn[Node, Model, Msg] MountedNativeRoot::set_scoped_design_system(Self[Node, 
 pub fn[Node, Model, Msg] MountedNativeRoot::set_window_active(Self[Node, Model, Msg], Bool) -> Unit
 pub async fn[Node, Model, Msg] MountedNativeRoot::settle(Self[Node, Model, Msg], budget? : Int32) -> Unit
 
-#derive(Eq, @debug.Debug)
-pub(all) enum NativeProp {
-  Padding(@UiHostCore.Insets)
-  Spacing(Double)
-  Grow(Bool)
-  FlexGrow(Double)
-  FlexShrink(Double)
-  FillCross(Bool)
-  Align(@UiHostCore.Align)
-  Justify(@UiHostCore.Justify)
-  Wrap(@UiHostCore.WrapMode)
-  Width(Double)
-  Height(Double)
-  MinWidth(Double)
-  MaxWidth(Double)
-  MinHeight(Double)
-  MaxHeight(Double)
-  GridColumns(Array[@UiHostCore.GridTrack])
-  GridRows(Array[@UiHostCore.GridTrack])
-  RowGap(Double)
-  ColumnGap(Double)
-  TitlebarSafeArea(Bool)
-  Vertical(Bool)
-  Horizontal(Bool)
-  Sticky(Bool)
-  ScrollOffsetX(Double)
-  ScrollOffsetY(Double)
-  ClassName(String)
-  Chrome(@FabricStyle.ChromeMode)
-  Surface(@UiHostCore.SurfaceToken)
-  CornerRadius(Double)
-  Border(Bool)
-  Variant(String)
-  Opacity(Double)
-  TranslateX(Double)
-  TranslateY(Double)
-  ScaleX(Double)
-  ScaleY(Double)
-  TextRole(@UiHostCore.TextRole)
-  FontSize(Double)
-  FontWeight(@UiHostCore.FontWeight)
-  Color(@UiHostCore.ColorToken)
-  Selectable(Bool)
-  Text(String)
-  Title(String)
-  Value(String)
-  NumValue(Double)
-  Checked(Bool)
-  Selected(String)
-  Min(Double)
-  Max(Double)
-  Step(Double)
-  Indeterminate(Bool)
-  Placeholder(String)
-  Symbol(String)
-  ImageSource(@UiHostCore.ImageSource)
-  ImageFit(@UiHostCore.ImageFit)
-  Items(Array[(String, String)])
-  Open(Bool)
-  AnchorWidth(Double)
-  PanEnabled(Bool)
-  PanThreshold(Double)
-  PanAxis(@UiHostCore.PanAxis)
-  PanCapture(Bool)
-  PanCancelable(Bool)
-  HoverEnabled(Bool)
-  PressedSurface(@UiHostCore.SurfaceToken)
-  HoverSurface(@UiHostCore.SurfaceToken)
-  PressedOpacity(Double)
-  Disabled(Bool)
-  TestId(String)
-  Tooltip(String)
-  CustomProp(String, @Ui.PropValue)
-}
-pub fn NativeProp::key(Self) -> String
-pub impl Show for NativeProp
-
 // Type aliases
+pub using @UiHostCore {type HostCustomViewSpec as CustomViewSpec}
+
+pub using @UiHostCore {type HostCustomViewSpec}
+
+pub using @UiHostCore {type HostEvent}
+
+pub using @UiHostCore {type HostMotionOps}
+
+pub using @UiHostCore {type HostOps}
+
+pub using @UiHostCore {type HostProp}
+
+pub using @UiHostCore {type HostPropValue}
+
 pub using @UiHostCore {type HostMotionOps as MotionOps}
 
 pub using @UiHostCore {type HostEvent as NativeEvent}
+
+pub using @UiHostCore {type HostProp as NativeProp}
 
 // Traits
