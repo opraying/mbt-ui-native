@@ -733,3 +733,66 @@ test "needs_flush tracks pending renders and a stale scheduled flush is a no-op"
   assert_eq(root.model(), 1)
   root.dispose()
 }
+
+///|
+test "idle flush skips render/commit and auto_flush=false signal flush skips VDOM re-render" {
+  let graph = @Reactive.Graph::new()
+  let sig_text = graph.signal("init")
+  let pending : Array[() -> Unit] = []
+  let mut renders : Int32 = 0
+  let mut commits : Int32 = 0
+  let host : @UiNativeReconciler.HostOps[Int32] = @UiNativeReconciler.HostOps::make(
+    root_node=fn() { 0 },
+    create_node=fn(_k) { 1 },
+    insert_before=fn(_p, _c, _b) { () },
+    detach_node=fn(_n) { () },
+    destroy_node=fn(_n) { () },
+    set_prop=fn(_n, _p) { () },
+    set_listener=fn(_n, _l) { () },
+    schedule_flush=fn(cb) { pending.push(cb) },
+    commit=fn() { commits += 1 },
+  )
+  let comp : @Ui.UiComp[Unit, Int32, Int32, @Ui.NoEnv] = @Ui.UiComp::make(
+    "IdleSkip",
+    init=fn(ctx) { ctx.set(0) },
+    update=fn(ctx, msg) { ctx.set(msg) },
+    view=fn(_ctx, m) {
+      renders += 1
+      @UiNative.vstack([
+        @UiNative.label("m=\{m}"),
+        @UiNative.dyn_label(fn() { sig_text.get() }),
+      ])
+    },
+  )
+  let root = @UiNativeReconciler.mount_root(
+    host,
+    comp,
+    (),
+    graph~,
+    auto_flush=false,
+  )
+  let renders_after_mount = renders
+  let commits_after_mount = commits
+
+  // Idle flush when nothing is dirty must not render or commit.
+  root.flush()
+  root.flush()
+  assert_eq(renders, renders_after_mount)
+  assert_eq(commits, commits_after_mount)
+
+  // Reactive dyn_label update with auto_flush=false flushes patches without VDOM re-render.
+  ignore(sig_text.set("updated"))
+  assert_true(root.needs_flush())
+  assert_eq(pending.length(), 1)
+  pending[0]()
+  assert_false(root.needs_flush())
+  assert_eq(renders, renders_after_mount)
+  assert_eq(commits, commits_after_mount + 1)
+
+  // reload_state_json still renders & commits even when dirty was false.
+  let snap = root.export_state_json()
+  root.reload_state_json(snap)
+  assert_eq(renders, renders_after_mount + 1)
+  assert_eq(commits, commits_after_mount + 2)
+  root.dispose()
+}
