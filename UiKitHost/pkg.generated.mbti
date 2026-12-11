@@ -10,6 +10,7 @@ import {
 }
 
 // Values
+pub fn host_catalog_registry() -> @UiKitAuthoring.ComponentRegistry
 
 // Errors
 

@@ -795,3 +795,45 @@ test "P2 parity: bare-name guest path and MoonBit-native path render the pilots 
   reg.dispose()
   session.dispose()
 }
+
+///|
+test "P4a/P4c: supported tags are the catalog registry names; guest agent actions share the command channel" {
+  let names = @UiKitHost.host_catalog_registry().names()
+  assert_eq(@UiKitHost.UiKitHostRegistry::supported_tags(), names)
+  let spec_names = @UiKitSpec.all_component_specs().map(fn(s) { s.js_name })
+  let sorted = names.copy()
+  sorted.sort()
+  spec_names.sort()
+  assert_eq(sorted, spec_names)
+  let mock = @HostTesting.MockNativeHost::new(
+    viewport_w=480.0,
+    viewport_h=320.0,
+  )
+  let session = @UiHost.UiHostSession::new(mock.host_ops())
+  let reg = @UiKitHost.UiKitHostRegistry::new(session)
+  let cb_id = reg.create("Checkbox").unwrap()
+  ignore(reg.set_prop(cb_id, "label", Str("Notify")))
+  ignore(reg.set_prop(cb_id, "testid", Str("kh-cb")))
+  session.insert_before(session.root_id(), cb_id)
+  session.flush()
+  // Guest click: state patch + change event.
+  mock.click(mock.node_by_testid("kh-cb").unwrap())
+  assert_eq(reg.drain_events(), [
+    { node: cb_id, name: "change", args: [Bool(true)], },
+  ])
+  // Agent action on the same instance: the shared interpreter, same events.
+  let env = reg.kit_env().unwrap()
+  let snap = env.agents.snapshot().filter(fn(s) { s.component == "Checkbox" })[0]
+  assert_eq(snap.state.get("checked"), Some(Json::boolean(true)))
+  assert_eq(env.agents.act(snap.id, "toggle"), Ok(Json::string("false")))
+  assert_eq(reg.drain_events(), [
+    { node: cb_id, name: "change", args: [Bool(false)], },
+  ])
+  // Guest command: same interpreter.
+  assert_eq(reg.command(cb_id, "toggle", ""), Ok("true"))
+  assert_eq(reg.drain_events(), [
+    { node: cb_id, name: "change", args: [Bool(true)], },
+  ])
+  reg.dispose()
+  session.dispose()
+}

@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format is based on 
 
 Local-registry builds 0.13.5+ carry the batch below until the 0.14 release.
 
+### Changed (P4a/P4c, 0.13.6, ui-kit 0.7.11)
+- `UiKitHostRegistry` renders by registry lookup: custom handlers, the typed pilots (`Button`/`Switch`/`Dialog`), then the `UiKitCatalog` / `UiKitWidgets` registry entry for the tag (prop-bag entries shared with the MoonBit-native path). The 37-arm render match and `widgets.mbt` are gone; `registry.mbt` is split into `registry` / `context` / `props` / `render` / `nav`.
+- Component commands go through `@UiKitAuthoring.bag_command` (the same interpreter as agent actions); navigation commands stay host-structural. Every guest instance now registers an agent snapshot in the registry `KitEnv`.
+- `UiKitHostRegistry::supported_tags()` is the catalog registry's names (new `host_catalog_registry()`); the default registry env holds all 50 entries. `UiKitHost` no longer imports `opraying/ui-kit/UiKit`.
+
 ### Breaking (Component Authoring batch → 0.14)
 - Depends on `opraying/ui-host@0.1.22`: `UiGuest` routes every non-`ui:` tag to the component host, and `UiKitGuest` mounts bare component names (`Button`), not `kit:Button`.
 - `UiKitHost` wire tags are bare component names (`Button`, `Dialog`, …); the `kit:` prefix is gone with no alias. `create("kit:Button")` fails with `UnknownTag` and a hint.
