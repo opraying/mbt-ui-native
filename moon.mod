@@ -33,9 +33,9 @@ supported_targets = "native+js"
 description = "Native UI hosts for opraying/ui: semantic native UI DSL, LIS keyed reconciler with controlled-widget guards, zero-VDOM reactive bindings, animations, gestures, native router, Virtualizer lists, headless testing host, compositor motion bridges (UiMotionAppKit/UIKit/Dom/Sampler), and 6 native/web backends (AppKit, UIKit/iOS, GTK4, Android/JNI, Win32, DOM)"
 
 import {
-  "opraying/ui@0.5.5",
+  "opraying/ui@0.5.6",
   "opraying/ui-host@0.1.16",
-  "opraying/ui-kit@0.7.3",
+  "opraying/ui-kit@0.7.4",
   "opraying/reactive@0.1.4",
   "opraying/reconciler@0.1.5",
   "opraying/taffy@0.3.11",

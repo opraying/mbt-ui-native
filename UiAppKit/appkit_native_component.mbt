@@ -123,11 +123,21 @@ fn emit_switch_change(st : AppKitSwitchState, b : Bool) -> Unit {
 ///   falling back to the AppKit switch's standard 38×22 when the fitting
 ///   size is degenerate, unless explicit width/height props were given.
 /// - `run_command` supports `get_checked` / `set_checked` for agent/command
-///   parity: `set_checked` applies the new state and emits
-///   `ChangeBool(next)` on the same single channel as the action (unless
-///   disabled). It is idempotent — setting the value the switch already
-///   has still emits `ChangeBool(current)`, and Authoring applies that
-///   value as a no-op. `get_checked` returns the current `Bool`.
+///   parity: in *uncontrolled* mode `set_checked` applies the new state
+///   and emits `ChangeBool(next)` on the same single channel as the
+///   action (unless disabled). In *controlled* mode it must NOT write
+///   `checked` or the native state directly — that would bypass the
+///   revert-then-emit guard above: a parent rejection would leave the
+///   native switch wrong and pollute the guard's last-accepted value
+///   (reconciliation prunes the unchanged `Checked` prop, so no later
+///   `set_prop` would repair it). Instead it only emits
+///   `ChangeBool(next)`; parent acceptance lands via `set_prop Checked`.
+///   The return value is the actual checked state after the emit (the
+///   requested value if accepted, the last accepted value if rejected).
+///   It is idempotent — setting the value the switch already has still
+///   emits `ChangeBool(current)` at the native layer, and Authoring
+///   (ui-kit ≥ 0.7.4) short-circuits that same-value application.
+///   `get_checked` returns the current `Bool`.
 fn make_switch_system_spec(
   surface : @HostAppKit.AppKitSurface,
 ) -> @UiHostCore.HostCustomViewSpec[Int32] {
@@ -245,10 +255,21 @@ fn make_switch_system_spec(
           if st.disabled {
             return Ok(Bool(st.checked))
           }
-          st.checked = b
-          st.sw.set_state(if b { 1L } else { 0L })
-          emit_switch_change(st, b)
-          Ok(Bool(b))
+          if st.controlled {
+            // Controlled-rejection guard (same as the native action):
+            // never write `checked`/native state here — only emit the
+            // proposal on the single channel. A rejecting parent leaves
+            // the last-accepted value (and native switch) untouched; an
+            // accepting parent lands the new value via `set_prop Checked`
+            // during the emit dispatch. Return the actual post-emit state.
+            emit_switch_change(st, b)
+            Ok(Bool(st.sw.state() == 1L))
+          } else {
+            st.checked = b
+            st.sw.set_state(if b { 1L } else { 0L })
+            emit_switch_change(st, b)
+            Ok(Bool(b))
+          }
         }
         _ => Err("switch: unknown command \{name}")
       }

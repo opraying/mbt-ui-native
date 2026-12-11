@@ -17,7 +17,9 @@ priv struct AuthoringAppModel {
   sig : @Reactive.Signal[Bool]
   last_change : Ref[Bool?]
   change_count : Ref[Int32]
-  accept : Bool
+  // Ref so a test can flip acceptance mid-test (regression below starts
+  // by rejecting, then accepts a later click on the same mounted node).
+  accept : Ref[Bool]
 }
 
 ///|
@@ -40,7 +42,7 @@ fn make_authoring_app(
         on_change=fn(next, _) {
           model.last_change.val = Some(next)
           model.change_count.val = model.change_count.val + 1
-          if model.accept {
+          if model.accept.val {
             ignore(model.sig.set(next))
           }
         },
@@ -60,7 +62,7 @@ test "P1 gate ④ (AppKit): Authoring Switch bound to System renders a real NSSw
     sig,
     last_change: Ref(None),
     change_count: Ref(0),
-    accept: true,
+    accept: Ref(true),
   }
   let surface = @UiAppKit.AppKitSurface::new_headless(width=400.0, height=200.0)
   let root = @UiNativeReconciler.mount_root_host(
@@ -101,9 +103,11 @@ test "P1 gate ④ (AppKit): Authoring Switch bound to System renders a real NSSw
   assert_true(snaps[0].actions.contains("toggle"))
   assert_true(snaps[0].actions.contains("set_checked"))
 
-  // 4. run_command set_checked to the *current* value is state-wise a
-  //    no-op, but still emits ChangeBool(true) on the single channel:
-  //    on_change fires once with true and Authoring applies next=true.
+  // 4. run_command set_checked to the *current* value still emits
+  //    ChangeBool(true) on the single channel at the native layer, but
+  //    ui-kit 0.7.4's `switch_apply` short-circuits the same value at
+  //    the app layer: no on_change fires and nothing changes. The
+  //    command still returns the actual checked state (true).
   let spec = surface.raw().host_ops().custom_views.get("switch").unwrap()
   let run_cmd = spec.run_command.unwrap()
   match run_cmd(sw_id, "set_checked", @UiHostCore.HostPropValue::Bool(true)) {
@@ -113,8 +117,8 @@ test "P1 gate ④ (AppKit): Authoring Switch bound to System renders a real NSSw
       ignore(other)
     }
   }
-  assert_eq(model.last_change.val, Some(true))
-  assert_eq(model.change_count.val, 1)
+  assert_eq(model.last_change.val, None)
+  assert_eq(model.change_count.val, 0)
   assert_true(sig.peek())
   assert_eq(sw.state(), 1L)
 
@@ -123,7 +127,7 @@ test "P1 gate ④ (AppKit): Authoring Switch bound to System renders a real NSSw
   //    controlled prop then keeps NSSwitch off.
   sw.as_nscontrol().perform_click()
   assert_eq(model.last_change.val, Some(false))
-  assert_eq(model.change_count.val, 2)
+  assert_eq(model.change_count.val, 1)
   assert_false(sig.peek())
   root.flush()
   assert_eq(sw.state(), 0L)
@@ -145,7 +149,7 @@ test "P1 gate ④ (AppKit): Authoring Switch bound to Styled does not create the
     sig,
     last_change: Ref(None),
     change_count: Ref(0),
-    accept: true,
+    accept: Ref(true),
   }
   let surface = @UiAppKit.AppKitSurface::new_headless(width=400.0, height=200.0)
   let root = @UiNativeReconciler.mount_root_host(
@@ -190,7 +194,7 @@ test "P1 gate ④ (AppKit): controlled System Switch reverts the native switch w
     sig,
     last_change: Ref(None),
     change_count: Ref(0),
-    accept: false,
+    accept: Ref(false),
   }
   let surface = @UiAppKit.AppKitSurface::new_headless(width=400.0, height=200.0)
   let root = @UiNativeReconciler.mount_root_host(
@@ -217,11 +221,102 @@ test "P1 gate ④ (AppKit): controlled System Switch reverts the native switch w
   assert_eq(model.last_change.val, Some(false))
   assert_eq(model.change_count.val, 1)
   assert_true(sig.peek())
+  // The guard acts synchronously: before any flush, the native switch
+  // has already been reverted to the last accepted value (ON).
+  assert_eq(sw.state(), 1L)
 
-  // After flush the native switch is back ON (the prop never changed).
+  // After flush the native switch is still ON (the prop never changed).
   root.flush()
   assert_eq(sw.state(), 1L)
   assert_true(sig.peek())
+
+  root.dispose()
+  surface.close()
+}
+
+///|
+/// Regression (I1): a controlled `run_command(set_checked)` must go
+/// through the same revert-then-emit guard as a native click. Before the
+/// fix it wrote `checked` and the native state directly, so a parent
+/// rejection left the NSSwitch wrong and polluted the guard's
+/// last-accepted value — every later click then rolled back to the
+/// wrong value (reconciliation prunes the unchanged `Checked` prop, so
+/// nothing repaired it). Here the parent first rejects the command
+/// proposal, then stops rejecting so a real click can be accepted.
+///
+test "P1 gate ④ (AppKit): controlled run_command set_checked cannot bypass the rejection guard" {
+  let sig = @Reactive.Signal::new(true)
+  let env_ref = @UiKitAuthoring.KitEnvRef::empty()
+  let model : AuthoringAppModel = {
+    env_ref,
+    sig,
+    last_change: Ref(None),
+    change_count: Ref(0),
+    accept: Ref(false),
+  }
+  let surface = @UiAppKit.AppKitSurface::new_headless(width=400.0, height=200.0)
+  let root = @UiNativeReconciler.mount_root_host(
+    surface.raw().host_ops(),
+    make_authoring_app(model),
+    (),
+    setup_session=fn(sess) {
+      env_ref.set_env_before_mount(
+        Some(surface.authoring_switch_system_env(sess)),
+      )
+    },
+  )
+  root.relayout()
+
+  let sw_id = surface.node_by_testid("authoring-switch").unwrap()
+  let view = surface.view_of(sw_id).unwrap()
+  let sw = @AppKit.NSSwitch::from_object(view.as_object())
+  assert_eq(sw.state(), 1L)
+
+  let spec = surface.raw().host_ops().custom_views.get("switch").unwrap()
+  let run_cmd = spec.run_command.unwrap()
+
+  // Parent rejects: run_command proposes false on the single channel,
+  // on_change records it, but the Signal (Checked prop) stays true.
+  // The command returns the actual post-emit state (true), the native
+  // switch stays ON immediately, and the guard's accepted value is not
+  // polluted.
+  match run_cmd(sw_id, "set_checked", @UiHostCore.HostPropValue::Bool(false)) {
+    Ok(@UiHostCore.HostPropValue::Bool(b)) => assert_true(b)
+    other => {
+      assert_true(false)
+      ignore(other)
+    }
+  }
+  assert_eq(model.last_change.val, Some(false))
+  assert_eq(model.change_count.val, 1)
+  assert_true(sig.peek())
+  assert_eq(sw.state(), 1L)
+  match run_cmd(sw_id, "get_checked", @UiHostCore.HostPropValue::Str("")) {
+    Ok(@UiHostCore.HostPropValue::Bool(b)) => assert_true(b)
+    other => {
+      assert_true(false)
+      ignore(other)
+    }
+  }
+  root.flush()
+  assert_eq(sw.state(), 1L)
+  assert_true(sig.peek())
+
+  // The parent now accepts. A user click still works: it emits
+  // ChangeBool(false) again (second proposal — with a polluted guard
+  // it would have proposed true instead), the guard reverts the native
+  // switch to ON while the change is pending inside the dispatch, and
+  // acceptance lands via the Checked prop (applied synchronously
+  // during the emit dispatch, so the switch is already OFF on return).
+  model.accept.val = true
+  sw.as_nscontrol().perform_click()
+  assert_eq(model.last_change.val, Some(false))
+  assert_eq(model.change_count.val, 2)
+  assert_false(sig.peek())
+  assert_eq(sw.state(), 0L)
+  root.flush()
+  assert_eq(sw.state(), 0L)
+  assert_false(sig.peek())
 
   root.dispose()
   surface.close()
