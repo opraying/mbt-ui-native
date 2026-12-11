@@ -23,6 +23,7 @@ pub struct AppKitSurface {
 pub fn AppKitSurface::new(window : @AppKit.NSWindow) -> AppKitSurface {
   let raw = @HostAppKit.AppKitSurface::new(window)
   register_system_extended_views_on_surface(raw)
+  register_switch_system_on_surface(raw)
   { raw, }
 }
 
@@ -33,6 +34,7 @@ pub fn AppKitSurface::new_headless(
 ) -> AppKitSurface {
   let raw = @HostAppKit.AppKitSurface::new_headless(width~, height~)
   register_system_extended_views_on_surface(raw)
+  register_switch_system_on_surface(raw)
   { raw, }
 }
 
@@ -84,6 +86,7 @@ pub fn AppKitSurface::register_default_plugins(
 ) -> Unit {
   @HostAppKit.register_default_plugins(self.raw, session)
   self.register_system_extended_views(session)
+  self.register_switch_system(session)
 }
 
 ///|
