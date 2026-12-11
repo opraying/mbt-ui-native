@@ -85,7 +85,7 @@ test "UiKitHostRegistry handles commands, component_specs, and slot child persis
 }
 
 ///|
-test "UiKitHostRegistry matches all 50 UiKitSpec catalog tags and Textarea alias" {
+test "UiKitHostRegistry matches all 78 UiKitSpec catalog tags and Textarea alias" {
   let mock = @HostTesting.MockNativeHost::new(
     viewport_w=640.0,
     viewport_h=480.0,
@@ -95,11 +95,16 @@ test "UiKitHostRegistry matches all 50 UiKitSpec catalog tags and Textarea alias
 
   let specs = @UiKitSpec.all_component_specs()
   let supported = @UiKitHost.UiKitHostRegistry::supported_tags()
-  assert_eq(specs.length(), 50)
+  assert_eq(specs.length(), 78)
   assert_eq(supported.length(), specs.length())
   for spec in specs {
     assert_true(supported.contains(spec.host_tag()))
     assert_true(reg.create(spec.host_tag()) is Ok(_))
+  }
+  // All 30 canonical actions match supported_actions().
+  let host_actions = @UiKitHost.UiKitHostRegistry::supported_actions()
+  for act in @UiKitSpec.all_canonical_actions() {
+    assert_true(host_actions.contains(act))
   }
   // Legacy alias and Field smoke check
   assert_true(reg.create("Textarea") is Ok(_))
@@ -312,7 +317,7 @@ test "UiKitHostRegistry NavSplit manages sidebar, main, trailing widths and togg
 }
 
 ///|
-test "B-P0-08-HOST: UiKitHostRegistry achieves 100% UiKitSpec tag & action parity (50 tags, 44/44 actions)" {
+test "B-P0-08-HOST: UiKitHostRegistry achieves 100% UiKitSpec tag & action parity (78 tags, 91/91 actions)" {
   let parity_issues = @UiKitCodegen.check_host_parity(
     supported_tags=@UiKitHost.UiKitHostRegistry::supported_tags(),
     supported_actions=@UiKitHost.UiKitHostRegistry::supported_actions(),
@@ -327,7 +332,7 @@ test "B-P0-08-HOST: UiKitHostRegistry achieves 100% UiKitSpec tag & action parit
   let reg = @UiKitHost.UiKitHostRegistry::new(session)
 
   let entries = @UiKitCodegen.host_parity_entries()
-  assert_eq(entries.length(), 50)
+  assert_eq(entries.length(), 78)
   let mut total_actions = 0
   let mut supported_actions = 0
   for entry in entries {
@@ -338,7 +343,14 @@ test "B-P0-08-HOST: UiKitHostRegistry achieves 100% UiKitSpec tag & action parit
       let sample_arg = match act.arg {
         Bool => "true"
         Int | Float => "42"
-        Text => "item-1"
+        Text =>
+          if act.name == "select_day" {
+            "2026-12-15"
+          } else if entry.host_tag == "TimeField" && act.name == "set_value" {
+            "09:30"
+          } else {
+            "item-1"
+          }
         Void | Json | Structured(_) => ""
       }
       match reg.command(cid, act.name, sample_arg) {
@@ -348,8 +360,8 @@ test "B-P0-08-HOST: UiKitHostRegistry achieves 100% UiKitSpec tag & action parit
     }
   }
   session.flush()
-  assert_eq(total_actions, 44)
-  assert_eq(supported_actions, 44)
+  assert_eq(total_actions, 91)
+  assert_eq(supported_actions, 91)
 
   reg.dispose()
   session.dispose()
@@ -526,13 +538,13 @@ test "B-P0-08-HOST: all 6 newly wired canonical actions and #55 handoff semantic
 }
 
 ///|
-test "UiKitHostRegistry matches 100% parity across all 50 UiKitSpec catalog tags" {
+test "UiKitHostRegistry matches 100% parity across all 78 UiKitSpec catalog tags" {
   let issues = @UiKitCodegen.check_host_parity(
     supported_tags=@UiKitHost.UiKitHostRegistry::supported_tags(),
     supported_actions=@UiKitHost.UiKitHostRegistry::supported_actions(),
   )
   assert_eq(issues, [])
-  assert_eq(@UiKitHost.UiKitHostRegistry::supported_tags().length(), 50)
+  assert_eq(@UiKitHost.UiKitHostRegistry::supported_tags().length(), 78)
 }
 
 ///|
@@ -834,6 +846,91 @@ test "P4a/P4c: supported tags are the catalog registry names; guest agent action
   assert_eq(reg.drain_events(), [
     { node: cb_id, name: "change", args: [Bool(true)], },
   ])
+  reg.dispose()
+  session.dispose()
+}
+
+///|
+test "P6 guest dispatch: Batch 1-3 typed entries handle create, set_prop, command, and click" {
+  let mock = @HostTesting.MockNativeHost::new(
+    viewport_w=640.0,
+    viewport_h=480.0,
+  )
+  let session = @UiHost.UiHostSession::new(mock.host_ops())
+  let reg = @UiKitHost.UiKitHostRegistry::new(session)
+
+  // Batch 1: SegmentedControl + StepperControl
+  let seg = reg.create("SegmentedControl").unwrap()
+  ignore(reg.set_prop(seg, "testid", Str("g-seg")))
+  ignore(
+    reg.set_prop(seg, "segments", Str("[[\"a\",\"Alpha\"],[\"b\",\"Beta\"]]")),
+  )
+  ignore(reg.set_prop(seg, "selected", Str("a")))
+  let step = reg.create("StepperControl").unwrap()
+  ignore(reg.set_prop(step, "testid", Str("g-step")))
+  ignore(reg.set_prop(step, "value", Num(2.0)))
+
+  // Batch 2: DatePicker + ColorPicker
+  let dp = reg.create("DatePicker").unwrap()
+  ignore(reg.set_prop(dp, "testid", Str("g-dp")))
+  ignore(reg.set_prop(dp, "selected", Str("2026-12-15")))
+  let cp = reg.create("ColorPicker").unwrap()
+  ignore(reg.set_prop(cp, "testid", Str("g-cp")))
+
+  // Batch 3: AlertDialog + TerminalView + Carousel + MenuBar + Collapsible + NumberRoller
+  let ad = reg.create("AlertDialog").unwrap()
+  ignore(reg.set_prop(ad, "testid", Str("g-ad")))
+  ignore(reg.set_prop(ad, "title", Str("Confirm?")))
+  let term = reg.create("TerminalView").unwrap()
+  ignore(reg.set_prop(term, "testid", Str("g-term")))
+  let car = reg.create("Carousel").unwrap()
+  ignore(reg.set_prop(car, "testid", Str("g-car")))
+  let mb = reg.create("MenuBar").unwrap()
+  ignore(reg.set_prop(mb, "testid", Str("g-mb")))
+  ignore(
+    reg.set_prop(
+      mb,
+      "menus",
+      Str(
+        "[{\"id\":\"file\",\"label\":\"File\",\"items\":[{\"id\":\"save\",\"label\":\"Save\"}]}]",
+      ),
+    ),
+  )
+  let coll = reg.create("Collapsible").unwrap()
+  ignore(reg.set_prop(coll, "testid", Str("g-coll")))
+  ignore(reg.set_prop(coll, "title", Str("More")))
+  let roll = reg.create("NumberRoller").unwrap()
+  ignore(reg.set_prop(roll, "testid", Str("g-roll")))
+  ignore(reg.set_prop(roll, "value", Num(10.0)))
+
+  for nid in [seg, step, dp, cp, ad, term, car, mb, coll, roll] {
+    session.insert_before(session.root_id(), nid)
+  }
+  session.flush()
+
+  assert_eq(reg.command(seg, "select", "b"), Ok("b"))
+  assert_eq(reg.command(step, "increment", ""), Ok("3"))
+  assert_eq(reg.command(dp, "select_day", "2026-12-20"), Ok("2026-12-20"))
+  assert_eq(reg.command(cp, "set_value", "255"), Ok("255"))
+  assert_eq(reg.command(ad, "open", ""), Ok("true"))
+  assert_eq(reg.command(ad, "confirm", ""), Ok("false"))
+  assert_eq(reg.command(term, "submit_command", "ls"), Ok("true"))
+  assert_eq(reg.command(car, "next", ""), Ok("1"))
+  assert_eq(reg.command(mb, "select", "save"), Ok("save"))
+  assert_eq(reg.command(coll, "toggle", ""), Ok("true"))
+  assert_eq(reg.command(roll, "set_value", "42"), Ok("42"))
+
+  let evs = reg.drain_events().map(fn(e) { (e.node, e.name) })
+  assert_true(evs.contains((seg, "change")))
+  assert_true(evs.contains((step, "change")))
+  assert_true(evs.contains((dp, "change")))
+  assert_true(evs.contains((cp, "change")))
+  assert_true(evs.contains((ad, "confirm")))
+  assert_true(evs.contains((term, "command")))
+  assert_true(evs.contains((car, "change")))
+  assert_true(evs.contains((mb, "select")))
+  assert_true(evs.contains((coll, "change")))
+
   reg.dispose()
   session.dispose()
 }

@@ -145,31 +145,35 @@ fn[Node] render_kit_instance(
         testid=testid.unwrap_or(""),
       )
     tag =>
-      match catalog_entry(reg, tag) {
-        Some(entry) => {
-          // No ambient theme (§3.7 v2): the env skin is the default; a
-          // guest `design` prop names a builtin skin explicitly.
-          let design = match prop_str_opt(props, "design") {
-            Some(name) =>
-              match @UiKitSkinBuiltin.find_skin(name) {
-                Some(s) => Some(s.design())
+      match render_typed_instance(reg, inst, h, id, testid.unwrap_or("")) {
+        Some(node) => node
+        None =>
+          match catalog_entry(reg, tag) {
+            Some(entry) => {
+              // No ambient theme (§3.7 v2): the env skin is the default; a
+              // guest `design` prop names a builtin skin explicitly.
+              let design = match prop_str_opt(props, "design") {
+                Some(name) =>
+                  match @UiKitSkinBuiltin.find_skin(name) {
+                    Some(s) => Some(s.design())
+                    None => None
+                  }
                 None => None
               }
-            None => None
+              @UiKitAuthoring.mount_bag(
+                h,
+                entry,
+                @UiKitAuthoring.BagProps::new(
+                  render_bag(reg, inst),
+                  design?,
+                  emit=fn(ev, args) { reg.emit(id, ev, args.map(prop_to_host)) },
+                  sync=fn(k, v) { props.set(k, prop_to_host(v)) },
+                  refresh=fn() { refresh_instance(reg, inst) },
+                ),
+              )
+            }
+            None => @Ui.ViewNode::empty()
           }
-          @UiKitAuthoring.mount_bag(
-            h,
-            entry,
-            @UiKitAuthoring.BagProps::new(
-              render_bag(reg, inst),
-              design?,
-              emit=fn(ev, args) { reg.emit(id, ev, args.map(prop_to_host)) },
-              sync=fn(k, v) { props.set(k, prop_to_host(v)) },
-              refresh=fn() { refresh_instance(reg, inst) },
-            ),
-          )
-        }
-        None => @Ui.ViewNode::empty()
       }
   }
 }

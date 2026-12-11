@@ -105,22 +105,10 @@ test "UiNativeSystem emits single-pass TEA and extended OS-native controls" {
     host.prop_of(sec_id, "custom:__secure"),
     Some(@UiNativeReconciler.NativeProp::CustomProp("__secure", Bool(true))),
   )
-  assert_eq(
-    host.kind_of(step_id),
-    Some(@UiNative.NativeKind::Custom("stepper")),
-  )
-  assert_eq(
-    host.kind_of(date_id),
-    Some(@UiNative.NativeKind::Custom("date_picker")),
-  )
-  assert_eq(
-    host.kind_of(color_id),
-    Some(@UiNative.NativeKind::Custom("color_well")),
-  )
-  assert_eq(
-    host.kind_of(glass_id),
-    Some(@UiNative.NativeKind::Custom("glass_view")),
-  )
+  assert_eq(host.kind_of(step_id), Some(@UiNative.NativeKind::HStack))
+  assert_eq(host.kind_of(date_id), Some(@UiNative.NativeKind::HStack))
+  assert_eq(host.kind_of(color_id), Some(@UiNative.NativeKind::HStack))
+  assert_eq(host.kind_of(glass_id), Some(@UiNative.NativeKind::VStack))
 
   host.click(save_id)
   assert_eq(root.model().clicks, 1)

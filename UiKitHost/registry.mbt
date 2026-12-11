@@ -27,9 +27,18 @@ priv struct KitInstance[Node] {
   child_slots : Map[Int32, String]
   mut rev : Int32
   mut mounted : @UiNativeReconciler.MountedNativeRoot[Node, Int32, Int32]?
-  /// Guest-controlled bool props of authoring pilots (`checked`, `open`)
+  /// Guest-controlled bool props of authoring pilots (`checked`, `open`, `revealed`)
   /// mirrored into controlled Signals; synced from `props` on every bump.
   sigs : Map[String, @Reactive.Signal[Bool]]
+  str_sigs : Map[String, @Reactive.Signal[String]]
+  int_sigs : Map[String, @Reactive.Signal[Int32]]
+  num_sigs : Map[String, @Reactive.Signal[Double]]
+  u32_sigs : Map[String, @Reactive.Signal[UInt32]]
+  date_sigs : Map[String, @Reactive.Signal[@UiKitBehaviors.CalDate]]
+  time_sigs : Map[String, @Reactive.Signal[@UiKitBehaviors.TimeOfDay]]
+  str_arr_sigs : Map[String, @Reactive.Signal[Array[String]]]
+  otp_states : Map[String, @UiKitBehaviors.OtpState]
+  term_sigs : Map[String, @Reactive.Signal[Array[@UiKitBehaviors.TerminalLine]]]
 }
 
 ///|
@@ -154,15 +163,18 @@ pub fn host_catalog_registry() -> @UiKitAuthoring.ComponentRegistry {
 
 ///|
 /// Canonical bare component-name tags supported by `UiKitHostRegistry`:
-/// exactly the built-in catalog registry's names (50 total).
+/// exactly the built-in catalog registry's names.
 pub fn UiKitHostRegistry::supported_tags() -> Array[String] {
   host_catalog().names()
 }
 
 ///|
 let supported_kit_actions : Array[String] = [
-  "clear", "close", "decrement", "dismiss", "increment", "open", "pop", "pop_to_root",
-  "press", "select", "set_checked", "set_value", "toggle", "toggle_sidebar", "toggle_trailing",
+  "cancel", "clear", "close", "collapse", "confirm", "decrement", "dismiss", "expand",
+  "increment", "next", "next_month", "open", "open_menu", "pop", "pop_to_root", "press",
+  "prev", "prev_month", "search", "select", "select_day", "set_checked", "set_value",
+  "step_hour", "step_minute", "submit_command", "toggle", "toggle_sidebar", "toggle_trailing",
+  "toggle_visibility",
 ]
 
 ///|
@@ -174,10 +186,13 @@ pub fn UiKitHostRegistry::supported_actions() -> Array[String] {
 ///|
 fn is_overlay_kit_tag(tag : String) -> Bool {
   tag == "Dialog" ||
+  tag == "AlertDialog" ||
   tag == "Sheet" ||
   tag == "Popover" ||
+  tag == "HoverCard" ||
   tag == "Tooltip" ||
-  tag == "Toast"
+  tag == "Toast" ||
+  tag == "ShortcutSheet"
 }
 
 ///|
@@ -195,6 +210,7 @@ fn[Node] bump_instance(inst : KitInstance[Node]) -> Unit {
   for key, sig in inst.sigs {
     ignore(sig.set(prop_bool(inst.props, key)))
   }
+  sync_typed_instance_signals(inst)
   inst.rev += 1
   match inst.mounted {
     Some(m) => m.send(inst.rev)
@@ -243,6 +259,15 @@ pub fn[Node] UiKitHostRegistry::create(
     rev: 0,
     mounted: None,
     sigs: Map([]),
+    str_sigs: Map([]),
+    int_sigs: Map([]),
+    num_sigs: Map([]),
+    u32_sigs: Map([]),
+    date_sigs: Map([]),
+    time_sigs: Map([]),
+    str_arr_sigs: Map([]),
+    otp_states: Map([]),
+    term_sigs: Map([]),
   }
   let comp : @Ui.UiComp[Unit, Int32, Int32, @Ui.NoEnv] = @Ui.UiComp::make(
     canonical,
@@ -433,30 +458,34 @@ pub fn[Node] UiKitHostRegistry::command(
       self.emit(id, "trailing_open_change", [Bool(next)])
       Ok(next.to_string())
     }
-    // Component commands: the shared interpreter (same as agent actions).
+    // Component commands: typed Batch 1-3 entries first, then bag_command.
     _ =>
-      match
-        @UiKitAuthoring.bag_command(
-          inst.tag,
-          props_to_bag(inst.props),
-          canon,
-          arg,
-        ) {
-        Ok(out) => {
-          for p in out.patch {
-            inst.props.set(p.0, prop_to_host(p.1))
+      match typed_command(self, inst, canon, arg) {
+        Some(res) => res
+        None =>
+          match
+            @UiKitAuthoring.bag_command(
+              inst.tag,
+              props_to_bag(inst.props),
+              canon,
+              arg,
+            ) {
+            Ok(out) => {
+              for p in out.patch {
+                inst.props.set(p.0, prop_to_host(p.1))
+              }
+              for e in out.events {
+                self.emit(id, e.0, e.1.map(prop_to_host))
+              }
+              if !out.patch.is_empty() {
+                refresh_instance(self, inst)
+              }
+              Ok(out.result)
+            }
+            Err(BadCommandArgs(msg)) => Err(BadArgs(msg))
+            Err(UnsupportedCommand(msg)) | Err(CommandDenied(msg)) =>
+              Err(UnsupportedAction(msg))
           }
-          for e in out.events {
-            self.emit(id, e.0, e.1.map(prop_to_host))
-          }
-          if !out.patch.is_empty() {
-            refresh_instance(self, inst)
-          }
-          Ok(out.result)
-        }
-        Err(BadCommandArgs(msg)) => Err(BadArgs(msg))
-        Err(UnsupportedCommand(msg)) | Err(CommandDenied(msg)) =>
-          Err(UnsupportedAction(msg))
       }
   }
 }
