@@ -15,7 +15,11 @@
 /.envrc
 /.DS_Store
 **/.DS_Store
-/examples/
+/examples/authoring_demo/
+/examples/fidelity_probe/
+/examples/motion_demo/
+/examples/motion_web_demo/
+/examples/notebook/
 /scripts/
 /flake.nix
 /flake.lock
