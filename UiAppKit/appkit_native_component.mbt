@@ -16,7 +16,9 @@
 /// `Custom("switch")` ↔ `Switch` mapping is bridged by
 /// `authoring_switch_system_env` at the bottom of this file (P1 gate ④),
 /// which binds the `UiKitAuthoring` builtin `Switch` to its System impl —
-/// the impl whose setup emits exactly this `ui:custom:switch` element.
+/// the impl whose setup emits exactly this `ui:custom:switch` element and
+/// applies the native value on its single `"change"` channel
+/// (`switch_apply(next=payload)`), the only channel this spec emits on.
 ///
 /// ## Scope
 ///
@@ -25,7 +27,7 @@
 /// `HostCustomViewSpec` to the surface's custom-view table, and
 /// `register_switch_system` additionally copies the (shared) spec onto a
 /// `UiHostSession`, mirroring `register_system_extended_views`.
-/// `authoring_switch_system_env` (ui-kit ≥ 0.7.2) is the integration
+/// `authoring_switch_system_env` (ui-kit ≥ 0.7.3) is the integration
 /// point on top: it ensures the session copy and builds the bound
 /// `KitEnv` an application shares via `kit_env_share`.
 
@@ -63,21 +65,25 @@ priv struct AppKitSwitchState {
   mut emit : ((@UiHostCore.HostEvent) -> Unit)?
   mut disabled : Bool
   mut checked : Bool
+  mut controlled : Bool
   mut prop_w : Double
   mut prop_h : Double
 }
 
 ///|
-/// Deliver a toggle to the attached node on both channels (see the
-/// `create` note on `make_switch_system_spec`): `ChangeBool` for
-/// `on_checked` consumers, `Custom("click", [])` for `on_ex("click", …)`
-/// consumers (the `UiKitAuthoring` System `Switch` setup).
+/// Deliver a toggle to the attached node on the single change channel:
+/// `ChangeBool(b)` only (see the `create` note on
+/// `make_switch_system_spec`). The reconciler maps `ChangeBool` on
+/// `Custom` kinds to the `"change"` event with the payload value, which
+/// is the one channel the `UiKitAuthoring` System `Switch` setup listens
+/// on (`switch_apply(next=payload)`); direct §5.4 consumers listen via
+/// `on_checked`, which the same event drives. Emitting a second
+/// `Custom("click", …)` channel would double-deliver and force the
+/// click handler to derive the next value from possibly-stale state, so
+/// there is deliberately only one channel.
 fn emit_switch_change(st : AppKitSwitchState, b : Bool) -> Unit {
   match st.emit {
-    Some(f) => {
-      f(ChangeBool(b))
-      f(Custom("click", []))
-    }
+    Some(f) => f(ChangeBool(b))
     None => ()
   }
 }
@@ -87,30 +93,41 @@ fn emit_switch_change(st : AppKitSwitchState, b : Bool) -> Unit {
 /// mirroring the `radio`/`stepper` specs in `appkit_extended_views.mbt`:
 ///
 /// - `create` builds the `NSSwitch`, registers it on `surface`, and wires
-///   its action to emit `ChangeBool(new_value)` *and* `Custom("click", [])`
+///   its action to emit `ChangeBool(new_value)` — the *only* channel —
 ///   through the `attach` emit callback (suppressed while disabled, like
-///   `stepper`'s `ChangeNum`). Both channels are needed: direct §5.4
-///   consumers listen via `on_checked` (the reconciler maps `ChangeBool`
-///   on `Custom` kinds to `"change"`), while the `UiKitAuthoring` System
-///   `Switch` setup listens via `on_ex("click", …)` and derives the next
-///   value itself. A node registering *both* channels must not let its
-///   `"change"` handler synchronously flip the controlled value, or the
-///   click handler would derive the stale flip — pick one channel.
+///   `stepper`'s `ChangeNum`). Direct §5.4 consumers listen via
+///   `on_checked` (the reconciler maps `ChangeBool` on `Custom` kinds to
+///   `"change"` with the payload value), and the `UiKitAuthoring` System
+///   `Switch` setup listens on that same `"change"` event and applies the
+///   payload value directly (`switch_apply(next=payload)`); no click
+///   derivation is needed or emitted.
 ///   No `on_event` hook is provided: the session would invoke it *in
 ///   addition to* dispatching the emitted events to the node's handlers,
 ///   so re-emitting there would double-deliver.
-/// - `set_prop` handles `Checked` (controlled value), `Disabled`, `Title`
-///   (an `NSSwitch` has no visible title of its own — unlike the built-in
-///   Switch kind's sibling label field — so the title becomes the
-///   accessibility label), `nativeControlSize`, and explicit
-///   `Width`/`Height`.
+/// - Controlled-rejection guard: once a `Checked` prop has been applied
+///   the node is *controlled* and `checked` records the last accepted
+///   value. On a native action the spec reads the new native state,
+///   reverts the `NSSwitch` to the last accepted value, and only then
+///   emits `ChangeBool(new)` — if the parent ignores the change, the
+///   native switch is already back at the accepted value; if it accepts,
+///   it re-applies the new value through `set_prop Checked`. Nodes that
+///   never received a `Checked` prop are uncontrolled and keep the new
+///   native state as their own.
+/// - `set_prop` handles `Checked` (controlled value; records the last
+///   accepted value and switches the node into controlled mode),
+///   `Disabled`, `Title` (an `NSSwitch` has no visible title of its own
+///   — unlike the built-in Switch kind's sibling label field — so the
+///   title becomes the accessibility label), `nativeControlSize`, and
+///   explicit `Width`/`Height`.
 /// - `measure_leaf` reports the switch's intrinsic (`fitting_size`) size,
 ///   falling back to the AppKit switch's standard 38×22 when the fitting
 ///   size is degenerate, unless explicit width/height props were given.
 /// - `run_command` supports `get_checked` / `set_checked` for agent/command
-///   parity: `set_checked` applies the new state and emits the same change
-///   pair as the action (unless disabled), `get_checked` returns the
-///   current `Bool`.
+///   parity: `set_checked` applies the new state and emits
+///   `ChangeBool(next)` on the same single channel as the action (unless
+///   disabled). It is idempotent — setting the value the switch already
+///   has still emits `ChangeBool(current)`, and Authoring applies that
+///   value as a no-op. `get_checked` returns the current `Bool`.
 fn make_switch_system_spec(
   surface : @HostAppKit.AppKitSurface,
 ) -> @UiHostCore.HostCustomViewSpec[Int32] {
@@ -130,6 +147,7 @@ fn make_switch_system_spec(
         emit: None,
         disabled: false,
         checked: false,
+        controlled: false,
         prop_w: 0.0,
         prop_h: 0.0,
       }
@@ -145,8 +163,17 @@ fn make_switch_system_spec(
             // built-in kinds, not `Custom`, so the spec guards itself.
             st.sw.set_state(if st.checked { 1L } else { 0L })
           } else {
-            st.checked = st.sw.state() == 1L
-            emit_switch_change(st, st.checked)
+            let next = st.sw.state() == 1L
+            if st.controlled {
+              // Controlled-rejection guard: revert to the last accepted
+              // value BEFORE emitting, so a parent that ignores the
+              // change leaves the native switch already restored; an
+              // accepting parent re-applies `next` via `set_prop`.
+              st.sw.set_state(if st.checked { 1L } else { 0L })
+            } else {
+              st.checked = next
+            }
+            emit_switch_change(st, next)
           }
         }),
       )
@@ -175,6 +202,7 @@ fn make_switch_system_spec(
       match prop {
         Checked(b) => {
           st.checked = b
+          st.controlled = true
           st.sw.set_state(if b { 1L } else { 0L })
         }
         Disabled(b) => {
@@ -287,27 +315,26 @@ pub fn AppKitSurface::register_switch_system(
 ///
 /// ```moonbit nocheck
 /// setup_session=fn(sess) {
-///   env_ref.set_env(Some(surface.authoring_switch_system_env(sess)))
+///   env_ref.set_env_before_mount(Some(surface.authoring_switch_system_env(sess)))
 /// }
 /// ```
 ///
 /// (`setup_session` runs before the root component mounts, and
-/// `set_env` mutates the shared cell in place, so the model-stored
-/// wrapper identity — and thus the slot's physical-equality pruning —
-/// is preserved.) `design` defaults to the `UiKitRecipes` `Default`
-/// preset. The `with_binding` failure branch is unreachable for the
-/// builtin registry (its `Switch` declares both impls) and aborts
-/// rather than silently falling back to `Styled` (spec §3.5).
+/// `set_env_before_mount` mutates the shared cell in place, so the
+/// model-stored wrapper identity — and thus the slot's
+/// physical-equality pruning — is preserved; it must not be used after
+/// mount, when the slot would prune the env change.) `design` defaults
+/// to the `UiKitRecipes` `Default` preset. The `with_binding` failure
+/// branch is unreachable for the builtin registry (its `Switch`
+/// declares both impls) and aborts rather than silently falling back
+/// to `Styled` (spec §3.5).
 ///
-/// Note on `slot_el`'s hard-coded `chrome="styled"` stamp: the Authoring
-/// System `Switch` setup builds its element through `slot_el`, which
-/// stamps that prop. On the `Custom("switch")` node this is benign —
-/// the session decodes it to `Chrome(Styled)`, which is also the
-/// default chrome for every kind (`default_chrome_for_kind`), and the
-/// custom-view resolution/creation path keyed by `Custom("switch")`
-/// does not consult `chrome_override`; the node still resolves to the
-/// registered `NSSwitch` spec (asserted by the gate-④ test). Removing
-/// the stamp belongs to `slot_el` in `opraying/ui-kit`, not here.
+/// Single channel: the System setup applies the native value from the
+/// `"change"` event payload (`switch_apply(next=payload)`), which is
+/// exactly the `ChangeBool` this spec emits — there is no separate
+/// click channel to keep in sync. And `slot_el` no longer stamps a
+/// `chrome` prop (ui-kit 0.7.3), so the `Custom("switch")` element
+/// carries no chrome at all and resolves purely by its kind.
 pub fn AppKitSurface::authoring_switch_system_env(
   self : AppKitSurface,
   session : @UiHost.UiHostSession[Int32],
