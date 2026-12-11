@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## 0.14.6
+
+- **Adopt `opraying/ui@0.6.0`, `opraying/ui-host@0.1.37`, and `opraying/ui-kit@0.7.26` (Phase C/D alignment)**:
+  - Align downstream dependencies onto the Phase C `UiHost` performance release (`0.1.37`), Phase D `ui@0.6.0` (`O(N)` render query sync and in-place `UiDom` listener diffing), and decoupled `ui-kit@0.7.26`.
+
 ## 0.14.5
 
 - **Adopt `opraying/ui@0.5.9`, `opraying/ui-kit@0.7.25`, `opraying/reactive@0.1.6`, and `opraying/fabric@0.5.23` (Phase B)**:
