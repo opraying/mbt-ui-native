@@ -1,7 +1,6 @@
 import {
   "moonbitlang/core/json",
   "opraying/reactive/Reactive",
-  "opraying/taffy/Taffy",
   "opraying/ui/Ui",
   "opraying/ui-host/UiHost",
   "opraying/ui-host/UiHostCore",
@@ -21,6 +20,8 @@ import {
   "opraying/ui-native/UiNativeSystem",
   "opraying/objc2/CoreFoundation",
   "opraying/objc2/QuartzCore",
+  "opraying/ui-kit/UiKitSkinBuiltin",
+  "opraying/ui-native/examples/custom_kit/acme",
 } for "test"
 
 supported_targets = "native"

@@ -6,6 +6,9 @@ All notable changes to this project are documented here. The format is based on 
 
 Local-registry builds 0.13.5+ carry the batch below until the 0.14 release.
 
+### Added (P5, ui-kit 0.7.13)
+- `examples/custom_kit/acme`: a third-party namespaced component (`acme:Rating`) defined with `define_bag_component` (own action interpreter) and registered on top of the built-in catalog using only the public ui-kit API; `UiAppKit` test renders it on a headless AppKit session next to a built-in `Badge`, with its agent snapshot visible and `set_value` driving `on_change`.
+
 ### Changed (P4b, 0.13.7, ui-kit 0.7.12)
 - **Breaking:** `UiNative` re-exports the component facade `opraying/ui-kit/UiKitComponents` (prefix-free thin functions taking `h`; theme/binding from `KitEnv`) instead of the stateless `UiKit` functions. The `kit_button` / `kit_input` / `kit_slider` / `kit_progress` / `kit_switch` / `kit_checkbox` / `kit_popover` / `kit_menu` wrappers are removed: use `@UiKitComponents.button` / `input` / `slider` / `progress` / `switch` / `checkbox` / `popover` / `menu` (names taken by the OS-native builders here). The workbench shells `split_view` / `sidebar_shell` / `toast_region` stay.
 - **Breaking:** `UiNativeSystem` follows UiKitSystem's prefix removal (`push_button`, `glass_button`, `toolbar_button`, `inline_button`, `pop_up_button`, `progress_indicator`, `vstack` / `hstack` / `label` / …; `macos_switch` / `macos_checkbox` / `macos_slider` / `macos_segmented` / `macos_search_field` removed).
