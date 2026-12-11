@@ -1037,10 +1037,23 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
         }
         dispatch_any([ev_name], @Ui.DomEventPayload::make(value=g.encode()))
       }
-      PointerDown(_, _, _)
-      | PointerMove(_, _, _)
-      | PointerUp(_, _, _)
-      | PointerCancel => ()
+      PointerDown(x, y, t) =>
+        dispatch_any(
+          ["pointerdown"],
+          @Ui.DomEventPayload::make(value="\{x},\{y},\{t}"),
+        )
+      PointerMove(x, y, t) =>
+        dispatch_any(
+          ["pointermove"],
+          @Ui.DomEventPayload::make(value="\{x},\{y},\{t}"),
+        )
+      PointerUp(x, y, t) =>
+        dispatch_any(
+          ["pointerup"],
+          @Ui.DomEventPayload::make(value="\{x},\{y},\{t}"),
+        )
+      PointerCancel =>
+        dispatch_any(["pointercancel"], @Ui.DomEventPayload::make())
       Custom(name, args) => {
         let value = match args.get(0) {
           Some(Str(s)) => s

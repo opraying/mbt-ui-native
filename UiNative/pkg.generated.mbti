@@ -289,6 +289,8 @@ pub fn[Msg, R] on_hover(@Ui.ViewNode[Msg, R], (Bool) -> Msg) -> @Ui.ViewNode[Msg
 
 pub fn[Msg, R] on_layout(@Ui.ViewNode[Msg, R], (Double, Double, Double, Double) -> Msg) -> @Ui.ViewNode[Msg, R]
 
+pub fn[Msg, R] on_pointer_move(@Ui.ViewNode[Msg, R], (Double, Double) -> Msg) -> @Ui.ViewNode[Msg, R]
+
 pub fn[Msg, R] on_zoom(@Ui.ViewNode[Msg, R], (@UiHostCore.ZoomGesture) -> Msg) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R] open_url(String, on_done? : (Bool) -> Msg) -> @Ui.IssuedCmd[Msg, R]

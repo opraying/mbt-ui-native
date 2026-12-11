@@ -614,3 +614,37 @@ pub fn[Msg, R] custom_view(
   )
   b.children(children)
 }
+
+///|
+/// Attach a raw pointer-move listener (`pointermove` event, payload
+/// `"x,y,time_ms"`) to `node`. Coordinates are in the node's local
+/// (canvas) space. Complements `pan` (which needs a press): use for
+/// hover cursors, crosshair tracking, and scrubbing.
+pub fn[Msg, R] on_pointer_move(
+  node : @Ui.ViewNode[Msg, R],
+  handler : (Double, Double) -> Msg,
+) -> @Ui.ViewNode[Msg, R] {
+  with_props_and_events(node, [], [
+    (
+      "pointermove",
+      fn(ev : @Ui.DomEventPayload) {
+        let parts : Array[StringView] = []
+        for part in ev.value().split(",") {
+          parts.push(part)
+        }
+        if parts.length() >= 2 {
+          match
+            (
+              @UiHostCore.parse_double_wire(parts[0]),
+              @UiHostCore.parse_double_wire(parts[1]),
+            ) {
+            (Some(x), Some(y)) => Some(handler(x, y))
+            _ => None
+          }
+        } else {
+          None
+        }
+      },
+    ),
+  ])
+}
