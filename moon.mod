@@ -36,7 +36,7 @@ import {
   "opraying/ui@0.5.8",
   "opraying/ui-host@0.1.36",
   "opraying/host-value@0.2.0",
-  "opraying/ui-kit@0.7.21",
+  "opraying/ui-kit@0.7.23",
   "opraying/reactive@0.1.5",
   "opraying/reconciler@0.1.6",
   "opraying/taffy@0.3.14",

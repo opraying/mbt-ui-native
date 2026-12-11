@@ -590,3 +590,23 @@ test "filter switch shrinks group height (no stale blank gap from taffy 0.3.13 r
   assert_true(grp1.h < grp0.h - 60.0)
   root.dispose()
 }
+
+///|
+test "selected segment carries primary fill class after click" {
+  let (host, root) = @UiNativeTesting.mount_root(
+    @app.notebook_app(),
+    (),
+    viewport_w=1440.0,
+    viewport_h=900.0,
+  )
+  host.click(host.node_by_testid("task-filter-Upcoming").unwrap())
+  assert_eq(root.model().filter, "Upcoming")
+  let node = host.node_by_testid("task-filter-Upcoming").unwrap()
+  let cls = host.prop_of(node, "class")
+  let cls_str = match cls {
+    Some(p) => "\{p}"
+    None => "NONE"
+  }
+  assert_true(cls_str.contains("selected:bg-primary"))
+  root.dispose()
+}
