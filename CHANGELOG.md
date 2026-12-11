@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## 0.14.8 - 2026-12-11
+
+### Changed
+
+- Adopt `opraying/ui-host@0.1.40` (`matched_geometry` root-space coordinate fix, synchronized `AppKitSurface::bounds_mirror_layers_of` FLIP animations, receding retiring `zPosition`, immediate `TestId` clearing & parent-destroy child finalization on retire, `should_recycle` non-empty children guard, retiring `PointerEvents::None_`, and imperative `UiHostSession::{presentation_frame_of, animate_frame_imperative}`).
+- Enable `AppKitMotion` / `DomMotion` by default (`motion~ : Bool = true`) in `UiAppKit::mount_window` and `UiNativeDom::mount`.
+- Polish `examples/motion_demo` (scene root keys, animated `swatches`/`toasts` layout wrappers, contrast & backdrop fixes, window-close termination delegate, `demo-motion` / `demo-motion-web` commands) and add automated spatial + `@HostTesting.diff_rgba_frames` pixel QA in `record_showcase`.
+
 ## 0.14.7 - 2026-12-11
 
 ### Changed

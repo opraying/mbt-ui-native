@@ -28,14 +28,35 @@ fn freeze_layer_at(layer : @QuartzCore.CALayer, t : Double) -> Unit {
 }
 
 ///|
-fn render_presentation_png(
+fn presentation_rect_in_root(
+  surface : @UiAppKit.AppKitSurface,
+  root_layer : @QuartzCore.CALayer,
+  testid : String,
+) -> (Double, Double, Double, Double)? {
+  guard surface.node_by_testid(testid) is Some(id) else { return None }
+  guard surface.view_of(id) is Some(view) else { return None }
+  guard view.layer() is Some(layer) else { return None }
+  let pres = match layer.presentation_layer() {
+    Some(p) => p
+    None => layer
+  }
+  let root_pres = match root_layer.presentation_layer() {
+    Some(rp) => rp
+    None => root_layer
+  }
+  let r = pres.convert_rect_to_layer(pres.bounds(), l=root_pres)
+  Some((r.origin.x, r.origin.y, r.size.width, r.size.height))
+}
+
+///|
+fn render_presentation_frame(
   window : @AppKit.NSWindow,
   root_layer : @QuartzCore.CALayer,
   width : Double,
   height : Double,
   scale : Double,
-  out_path : String,
-) -> Bool {
+  out_path : String?,
+) -> Bytes? {
   window.display_if_needed()
   @QuartzCore.CATransaction::flush()
   let drawn = match root_layer.presentation_layer() {
@@ -64,8 +85,8 @@ fn render_presentation_png(
       })
     None => None
   }
-  guard made is Some(context) else { return false }
-  context.with_raw(ctx => {
+  guard made is Some(context) else { return None }
+  let ok = context.with_raw(ctx => {
     // Opaque light backdrop (#F5F5F7) to avoid transparent/black background artifacts.
     @CoreGraphics.cg_context_set_rgb_fill_color(
       Some(ctx),
@@ -85,26 +106,55 @@ fn render_presentation_png(
       @CoreGraphics.cg_context_scale_ctm(Some(ctx), scale, scale)
     }
     drawn.render_in_context(ctx)
-    match @CoreGraphics.cg_bitmap_context_create_image(Some(ctx)) {
-      Some(image) =>
-        image.with_raw(img => {
-          let rep = @AppKit.NSBitmapImageRep::new_with_cg_image(img)
-          match
-            rep.representation_using_type(
-              @AppKit.NSBitmapImageFileType::png(),
-              properties=@Foundation.NSDictionary::new(),
-            ) {
-            Some(data) =>
-              data.write_to_url_atomically(
-                @Foundation.NSURL::file_url_with_path(out_path),
-                true,
-              )
-            None => false
-          }
-        })
-      None => false
+    match out_path {
+      Some(path) =>
+        match @CoreGraphics.cg_bitmap_context_create_image(Some(ctx)) {
+          Some(image) =>
+            image.with_raw(img => {
+              let rep = @AppKit.NSBitmapImageRep::new_with_cg_image(img)
+              match
+                rep.representation_using_type(
+                  @AppKit.NSBitmapImageFileType::png(),
+                  properties=@Foundation.NSDictionary::new(),
+                ) {
+                Some(data) =>
+                  data.write_to_url_atomically(
+                    @Foundation.NSURL::file_url_with_path(path),
+                    true,
+                  )
+                None => false
+              }
+            })
+          None => false
+        }
+      None => true
     }
   })
+  if ok {
+    Some(pixels)
+  } else {
+    None
+  }
+}
+
+///|
+fn render_presentation_png(
+  window : @AppKit.NSWindow,
+  root_layer : @QuartzCore.CALayer,
+  width : Double,
+  height : Double,
+  scale : Double,
+  out_path : String,
+) -> Bool {
+  render_presentation_frame(
+    window,
+    root_layer,
+    width,
+    height,
+    scale,
+    Some(out_path),
+  )
+  is Some(_)
 }
 
 ///|
@@ -175,7 +225,7 @@ fn record_motion(out_dir : String) -> Int32 {
       let (t_ev, msg) = events[ev_idx]
       ev_idx += 1
       freeze_layer_at(root_layer, t_ev)
-      ui_motion.backend.set_clock_origin(Some(record_clock_base + t_ev))
+      ui_motion.set_clock_origin(Some(record_clock_base + t_ev))
       root.send(msg)
       root.flush()
       root.relayout()
@@ -283,29 +333,108 @@ fn record_showcase(out_dir : String) -> Int32 {
   ])
   let fps = 60.0
   let total_frames = 289
+  let px_w = (width * scale).ceil().to_int()
+  let px_h = (height * scale).ceil().to_int()
+  let mut prev_rgba : Bytes? = None
+  let mut active_moving_frames : Int32 = 0
+  let mut tail_settled_ok = true
   let mut ev_idx = 0
   for f in 0..<total_frames {
     let t = f.to_double() / fps
+    let mut switched_to_scene2 = false
+    let mut just_selected_scene = false
     while ev_idx < events.length() && events[ev_idx].0 <= t + 1.0e-6 {
       let (t_ev, msg) = events[ev_idx]
       ev_idx += 1
       freeze_layer_at(root_layer, t_ev)
-      ui_motion.backend.set_clock_origin(Some(record_clock_base + t_ev))
+      ui_motion.set_clock_origin(Some(record_clock_base + t_ev))
       root.send(msg)
       root.flush()
       root.relayout()
       window.display_if_needed()
       @QuartzCore.CATransaction::flush()
+      match msg {
+        SelectScene(s) => {
+          just_selected_scene = true
+          if s == 2 {
+            switched_to_scene2 = true
+          }
+        }
+        _ => ()
+      }
     }
     freeze_layer_at(root_layer, t)
     motion_host.step(1.0 / fps)
     let frame_path = "\{out_dir}/frames/frame_\{pad4(f + 1)}.png"
-    if !render_presentation_png(
-        window, root_layer, width, height, scale, frame_path,
-      ) {
+    guard render_presentation_frame(
+        window,
+        root_layer,
+        width,
+        height,
+        scale,
+        Some(frame_path),
+      )
+      is Some(rgba) else {
       println("record-showcase FAIL: could not write \{frame_path}")
       return 1
     }
+    if switched_to_scene2 {
+      if surface.node_by_testid("studio-task-1") is Some(_) ||
+        surface.node_by_testid("studio-task-2") is Some(_) {
+        println(
+          "record-showcase FAIL: Scene 2 task cards ghosted after SelectScene(2)",
+        )
+        return 1
+      }
+    }
+    if just_selected_scene {
+      guard presentation_rect_in_root(surface, root_layer, "studio-top-bar")
+        is Some((tx, ty, _tw, th)) else {
+        println(
+          "record-showcase FAIL: missing studio-top-bar presentation rect",
+        )
+        return 1
+      }
+      guard presentation_rect_in_root(surface, root_layer, "studio-tab-pill")
+        is Some((px, py, _pw, ph)) else {
+        println(
+          "record-showcase FAIL: missing studio-tab-pill presentation rect",
+        )
+        return 1
+      }
+      if px < tx || py < ty - 2.0 || py + ph > ty + th + 2.0 {
+        println(
+          "record-showcase FAIL: matched_geometry studio-tab-pill escaped top bar: pill=(\{px},\{py},\{ph}) top_bar=(\{tx},\{ty},\{th})",
+        )
+        return 1
+      }
+    }
+    if f >= 16 && f <= 40 {
+      if presentation_rect_in_root(surface, root_layer, "studio-swatches")
+        is Some((_sx, sy, _sw, sh)) &&
+        presentation_rect_in_root(surface, root_layer, "accent-preview-card")
+        is Some((_ax, ay, _aw, _ah)) {
+        if sy + sh > ay + 1.0 {
+          println(
+            "record-showcase FAIL: studio-swatches (\{sy}+\{sh}) overlapped accent-preview-card (\{ay}) at frame \{f + 1}",
+          )
+          return 1
+        }
+      }
+    }
+    match prev_rgba {
+      Some(prev) => {
+        let diff = @HostTesting.diff_rgba_frames(prev, rgba, px_w, px_h)
+        if diff.changed_pixels > 0 {
+          active_moving_frames += 1
+        }
+        if f == total_frames - 1 && diff.changed_pixels != 0 {
+          tail_settled_ok = false
+        }
+      }
+      None => ()
+    }
+    prev_rgba = Some(rgba)
     if keyframes.get(f) is Some(kf_path) {
       if !render_presentation_png(
           window, root_layer, width, height, scale, kf_path,
@@ -315,9 +444,15 @@ fn record_showcase(out_dir : String) -> Int32 {
       }
     }
   }
+  if active_moving_frames <= 0 || !tail_settled_ok {
+    println(
+      "record-showcase FAIL: pixel QA gate failed (active_moving_frames=\{active_moving_frames}, tail_settled_ok=\{tail_settled_ok})",
+    )
+    return 1
+  }
   let st = ui_motion.stats()
   println(
-    "record-showcase PASS: frames=\{total_frames} fps=60 out=\{out_dir} stats=\{st}",
+    "record-showcase PASS: frames=\{total_frames} fps=60 moving_frames=\{active_moving_frames} settled=true spatial_qa=ok out=\{out_dir} stats=\{st}",
   )
   0
 }
@@ -387,7 +522,7 @@ fn record_notebook(out_dir : String) -> Int32 {
       let (t_ev, msg) = events[ev_idx]
       ev_idx += 1
       freeze_layer_at(root_layer, t_ev)
-      ui_motion.backend.set_clock_origin(Some(record_clock_base + t_ev))
+      ui_motion.set_clock_origin(Some(record_clock_base + t_ev))
       root.send(msg)
       root.flush()
       root.relayout()

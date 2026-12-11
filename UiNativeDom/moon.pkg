@@ -4,6 +4,7 @@ import {
   "opraying/ui/Ui",
   "opraying/ui-host/UiHost",
   "opraying/ui-host/HostDom",
+  "opraying/ui-host/HostMotionDom",
   "opraying/ui-native/UiNative",
   "opraying/ui-native/UiNativeReconciler",
 }

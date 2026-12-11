@@ -54,6 +54,7 @@ pub fn[Props, Model, Msg] mount_window(
   hydrated_state? : @json.Json,
   graph? : @Reactive.Graph,
   device_hub? : @UiNative.DeviceHub,
+  motion~ : Bool = true,
   setup? : (@HostAppKit.AppKitSurface) -> Unit,
   setup_session? : (@HostAppKit.AppKitSurface, @UiHost.UiHostSession[Int32]) -> Unit,
 ) -> (
@@ -65,6 +66,9 @@ pub fn[Props, Model, Msg] mount_window(
   match device_hub {
     Some(hub) => surface.attach_device_hub(hub)
     None => ()
+  }
+  if motion {
+    ignore(@HostMotionAppKit.AppKitMotion::attach(surface))
   }
   match setup {
     Some(f) => f(surface)

@@ -21,6 +21,7 @@ pub fn[Props, Model, Msg] mount(
   initial_url~ : String = "/",
   hydrated_state? : @json.Json,
   device_hub? : @UiNative.DeviceHub,
+  motion~ : Bool = true,
   setup? : (@HostDom.DomNativeSurface) -> Unit,
   setup_session? : (@HostDom.DomNativeSurface, @UiHost.UiHostSession[Int32]) -> Unit,
 ) -> (
@@ -31,6 +32,9 @@ pub fn[Props, Model, Msg] mount(
   match device_hub {
     Some(hub) => surface.attach_device_hub(hub)
     None => ()
+  }
+  if motion {
+    ignore(@HostMotionDom.DomMotion::attach(surface))
   }
   match setup {
     Some(f) => f(surface)

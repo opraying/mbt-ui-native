@@ -303,7 +303,7 @@ fn run_live_showcase() -> Int32 {
       m.set_speed(if slow { 0.35 } else { 1.0 })
     }
   }
-  let (_surface, root) = @UiAppKit.mount_window(
+  let (surface, root) = @UiAppKit.mount_window(
     window,
     showcase_app(stats_fn, on_slow_mo),
     (),
@@ -313,6 +313,23 @@ fn run_live_showcase() -> Int32 {
       host_ref.val = Some(h)
     },
   )
+  let app_del = @AppKit.app_delegate(
+    should_terminate_after_last_window_closed=fn(_) { true },
+    on_will_terminate=fn(_) {
+      if host_ref.val is Some(h) {
+        h.stop()
+      }
+      root.dispose()
+      surface.close()
+    },
+  )
+  match app_del {
+    Some(del) =>
+      app.set_delegate(
+        Some(@AppKit.NSApplicationDelegate::from_object(del.as_object())),
+      )
+    None => ()
+  }
   root.flush()
   root.relayout()
   if host_ref.val is Some(h) {
@@ -321,6 +338,7 @@ fn run_live_showcase() -> Int32 {
   window.make_key_and_order_front()
   app.activate_ignoring_other_apps(true)
   app.run()
+  ignore(app_del)
   0
 }
 
@@ -336,17 +354,32 @@ fn run_live_notebook() -> Int32 {
     width=1180.0,
     height=760.0,
   )
-  let (_surface, root) = @UiAppKit.mount_window(
+  let (surface, root) = @UiAppKit.mount_window(
     window,
     @app.notebook_app(),
     (),
     setup=fn(s) { ignore(@UiMotionAppKit.AppKitMotion::attach(s)) },
   )
+  let app_del = @AppKit.app_delegate(
+    should_terminate_after_last_window_closed=fn(_) { true },
+    on_will_terminate=fn(_) {
+      root.dispose()
+      surface.close()
+    },
+  )
+  match app_del {
+    Some(del) =>
+      app.set_delegate(
+        Some(@AppKit.NSApplicationDelegate::from_object(del.as_object())),
+      )
+    None => ()
+  }
   root.flush()
   root.relayout()
   window.make_key_and_order_front()
   app.activate_ignoring_other_apps(true)
   app.run()
+  ignore(app_del)
   0
 }
 

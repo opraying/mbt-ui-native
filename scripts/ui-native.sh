@@ -19,6 +19,8 @@ Commands:
   build-android                   Cross-compile examples/notebook/android via Android NDK into arm64-v8a .so
   build-windows                   Cross-compile examples/notebook/windows into Windows PE32+ executable
   demo-macos                      Build and launch interactive macOS Kestrel Travel Notebook window
+  demo-motion                     Build and launch interactive macOS Motion Showcase Studio (--live)
+  demo-motion-web [--port PORT]   Build Web WAAPI bundle and serve Motion Showcase locally
   demo-web [--port PORT]          Build Web bundle and serve interactive Kestrel Travel Notebook locally
   demo-ios [--udid UDID]          Build, bundle, install, and launch iOS/iPadOS Kestrel Travel Notebook in Simulator
   demo-android [--avd AVD]        Build .so, pack debug APK, boot emulator if needed, and launch on Android
@@ -281,6 +283,37 @@ cmd_demo_macos() {
   local bin
   bin="$(macos_release_bin)"
   exec "${bin}" "$@"
+}
+
+cmd_demo_motion() {
+  local mode="${1:---live}"
+  echo "==> [demo-motion] building examples/motion_demo (MBT_TARGET=macos)"
+  MBT_TARGET=macos moon build --target native examples/motion_demo
+  exec "${REPO_ROOT}/_build/native/debug/build/examples/motion_demo/motion_demo.exe" "${mode}"
+}
+
+cmd_demo_motion_web() {
+  local port="18766"
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --port)
+        port="${2:?missing value for --port}"
+        shift 2
+        ;;
+      *)
+        echo "ERROR: unknown demo-motion-web argument: $1" >&2
+        exit 1
+        ;;
+    esac
+  done
+  echo "==> [demo-motion-web] building examples/motion_web_demo (MBT_TARGET=js)"
+  MBT_TARGET=js moon build --target js --release examples/motion_web_demo
+  local out_dir="${REPO_ROOT}/_build/motion-web-demo"
+  mkdir -p "${out_dir}"
+  cp "${REPO_ROOT}/_build/js/release/build/examples/motion_web_demo/motion_web_demo.js" "${out_dir}/motion-web-demo.js"
+  cp "${REPO_ROOT}/examples/motion_web_demo/index.html" "${out_dir}/index.html"
+  echo "==> [demo-motion-web] serving http://127.0.0.1:${port}/"
+  exec python3 -m http.server "${port}" --bind 127.0.0.1 --directory "${out_dir}"
 }
 
 cmd_demo_web() {
@@ -624,6 +657,14 @@ case "${1:-}" in
   demo-macos)
     shift
     cmd_demo_macos "$@"
+    ;;
+  demo-motion)
+    shift
+    cmd_demo_motion "$@"
+    ;;
+  demo-motion-web)
+    shift
+    cmd_demo_motion_web "$@"
     ;;
   demo-web)
     shift

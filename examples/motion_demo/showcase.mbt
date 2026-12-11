@@ -142,7 +142,14 @@ fn studio_view(
                 class="bg-blue-500 rounded-lg px-3 py-1",
                 key="studio-tab-pill-\{i}",
                 testid="studio-tab-pill",
-                [@UiNative.label(name, font_size=13.0, weight=Medium)],
+                [
+                  @UiNative.label(
+                    name,
+                    font_size=13.0,
+                    weight=Medium,
+                    class="text-white",
+                  ),
+                ],
               ),
               "studio-main-tab",
               transition=tab_tr,
@@ -187,6 +194,7 @@ fn studio_view(
               },
               font_size=12.0,
               weight=Medium,
+              class=if m.slow_mo { "text-white" } else { "" },
             ),
           ],
         ),
@@ -210,6 +218,7 @@ fn studio_view(
 
   let top_bar = @UiNative.box(
     class="bg-white border border-slate-200 rounded-xl p-3",
+    testid="studio-top-bar",
     [
       @UiNative.hstack(spacing=10.0, align=Center, [
         main_tabs,
@@ -374,7 +383,16 @@ fn studio_view(
       swatch_nodes.push(
         @UiNative.label(accent_name(m.accent), font_size=12.0, color=Secondary),
       )
-      let swatches = @UiNative.hstack(spacing=10.0, align=Center, swatch_nodes)
+      let swatches = @UiNative.with_motion(
+        @UiNative.hstack(
+          spacing=10.0,
+          align=Center,
+          testid="studio-swatches",
+          swatch_nodes,
+        ),
+        card_tr,
+        layout=true,
+      )
 
       let accent_preview = @UiNative.with_motion(
         @UiNative.box(
@@ -387,10 +405,12 @@ fn studio_view(
                 "Accent Surface · \{accent_name(m.accent)}",
                 font_size=14.0,
                 weight=Bold,
+                class="text-white",
               ),
               @UiNative.label(
                 "BackgroundColor + BorderColor + CornerRadius lowered to Core Animation",
                 font_size=12.0,
+                class="text-white",
               ),
             ]),
           ],
@@ -476,7 +496,7 @@ fn studio_view(
         ],
       )
 
-      @UiNative.hstack(spacing=16.0, align=Start, [
+      @UiNative.hstack(spacing=16.0, align=Start, key="studio-scene-0", [
         @UiNative.vstack(spacing=12.0, grow=true, align=Stretch, [
           insp_a, insp_b, swatches, accent_preview,
         ]),
@@ -499,7 +519,14 @@ fn studio_view(
                 class="bg-indigo-500 rounded-md px-3 py-1",
                 key="list-filter-pill-\{i}",
                 testid="list-filter-pill",
-                [@UiNative.label(fname, font_size=12.0, weight=Medium)],
+                [
+                  @UiNative.label(
+                    fname,
+                    font_size=12.0,
+                    weight=Medium,
+                    class="text-white",
+                  ),
+                ],
               ),
               "studio-list-filter",
               transition=tab_tr,
@@ -593,7 +620,7 @@ fn studio_view(
         )
       }
 
-      @UiNative.vstack(spacing=12.0, align=Stretch, [
+      @UiNative.vstack(spacing=12.0, align=Stretch, key="studio-scene-1", [
         filter_bar,
         @UiNative.vstack(spacing=10.0, align=Stretch, task_nodes),
       ])
@@ -634,7 +661,7 @@ fn studio_view(
         sheet_area.push(
           @UiNative.with_presence(
             @UiNative.box(
-              class="bg-slate-800 bg-opacity-10 rounded-2xl p-4",
+              class="bg-slate-900/10 border border-slate-300/60 rounded-2xl p-4",
               key="studio-sheet-backdrop",
               testid="studio-sheet-backdrop",
               [
@@ -691,8 +718,17 @@ fn studio_view(
                 testid="studio-toast-\{tid}",
                 [
                   @UiNative.vstack(spacing=2.0, align=Start, [
-                    @UiNative.label(toast.title, font_size=13.0, weight=Bold),
-                    @UiNative.label(toast.detail, font_size=11.0),
+                    @UiNative.label(
+                      toast.title,
+                      font_size=13.0,
+                      weight=Bold,
+                      class="text-white",
+                    ),
+                    @UiNative.label(
+                      toast.detail,
+                      font_size=11.0,
+                      class="text-white",
+                    ),
                   ]),
                 ],
               ),
@@ -709,10 +745,20 @@ fn studio_view(
       @UiNative.vstack(
         spacing=12.0,
         align=Stretch,
+        key="studio-scene-2",
         [
           controls,
           ..sheet_area,
-          @UiNative.vstack(spacing=8.0, align=Stretch, toast_nodes),
+          @UiNative.with_motion(
+            @UiNative.vstack(
+              spacing=8.0,
+              align=Stretch,
+              key="studio-toast-list",
+              toast_nodes,
+            ),
+            card_tr,
+            layout=true,
+          ),
         ],
       )
     }
