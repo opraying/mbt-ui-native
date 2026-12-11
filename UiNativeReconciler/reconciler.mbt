@@ -1013,6 +1013,14 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
       (live.kind.is_controlled() && live.has_controlled_prop) ||
       live.pan_recognizer is Some(_) ||
       live.kind == RefreshControl
+    let has_cb = live.event_listener is Some(_)
+    if live.has_events == has_events && has_cb == needs_cb {
+      return
+    }
+    if has_cb && needs_cb {
+      session.set_node_events(live.id, has_events)
+      return
+    }
     session.set_event_listener(
       live.id,
       has_events~,
@@ -1037,7 +1045,7 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
       }
       let live = session.create_host_node(nkind)
       match nkind {
-        Scroll | TextField | SearchField | Custom(_) =>
+        Scroll | TextField | SearchField =>
           sync_node_listener(live, live.has_events)
         _ => ()
       }
@@ -1100,7 +1108,7 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
             }
           }),
         )
-      } else {
+      } else if live.layout_listener is Some(_) {
         session.set_layout_listener(live.id, None)
       }
     },
