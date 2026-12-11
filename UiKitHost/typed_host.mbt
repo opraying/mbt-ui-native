@@ -236,6 +236,145 @@ fn prop_menubar_menus(
 }
 
 ///|
+fn prop_command_items(
+  props : Map[String, @UiHostCore.HostPropValue],
+) -> Array[@UiKitBehaviors.CommandItem] {
+  let out : Array[@UiKitBehaviors.CommandItem] = []
+  guard prop_str_opt(props, "commands") is Some(raw) else { return out }
+  guard parse_json_safe(raw) is Some(Array(arr)) else { return out }
+  for item in arr {
+    match item {
+      Object(obj) => {
+        let id = match obj.get("id") {
+          Some(String(s)) => s
+          _ => ""
+        }
+        let title = match obj.get("label") {
+          Some(String(s)) => s
+          _ =>
+            match obj.get("title") {
+              Some(String(s)) => s
+              _ => id
+            }
+        }
+        let subtitle = match obj.get("subtitle") {
+          Some(String(s)) => s
+          _ => ""
+        }
+        let shortcut = match obj.get("shortcut") {
+          Some(String(s)) => s
+          _ => ""
+        }
+        let disabled = match obj.get("disabled") {
+          Some(True) => true
+          _ => false
+        }
+        out.push(
+          @UiKitBehaviors.CommandItem::new(
+            id,
+            title,
+            subtitle~,
+            shortcut~,
+            disabled~,
+          ),
+        )
+      }
+      String(s) => out.push(@UiKitBehaviors.CommandItem::new(s, s))
+      _ => ()
+    }
+  }
+  out
+}
+
+///|
+fn prop_data_table(
+  props : Map[String, @UiHostCore.HostPropValue],
+) -> (Array[(String, String)], Array[@UiKitBehaviors.DataTableRow]) {
+  let cols = prop_json_pairs(props, "columns")
+  let rows : Array[@UiKitBehaviors.DataTableRow] = []
+  guard prop_str_opt(props, "rows") is Some(raw) else { return (cols, rows) }
+  guard parse_json_safe(raw) is Some(Array(arr)) else { return (cols, rows) }
+  for r in arr {
+    match r {
+      Object(obj) => {
+        let id = match obj.get("id") {
+          Some(String(s)) => s
+          _ => ""
+        }
+        let cells : Array[String] = []
+        match obj.get("cells") {
+          Some(Array(cs)) =>
+            for cell in cs {
+              match cell {
+                String(s) => cells.push(s)
+                Number(n, ..) => cells.push(n.to_string())
+                True => cells.push("true")
+                False => cells.push("false")
+                _ => ()
+              }
+            }
+          _ => ()
+        }
+        rows.push(@UiKitBehaviors.DataTableRow::new(id, cells))
+      }
+      _ => ()
+    }
+  }
+  (cols, rows)
+}
+
+///|
+fn prop_tree_rows(
+  props : Map[String, @UiHostCore.HostPropValue],
+) -> Array[@UiKitBehaviors.TreeViewRow] {
+  let out : Array[@UiKitBehaviors.TreeViewRow] = []
+  guard prop_str_opt(props, "rows") is Some(raw) else { return out }
+  guard parse_json_safe(raw) is Some(Array(arr)) else { return out }
+  for r in arr {
+    match r {
+      Object(obj) => {
+        let id = match obj.get("id") {
+          Some(String(s)) => s
+          _ => ""
+        }
+        let label = match obj.get("label") {
+          Some(String(s)) => s
+          _ => id
+        }
+        let depth = match obj.get("depth") {
+          Some(Number(n, ..)) => n.to_int()
+          _ => 0
+        }
+        let has_children = match obj.get("has_children") {
+          Some(True) => true
+          _ => false
+        }
+        let expanded = match obj.get("expanded") {
+          Some(True) => true
+          _ => false
+        }
+        let disabled = match obj.get("disabled") {
+          Some(True) => true
+          _ => false
+        }
+        out.push(
+          @UiKitBehaviors.TreeViewRow::new(
+            id,
+            label,
+            depth~,
+            has_children~,
+            expanded~,
+            disabled~,
+          ),
+        )
+      }
+      _ => ()
+    }
+  }
+  out
+}
+
+///|
 fn[Node] inst_str_sig(
   inst : KitInstance[Node],
   key : String,
@@ -797,6 +936,220 @@ fn[Node] render_typed_instance(
         ),
       )
     }
+    "Card" =>
+      Some(
+        @UiKitAuthoring.card(
+          h,
+          title?=prop_str_opt(props, "title"),
+          detail?=prop_str_opt(props, "detail"),
+          class=prop_str(props, "class"),
+          testid~,
+        ),
+      )
+    "AspectRatioBox" =>
+      Some(
+        @UiKitAuthoring.aspect_ratio_box(
+          h,
+          ratio=prop_num(props, "ratio", default=16.0 / 9.0),
+          width=prop_num(props, "width", default=240.0),
+          class=prop_str(props, "class"),
+          testid~,
+        ),
+      )
+    "Popover" =>
+      Some(
+        @UiKitAuthoring.popover(
+          h,
+          open_sig=inst_bool_sig(inst, "open"),
+          class=prop_str(props, "class"),
+          testid~,
+        ),
+      )
+    "Tooltip" =>
+      Some(
+        @UiKitAuthoring.tooltip(
+          h,
+          text=prop_str(props, "text", default=prop_str(props, "label")),
+          open=prop_bool(props, "open", default=true),
+          class=prop_str(props, "class"),
+          testid~,
+        ),
+      )
+    "Checkbox" =>
+      Some(
+        @UiKitAuthoring.checkbox(
+          h,
+          checked_sig=inst_bool_sig(inst, "checked"),
+          label=prop_str(props, "label", default="Option"),
+          disabled=prop_bool(props, "disabled"),
+          on_change=fn(next) {
+            props.set("checked", Bool(next))
+            reg.emit(id, "change", [Bool(next)])
+            bump_instance(inst)
+          },
+          class=prop_str(props, "class"),
+          testid~,
+        ),
+      )
+    "RadioGroup" =>
+      Some(
+        @UiKitAuthoring.radio_group(
+          h,
+          options=prop_json_pairs(props, "options"),
+          value_sig=inst_str_sig(inst, "value"),
+          direction=prop_str(props, "direction", default="vertical"),
+          disabled=prop_bool(props, "disabled"),
+          on_change=fn(val) {
+            props.set("value", Str(val))
+            reg.emit(id, "change", [Str(val)])
+            refresh_instance(reg, inst)
+          },
+          class=prop_str(props, "class"),
+          testid~,
+        ),
+      )
+    "TextArea" =>
+      Some(
+        @UiKitAuthoring.text_area(
+          h,
+          value_sig=inst_str_sig(inst, "value"),
+          placeholder=prop_str(props, "placeholder"),
+          disabled=prop_bool(props, "disabled"),
+          on_input=fn(val) {
+            props.set("value", Str(val))
+            reg.emit(id, "input", [Str(val)])
+          },
+          class=prop_str(props, "class"),
+          testid~,
+        ),
+      )
+    "ToggleGroup" =>
+      Some(
+        @UiKitAuthoring.toggle_group(
+          h,
+          options=prop_json_pairs(props, "options"),
+          active=prop_str(props, "active", default=prop_str(props, "value")),
+          selected_ids=prop_str_array(props, "selected_ids"),
+          disabled=prop_bool(props, "disabled"),
+          fill=prop_bool(props, "fill"),
+          on_toggle=fn(val) {
+            props.set("active", Str(val))
+            reg.emit(id, "toggle", [Str(val)])
+            refresh_instance(reg, inst)
+          },
+          class=prop_str(props, "class"),
+          testid~,
+        ),
+      )
+    "Pagination" =>
+      Some(
+        @UiKitAuthoring.pagination(
+          h,
+          page_sig=inst_int_sig(inst, "page", default=1),
+          total_pages=prop_int(props, "total_pages", default=1),
+          disabled=prop_bool(props, "disabled"),
+          prev_label=prop_str(props, "prev_label", default="Prev"),
+          next_label=prop_str(props, "next_label", default="Next"),
+          on_change=fn(p) {
+            props.set("page", Num(p.to_double()))
+            reg.emit(id, "change", [Num(p.to_double())])
+            refresh_instance(reg, inst)
+          },
+          class=prop_str(props, "class"),
+          testid~,
+        ),
+      )
+    "Combobox" =>
+      Some(
+        @UiKitAuthoring.combobox(
+          h,
+          options=prop_json_pairs(props, "options"),
+          query=prop_str(props, "query"),
+          placeholder=prop_str(props, "placeholder", default="Search…"),
+          open=prop_bool(props, "open"),
+          selected=prop_str(props, "selected", default=prop_str(props, "value")),
+          on_query=fn(q) {
+            props.set("query", Str(q))
+            reg.emit(id, "query", [Str(q)])
+          },
+          on_select=fn(val) {
+            props.set("selected", Str(val))
+            props.set("open", Bool(false))
+            reg.emit(id, "select", [Str(val)])
+            refresh_instance(reg, inst)
+          },
+          class=prop_str(props, "class"),
+          testid~,
+        ),
+      )
+    "CommandPalette" =>
+      Some(
+        @UiKitAuthoring.command_palette(
+          h,
+          open=prop_bool(props, "open"),
+          commands=prop_command_items(props),
+          query=prop_str(props, "query"),
+          placeholder=prop_str(
+            props,
+            "placeholder",
+            default="Type a command…",
+          ),
+          highlighted=prop_str(props, "highlighted"),
+          on_query=fn(q) {
+            props.set("query", Str(q))
+            reg.emit(id, "query", [Str(q)])
+          },
+          on_select=fn(cmd_id) {
+            props.set("open", Bool(false))
+            reg.emit(id, "select", [Str(cmd_id)])
+            refresh_instance(reg, inst)
+          },
+          on_dismiss=fn() {
+            props.set("open", Bool(false))
+            reg.emit(id, "dismiss", [])
+            refresh_instance(reg, inst)
+          },
+          class=prop_str(props, "class"),
+          testid~,
+        ),
+      )
+    "DataTable" => {
+      let (cols, rows) = prop_data_table(props)
+      Some(
+        @UiKitAuthoring.data_table(
+          h,
+          columns=cols,
+          rows~,
+          selected_id=prop_str(props, "selected_id"),
+          sort_column=prop_str(props, "sort_column"),
+          sort_dir=prop_str(props, "sort_dir"),
+          on_sort=fn(col_id) { reg.emit(id, "sort", [Str(col_id)]) },
+          on_select=fn(row_id) {
+            props.set("selected_id", Str(row_id))
+            reg.emit(id, "select", [Str(row_id)])
+            refresh_instance(reg, inst)
+          },
+          class=prop_str(props, "class"),
+          testid~,
+        ),
+      )
+    }
+    "TreeView" =>
+      Some(
+        @UiKitAuthoring.tree_view(
+          h,
+          rows=prop_tree_rows(props),
+          selected_id=prop_str(props, "selected_id"),
+          on_toggle=fn(row_id) { reg.emit(id, "toggle", [Str(row_id)]) },
+          on_select=fn(row_id) {
+            props.set("selected_id", Str(row_id))
+            reg.emit(id, "select", [Str(row_id)])
+            refresh_instance(reg, inst)
+          },
+          class=prop_str(props, "class"),
+          testid~,
+        ),
+      )
     _ => None
   }
 }

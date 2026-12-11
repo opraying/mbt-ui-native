@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## 0.14.5
+
+- **Adopt `opraying/ui@0.5.9`, `opraying/ui-kit@0.7.25`, `opraying/reactive@0.1.6`, and `opraying/fabric@0.5.23` (Phase B)**:
+  - Wire the 13 newly typed `UiKitAuthoring` entries (`Card`, `AspectRatioBox`, `Popover`, `Tooltip`, `Checkbox`, `RadioGroup`, `TextArea`, `ToggleGroup`, `Pagination`, `Combobox`, `CommandPalette`, `DataTable`, `TreeView`) in `UiKitHost/typed_host.mbt`.
+
 ## 0.14.4
 
 - **Adopt `opraying/ui-kit@0.7.21` (`P6b` ratchet shrink)**:

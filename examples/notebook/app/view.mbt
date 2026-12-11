@@ -531,7 +531,7 @@ fn render_queue_pane(
             spacing=2.0,
             padding=@UiNative.Insets::make(bottom=14.0),
             key="grp-\{doc.id}",
-              testid="grp-\{doc.id}",
+            testid="grp-\{doc.id}",
             group_children,
           ),
           motion_layout,

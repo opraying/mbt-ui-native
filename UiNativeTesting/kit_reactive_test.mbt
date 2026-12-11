@@ -265,8 +265,9 @@ test "10 styled core components mount, react, and dispose cleanly on native+js" 
           disabled=true,
           testid="t-link-dis",
         ),
-        @UiKitReactive.aspect_ratio_box(
-          ratio=@UiKitReactive.AspectRatio::Ratio16x9,
+        @UiKitComponents.aspect_ratio_box(
+          h,
+          aspect=@UiKitReactive.AspectRatio::Ratio16x9,
           width=160.0,
           children=[@UiNative.label("16:9 media")],
           id="t-ar",
