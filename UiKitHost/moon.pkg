@@ -7,7 +7,7 @@ import {
   "opraying/ui-host/UiHost",
   "opraying/ui-host/UiHostCore",
   "opraying/ui-kit/UiKitAuthoring",
-  "opraying/ui-kit/UiKitCatalog",
+  "opraying/ui-kit/UiKitComponents",
   "opraying/ui-kit/UiKitSkinCore",
   "opraying/ui-kit/UiKitSkinBuiltin",
   "opraying/ui-kit/UiKitSpec",

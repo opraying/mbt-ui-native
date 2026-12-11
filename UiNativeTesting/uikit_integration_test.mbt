@@ -53,16 +53,11 @@ test "UiKit components run interactively inside UiNativeReconciler with scoped D
       let preview_ds = @UiKitSkinBuiltin.cartridge().design()
       @UiNative.vstack([
         @UiNative.with_testid(
-          @UiNative.kit_button(
-            "Save",
-            design=root_ds,
-            on_press=Clicked,
-            key="kit-btn",
-          ),
+          @UiKit.button("Save", design=root_ds, on_press=Clicked, key="kit-btn"),
           "kit-btn",
         ),
         @UiNative.with_testid(
-          @UiNative.kit_input(
+          @UiKit.input(
             value=m.text,
             placeholder="Type",
             design=root_ds,
@@ -72,7 +67,7 @@ test "UiKit components run interactively inside UiNativeReconciler with scoped D
           "kit-input",
         ),
         @UiNative.with_testid(
-          @UiNative.kit_slider(
+          @UiKit.slider(
             value=m.slider_val,
             min=0.0,
             max=100.0,
@@ -83,7 +78,7 @@ test "UiKit components run interactively inside UiNativeReconciler with scoped D
           "kit-slider",
         ),
         @UiNative.with_testid(
-          @UiNative.kit_switch(
+          @UiKit.switch_toggle(
             checked=m.checked,
             design=root_ds,
             on_toggle=ToggleChecked,
@@ -103,17 +98,17 @@ test "UiKit components run interactively inside UiNativeReconciler with scoped D
             "idle"
           },
         ),
-        @UiNative.tabs(
+        @UiKit.tabs(
           [("scales", "Scales"), ("gallery", "Gallery")],
           active=m.tab,
           design=root_ds,
           on_select=fn(t) { SelectTab(t) },
         ),
         @UiNative.theme_scope("preview", testid="preview-scope", [
-          @UiNative.card(
+          @UiKit.card(
             [
               @UiNative.with_testid(
-                @UiNative.kit_button(
+                @UiKit.button(
                   "PreviewBtn",
                   design=preview_ds,
                   extra_class="",

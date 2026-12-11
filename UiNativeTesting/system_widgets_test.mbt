@@ -35,13 +35,13 @@ test "UiNativeSystem schedules macOS, iOS, Android, GTK, Win32 controls without 
         class="p-4 gap-3 items-start bg-slate-900",
         testid="container",
         [
-          @UiNativeSystem.macos_push_button(
+          @UiNativeSystem.push_button(
             "Mini Action",
             on_press=Pressed,
             control_size=Mini,
             testid="mac_mini",
           ),
-          @UiNativeSystem.macos_glass_button(
+          @UiNativeSystem.glass_button(
             "Large Glass",
             on_press=Pressed,
             control_size=Large,

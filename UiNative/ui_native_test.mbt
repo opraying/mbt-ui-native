@@ -474,7 +474,7 @@ test "rich_text encodes/decodes TextRun and ResolvedRichRun and kit_button forwa
     _ => fail("expected paragraph vnode")
   }
 
-  let btn : @Ui.ViewNode[String, @Ui.NoEnv] = @UiNative.kit_button(
+  let btn : @Ui.ViewNode[String, @Ui.NoEnv] = @UiKit.button(
     "+",
     size="icon",
     trailing="↗",

@@ -131,7 +131,7 @@ fn normalize_kit_tag(tag : String) -> String {
 let host_catalog_cache : Ref[@UiKitAuthoring.ComponentRegistry?] = Ref(None)
 
 ///|
-/// The host's built-in catalog (P4c): `UiKitCatalog` core entries plus the
+/// The host's built-in catalog (P4c): `UiKitComponents` core entries plus the
 /// `UiKitWidgets` entries. Every built-in tag is a registry entry.
 fn host_catalog() -> @UiKitAuthoring.ComponentRegistry {
   match host_catalog_cache.val {
@@ -147,8 +147,8 @@ fn host_catalog() -> @UiKitAuthoring.ComponentRegistry {
 ///|
 /// A fresh registry holding every built-in catalog entry (core + widgets).
 pub fn host_catalog_registry() -> @UiKitAuthoring.ComponentRegistry {
-  let r = @UiKitCatalog.catalog_registry()
-  @UiKitCatalog.add_all(r, @UiKitWidgets.widget_bag_defs())
+  let r = @UiKitComponents.catalog_registry()
+  @UiKitComponents.add_all(r, @UiKitWidgets.widget_bag_defs())
   r
 }
 

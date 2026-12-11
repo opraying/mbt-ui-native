@@ -6,8 +6,13 @@ All notable changes to this project are documented here. The format is based on 
 
 Local-registry builds 0.13.5+ carry the batch below until the 0.14 release.
 
+### Changed (P4b, 0.13.7, ui-kit 0.7.12)
+- **Breaking:** `UiNative` re-exports the component facade `opraying/ui-kit/UiKitComponents` (prefix-free thin functions taking `h`; theme/binding from `KitEnv`) instead of the stateless `UiKit` functions. The `kit_button` / `kit_input` / `kit_slider` / `kit_progress` / `kit_switch` / `kit_checkbox` / `kit_popover` / `kit_menu` wrappers are removed: use `@UiKitComponents.button` / `input` / `slider` / `progress` / `switch` / `checkbox` / `popover` / `menu` (names taken by the OS-native builders here). The workbench shells `split_view` / `sidebar_shell` / `toast_region` stay.
+- **Breaking:** `UiNativeSystem` follows UiKitSystem's prefix removal (`push_button`, `glass_button`, `toolbar_button`, `inline_button`, `pop_up_button`, `progress_indicator`, `vstack` / `hstack` / `label` / …; `macos_switch` / `macos_checkbox` / `macos_slider` / `macos_segmented` / `macos_search_field` removed).
+- `scripts/check-prefixes.sh` (in `ci.sh`) fails on any `kit_` / `macos_` public function.
+
 ### Changed (P4a/P4c, 0.13.6, ui-kit 0.7.11)
-- `UiKitHostRegistry` renders by registry lookup: custom handlers, the typed pilots (`Button`/`Switch`/`Dialog`), then the `UiKitCatalog` / `UiKitWidgets` registry entry for the tag (prop-bag entries shared with the MoonBit-native path). The 37-arm render match and `widgets.mbt` are gone; `registry.mbt` is split into `registry` / `context` / `props` / `render` / `nav`.
+- `UiKitHostRegistry` renders by registry lookup: custom handlers, the typed pilots (`Button`/`Switch`/`Dialog`), then the `UiKitComponents` / `UiKitWidgets` registry entry for the tag (prop-bag entries shared with the MoonBit-native path). The 37-arm render match and `widgets.mbt` are gone; `registry.mbt` is split into `registry` / `context` / `props` / `render` / `nav`.
 - Component commands go through `@UiKitAuthoring.bag_command` (the same interpreter as agent actions); navigation commands stay host-structural. Every guest instance now registers an agent snapshot in the registry `KitEnv`.
 - `UiKitHostRegistry::supported_tags()` is the catalog registry's names (new `host_catalog_registry()`); the default registry env holds all 50 entries. `UiKitHost` no longer imports `opraying/ui-kit/UiKit`.
 
