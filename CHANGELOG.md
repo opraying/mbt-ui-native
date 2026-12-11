@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## 0.14.1
+
+- **De-shell `UiMotionAppKit` onto `HostMotionAppKit::MotionHost`**:
+  - Removed `UiMotionAppKit/host.mbt` (now implemented in `opraying/ui-host/HostMotionAppKit`); `UiMotionAppKit` re-exports `MotionHost`, `view_name`, and `register_motion_controller` via `pub using @HostMotionAppKit`, keeping `motion_view` as the `@Ui.ViewNode` builder in `UiMotionAppKit/motionview.mbt`.
+  - Updated dependency pins to `opraying/ui-host@0.1.24` and `opraying/ui-kit@0.7.14`.
+  - Cleaned stale `UiKitRecipes` / ambient-theme references from `README.md` and `AGENTS.md`.
+
 ## 0.14.0
 
 Local-registry 0.14.0 combines full `opraying/ui-host@0.1.23` de-shelling with the Component Authoring batch (0.13.5–0.13.7) below.

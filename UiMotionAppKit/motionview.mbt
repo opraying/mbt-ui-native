@@ -1,13 +1,4 @@
 ///|
-/// Name under which the widget is registered with `define_view`.
-pub let view_name : String = "motion"
-
-///|
-/// Controllers by id: a view names its controller in a prop, because ui-native
-/// props carry only strings, numbers and flags.
-let registry : Map[String, @MotionWidget.Controller] = Map([])
-
-///|
 /// A ui-native view that plays `ctl`'s scene. Needs a `MotionHost` attached to
 /// the surface the app is mounted on. Pointer hits on the view are forwarded
 /// into the scene (Press/Move/Release) unless inputs are driven only via the
@@ -37,7 +28,7 @@ pub fn[Msg, R] motion_view(
   key? : String,
   testid? : String,
 ) -> @Ui.ViewNode[Msg, R] {
-  registry[ctl.id] = ctl
+  register_motion_controller(ctl)
   let list : Array[(String, @Ui.PropValue)] = [
     ("controller", Str(ctl.id)),
     ("fit", Str(props.fit.name())),

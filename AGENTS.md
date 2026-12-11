@@ -6,14 +6,14 @@ Native UI hosts and semantic DSL for `opraying/ui` (`opraying/ui-native`), integ
 
 | Path | Role |
 | --- | --- |
-| `UiNative/` | Shared widget vocabulary, host contract, and `kit.mbt` (`UiKitRecipes` ambient theme re-exports) (`native+js`, zero FFI) |
+| `UiNative/` | Shared widget vocabulary, host contract, and `kit.mbt` (`@UiKitComponents` builders and explicit `kit_env`) (`native+js`, zero FFI) |
 | `UiNativeSystem/` | Standalone native OS controls (`ChromeMode::System`) |
 | `UiNativeReconciler/` | Bridges `UiNative` trees onto `opraying/reconciler` and `opraying/ui-host` (`native+js`) |
 | `UiNativeTesting/` | Headless in-memory test facade over `HostTesting` (`native+js`) |
 | `UiAppKit/`, `UiUIKit/`, `UiGtk/`, `UiAndroid/`, `UiWin32/`, `UiWinUI3/` | Native platform facades delegating to `opraying/ui-host` (`HostAppKit`..`HostWinUI3`) |
 | `UiNativeDom/` | Browser DOM facade over `HostDom` (`js`) |
 | `UiMotionCommon/`, `UiMotionAppKit/`, `UiMotionUIKit/`, `UiMotionDom/`, `UiMotionSampler/` | Compositor-first `MotionOps` facades delegating to `opraying/ui-host` (`HostMotion*`) |
-| `examples/` | `examples/notebook`, `examples/motion_demo`, `examples/motion_web_demo` |
+| `examples/` | `examples/notebook`, `examples/motion_demo`, `examples/motion_web_demo`, `examples/authoring_demo`, `examples/custom_kit` |
 | `scripts/` | `ui-native.sh`, `setup-env.sh`, `verify-web-motion.sh`, `record-motion-qa.sh` |
 | `README.md` | Host architecture design and human introduction |
 
