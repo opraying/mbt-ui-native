@@ -139,6 +139,8 @@ pub fn[Msg, R] copy_clipboard(String, on_done? : (String) -> Msg) -> @Ui.IssuedC
 
 pub fn cupertino_glass_design_system() -> @TailwindTokens.DesignSystemSpec
 
+pub fn[Msg, R] cursor(@Ui.ViewNode[Msg, R], String, drag? : String) -> @Ui.ViewNode[Msg, R]
+
 pub fn[Msg, R] custom_view(String, props? : ArrayView[(String, @Ui.PropValue)], spacing? : Double, padding? : @UiHostCore.Insets, align? : @UiHostCore.Align, justify? : @UiHostCore.Justify, width? : Double, height? : Double, min_width? : Double, max_width? : Double, min_height? : Double, max_height? : Double, grow? : Bool, surface? : @UiHostCore.SurfaceToken, corner_radius? : Double, border? : Bool, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String, children? : ArrayView[@Ui.ViewNode[Msg, R]]) -> @Ui.ViewNode[Msg, R]
 
 pub fn[PProps, Msg, R] data_table(@Ui.ViewCtx[PProps], columns? : Array[(String, String)], rows? : Array[@UiKitBehaviors.DataTableRow], table_columns? : @UiKitBehaviors.TableColumns, rows_fn? : () -> Array[@UiKitBehaviors.DataTableRow], selection? : @UiKitBehaviors.TableSelectionState, selected_id? : String, sort_column? : String, sort_dir? : String, row_height? : Double, viewport_height? : Double, on_sort? : (String) -> Unit, on_sort_dir? : (String?, @UiKitBehaviors.SortDir?) -> Unit, on_select? : (String) -> Unit, on_row_click? : (Int32, @UiKitBehaviors.DataTableRow) -> Unit, class? : String, id? : String, testid? : String, key? : String) -> @Ui.ViewNode[Msg, R]
@@ -217,7 +219,7 @@ pub fn frame_pace_wake_delay_ms(Double, top_hz? : Int32, req_hz? : Int32) -> Dou
 
 pub fn[PProps, Msg, R] glass_card(@Ui.ViewCtx[PProps], title? : String, subtitle? : String, testid? : String, class? : String, key? : String) -> @Ui.ViewNode[Msg, R]
 
-pub fn[Msg, R] gpu_surface(handle? : Int32, format? : @UiGpu.GpuPixelFormat, scale? : Double, width? : Double, height? : Double, min_width? : Double, max_width? : Double, min_height? : Double, max_height? : Double, grow? : Bool, surface? : @UiHostCore.SurfaceToken, corner_radius? : Double, border? : Bool, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
+pub fn[Msg, R] gpu_surface(handle? : Int32, format? : @UiGpu.GpuPixelFormat, scale? : Double, iosurface_id? : UInt32, contents_gravity? : String, width? : Double, height? : Double, min_width? : Double, max_width? : Double, min_height? : Double, max_height? : Double, grow? : Bool, surface? : @UiHostCore.SurfaceToken, corner_radius? : Double, border? : Bool, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R] grid(columns~ : ArrayView[@UiHostCore.GridTrack], rows? : ArrayView[@UiHostCore.GridTrack], row_gap? : Double, column_gap? : Double, padding? : @UiHostCore.Insets, align? : @UiHostCore.Align, justify? : @UiHostCore.Justify, grow? : Bool, flex_grow? : Double, flex_shrink? : Double, width? : Double, height? : Double, min_width? : Double, max_width? : Double, min_height? : Double, max_height? : Double, surface? : @UiHostCore.SurfaceToken, corner_radius? : Double, border? : Bool, titlebar_safe_area? : Bool, class? : String, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String, ArrayView[@Ui.ViewNode[Msg, R]]) -> @Ui.ViewNode[Msg, R]
 
@@ -287,13 +289,15 @@ pub fn[Msg, R] on_hover(@Ui.ViewNode[Msg, R], (Bool) -> Msg) -> @Ui.ViewNode[Msg
 
 pub fn[Msg, R] on_layout(@Ui.ViewNode[Msg, R], (Double, Double, Double, Double) -> Msg) -> @Ui.ViewNode[Msg, R]
 
+pub fn[Msg, R] on_zoom(@Ui.ViewNode[Msg, R], (@UiHostCore.ZoomGesture) -> Msg) -> @Ui.ViewNode[Msg, R]
+
 pub fn[Msg, R] open_url(String, on_done? : (Bool) -> Msg) -> @Ui.IssuedCmd[Msg, R]
 
 pub fn[PProps, Msg, R] otp_input(@Ui.ViewCtx[PProps], @UiKitBehaviors.OtpState, on_complete? : (String) -> Unit, id? : String, testid? : String, key? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn[PProps, Msg, R] pagination(@Ui.ViewCtx[PProps], page? : Int32, page_sig? : @Reactive.Signal[Int32], total_pages? : Int32, visible_pages? : Int32, disabled? : Bool, prev_label? : String, next_label? : String, on_change? : (Int32) -> Unit, class? : String, id? : String, testid? : String, key? : String) -> @Ui.ViewNode[Msg, R]
 
-pub fn[Msg, R] pan(@Ui.ViewNode[Msg, R], threshold? : Double, axis? : @UiHostCore.PanAxis, capture? : Bool, cancelable? : Bool, on_start? : (@UiHostCore.PanGesture) -> Msg?, on_move? : (@UiHostCore.PanGesture) -> Msg, on_end? : (@UiHostCore.PanGesture) -> Msg, on_end_opt? : (@UiHostCore.PanGesture) -> Msg?, on_cancel? : (@UiHostCore.PanGesture) -> Msg) -> @Ui.ViewNode[Msg, R]
+pub fn[Msg, R] pan(@Ui.ViewNode[Msg, R], threshold? : Double, axis? : @UiHostCore.PanAxis, capture? : Bool, cancelable? : Bool, cursor? : String, drag_cursor? : String, on_start? : (@UiHostCore.PanGesture) -> Msg?, on_move? : (@UiHostCore.PanGesture) -> Msg, on_end? : (@UiHostCore.PanGesture) -> Msg, on_end_opt? : (@UiHostCore.PanGesture) -> Msg?, on_cancel? : (@UiHostCore.PanGesture) -> Msg) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R] paragraph(String, role? : @UiHostCore.TextRole, font_size? : Double, weight? : @UiHostCore.FontWeight, color? : @UiHostCore.ColorToken, selectable? : Bool, align? : @UiHostCore.Align, justify? : @UiHostCore.Justify, wrap? : @UiHostCore.WrapMode, grow? : Bool, flex_grow? : Double, flex_shrink? : Double, width? : Double, min_width? : Double, max_width? : Double, max_height? : Double, titlebar_safe_area? : Bool, class? : String, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
 
@@ -737,5 +741,11 @@ pub using @UiHostCore {type WindowKey}
 pub using @UiHostCore {type WindowSlotTable}
 
 pub using @UiHostCore {type WrapMode}
+
+pub using @UiHostCore {type ZoomGesture}
+
+pub using @UiHostCore {type ZoomPhase}
+
+pub using @UiHostCore {type ZoomSource}
 
 // Traits

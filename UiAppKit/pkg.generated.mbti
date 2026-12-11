@@ -4,7 +4,10 @@ package "opraying/ui-native/UiAppKit"
 import {
   "moonbitlang/core/json",
   "opraying/objc2/AppKit",
+  "opraying/objc2/IOSurface",
+  "opraying/objc2/Metal",
   "opraying/objc2/Objc2Runtime",
+  "opraying/objc2/QuartzCore",
   "opraying/reactive/Reactive",
   "opraying/ui-host/HostAppKit",
   "opraying/ui-host/UiHost",
@@ -22,9 +25,17 @@ pub fn configure_window_chrome(@AppKit.NSWindow, @HostAppKit.WindowChromeOptions
 
 pub fn define_native_component(@HostAppKit.AppKitSurface, String, @UiHostCore.HostCustomViewSpec[Int32]) -> Unit
 
+pub fn import_iosurface_as_mtl_texture(@Metal.MTLDevice, UInt32, pixel_format? : @Metal.MTLPixelFormat) -> @Metal.MTLTexture?
+
+pub fn lookup_iosurface(UInt32) -> @Objc2Runtime.CFRetained[@IOSurface.IOSurface]?
+
 pub fn make_vibrant_window(title~ : String, width? : Double, height? : Double, min_width? : Double, min_height? : Double, chromeless? : Bool, fit_screen? : Bool, material? : @AppKit.NSVisualEffectMaterial, chrome? : @HostAppKit.WindowChromeOptions) -> @AppKit.NSWindow
 
 pub fn[Props, Model, Msg] mount_window(@AppKit.NSWindow, @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, device_hub? : @UiHostCore.HostDeviceHub, motion? : Bool, setup? : (@HostAppKit.AppKitSurface) -> Unit, setup_session? : (@HostAppKit.AppKitSurface, @UiHost.UiHostSession[Int32]) -> Unit) -> (@HostAppKit.AppKitSurface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg])
+
+pub fn present_iosurface_id_on_layer(@QuartzCore.CALayer, UInt32, contents_gravity? : String) -> Bool
+
+pub fn publish_metal_texture_iosurface(@Metal.MTLTexture) -> UInt32?
 
 pub fn register_canvas_view(@HostAppKit.AppKitSurface, @UiHost.UiHostSession[Int32]) -> Unit
 
@@ -56,6 +67,10 @@ pub fn setup_standard_menus(@AppKit.NSApplication, app_name? : String, on_reload
 pub using @HostAppKit {type AppKitGpuRegistry}
 
 pub using @HostAppKit {type AppKitGpuSurfaceEvent}
+
+pub using @HostAppKit {type AppKitIOSurfaceFrame}
+
+pub using @HostAppKit {type AppKitIOSurfacePublisher}
 
 pub using @HostAppKit {type AppKitSurface}
 

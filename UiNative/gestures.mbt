@@ -6,6 +6,9 @@ pub using @UiHostCore {
   type PanGesture,
   type PanConfig,
   type PanRecognizer,
+  type ZoomPhase,
+  type ZoomSource,
+  type ZoomGesture,
 }
 
 ///|
@@ -17,6 +20,8 @@ pub fn[Msg, R] pan(
   axis~ : PanAxis = Any,
   capture~ : Bool = false,
   cancelable~ : Bool = true,
+  cursor? : String,
+  drag_cursor? : String,
   on_start? : (PanGesture) -> Msg?,
   on_move? : (PanGesture) -> Msg,
   on_end? : (PanGesture) -> Msg,
@@ -30,6 +35,14 @@ pub fn[Msg, R] pan(
     ("pan_capture", Bool(capture)),
     ("pan_cancelable", Bool(cancelable)),
   ]
+  match cursor {
+    Some(c) if !c.is_empty() => props.push(("cursor", Str(c)))
+    _ => ()
+  }
+  match drag_cursor {
+    Some(dc) if !dc.is_empty() => props.push(("drag_cursor", Str(dc)))
+    _ => ()
+  }
   let events : Array[(String, (@Ui.DomEventPayload) -> Msg?)] = []
   match on_start {
     Some(f) =>
@@ -107,6 +120,41 @@ pub fn[Msg, R] pan(
     Option::None => ()
   }
   with_props_and_events(node, props, events)
+}
+
+///|
+/// Attach an OS pointer cursor style (`"colResize"`, `"openHand"`, `"closedHand"`,
+/// `"pointer"`, or CSS cursor names) and optional active-drag cursor override to `node`.
+pub fn[Msg, R] cursor(
+  node : @Ui.ViewNode[Msg, R],
+  style : String,
+  drag? : String,
+) -> @Ui.ViewNode[Msg, R] {
+  let props : Array[(String, @Ui.PropValue)] = [("cursor", Str(style))]
+  match drag {
+    Some(d) if !d.is_empty() => props.push(("drag_cursor", Str(d)))
+    _ => ()
+  }
+  with_props_and_events(node, props, [])
+}
+
+///|
+/// Attach a trackpad pinch (`magnifyWithEvent:`) / `Cmd+wheel` zoom listener to `node`.
+pub fn[Msg, R] on_zoom(
+  node : @Ui.ViewNode[Msg, R],
+  handler : (ZoomGesture) -> Msg,
+) -> @Ui.ViewNode[Msg, R] {
+  with_props_and_events(node, [("zoom_enabled", Bool(true))], [
+    (
+      "zoom",
+      fn(ev : @Ui.DomEventPayload) {
+        match ZoomGesture::decode(ev.value()) {
+          Some(g) => Some(handler(g))
+          Option::None => Option::None
+        }
+      },
+    ),
+  ])
 }
 
 ///|

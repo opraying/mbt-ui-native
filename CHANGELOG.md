@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## 0.14.10 - 2026-12-11
+
+### Changed
+
+- Adopt `opraying/ui-host@0.1.43`: add `@UiNative.cursor(node, style, drag?)`, `pan(..., cursor?, drag_cursor?)`, `@UiNative.on_zoom(node, handler)` + `ZoomPhase`/`ZoomSource`/`ZoomGesture`, `@UiNative.gpu_surface(..., iosurface_id?, contents_gravity?)`, `UiNativeReconciler` `custom:zoom_enabled` listener sync, and `@UiAppKit.{AppKitIOSurfacePublisher, AppKitIOSurfaceFrame, lookup_iosurface, present_iosurface_id_on_layer, import_iosurface_as_mtl_texture, publish_metal_texture_iosurface}`.
+
 ## 0.14.9 - 2026-12-11
 
 ### Changed

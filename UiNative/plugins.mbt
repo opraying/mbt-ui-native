@@ -76,6 +76,8 @@ pub fn[Msg, R] gpu_surface(
   handle? : Int32,
   format? : @UiGpu.GpuPixelFormat,
   scale? : Double,
+  iosurface_id? : UInt32,
+  contents_gravity? : String,
   width? : Double,
   height? : Double,
   min_width? : Double,
@@ -102,6 +104,14 @@ pub fn[Msg, R] gpu_surface(
   }
   match scale {
     Some(s) => props.push(("scale", Num(s)))
+    Option::None => ()
+  }
+  match contents_gravity {
+    Some(g) if !g.is_empty() => props.push(("contents_gravity", Str(g)))
+    _ => ()
+  }
+  match iosurface_id {
+    Some(sid) => props.push(("iosurface_id", Num(sid.to_double())))
     Option::None => ()
   }
   custom_view(

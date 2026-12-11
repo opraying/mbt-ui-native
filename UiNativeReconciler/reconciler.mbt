@@ -1063,7 +1063,8 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
       live.kind == SearchField ||
       (live.kind.is_controlled() && live.has_controlled_prop) ||
       live.pan_recognizer is Some(_) ||
-      live.kind == RefreshControl
+      live.kind == RefreshControl ||
+      live.props.get("custom:zoom_enabled") is Some(CustomProp(_, Bool(true)))
     let has_cb = live.event_listener is Some(_)
     if live.has_events == has_events && has_cb == needs_cb {
       return
@@ -1114,7 +1115,8 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
         key == "pan_threshold" ||
         key == "pan_axis" ||
         key == "pan_capture" ||
-        key == "pan_cancelable" {
+        key == "pan_cancelable" ||
+        key == "custom:zoom_enabled" {
         sync_node_listener(live, live.has_events)
       }
     },
