@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## 0.14.16 - 2026-12-12
+
+- `UiUIKit.mount_window` takes `motion~ : Bool = true` (matching `UiAppKit.mount_window`) and attaches `HostMotionUIKit.UIKitMotion` before `setup` and before the root captures `surface.host_ops()`, so Core Animation motion is on by default on iOS / iPadOS. Before this, apps that attached motion in `setup_session` ran with `host_ops().motion == None` and every `with_motion` transition snapped. Pass `motion=false` to attach a custom backend in `setup`.
+- Adopt `opraying/ui-host@0.1.55` (`HostUIKit` scroll inertia and pending-scroll parity, layout insets and baselines, shadow / outline / gradient / backdrop-blur visuals, pressed chrome refresh).
+- `UiUIKit` simulator tests: find the `RowButton` hit `UIButton` by class (ui-host 0.1.53 moved it above the row's children) and assert `host_ops().motion` is set after `mount_window` and unset with `motion=false`.
+
 ## 0.14.15 - 2026-12-12
 
 - Adopt `opraying/ui-host@0.1.51` (fixing AppKit `MotionView` switch pointer/bind reset, adding Web `HostMotionDom::MotionHost` Canvas2D Face-A vector scene host with `mask_of` compositing and `[0, w] x [0, h]` local coordinates, plus peer Host fixes) and `opraying/taffy@0.3.16`.

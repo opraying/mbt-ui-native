@@ -896,7 +896,15 @@ test "UIKit parity: UIScrollView clipsToBounds, initial scroll_offset_y + shrink
   let row_view = surface.view_of(row_id).unwrap()
   let expected_sublayers = row_view.subview_list().length() + 1
   assert_eq(row_view.layer().sublayer_list().length(), expected_sublayers)
-  let hit_btn = @UIKit.UIButton::cast(row_view.subview_list()[0]).unwrap()
+  // ui-host >= 0.1.53 raises the hit UIButton above non-interactive children,
+  // so find it by class instead of assuming it is subview 0.
+  let mut hit_btn_opt : @UIKit.UIButton? = None
+  for sub in row_view.subview_list() {
+    if hit_btn_opt is None {
+      hit_btn_opt = @UIKit.UIButton::cast(sub)
+    }
+  }
+  let hit_btn = hit_btn_opt.unwrap()
   hit_btn
   .as_uicontrol()
   .send_actions_for_control_events(@UIKit.UIControlEvents::touch_down())
@@ -910,4 +918,28 @@ test "UIKit parity: UIScrollView clipsToBounds, initial scroll_offset_y + shrink
 
   root.dispose()
   surface.close()
+}
+
+///|
+test "UIKit mount_window attaches Core Animation motion before host_ops (motion=true default)" {
+  if !@UiUIKit.is_uikit_available() {
+    return
+  }
+  let comp : @Ui.UiComp[Unit, Int32, Unit, @Ui.NoEnv] = @Ui.UiComp::make(
+    "UIKitMotionDefault",
+    init=fn(ctx) { ctx.set(0) },
+    update=fn(ctx, _msg) { ctx.set(ctx.model() + 1) },
+    view=fn(_ctx, _m) { @UiNative.label("motion", testid="uk-motion-label") },
+  )
+  let win = @UiUIKit.make_uikit_window(width=320.0, height=240.0)
+  win.make_key_and_visible()
+  let (surface, root) = @UiUIKit.mount_window(win, comp, ())
+  assert_true(surface.host_ops().motion is Some(_))
+  root.dispose()
+  surface.close()
+  let win2 = @UiUIKit.make_uikit_window(width=320.0, height=240.0)
+  let (surface2, root2) = @UiUIKit.mount_window(win2, comp, (), motion=false)
+  assert_true(surface2.host_ops().motion is None)
+  root2.dispose()
+  surface2.close()
 }

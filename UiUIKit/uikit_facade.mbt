@@ -22,6 +22,11 @@ pub using @HostUIKit {
 }
 
 ///|
+/// Mount `comp` onto a `UIWindow`, wire trait (appearance, RTL), reduce-motion,
+/// safe-area, and resize observers, and return `(surface, root)`. `motion`
+/// (default `true`, matching `UiAppKit.mount_window`) attaches the Core Animation
+/// `UIKitMotion` backend before `setup` and before the root captures
+/// `surface.host_ops()`; pass `motion=false` to attach your own in `setup`.
 pub fn[Props, Model, Msg] mount_window(
   window : @UIKit.UIWindow,
   comp : @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv],
@@ -30,6 +35,7 @@ pub fn[Props, Model, Msg] mount_window(
   hydrated_state? : @json.Json,
   graph? : @Reactive.Graph,
   device_hub? : @UiNative.DeviceHub,
+  motion~ : Bool = true,
   setup? : (@HostUIKit.UIKitSurface) -> Unit,
   setup_session? : (@HostUIKit.UIKitSurface, @UiHost.UiHostSession[Int32]) -> Unit,
 ) -> (
@@ -40,6 +46,9 @@ pub fn[Props, Model, Msg] mount_window(
   match device_hub {
     Some(hub) => surface.attach_device_hub(hub)
     None => ()
+  }
+  if motion {
+    ignore(@HostMotionUIKit.UIKitMotion::attach(surface))
   }
   match setup {
     Some(f) => f(surface)
