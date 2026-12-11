@@ -8,6 +8,7 @@ import {
   "opraying/motion/MotionUi",
   "opraying/taffy/Taffy",
   "opraying/tailwind/TailwindTokens",
+  "opraying/ui-host/HostMotionCommon",
   "opraying/ui-host/UiHostCore",
 }
 
@@ -24,6 +25,10 @@ pub fn corner_radius_of(@TailwindTokens.CornerRadiiSpec?) -> Double
 
 pub fn curve_of_transition(@UiHostCore.AnimTransition) -> @MotionCurve.Curve
 
+pub fn fit_media_rect(@Taffy.Rect, Double, Double, @UiHostCore.ImageFit) -> @Taffy.Rect
+
+pub fn hero_flight(@HostMotionCommon.HeroThumb, @Taffy.Rect, Double, stage_corners? : @HostMotionCommon.CornerRadii4, stage_fit? : @UiHostCore.ImageFit, stage_clip? : @Taffy.Rect) -> @HostMotionCommon.HeroFlightBox
+
 pub fn rgba_sample(@TailwindTokens.RgbaColor) -> @MotionLower.Sample
 
 pub fn uniform_border_of(@TailwindTokens.BorderSides?) -> (Double, @MotionLower.Sample)?
@@ -33,5 +38,14 @@ pub fn uniform_border_of(@TailwindTokens.BorderSides?) -> (Double, @MotionLower.
 // Types and methods
 
 // Type aliases
+pub using @HostMotionCommon {type CornerRadii4}
+
+pub using @HostMotionCommon {type HandPart}
+
+pub using @HostMotionCommon {type Handoff}
+
+pub using @HostMotionCommon {type HeroFlightBox}
+
+pub using @HostMotionCommon {type HeroThumb}
 
 // Traits

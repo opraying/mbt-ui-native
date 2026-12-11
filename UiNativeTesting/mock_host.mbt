@@ -4,11 +4,24 @@
 pub using @HostTesting {
   type MockNativeHost,
   type MockGpuSurfaceEvent,
+  type InputStep,
+  type InputTape,
+  type LayoutCacheDiff,
+  type UiCraftAuditReport,
+  type UiCraftFault,
+  type UiCraftFaultKind,
+  assert_layout_cache_parity,
+  assert_ui_craft,
+  layout_cache_parity_diffs,
+  light_audit,
   register_canvas_view,
   register_gpu_view,
   register_webview_view,
   register_video_view,
   register_default_plugins,
+  scroll_faults,
+  unnamed_press_faults,
+  unseen_press_faults,
 }
 
 ///|

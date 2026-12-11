@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## 0.14.2
+
+- **Adopt `opraying/ui-host@0.1.28`, `opraying/ui-kit@0.7.15`, and `opraying/taffy@0.3.12`**:
+  - `UiNativeTesting` re-exports `@HostTesting` craft audits (`assert_ui_craft`, `light_audit`, `scroll_faults`, `unseen_press_faults`, `unnamed_press_faults`, `assert_layout_cache_parity`, `layout_cache_parity_diffs`) and deterministic `InputTape` (`InputStep`) via `pub using`.
+  - `UiMotionCommon` re-exports `Handoff`, `HandPart`, `HeroThumb`, `HeroFlightBox`, `CornerRadii4`, `fit_media_rect`, and `hero_flight` from `@HostMotionCommon` via `pub using`.
+  - `UiNative/tokens.mbt` re-exports `WindowKey`, `WindowSlotTable`, `FramePace`, `FrameLateGate`, and `frame_pace_*` from `@UiHostCore` via `pub using`.
+
 ## 0.14.1
 
 - **De-shell `UiMotionAppKit` onto `HostMotionAppKit::MotionHost`**:

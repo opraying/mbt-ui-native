@@ -11,6 +11,14 @@ import {
 }
 
 // Values
+pub fn[Node] assert_layout_cache_parity(@UiHost.UiHostSession[Node], tolerance? : Double) -> Unit raise Failure
+
+pub fn[Node] assert_ui_craft(@UiHost.UiHostSession[Node], include_layout_audit? : Bool, check_layout_parity? : Bool, parity_tolerance? : Double) -> @HostTesting.UiCraftAuditReport raise Failure
+
+pub fn[Node] layout_cache_parity_diffs(@UiHost.UiHostSession[Node], tolerance? : Double) -> Array[@HostTesting.LayoutCacheDiff]
+
+pub fn[Node] light_audit(@UiHost.UiHostSession[Node], include_layout_audit? : Bool) -> @HostTesting.UiCraftAuditReport
+
 pub fn[Props, Model, Msg] mount_root(@Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, echo_controlled? : Bool, viewport_w? : Double, viewport_h? : Double, scale? : Double, titlebar_safe_left? : Double, setup_session? : (@HostTesting.MockNativeHost, @UiHost.UiHostSession[Int32]) -> Unit) -> (@HostTesting.MockNativeHost, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg])
 
 pub fn register_canvas_view(@HostTesting.MockNativeHost, @UiHost.UiHostSession[Int32]) -> Unit
@@ -22,6 +30,12 @@ pub fn register_gpu_view(@HostTesting.MockNativeHost, @UiHost.UiHostSession[Int3
 pub fn register_video_view(@HostTesting.MockNativeHost, @UiHost.UiHostSession[Int32]) -> Unit
 
 pub fn register_webview_view(@HostTesting.MockNativeHost, @UiHost.UiHostSession[Int32]) -> Unit
+
+pub fn[Node] scroll_faults(@UiHost.UiHostSession[Node]) -> Array[@HostTesting.UiCraftFault]
+
+pub fn[Node] unnamed_press_faults(@UiHost.UiHostSession[Node]) -> Array[@HostTesting.UiCraftFault]
+
+pub fn[Node] unseen_press_faults(@UiHost.UiHostSession[Node], min_visible_px? : Double) -> Array[@HostTesting.UiCraftFault]
 
 // Errors
 
@@ -42,8 +56,20 @@ pub fn TestDevice::set_layout_direction(Self, @UiHostCore.LayoutDirection) -> Un
 pub fn TestDevice::set_status_bar_style(Self, @UiHostCore.StatusBarStyle) -> Unit
 
 // Type aliases
+pub using @HostTesting {type InputStep}
+
+pub using @HostTesting {type InputTape}
+
+pub using @HostTesting {type LayoutCacheDiff}
+
 pub using @HostTesting {type MockGpuSurfaceEvent}
 
 pub using @HostTesting {type MockNativeHost}
+
+pub using @HostTesting {type UiCraftAuditReport}
+
+pub using @HostTesting {type UiCraftFault}
+
+pub using @HostTesting {type UiCraftFaultKind}
 
 // Traits

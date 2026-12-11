@@ -183,6 +183,14 @@ pub fn fluent_mica_design_system() -> @TailwindTokens.DesignSystemSpec
 
 pub fn[Msg, R, N] focus(@Ui.ElemRef[N], on_done? : (Bool) -> Msg) -> @Ui.IssuedCmd[Msg, R]
 
+pub fn frame_pace_every(Int32, Int32) -> Int32
+
+pub fn frame_pace_period_ms(Int32, Int32) -> Double
+
+pub fn frame_pace_tick_ms(Int32) -> Double
+
+pub fn frame_pace_wake_delay_ms(Double, top_hz? : Int32, req_hz? : Int32) -> Double
+
 pub fn[Msg, R] gpu_surface(handle? : Int32, format? : @UiGpu.GpuPixelFormat, scale? : Double, width? : Double, height? : Double, min_width? : Double, max_width? : Double, min_height? : Double, max_height? : Double, grow? : Bool, surface? : @UiHostCore.SurfaceToken, corner_radius? : Double, border? : Bool, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String) -> @Ui.ViewNode[Msg, R]
 
 pub fn[Msg, R] grid(columns~ : ArrayView[@UiHostCore.GridTrack], rows? : ArrayView[@UiHostCore.GridTrack], row_gap? : Double, column_gap? : Double, padding? : @UiHostCore.Insets, align? : @UiHostCore.Align, justify? : @UiHostCore.Justify, grow? : Bool, flex_grow? : Double, flex_shrink? : Double, width? : Double, height? : Double, min_width? : Double, max_width? : Double, min_height? : Double, max_height? : Double, surface? : @UiHostCore.SurfaceToken, corner_radius? : Double, border? : Bool, titlebar_safe_area? : Bool, class? : String, key? : String, testid? : String, ref_? : @Ui.ElemRef[Unit], tooltip? : String, ArrayView[@Ui.ViewNode[Msg, R]]) -> @Ui.ViewNode[Msg, R]
@@ -550,6 +558,10 @@ pub using @UiHostCore {type Extrapolate}
 
 pub using @UiHostCore {type FontWeight}
 
+pub using @UiHostCore {type FrameLateGate}
+
+pub using @UiHostCore {type FramePace}
+
 pub using @UiGpu {type GpuPixelFormat}
 
 pub using @UiHostCore {type GridTrack}
@@ -653,6 +665,10 @@ pub using @FabricStyle {type ViewVisuals}
 pub using @FabricStyle {type VisualPatch}
 
 pub using @UiHostCore {type WindowDimensions}
+
+pub using @UiHostCore {type WindowKey}
+
+pub using @UiHostCore {type WindowSlotTable}
 
 pub using @UiHostCore {type WrapMode}
 
