@@ -21,8 +21,8 @@ pub struct AppKitSurface {
 
 ///|
 pub fn AppKitSurface::new(window : @AppKit.NSWindow) -> AppKitSurface {
+  // `@HostAppKit.AppKitSurface::new` registers the system extended views.
   let raw = @HostAppKit.AppKitSurface::new(window)
-  register_system_extended_views_on_surface(raw)
   register_switch_system_on_surface(raw)
   { raw, }
 }
@@ -32,8 +32,8 @@ pub fn AppKitSurface::new_headless(
   width~ : Double = 800.0,
   height~ : Double = 600.0,
 ) -> AppKitSurface {
+  // `@HostAppKit.AppKitSurface::new_headless` registers the system extended views.
   let raw = @HostAppKit.AppKitSurface::new_headless(width~, height~)
-  register_system_extended_views_on_surface(raw)
   register_switch_system_on_surface(raw)
   { raw, }
 }
@@ -87,6 +87,29 @@ pub fn AppKitSurface::register_default_plugins(
   @HostAppKit.register_default_plugins(self.raw, session)
   self.register_system_extended_views(session)
   self.register_switch_system(session)
+}
+
+///|
+/// Register the 6 extended `UiNativeSystem` OS controls (`text_area`, `radio`,
+/// `stepper`, `date_picker`, `color_well`, `glass_view`) on `session`.
+/// The views live in `@HostAppKit.register_system_views` (since ui-host
+/// 0.1.19) and are already on every surface; this copies the surface's specs
+/// onto a session built with other host ops, so live view states are kept.
+pub fn AppKitSurface::register_system_extended_views(
+  self : AppKitSurface,
+  session : @UiHost.UiHostSession[Int32],
+) -> Unit {
+  @HostAppKit.register_system_views(self.raw)
+  let specs = self.raw.host_ops().custom_views
+  for
+    name in [
+      "text_area", "radio", "stepper", "date_picker", "color_well", "glass_view",
+    ] {
+    match specs.get(name) {
+      Some(spec) => session.define_view(name, spec)
+      None => ()
+    }
+  }
 }
 
 ///|

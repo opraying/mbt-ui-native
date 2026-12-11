@@ -373,3 +373,15 @@ pub fn AppKitSurface::authoring_switch_system_env(
       abort("UiAppKit: builtin Switch System binding failed unexpectedly")
   }
 }
+
+///|
+/// `nativeControlSize` wire value -> `NSControlSize` (private copy; the
+/// extended views' helper moved to `HostAppKit` in ui-host 0.1.19).
+fn parse_appkit_control_size(raw : String) -> @AppKit.NSControlSize {
+  match raw {
+    "mini" => @AppKit.NSControlSize::mini()
+    "small" => @AppKit.NSControlSize::small()
+    "large" => @AppKit.NSControlSize::large()
+    _ => @AppKit.NSControlSize::regular()
+  }
+}

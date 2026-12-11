@@ -352,10 +352,9 @@ test "B-P1-NATIVE-02: UiNativeReconciler forwards role and aria-* attributes to 
       @UiNativeReconciler.NativeProp::CustomProp("aria_selected", Str("false")),
     ),
   )
-  assert_eq(
-    host.prop_of(box_id, "custom:data_state"),
-    Some(@UiNativeReconciler.NativeProp::CustomProp("data_state", Str("open"))),
-  )
+  // `data_state` only drives `data-[state=…]:` styling in the kernel; since
+  // ui-host 0.1.19 it is not forwarded to the host view.
+  assert_eq(host.prop_of(box_id, "custom:data_state"), None)
   assert_eq(
     host.prop_of(tf_id, "custom:role"),
     Some(@UiNativeReconciler.NativeProp::CustomProp("role", Str("textbox"))),

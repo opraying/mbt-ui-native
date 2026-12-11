@@ -427,7 +427,9 @@ test "P0-3: removing last class resets visuals/layout/tracked_states and styled 
 
   // Styled parent gets visuals, layout, and hover tracking.
   assert_true(visuals_map.get(parent_id).unwrap().view.background.a() > 0)
-  assert_true(layouts_map.get(parent_id).unwrap() is Some(_))
+  // With engine layout the kernel keeps container layout styles to itself
+  // (ui-host 0.1.19: only text-like kinds and custom views get apply_layout).
+  assert_true(layouts_map.get(parent_id) is None)
   assert_true(
     (
       tracked_map.get(parent_id).unwrap_or(0U) &
@@ -443,7 +445,7 @@ test "P0-3: removing last class resets visuals/layout/tracked_states and styled 
   // Removing class on parent resets its visuals, layout, and tracked_states cleanly.
   root.send(false)
   assert_eq(visuals_map.get(parent_id).unwrap().view.background.a(), 0)
-  assert_eq(layouts_map.get(parent_id).unwrap(), None)
+  assert_true(layouts_map.get(parent_id) is None)
   assert_eq(tracked_map.get(parent_id).unwrap_or(0U), 0U)
   root.dispose()
 }
@@ -789,10 +791,11 @@ test "idle flush skips render/commit and auto_flush=false signal flush skips VDO
   assert_eq(renders, renders_after_mount)
   assert_eq(commits, commits_after_mount + 1)
 
-  // reload_state_json still renders & commits even when dirty was false.
+  // reload_state_json still renders even when dirty was false; the same state
+  // changes nothing on the host, so the kernel skips the commit (ui-host 0.1.19).
   let snap = root.export_state_json()
   root.reload_state_json(snap)
   assert_eq(renders, renders_after_mount + 1)
-  assert_eq(commits, commits_after_mount + 2)
+  assert_eq(commits, commits_after_mount + 1)
   root.dispose()
 }
