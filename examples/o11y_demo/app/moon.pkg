@@ -1,0 +1,11 @@
+import {
+  "opraying/ui/Ui",
+  "opraying/ui-host/UiHostCore",
+  "opraying/ui-native/UiNative",
+  "opraying/ui-kit/UiKitReactive",
+  "opraying/o11y/O11y",
+  "opraying/o11y/O11yUi",
+  "moonbitlang/core/math",
+}
+
+supported_targets = "native+js"

@@ -1,0 +1,62 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "opraying/ui-native/examples/o11y_demo/app"
+
+import {
+  "opraying/o11y/O11y",
+  "opraying/ui-host/UiHostCore",
+  "opraying/ui/Ui",
+}
+
+// Values
+pub fn o11y_demo_app() -> @Ui.UiComp[Unit, O11yModel, O11yMsg, @Ui.NoEnv]
+
+// Errors
+
+// Types and methods
+pub struct O11yModel {
+  store : @O11y.TimeSeriesStore
+  engine : @O11y.ChartEngine
+  heat : @O11y.HeatmapStore
+  heat_x1 : Double
+  flame_root : @O11y.ProfileNode
+  logs : @O11y.LogStore
+  log_mn : Double
+  log_mx : Double
+  traces : Array[@O11y.TraceSummary]
+  spans_by_trace : Map[String, Array[@O11y.Span]]
+  selected_trace_id : String
+  collapsed : Array[String]
+  selected_span : String?
+  selected_log : Int32?
+  expanded_log : Int32?
+  next_t : Double
+  cursor_step : Int32
+  last_pan_dx : Double
+  last_pinch : Double
+  pan_events : Int32
+  zoom_events : Int32
+}
+
+pub enum O11yMsg {
+  ZoomIn
+  ZoomOut
+  PanBack
+  PanFwd
+  ResetView
+  ToggleErrors
+  AppendBurst
+  StepCursor
+  PanStart(@UiHostCore.PanGesture)
+  PanMove(@UiHostCore.PanGesture)
+  PanEnd(@UiHostCore.PanGesture)
+  PinchZoom(@UiHostCore.ZoomGesture)
+  HoverMove(Double, Double)
+  SelectLog(Int32)
+  SelectTrace(String)
+  ToggleSpan(String)
+  SelectSpan(String)
+}
+
+// Type aliases
+
+// Traits
