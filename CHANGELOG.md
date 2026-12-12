@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.14.17] - 2026-12-12
+
+_Milestone m0: pin-update._
+
 ## [0.14.16] - 2026-12-12
 
 _Changes since `982463b9b3e3880bccbfc6863e85b911e0b8aed8`_
@@ -324,3 +328,4 @@ Local-registry 0.14.0 combines full `opraying/ui-host@0.1.23` de-shelling with t
 ## 0.11.0
 
 - Version currently recorded in `moon.mod`. Earlier changes are in the git history.
+
