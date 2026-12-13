@@ -1,0 +1,32 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "opraying/ui-native/UiAppKitDevtools"
+
+import {
+  "opraying/devtools/Devtools",
+  "opraying/fabric/Fabric",
+  "opraying/reactive/Reactive",
+  "opraying/ui-host/HostAppKit",
+  "opraying/ui-host/UiHost",
+  "opraying/ui-native/UiNativeDevtools",
+  "opraying/ui-native/UiNativeReconciler",
+}
+
+// Values
+pub fn appkit_publish_surface_callback(@HostAppKit.AppKitIOSurfacePublisher) -> (Int32, Int32, Double, Bytes) -> @Devtools.DevtoolsSurfaceFrame?
+
+pub fn[Model, Msg] start_appkit_devtools(@HostAppKit.AppKitSurface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg], host? : String, port? : Int32, app_id~ : String, app_name~ : String, target? : String, contract_fingerprint? : String, surface_throttle_ms? : Double, announce? : Bool, on_env_override? : ((@Devtools.DevtoolsEnvState) -> Bool)?, work_meter? : @Fabric.WorkMeter?, graph? : @Reactive.Graph?, causal? : @Reactive.CausalRing?, enable_effect_ui? : Bool, auto_notify_flush? : Bool, now_ms? : Double, now_ms_fn? : (() -> Double)?, on_close? : (() -> Unit)?) -> Result[@UiNativeDevtools.UiNativeDevtools[Int32], String]
+
+pub fn start_appkit_host_devtools(@HostAppKit.AppKitSurface, @UiHost.UiHostSession[Int32], host? : String, port? : Int32, app_id~ : String, app_name~ : String, target? : String, contract_fingerprint? : String, surface_throttle_ms? : Double, announce? : Bool, on_env_override? : ((@Devtools.DevtoolsEnvState) -> Bool)?, work_meter? : @Fabric.WorkMeter?, graph? : @Reactive.Graph?, causal? : @Reactive.CausalRing?, now_ms? : Double, on_close? : (() -> Unit)?) -> Result[(@Devtools.DevtoolsWsHost[Int32], () -> Unit), String]
+
+// Errors
+
+// Types and methods
+pub struct AppKitServeFrameSource {
+  inner : @Devtools.FnServeFrameSource
+}
+pub fn AppKitServeFrameSource::new(@HostAppKit.AppKitSurface) -> Self
+pub impl @Devtools.ServeFrameSource for AppKitServeFrameSource
+
+// Type aliases
+
+// Traits

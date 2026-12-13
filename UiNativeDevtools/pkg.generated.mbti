@@ -1,0 +1,51 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "opraying/ui-native/UiNativeDevtools"
+
+import {
+  "opraying/devtools/Devtools",
+  "opraying/fabric/Fabric",
+  "opraying/reactive/Reactive",
+  "opraying/ui-native/UiNativeReconciler",
+}
+
+// Values
+pub let default_port : Int32
+
+pub fn[Node, Model, Msg] effect_ui_entries(@UiNativeReconciler.MountedNativeRoot[Node, Model, Msg], EffectUiRecorder) -> Array[@Devtools.EffectUiEntrySnapshot]
+
+pub fn[Node, Model, Msg] effect_ui_restore(@UiNativeReconciler.MountedNativeRoot[Node, Model, Msg], EffectUiRecorder, Int32) -> Bool
+
+pub fn[Node, Model, Msg] effect_ui_snapshots(@UiNativeReconciler.MountedNativeRoot[Node, Model, Msg]) -> Array[@Devtools.EffectUiNodeSnapshot]
+
+pub fn[Node, Model, Msg] ensure_effect_ui_recording(@UiNativeReconciler.MountedNativeRoot[Node, Model, Msg], EffectUiRecorder) -> Unit
+
+pub fn requested_port(ArrayView[String], (String) -> String?) -> Int32?
+
+// Errors
+
+// Types and methods
+pub struct EffectUiRecorder {
+  // private fields
+}
+pub fn EffectUiRecorder::new() -> Self
+
+pub struct UiNativeDevtools[Node] {
+  host : @Devtools.DevtoolsWsHost[Node]
+  recorder : EffectUiRecorder
+  work_meter : @Fabric.WorkMeter
+  // private fields
+}
+pub fn[Node] UiNativeDevtools::agent(Self[Node]) -> @Devtools.UiHostDevtools[Node]
+pub fn[Node] UiNativeDevtools::bound_port(Self[Node]) -> Int32
+pub fn[Node] UiNativeDevtools::close(Self[Node]) -> Unit
+pub fn[Node] UiNativeDevtools::host(Self[Node]) -> @Devtools.DevtoolsWsHost[Node]
+pub fn[Node] UiNativeDevtools::notify_frame(Self[Node], now_ms? : Double) -> Unit
+pub fn[Node] UiNativeDevtools::on_flush(Self[Node], now_ms? : Double) -> Unit
+pub fn[Node] UiNativeDevtools::poll(Self[Node], now_ms? : Double) -> Int32
+pub fn[Node] UiNativeDevtools::recorder(Self[Node]) -> EffectUiRecorder
+pub fn[Node, Model, Msg] UiNativeDevtools::start(@UiNativeReconciler.MountedNativeRoot[Node, Model, Msg], host? : String, port? : Int32, app_id~ : String, app_name~ : String, platform~ : String, target? : String, contract_fingerprint? : String, serve_frames? : &@Devtools.ServeFrameSource?, capture_rgba? : (() -> Result[(Int32, Int32, Double, Bytes), String])?, capture_png? : (() -> Result[(Int32, Int32, Double, Bytes), String])?, publish_surface? : ((Int32, Int32, Double, Bytes) -> @Devtools.DevtoolsSurfaceFrame?)?, surface_throttle_ms? : Double, announce? : Bool, on_env_override? : ((@Devtools.DevtoolsEnvState) -> Bool)?, work_meter? : @Fabric.WorkMeter?, graph? : @Reactive.Graph?, causal? : @Reactive.CausalRing?, enable_effect_ui? : Bool, auto_notify_flush? : Bool, now_ms? : Double, now_ms_fn? : (() -> Double)?, on_close? : (() -> Unit)?) -> Result[Self[Node], String]
+pub fn[Node] UiNativeDevtools::work_meter(Self[Node]) -> @Fabric.WorkMeter
+
+// Type aliases
+
+// Traits

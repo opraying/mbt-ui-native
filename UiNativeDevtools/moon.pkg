@@ -1,0 +1,19 @@
+import {
+  "moonbitlang/core/json",
+  "opraying/devtools/Devtools" @devtools,
+  "opraying/fabric/Fabric",
+  "opraying/reactive/Reactive",
+  "opraying/ui-native/UiNativeReconciler",
+}
+
+import {
+  "opraying/ui/Ui",
+  "opraying/ui-native/UiNative",
+  "opraying/ui-native/UiNativeTesting",
+} for "test"
+
+supported_targets = "native+js"
+
+options(
+  targets: { "devtools_ws_test.mbt": [ "native" ] },
+)

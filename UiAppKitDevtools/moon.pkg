@@ -1,0 +1,16 @@
+import {
+  "opraying/devtools/Devtools" @devtools,
+  "opraying/fabric/Fabric",
+  "opraying/reactive/Reactive",
+  "opraying/ui-host/UiHost",
+  "opraying/ui-host/HostAppKit",
+  "opraying/ui-native/UiNativeReconciler",
+  "opraying/ui-native/UiNativeDevtools",
+}
+
+import {
+  "opraying/ui/Ui",
+  "opraying/ui-native/UiNative",
+} for "test"
+
+supported_targets = "native"
