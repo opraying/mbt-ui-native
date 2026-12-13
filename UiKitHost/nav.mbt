@@ -357,7 +357,10 @@ fn[Node] sync_slot_visibility_for(
   } else {
     "hidden"
   }
-  for _, sh_id in inst.slot_hosts {
+  for slot_name, sh_id in inst.slot_hosts {
+    if inst.projected_slots.contains(slot_name) {
+      continue
+    }
     reg.session.set_class(sh_id, vis_cls)
   }
 }

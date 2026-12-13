@@ -11,6 +11,7 @@ pub struct KitComponentContext {
   priv props : Map[String, @UiHostCore.HostPropValue]
   priv emit_fn : (String, Array[@UiHostCore.HostPropValue]) -> Unit
   priv bump_fn : () -> Unit
+  priv mark_projected : (String, String) -> Unit
 }
 
 ///|
@@ -84,11 +85,22 @@ pub fn KitComponentContext::emit(
 pub fn KitComponentContext::slot_anchor(
   self : KitComponentContext,
   slot_name : String,
+  class~ : String = "",
 ) -> @Ui.ViewNode[Int32, @Ui.NoEnv] {
-  @Ui.ViewBuilder::make("ui:vstack")
-  .attr("data-slot", slot_name)
-  .prop_str("testid", "\{self.component_tag}:\{slot_name}:anchor")
-  .to_node()
+  (self.mark_projected)(slot_name, class)
+  let r : @Ui.ElemRef[Unit] = @Ui.elem_ref(
+    kit_slot_ref_name(self.id, slot_name),
+  )
+  let vb = @Ui.ViewBuilder::make("ui:vstack")
+    .key("__kit_slot:\{slot_name}")
+    .ref_(r)
+    .attr("data-slot", slot_name)
+    .prop_str("testid", "\{self.component_tag}:\{slot_name}:anchor")
+  if class.is_empty() {
+    vb.to_node()
+  } else {
+    vb.prop_str("class", class).to_node()
+  }
 }
 
 ///|

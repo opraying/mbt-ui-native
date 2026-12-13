@@ -167,19 +167,27 @@ fn[Node] render_kit_instance(
                 @UiKitAuthoring.BagProps::new(
                   render_bag(reg, inst),
                   design?,
-                  slot_outlet=fn(slot_name) {
+                  slot_outlet=fn(slot_name, cls) {
                     inst.projected_slots[slot_name] = true
+                    if cls.is_empty() {
+                      inst.slot_classes.remove(slot_name)
+                    } else {
+                      inst.slot_classes[slot_name] = cls
+                    }
                     let r : @Ui.ElemRef[Unit] = @Ui.elem_ref(
                       kit_slot_ref_name(inst.anchor_id, slot_name),
                     )
-                    Some(
-                      @Ui.ViewBuilder::make("ui:vstack")
+                    let vb = @Ui.ViewBuilder::make("ui:vstack")
                       .key("__kit_slot:\{slot_name}")
                       .ref_(r)
-                      .to_node(),
-                    )
+                    if cls.is_empty() {
+                      Some(vb.to_node())
+                    } else {
+                      Some(vb.prop_str("class", cls).to_node())
+                    }
                   },
                   has_slot_fn=fn(slot_name) {
+                    inst.projected_slots[slot_name] = true
                     inst_has_slot_children(inst, slot_name)
                   },
                   slot_rev=inst.slot_rev,
@@ -206,6 +214,14 @@ fn[Node] make_component_ctx(
     props: inst.props,
     emit_fn: fn(ev, args) { reg.emit(inst.anchor_id, ev, args) },
     bump_fn: fn() { bump_instance(inst) },
+    mark_projected: fn(slot_name, cls) {
+      inst.projected_slots[slot_name] = true
+      if cls.is_empty() {
+        inst.slot_classes.remove(slot_name)
+      } else {
+        inst.slot_classes[slot_name] = cls
+      }
+    },
   }
 }
 

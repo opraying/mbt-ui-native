@@ -26,6 +26,7 @@ priv struct KitInstance[Node] {
   slot_hosts : Map[String, Int32]
   child_slots : Map[Int32, String]
   projected_slots : Map[String, Bool]
+  slot_classes : Map[String, String]
   mut slot_rev : Int32
   mut rev : Int32
   mut mounted : @UiNativeReconciler.MountedNativeRoot[Node, Int32, Int32]?
@@ -265,6 +266,46 @@ fn[Node] inst_has_slot_children(
 }
 
 ///|
+fn[Node] is_declared_bag_slot(
+  reg : UiKitHostRegistry[Node],
+  inst : KitInstance[Node],
+  slot_name : String,
+) -> Bool {
+  if is_nav_tag(inst.tag) || reg.custom_handlers.contains(inst.tag) {
+    return false
+  }
+  match catalog_entry(reg, inst.tag) {
+    Some(entry) => {
+      for s in entry.spec.slots {
+        if s.name == slot_name {
+          return true
+        }
+      }
+      false
+    }
+    None => false
+  }
+}
+
+///|
+fn[Node] collect_nested_kit_ids(
+  reg : UiKitHostRegistry[Node],
+  root_id : Int32,
+  self_id : Int32,
+  out : Array[Int32],
+) -> Unit {
+  for cid in reg.session.children_of(root_id) {
+    if cid != self_id && reg.instances.contains(cid) {
+      if !out.contains(cid) {
+        out.push(cid)
+      }
+    } else {
+      collect_nested_kit_ids(reg, cid, self_id, out)
+    }
+  }
+}
+
+///|
 fn[Node] sync_projected_slots(
   reg : UiKitHostRegistry[Node],
   inst : KitInstance[Node],
@@ -278,6 +319,10 @@ fn[Node] sync_projected_slots(
       mounted.node_id_by_ref_name(kit_slot_ref_name(inst.anchor_id, slot_name)) {
       Some(outlet_id) => {
         inst.projected_slots[slot_name] = true
+        match inst.slot_classes.get(slot_name) {
+          Some(cls) if !cls.is_empty() => reg.session.set_class(sh_id, cls)
+          _ => ()
+        }
         if reg.session.parent_of(sh_id) != Some(outlet_id) {
           reg.session.insert_before(outlet_id, sh_id)
         }
@@ -344,6 +389,7 @@ pub fn[Node] UiKitHostRegistry::create(
     slot_hosts: Map([]),
     child_slots: Map([]),
     projected_slots: Map([]),
+    slot_classes: Map([]),
     slot_rev: 0,
     rev: 0,
     mounted: None,
@@ -460,7 +506,13 @@ pub fn[Node] UiKitHostRegistry::insert_child(
         sh_id,
         @UiHostCore.HostProp::TestId("\{inst.tag}:\{slot_name}"),
       )
-      self.session.insert_before(inst.anchor_id, sh_id)
+      self.session.set_portal_boundary(sh_id, true)
+      if inst.projected_slots.contains(slot_name) ||
+        is_declared_bag_slot(self, inst, slot_name) {
+        inst.projected_slots[slot_name] = true
+      } else {
+        self.session.insert_before(inst.anchor_id, sh_id)
+      }
       inst.slot_hosts.set(slot_name, sh_id)
       sync_slot_visibility_for(self, inst)
       sh_id
@@ -666,7 +718,19 @@ pub fn[Node] UiKitHostRegistry::destroy(
   id : Int32,
 ) -> Unit {
   guard self.instances.get(id) is Some(inst) else { return }
+  let nested : Array[Int32] = []
+  for _, sh_id in inst.slot_hosts {
+    if self.session.get_node(sh_id) is Some(_) {
+      collect_nested_kit_ids(self, sh_id, id, nested)
+    }
+  }
+  if self.session.get_node(inst.anchor_id) is Some(_) {
+    collect_nested_kit_ids(self, inst.anchor_id, id, nested)
+  }
   self.instances.remove(id)
+  for child_kit_id in nested {
+    self.destroy(child_kit_id)
+  }
   match inst.unhook_flush {
     Some(unhook) => {
       unhook()
@@ -682,9 +746,11 @@ pub fn[Node] UiKitHostRegistry::destroy(
     None => ()
   }
   for _, sh_id in inst.slot_hosts {
-    if self.session.parent_of(sh_id) is None &&
-      self.session.get_node(sh_id) is Some(_) {
-      self.session.destroy_node(sh_id)
+    if self.session.get_node(sh_id) is Some(_) {
+      self.session.set_portal_boundary(sh_id, false)
+      if self.session.parent_of(sh_id) is None {
+        self.session.destroy_node(sh_id)
+      }
     }
   }
   let _ = inst.render_host_id

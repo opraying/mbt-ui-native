@@ -30,7 +30,7 @@ pub fn KitComponentContext::prop_bytes(Self, String) -> Bytes?
 pub fn KitComponentContext::prop_num(Self, String, default? : Double) -> Double
 pub fn KitComponentContext::prop_str(Self, String, default? : String) -> String
 pub fn KitComponentContext::set_prop_state(Self, String, @UiHostCore.HostPropValue) -> Unit
-pub fn KitComponentContext::slot_anchor(Self, String) -> @Ui.ViewNode[Int32, @Ui.NoEnv]
+pub fn KitComponentContext::slot_anchor(Self, String, class? : String) -> @Ui.ViewNode[Int32, @Ui.NoEnv]
 pub fn KitComponentContext::tag(Self) -> String
 
 pub struct KitComponentHandler {

@@ -1252,3 +1252,118 @@ test "One CameraScanner define_bag_component projects BagCtx::slot across Mode 1
   assert_eq(m3_clicks.val, 1)
   root3.dispose()
 }
+
+///|
+test "Wave 8D.1 slot edge cases: initially hidden short-circuit, role=dialog without open, nested KitButton cleanup, class forward, and KitComponentContext::slot_anchor" {
+  // 1. Short-circuited `show_hud && has_slot("hud")` starting with show_hud=false,
+  //    plus role="dialog" without an "open" prop, plus nested KitButton inside slot, plus class="flex-row gap-2".
+  let mock = @HostTesting.MockNativeHost::new(
+    viewport_w=480.0,
+    viewport_h=320.0,
+  )
+  let session = @UiHost.UiHostSession::new(mock.host_ops())
+  let reg = @UiKitHost.UiKitHostRegistry::new(session)
+  let spec : @UiKitSpec.ComponentSpec = {
+    name: "acme_cam::HudOverlay",
+    js_name: "acme_cam:HudOverlay",
+    layer: @UiKitSpec.ComponentLayer::Widget,
+    meta: @UiKitSpec.ComponentMeta::new(role="dialog"),
+    slots: [@UiKitSpec.SlotSpec::new("hud", part_key="dialog.panel")],
+    props: [
+      @UiKitSpec.PropSpec::value("show_hud", ty=@UiKitSpec.ValueType::Bool),
+    ],
+    events: [],
+    actions: [],
+  }
+  let def = @UiKitAuthoring.define_bag_component(spec, fn(c) {
+    // Short-circuit `c.bool` BEFORE `c.has_slot`: on initial show_hud=false, has_slot isn't even called!
+    let hud : Array[@Ui.ViewNode[@UiKitAuthoring.Silent, @Ui.NoEnv]] = if c.bool(
+        "show_hud",
+        default=false,
+      ) &&
+      c.has_slot("hud") {
+      [c.slot_or_empty("hud", class="flex-row gap-2")]
+    } else {
+      []
+    }
+    @Ui.ViewBuilder::make("ui:zstack")
+    .prop_str("testid", "dlg-zstack")
+    .children(hud)
+  })
+  let comp_reg = @UiKitHost.host_catalog_registry()
+  comp_reg.add(def).unwrap()
+  reg.set_kit_env_before_mount(
+    @UiKitAuthoring.KitEnv::new(
+      @UiKitSkinCore.default_skin(),
+      comp_reg,
+      @UiKitSpec.AgentRegistry::new(),
+    ),
+  )
+
+  let ov_id = reg.create("acme_cam:HudOverlay").unwrap()
+  ignore(reg.set_prop(ov_id, "show_hud", Bool(false)))
+  session.insert_before(session.root_id(), ov_id)
+  let nested_btn = reg.create("Button").unwrap()
+  ignore(reg.set_prop(nested_btn, "label", Str("Snap")))
+  ignore(reg.insert_child(ov_id, nested_btn, Some("hud"), None))
+  session.flush()
+
+  // Initially hidden: slot host MUST NOT leak under ov_id anchor!
+  let sh_id = session.parent_of(nested_btn).unwrap()
+  assert_eq(session.parent_of(sh_id), None)
+
+  // Flipping show_hud=true projects slot_host into dlg-zstack with forwarded class (not hidden by role="dialog").
+  ignore(reg.set_prop(ov_id, "show_hud", Bool(true)))
+  session.flush()
+  let outlet_id = session.parent_of(sh_id).unwrap()
+  assert_eq(
+    session.parent_of(outlet_id),
+    Some(mock.node_by_testid("dlg-zstack").unwrap()),
+  )
+  assert_eq(session.get_node(sh_id).unwrap().class_name, "flex-row gap-2")
+
+  // Destroying parent destroys nested Button's KitInstance cleanly (zero leak)!
+  reg.destroy(ov_id)
+  session.flush()
+  assert_false(reg.is_component(ov_id))
+  assert_false(reg.is_component(nested_btn))
+  assert_true(session.get_node(nested_btn) is None)
+
+  // 2. KitComponentHandler::make using ctx.slot_anchor("hud") + command_value(Bytes).
+  reg
+  .register_component(
+    "acme_cam:BinarySlot",
+    @UiKitHost.KitComponentHandler::make(
+      render=fn(ctx) {
+        @Ui.ViewBuilder::make("ui:zstack")
+        .prop_str("testid", "bin-zstack")
+        .children([ctx.slot_anchor("hud", class="flex-row")])
+      },
+      command_value=fn(_ctx, name, arg) {
+        if name == "setMask" {
+          Ok(arg)
+        } else {
+          Err(@UiKitHost.KitHostError::UnsupportedAction(name))
+        }
+      },
+    ),
+  )
+  .unwrap()
+  let bin_id = reg.create("acme_cam:BinarySlot").unwrap()
+  session.insert_before(session.root_id(), bin_id)
+  let lbl = session.create_node(@UiHostCore.NativeKind::Label)
+  ignore(reg.insert_child(bin_id, lbl, Some("hud"), None))
+  session.flush()
+  let bin_sh = session.parent_of(lbl).unwrap()
+  let bin_outlet = session.parent_of(bin_sh).unwrap()
+  assert_eq(
+    session.parent_of(bin_outlet),
+    Some(mock.node_by_testid("bin-zstack").unwrap()),
+  )
+  assert_eq(
+    reg.command_value(bin_id, "setMask", Bytes(b"\xaa\xbb")),
+    Ok(Bytes(b"\xaa\xbb")),
+  )
+  reg.dispose()
+  session.dispose()
+}
