@@ -61,6 +61,18 @@ pub fn[Node] try_install_with_options(
 }
 
 ///|
+fn register_error_message(err : @UiKitAuthoring.RegisterError) -> String {
+  match err {
+    DuplicateName(name) => "duplicate component \{name}"
+    InvalidName(name) => "invalid component name \{name}"
+    UnknownComponent(name) => "unknown component \{name}"
+    MissingImpl(name, r) => "missing \{r.name()} impl for \{name}"
+    NoImplsDeclared(name) => "no impls declared for \{name}"
+    UnknownPartKey(key) => "unknown part key \{key}"
+  }
+}
+
+///|
 /// Create and configure the kit host with custom `KitEnv` (including shared
 /// `<ns>:<Name>` `ComponentDef` entries) and custom `KitComponentHandler`s.
 pub fn[Node] install_with_options(
@@ -73,7 +85,15 @@ pub fn[Node] install_with_options(
     None => ()
   }
   for entry in options.custom_handlers {
-    ignore(host.registry.register_component(entry.0, entry.1))
+    match host.registry.register_component(entry.0, entry.1) {
+      Ok(_) => ()
+      Err(e) => {
+        let msg = register_error_message(e)
+        println(
+          "[ui-kit-guest] install_with_options: failed to register custom handler \"\{entry.0}\": \{msg}",
+        )
+      }
+    }
   }
   ui.set_component_host(host)
   host
@@ -95,6 +115,23 @@ pub fn[Node] components_with(
   fn(ui) {
     let host = install_with_options(ui, options)
     fn() { host.dispose() }
+  }
+}
+
+///|
+/// Parametric `GuestSession::boot` installer returning `Err` cleanly if any
+/// custom handler registration fails.
+pub fn[Node] try_components_with(
+  options : GuestKitOptions,
+) -> (@UiGuest.HostGuestUi[Node]) -> Result[
+  () -> Unit,
+  @UiKitAuthoring.RegisterError,
+] {
+  fn(ui) {
+    match try_install_with_options(ui, options) {
+      Ok(host) => Ok(fn() { host.dispose() })
+      Err(e) => Err(e)
+    }
   }
 }
 

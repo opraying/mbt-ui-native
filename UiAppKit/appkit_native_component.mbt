@@ -168,9 +168,7 @@ fn make_switch_system_spec(
           if st.disabled {
             // `perform_click` (and programmatic action sends) toggle the
             // native switch even while disabled; revert to the last applied
-            // controlled value, mirroring the stepper spec's target-value
-            // resync. The session's controlled-prop guard only covers the
-            // built-in kinds, not `Custom`, so the spec guards itself.
+            // controlled value, mirroring the stepper spec's target-value resync.
             st.sw.set_state(if st.checked { 1L } else { 0L })
           } else {
             let next = st.sw.state() == 1L
@@ -210,7 +208,7 @@ fn make_switch_system_spec(
     set_prop=fn(id, prop) {
       guard states.get(id) is Some(st) else { return }
       match prop {
-        Checked(b) => {
+        Checked(b) | CustomProp("checked", Bool(b)) => {
           st.checked = b
           st.controlled = true
           st.sw.set_state(if b { 1L } else { 0L })
@@ -272,6 +270,19 @@ fn make_switch_system_spec(
           }
         }
         _ => Err("switch: unknown command \{name}")
+      }
+    },
+    controlled_props=["checked"],
+    unset_prop=fn(id, key) {
+      if key == "checked" {
+        match states.get(id) {
+          Some(st) => {
+            st.controlled = false
+            st.checked = false
+            st.sw.set_state(0L)
+          }
+          None => ()
+        }
       }
     },
     destroy=fn(id) {

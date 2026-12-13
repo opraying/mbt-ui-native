@@ -928,6 +928,59 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
       }),
     )
   }
+  fn strip_custom_key_prefix(key : String) -> String {
+    if key.has_prefix("custom:") {
+      key.unsafe_substring(start=7, end=key.length())
+    } else {
+      key
+    }
+  }
+  fn host_prop_matches_value(
+    prop : @UiHostCore.HostProp,
+    val : @UiHostCore.HostPropValue,
+  ) -> @UiHostCore.HostProp? {
+    match (prop, val) {
+      (Value(_), Str(s)) => Some(Value(s))
+      (Checked(_), Bool(b)) => Some(Checked(b))
+      (Selected(_), Str(s)) => Some(Selected(s))
+      (NumValue(_), Num(n)) => Some(NumValue(n))
+      (CustomProp(k, prev), next_v) =>
+        match (prev, next_v) {
+          (Str(_), Str(_))
+          | (Num(_), Num(_))
+          | (Bool(_), Bool(_))
+          | (Bytes(_), Bytes(_)) => Some(CustomProp(k, next_v))
+          _ => None
+        }
+      _ => None
+    }
+  }
+  fn match_controlled_prop_by_value(
+    live : @UiHost.HostNode[Node],
+    val : @UiHostCore.HostPropValue,
+  ) -> (String, @UiHostCore.HostProp)? {
+    for cp in session.controlled_props_for(live.kind) {
+      let bare = strip_custom_key_prefix(cp)
+      let ck = "custom:" + bare
+      match live.props.get(bare) {
+        Some(prev) =>
+          match host_prop_matches_value(prev, val) {
+            Some(actual) => return Some((bare, actual))
+            None => ()
+          }
+        None => ()
+      }
+      match live.props.get(ck) {
+        Some(prev) =>
+          match host_prop_matches_value(prev, val) {
+            Some(actual) => return Some((ck, actual))
+            None => ()
+          }
+        None => ()
+      }
+    }
+    None
+  }
   fn dispatch_host_event(
     live : @UiHost.HostNode[Node],
     ev : @UiHostCore.HostEvent,
@@ -942,6 +995,43 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
     ) -> Unit {
       for name in names {
         ignore(lt.dispatch_event(live, name, payload))
+      }
+    }
+    fn dispatch_controlled_event(
+      bare_key : String,
+      builtin_actual : @UiHostCore.HostProp,
+      custom_actual : @UiHostCore.HostPropValue,
+      on_event : () -> Unit,
+    ) -> Unit {
+      let ck = "custom:" + bare_key
+      if live.props.contains(bare_key) &&
+        session.is_controlled_prop(live.kind, bare_key) {
+        lt.notify_controlled_change(live, bare_key, builtin_actual, on_event)
+      } else if live.props.contains(ck) &&
+        session.is_controlled_prop(live.kind, ck) {
+        lt.notify_controlled_change(
+          live,
+          ck,
+          CustomProp(bare_key, custom_actual),
+          on_event,
+        )
+      } else if live.kind is Custom(_) {
+        match match_controlled_prop_by_value(live, custom_actual) {
+          Some((key, actual_prop)) =>
+            lt.notify_controlled_change(live, key, actual_prop, on_event)
+          None =>
+            if session.is_controlled_prop(live.kind, bare_key) {
+              lt.notify_controlled_change(
+                live, bare_key, builtin_actual, on_event,
+              )
+            } else {
+              on_event()
+            }
+        }
+      } else if session.is_controlled_prop(live.kind, bare_key) {
+        lt.notify_controlled_change(live, bare_key, builtin_actual, on_event)
+      } else {
+        on_event()
       }
     }
     match ev {
@@ -986,46 +1076,24 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
         }
       }
       Edit(s) =>
-        if session.is_controlled_prop(live.kind, "value") {
-          lt.notify_controlled_change(live, "value", Value(s), fn() {
-            dispatch_any(["input", "edit"], @Ui.DomEventPayload::make(value=s))
-          })
-        } else {
+        dispatch_controlled_event("value", Value(s), Str(s), fn() {
           dispatch_any(["input", "edit"], @Ui.DomEventPayload::make(value=s))
-        }
+        })
       ChangeBool(b) =>
-        if session.is_controlled_prop(live.kind, "checked") {
-          lt.notify_controlled_change(live, "checked", Checked(b), fn() {
-            dispatch_any(["change"], @Ui.DomEventPayload::make(checked=b))
-          })
-        } else {
+        dispatch_controlled_event("checked", Checked(b), Bool(b), fn() {
           dispatch_any(["change"], @Ui.DomEventPayload::make(checked=b))
-        }
+        })
       ChangeStr(s) =>
-        if session.is_controlled_prop(live.kind, "selected") {
-          lt.notify_controlled_change(live, "selected", Selected(s), fn() {
-            dispatch_any(
-              ["change", "select"],
-              @Ui.DomEventPayload::make(value=s),
-            )
-          })
-        } else {
+        dispatch_controlled_event("selected", Selected(s), Str(s), fn() {
           dispatch_any(["change", "select"], @Ui.DomEventPayload::make(value=s))
-        }
+        })
       ChangeNum(v) =>
-        if session.is_controlled_prop(live.kind, "num_value") {
-          lt.notify_controlled_change(live, "num_value", NumValue(v), fn() {
-            dispatch_any(
-              ["change"],
-              @Ui.DomEventPayload::make(value=v.to_string()),
-            )
-          })
-        } else {
+        dispatch_controlled_event("num_value", NumValue(v), Num(v), fn() {
           dispatch_any(
             ["change"],
             @Ui.DomEventPayload::make(value=v.to_string()),
           )
-        }
+        })
       Scroll(x, y) =>
         dispatch_any(["scroll"], @Ui.DomEventPayload::make(value="\{x},\{y}"))
       Pan(phase, g) => {
@@ -1062,7 +1130,55 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
           Some(Bytes(bs)) => "bytes(\{bs.length()})"
           None => ""
         }
-        dispatch_any([name], @Ui.DomEventPayload::make(value~))
+        let on_event = fn() {
+          dispatch_any([name], @Ui.DomEventPayload::make(value~))
+        }
+        match args.get(0) {
+          Some(arg_val) =>
+            if session.is_controlled_prop(live.kind, name) {
+              let bare = strip_custom_key_prefix(name)
+              let ck = "custom:" + bare
+              if live.props.contains(ck) {
+                lt.notify_controlled_change(
+                  live,
+                  ck,
+                  CustomProp(bare, arg_val),
+                  on_event,
+                )
+              } else if live.props.contains(bare) {
+                let actual_prop = match
+                  @UiHostCore.decode_host_prop(bare, arg_val) {
+                  Some(hp) => hp
+                  None => CustomProp(bare, arg_val)
+                }
+                lt.notify_controlled_change(live, bare, actual_prop, on_event)
+              } else {
+                match @UiHostCore.decode_host_prop(bare, arg_val) {
+                  Some(hp) =>
+                    lt.notify_controlled_change(live, bare, hp, on_event)
+                  None =>
+                    lt.notify_controlled_change(
+                      live,
+                      ck,
+                      CustomProp(bare, arg_val),
+                      on_event,
+                    )
+                }
+              }
+            } else if name == "change" ||
+              name == "input" ||
+              name == "edit" ||
+              name == "select" {
+              match match_controlled_prop_by_value(live, arg_val) {
+                Some((key, actual_prop)) =>
+                  lt.notify_controlled_change(live, key, actual_prop, on_event)
+                None => on_event()
+              }
+            } else {
+              on_event()
+            }
+          None => on_event()
+        }
       }
     }
   }

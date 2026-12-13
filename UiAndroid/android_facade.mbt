@@ -26,16 +26,18 @@ pub fn[Props, Model, Msg] mount_activity(
   activity : @AndroidApp.Activity,
   comp : @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv],
   props : Props,
-  device_hub? : @UiNative.DeviceHub,
   initial_url~ : String = "/",
   hydrated_state? : @json.Json,
   graph? : @Reactive.Graph,
+  device_hub? : @UiNative.DeviceHub,
+  motion~ : Bool = true,
   setup? : (@HostAndroid.AndroidSurface) -> Unit,
   setup_session? : (@HostAndroid.AndroidSurface, @UiHost.UiHostSession[Int32]) -> Unit,
 ) -> (
   @HostAndroid.AndroidSurface,
   @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg],
 ) {
+  ignore(motion)
   let surface = @HostAndroid.AndroidSurface::new(activity, device_hub?)
   match setup {
     Some(f) => f(surface)

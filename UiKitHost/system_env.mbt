@@ -19,11 +19,14 @@ pub fn required_system_custom_view(component_name : String) -> String? {
 pub fn[Node] authoring_system_env(
   session : @UiHost.UiHostSession[Node],
   skin? : @UiKitSkinCore.Skin,
+  registry? : @UiKitAuthoring.ComponentRegistry,
   components~ : Array[String] = ["Switch"],
   strict~ : Bool = true,
 ) -> Result[@UiKitAuthoring.KitEnv, @UiKitAuthoring.RegisterError] {
-  let mut env = @UiKitAuthoring.builtin_env(
+  let mut env = @UiKitAuthoring.KitEnv::new(
     skin.unwrap_or(@UiKitSkinCore.default_skin()),
+    registry.unwrap_or_else(host_catalog_registry),
+    @UiKitSpec.AgentRegistry::new(),
   )
   for comp in components {
     match required_system_custom_view(comp) {

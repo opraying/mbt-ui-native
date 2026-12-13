@@ -1087,5 +1087,14 @@ test "authoring_system_env checks session.has_native_view with strict/non-strict
     strict_env.binding_of("Switch"),
     @UiKitAuthoring.Realization::System,
   )
+  // Default registry covers the full catalog (not just the 15 pilot builtins).
+  assert_true(
+    strict_env.registry.names().length() >
+    @UiKitAuthoring.builtin_registry().names().length(),
+  )
+  assert_eq(
+    strict_env.registry.names().length(),
+    @UiKitHost.host_catalog_registry().names().length(),
+  )
   session.dispose()
 }

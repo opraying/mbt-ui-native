@@ -844,3 +844,106 @@ test "custom view controlled_props reverts unaccepted native ChangeBool back to 
   assert_eq(applied, [false, false])
   root.dispose()
 }
+
+///|
+test "custom view controlled_props reverts custom:* num/value props on ChangeNum, Edit, and matching Custom events" {
+  let mock = @HostTesting.MockNativeHost::new(
+    viewport_w=320.0,
+    viewport_h=200.0,
+  )
+  let picker_emit : Ref[((@UiHostCore.HostEvent) -> Unit)?] = { val: None, }
+  let applied_dates : Array[Double] = []
+  let hover_events : Array[String] = []
+  let picker_spec = @UiHostCore.HostCustomViewSpec::make(
+    create=fn() { mock.alloc_custom_node("date_box") },
+    attach=fn(_node, emit) { picker_emit.val = Some(emit) },
+    set_prop=fn(_node, prop) {
+      match prop {
+        CustomProp("date_ms", Num(ms)) => applied_dates.push(ms)
+        _ => ()
+      }
+    },
+    controlled_props=["date_ms"],
+  )
+  let picker_comp : @Ui.UiComp[Unit, Double, Double, @Ui.NoEnv] = @Ui.UiComp::make(
+    "ControlledDateBox",
+    init=fn(ctx) { ctx.set(1000.0) },
+    // Reject updates: keep model fixed at 1000.0.
+    update=fn(ctx, _msg) { ctx.set(1000.0) },
+    view=fn(_h, ms) {
+      @Ui.ViewBuilder::make("ui:custom:date_box")
+      .prop_num("date_ms", ms)
+      .on_with("hover", fn(ev) {
+        hover_events.push(ev.value())
+        None
+      })
+      .to_node()
+    },
+  )
+  let root1 = @UiNativeReconciler.mount_root_host(
+    mock.host_ops(),
+    picker_comp,
+    (),
+    setup_session=fn(sess) {
+      @UiHost.define_native_component(mock, Some(sess), "date_box", picker_spec)
+    },
+  )
+  root1.flush()
+  assert_eq(applied_dates, [1000.0])
+  // Native ChangeNum rolls back custom:date_ms back to 1000.0.
+  picker_emit.val.unwrap()(ChangeNum(2000.0))
+  root1.flush()
+  assert_eq(applied_dates, [1000.0, 1000.0])
+  // Named Custom("date_ms", [Num(3000.0)]) also rolls back custom:date_ms to 1000.0.
+  picker_emit.val.unwrap()(Custom("date_ms", [Num(3000.0)]))
+  root1.flush()
+  assert_eq(applied_dates, [1000.0, 1000.0, 1000.0])
+  // Unrelated Custom("hover", [Bool(true)]) dispatches normally without touching date_ms.
+  picker_emit.val.unwrap()(Custom("hover", [Bool(true)]))
+  root1.flush()
+  assert_eq(hover_events, ["true"])
+  assert_eq(applied_dates, [1000.0, 1000.0, 1000.0])
+  root1.dispose()
+
+  // Custom view storing "value" as CustomProp("value", Num(5.0)) -> rolls back on ChangeNum and Edit.
+  let box_emit : Ref[((@UiHostCore.HostEvent) -> Unit)?] = { val: None, }
+  let applied_vals : Array[String] = []
+  let box_spec = @UiHostCore.HostCustomViewSpec::make(
+    create=fn() { mock.alloc_custom_node("num_box") },
+    attach=fn(_node, emit) { box_emit.val = Some(emit) },
+    set_prop=fn(_node, prop) {
+      match prop {
+        CustomProp("value", Num(n)) => applied_vals.push("num:\{n}")
+        CustomProp("value", Str(s)) => applied_vals.push("str:\{s}")
+        Value(s) => applied_vals.push("builtin:\{s}")
+        _ => ()
+      }
+    },
+    controlled_props=["value"],
+  )
+  let box_comp : @Ui.UiComp[Unit, Double, Double, @Ui.NoEnv] = @Ui.UiComp::make(
+    "ControlledNumBox",
+    init=fn(ctx) { ctx.set(5.0) },
+    update=fn(ctx, _msg) { ctx.set(5.0) },
+    view=fn(_h, v) {
+      @Ui.ViewBuilder::make("ui:custom:num_box").prop_num("value", v).to_node()
+    },
+  )
+  let root2 = @UiNativeReconciler.mount_root_host(
+    mock.host_ops(),
+    box_comp,
+    (),
+    setup_session=fn(sess) {
+      @UiHost.define_native_component(mock, Some(sess), "num_box", box_spec)
+    },
+  )
+  root2.flush()
+  assert_eq(applied_vals, ["num:5"])
+  box_emit.val.unwrap()(ChangeNum(6.0))
+  root2.flush()
+  assert_eq(applied_vals, ["num:5", "num:5"])
+  box_emit.val.unwrap()(Edit("9"))
+  root2.flush()
+  assert_eq(applied_vals, ["num:5", "num:5", "num:5"])
+  root2.dispose()
+}

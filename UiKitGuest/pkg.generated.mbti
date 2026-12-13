@@ -20,6 +20,8 @@ pub fn[Node] install_with_options(@UiGuest.HostGuestUi[Node], GuestKitOptions) -
 
 pub fn supported_tags() -> Array[String]
 
+pub fn[Node] try_components_with(GuestKitOptions) -> (@UiGuest.HostGuestUi[Node]) -> Result[() -> Unit, @UiKitAuthoring.RegisterError]
+
 pub fn[Node] try_install_with_options(@UiGuest.HostGuestUi[Node], GuestKitOptions) -> Result[KitComponentHost[Node], @UiKitAuthoring.RegisterError]
 
 // Errors

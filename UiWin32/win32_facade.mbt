@@ -24,16 +24,18 @@ pub fn[Props, Model, Msg] mount_window(
   window : @Winuser.Window,
   comp : @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv],
   props : Props,
-  device_hub? : @UiNative.DeviceHub,
   initial_url~ : String = "/",
   hydrated_state? : @json.Json,
   graph? : @Reactive.Graph,
+  device_hub? : @UiNative.DeviceHub,
+  motion~ : Bool = true,
   setup? : (@HostWin32.Win32Surface) -> Unit,
   setup_session? : (@HostWin32.Win32Surface, @UiHost.UiHostSession[Int32]) -> Unit,
 ) -> (
   @HostWin32.Win32Surface,
   @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg],
 ) {
+  ignore(motion)
   let surface = @HostWin32.Win32Surface::new(window, device_hub?)
   match setup {
     Some(f) => f(surface)
