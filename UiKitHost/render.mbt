@@ -84,6 +84,7 @@ fn[Node] refresh_instance(
   sync_slot_visibility_for(reg, inst)
   sync_nav_instance(reg, inst)
   bump_instance(inst)
+  sync_projected_slots(reg, inst)
 }
 
 ///|
@@ -166,6 +167,22 @@ fn[Node] render_kit_instance(
                 @UiKitAuthoring.BagProps::new(
                   render_bag(reg, inst),
                   design?,
+                  slot_outlet=fn(slot_name) {
+                    inst.projected_slots[slot_name] = true
+                    let r : @Ui.ElemRef[Unit] = @Ui.elem_ref(
+                      kit_slot_ref_name(inst.anchor_id, slot_name),
+                    )
+                    Some(
+                      @Ui.ViewBuilder::make("ui:vstack")
+                      .key("__kit_slot:\{slot_name}")
+                      .ref_(r)
+                      .to_node(),
+                    )
+                  },
+                  has_slot_fn=fn(slot_name) {
+                    inst_has_slot_children(inst, slot_name)
+                  },
+                  slot_rev=inst.slot_rev,
                   emit=fn(ev, args) { reg.emit(id, ev, args.map(prop_to_host)) },
                   sync=fn(k, v) { props.set(k, prop_to_host(v)) },
                   refresh=fn() { refresh_instance(reg, inst) },

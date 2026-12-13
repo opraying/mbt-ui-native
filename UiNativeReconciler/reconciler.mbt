@@ -736,6 +736,18 @@ pub fn[Node, Model, Msg, N] MountedNativeRoot::node_by_ref(
 }
 
 ///|
+/// Look up the live `UiHostSession` node id currently bound to ref name `ref_name`.
+pub fn[Node, Model, Msg] MountedNativeRoot::node_id_by_ref_name(
+  self : MountedNativeRoot[Node, Model, Msg],
+  ref_name : String,
+) -> Int32? {
+  match self.live_tree.val {
+    Some(lt) => lt.node_by_ref(ref_name).map(fn(live) { live.id })
+    None => None
+  }
+}
+
+///|
 /// Access the underlying `@Ui.RuntimeContext` (including its reactive `Graph`).
 pub fn[Node, Model, Msg] MountedNativeRoot::runtime(
   self : MountedNativeRoot[Node, Model, Msg],

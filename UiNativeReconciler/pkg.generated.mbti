@@ -55,6 +55,7 @@ pub fn[Node, Model, Msg] MountedNativeRoot::measure_content_size(Self[Node, Mode
 pub fn[Node, Model, Msg] MountedNativeRoot::model(Self[Node, Model, Msg]) -> Model
 pub fn[Node, Model, Msg] MountedNativeRoot::needs_flush(Self[Node, Model, Msg]) -> Bool
 pub fn[Node, Model, Msg, N] MountedNativeRoot::node_by_ref(Self[Node, Model, Msg], @Ui.ElemRef[N]) -> Node?
+pub fn[Node, Model, Msg] MountedNativeRoot::node_id_by_ref_name(Self[Node, Model, Msg], String) -> Int32?
 pub fn[Node, Model, Msg] MountedNativeRoot::relayout(Self[Node, Model, Msg]) -> Unit
 pub fn[Node, Model, Msg] MountedNativeRoot::reload_state_json(Self[Node, Model, Msg], @json.Json) -> Unit
 pub fn[Node, Model, Msg] MountedNativeRoot::runtime(Self[Node, Model, Msg]) -> @Ui.RuntimeContext

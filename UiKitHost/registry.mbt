@@ -25,8 +25,11 @@ priv struct KitInstance[Node] {
   props : Map[String, @UiHostCore.HostPropValue]
   slot_hosts : Map[String, Int32]
   child_slots : Map[Int32, String]
+  projected_slots : Map[String, Bool]
+  mut slot_rev : Int32
   mut rev : Int32
   mut mounted : @UiNativeReconciler.MountedNativeRoot[Node, Int32, Int32]?
+  mut unhook_flush : (() -> Unit)?
   /// Guest-controlled bool props of authoring pilots (`checked`, `open`, `revealed`)
   /// mirrored into controlled Signals; synced from `props` on every bump.
   sigs : Map[String, @Reactive.Signal[Bool]]
@@ -247,6 +250,48 @@ fn[Node] UiKitHostRegistry::emit(
 }
 
 ///|
+fn kit_slot_ref_name(anchor_id : Int32, slot_name : String) -> String {
+  "__kit_slot:\{anchor_id}:\{slot_name}"
+}
+
+///|
+fn[Node] inst_has_slot_children(
+  inst : KitInstance[Node],
+  slot_name : String,
+) -> Bool {
+  let mut found = false
+  inst.child_slots.each(fn(_cid, s) { if s == slot_name { found = true } })
+  found
+}
+
+///|
+fn[Node] sync_projected_slots(
+  reg : UiKitHostRegistry[Node],
+  inst : KitInstance[Node],
+) -> Unit {
+  guard inst.mounted is Some(mounted) else { return }
+  for slot_name, sh_id in inst.slot_hosts {
+    if reg.session.get_node(sh_id) is None {
+      continue
+    }
+    match
+      mounted.node_id_by_ref_name(kit_slot_ref_name(inst.anchor_id, slot_name)) {
+      Some(outlet_id) => {
+        inst.projected_slots[slot_name] = true
+        if reg.session.parent_of(sh_id) != Some(outlet_id) {
+          reg.session.insert_before(outlet_id, sh_id)
+        }
+      }
+      None =>
+        if inst.projected_slots.contains(slot_name) &&
+          reg.session.parent_of(sh_id) is Some(_) {
+          reg.session.detach_node(sh_id)
+        }
+    }
+  }
+}
+
+///|
 fn[Node] bump_instance(inst : KitInstance[Node]) -> Unit {
   for key, sig in inst.sigs {
     ignore(sig.set(prop_bool(inst.props, key)))
@@ -298,8 +343,11 @@ pub fn[Node] UiKitHostRegistry::create(
     props: Map([]),
     slot_hosts: Map([]),
     child_slots: Map([]),
+    projected_slots: Map([]),
+    slot_rev: 0,
     rev: 0,
     mounted: None,
+    unhook_flush: None,
     sigs: Map([]),
     str_sigs: Map([]),
     int_sigs: Map([]),
@@ -327,7 +375,11 @@ pub fn[Node] UiKitHostRegistry::create(
   )
   inst.mounted = Some(mounted)
   self.instances.set(anchor_live.id, inst)
+  inst.unhook_flush = Some(
+    self.session.add_after_flush_hook(fn() { sync_projected_slots(self, inst) }),
+  )
   sync_nav_instance(self, inst)
+  sync_projected_slots(self, inst)
   Ok(anchor_live.id)
 }
 
@@ -354,6 +406,7 @@ pub fn[Node] UiKitHostRegistry::set_prop(
   sync_nav_instance(self, inst)
   notify_parent_navigator(self, inst)
   bump_instance(inst)
+  sync_projected_slots(self, inst)
   Ok(())
 }
 
@@ -371,6 +424,7 @@ pub fn[Node] UiKitHostRegistry::unset_prop(
   sync_nav_instance(self, inst)
   notify_parent_navigator(self, inst)
   bump_instance(inst)
+  sync_projected_slots(self, inst)
   Ok(())
 }
 
@@ -412,6 +466,7 @@ pub fn[Node] UiKitHostRegistry::insert_child(
       sh_id
     }
   }
+  let had_before = inst_has_slot_children(inst, slot_name)
   inst.child_slots.set(child_id, slot_name)
   match before_id {
     Some(b) => {
@@ -425,7 +480,11 @@ pub fn[Node] UiKitHostRegistry::insert_child(
   if is_nav_tag(inst.tag) {
     sync_nav_instance(self, inst)
     bump_instance(inst)
+  } else if !had_before {
+    inst.slot_rev += 1
+    bump_instance(inst)
   }
+  sync_projected_slots(self, inst)
   Ok(())
 }
 
@@ -441,12 +500,21 @@ pub fn[Node] UiKitHostRegistry::remove_child(
   if self.session.get_node(child_id) is None {
     return Err(NotFound("child \{child_id} not found"))
   }
+  let old_slot = inst.child_slots.get(child_id)
   inst.child_slots.remove(child_id)
   self.session.detach_node(child_id)
+  let became_empty = match old_slot {
+    Some(s) => !inst_has_slot_children(inst, s)
+    None => false
+  }
   if is_nav_tag(inst.tag) {
     sync_nav_instance(self, inst)
     bump_instance(inst)
+  } else if became_empty {
+    inst.slot_rev += 1
+    bump_instance(inst)
   }
+  sync_projected_slots(self, inst)
   Ok(())
 }
 
@@ -599,12 +667,25 @@ pub fn[Node] UiKitHostRegistry::destroy(
 ) -> Unit {
   guard self.instances.get(id) is Some(inst) else { return }
   self.instances.remove(id)
+  match inst.unhook_flush {
+    Some(unhook) => {
+      unhook()
+      inst.unhook_flush = None
+    }
+    None => ()
+  }
   match inst.mounted {
     Some(m) => {
       m.dispose()
       inst.mounted = None
     }
     None => ()
+  }
+  for _, sh_id in inst.slot_hosts {
+    if self.session.parent_of(sh_id) is None &&
+      self.session.get_node(sh_id) is Some(_) {
+      self.session.destroy_node(sh_id)
+    }
   }
   let _ = inst.render_host_id
   self.session.destroy_node(inst.anchor_id)

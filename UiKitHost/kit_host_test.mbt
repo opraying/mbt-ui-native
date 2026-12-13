@@ -1098,3 +1098,157 @@ test "authoring_system_env checks session.has_native_view with strict/non-strict
   )
   session.dispose()
 }
+
+///|
+priv enum Mode3CameraMsg {
+  ToggleHudClicked
+}
+
+///|
+test "One CameraScanner define_bag_component projects BagCtx::slot across Mode 1/2 (UiKitHostRegistry) and Mode 3 (mount_bag_named_slots)" {
+  let scanner_spec : @UiKitSpec.ComponentSpec = {
+    name: "acme_camera_ai::CameraScanner",
+    js_name: "acme_camera_ai:CameraScanner",
+    layer: @UiKitSpec.ComponentLayer::Widget,
+    meta: @UiKitSpec.ComponentMeta::new(role="region"),
+    slots: [@UiKitSpec.SlotSpec::new("hud", part_key="dialog.panel")],
+    props: [
+      @UiKitSpec.PropSpec::value("show_hud", ty=@UiKitSpec.ValueType::Bool),
+    ],
+    events: [],
+    actions: [],
+  }
+  let scanner_def = @UiKitAuthoring.define_bag_component(scanner_spec, fn(c) {
+    let hud_nodes : Array[@Ui.ViewNode[@UiKitAuthoring.Silent, @Ui.NoEnv]] = if c.has_slot(
+        "hud",
+      ) &&
+      c.bool("show_hud", default=true) {
+      [
+        @Ui.ViewBuilder::make("ui:vstack")
+        .prop_str("testid", "scanner-hud-box")
+        .children([c.slot_or_empty("hud")]),
+      ]
+    } else {
+      []
+    }
+    let kids : Array[@Ui.ViewNode[@UiKitAuthoring.Silent, @Ui.NoEnv]] = [
+      @Ui.ViewBuilder::make("ui:label")
+      .prop_str("testid", "scanner-preview")
+      .prop_str("text", "preview")
+      .to_node(),
+    ]
+    kids.append(hud_nodes)
+    @Ui.ViewBuilder::make("ui:zstack")
+    .prop_str("testid", "scanner-zstack")
+    .children(kids)
+  })
+
+  // Mode 1/2: UiKitHostRegistry projects guest `slot="hud"` child inside ZStack outlet and preserves it across show_hud toggles.
+  let mock = @HostTesting.MockNativeHost::new(
+    viewport_w=480.0,
+    viewport_h=320.0,
+  )
+  let session = @UiHost.UiHostSession::new(mock.host_ops())
+  let reg = @UiKitHost.UiKitHostRegistry::new(session)
+  let comp_reg = @UiKitHost.host_catalog_registry()
+  comp_reg.add(scanner_def).unwrap()
+  reg.set_kit_env_before_mount(
+    @UiKitAuthoring.KitEnv::new(
+      @UiKitSkinCore.default_skin(),
+      comp_reg,
+      @UiKitSpec.AgentRegistry::new(),
+    ),
+  )
+
+  let scanner_id = reg.create("acme_camera_ai:CameraScanner").unwrap()
+  ignore(reg.set_prop(scanner_id, "show_hud", Bool(true)))
+  session.insert_before(session.root_id(), scanner_id)
+  let hud_child = session.create_node(@UiHostCore.NativeKind::Label)
+  session.set_prop(hud_child, @UiHostCore.HostProp::TestId("guest-hud-badge"))
+  session.set_prop(hud_child, @UiHostCore.HostProp::Text("LIVE"))
+  ignore(reg.insert_child(scanner_id, hud_child, Some("hud"), None))
+  session.flush()
+
+  // Walk parent chain: guest-hud-badge -> slot_host -> __kit_slot outlet -> scanner-hud-box -> scanner-zstack -> render_host -> scanner_id
+  let zstack_id = mock.node_by_testid("scanner-zstack").unwrap()
+  let slot_host_id = session.parent_of(hud_child).unwrap()
+  let outlet_id = session.parent_of(slot_host_id).unwrap()
+  let hud_box_id = session.parent_of(outlet_id).unwrap()
+  assert_eq(session.parent_of(hud_box_id), Some(zstack_id))
+
+  // Hiding HUD detaches slot_host WITHOUT destroying guest hud_child.
+  ignore(reg.set_prop(scanner_id, "show_hud", Bool(false)))
+  session.flush()
+  assert_eq(session.parent_of(slot_host_id), None)
+  assert_eq(session.parent_of(hud_child), Some(slot_host_id))
+  assert_true(session.get_node(hud_child) is Some(_))
+
+  // Re-showing HUD re-projects the exact same live hud_child back inside scanner-zstack!
+  ignore(reg.set_prop(scanner_id, "show_hud", Bool(true)))
+  session.flush()
+  let zstack_id2 = mock.node_by_testid("scanner-zstack").unwrap()
+  let outlet_id2 = session.parent_of(slot_host_id).unwrap()
+  let hud_box_id2 = session.parent_of(outlet_id2).unwrap()
+  assert_eq(session.parent_of(hud_box_id2), Some(zstack_id2))
+
+  // Removing component cleans up detached/projected nodes cleanly.
+  reg.destroy(scanner_id)
+  session.flush()
+  assert_true(session.get_node(scanner_id) is None)
+  assert_true(session.get_node(slot_host_id) is None)
+  assert_true(session.get_node(hud_child) is None)
+  reg.dispose()
+  session.dispose()
+
+  // Mode 3: Same ComponentDef renders `mount_bag_named_slots` inside ZStack and delivers clicks.
+  let mock3 = @HostTesting.MockNativeHost::new(
+    viewport_w=480.0,
+    viewport_h=320.0,
+  )
+  let env3_ref = @UiKitAuthoring.KitEnvRef::new(
+    @UiKitAuthoring.KitEnv::new(
+      @UiKitSkinCore.default_skin(),
+      comp_reg,
+      @UiKitSpec.AgentRegistry::new(),
+    ),
+  )
+  let entry3 = comp_reg.get("acme_camera_ai:CameraScanner").unwrap()
+  let m3_clicks = Ref(0)
+  let app3 : @Ui.UiComp[Unit, Int32, Mode3CameraMsg, @Ui.NoEnv] = @Ui.UiComp::make(
+    "Mode3CameraApp",
+    shares=[@UiKitAuthoring.kit_env_share(fn(_) { Some(env3_ref) })],
+    init=fn(ctx) { ctx.set(0) },
+    update=fn(ctx, _msg) {
+      m3_clicks.val += 1
+      ctx.set(m3_clicks.val)
+    },
+    view=fn(h, _count) {
+      @UiKitAuthoring.mount_bag_named_slots(
+        h,
+        "acme_camera_ai:CameraScanner",
+        entry3,
+        @UiKitAuthoring.BagProps::new(
+          @UiKitSpec.PropBag::of([("show_hud", Bool(true))]),
+        ),
+        [
+          (
+            "hud",
+            @Ui.ViewBuilder::make("ui:button")
+            .prop_str("testid", "m3-hud-btn")
+            .on_click(ToggleHudClicked)
+            .to_node(),
+          ),
+        ],
+      )
+    },
+  )
+  let root3 = @UiNativeReconciler.mount_root(mock3.host_ops(), app3, ())
+  root3.flush()
+  let btn3 = mock3.node_by_testid("m3-hud-btn").unwrap()
+  let hud_box3 = mock3.node_by_testid("scanner-hud-box").unwrap()
+  assert_true(mock3.children_of(hud_box3).contains(btn3))
+  mock3.click(btn3)
+  root3.flush()
+  assert_eq(m3_clicks.val, 1)
+  root3.dispose()
+}
