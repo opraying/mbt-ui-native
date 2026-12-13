@@ -1,5 +1,6 @@
 import {
   "moonbitlang/core/json",
+  "opraying/reactive/Reactive",
   "opraying/linux/Gtk",
   "opraying/ui/Ui",
   "opraying/ui-host/UiHost",

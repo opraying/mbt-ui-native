@@ -956,15 +956,48 @@ test "KitEnv.registry custom <ns>:<Name> ComponentDef mounts via UiKitHostRegist
     events: [],
     actions: [],
   }
-  let def = @UiKitAuthoring.define_bag_component(spec, fn(bctx) {
-    let title = bctx.str("title", default="Init")
-    @Ui.ViewBuilder::make("ui:label")
-    .prop_str("testid", bctx.str("testid", default="acme-card-lbl"))
-    .prop_str("text", "Card:\{title}")
-    .to_node()
+  let def = @UiKitAuthoring.define_bag_component(
+    spec,
+    fn(bctx) {
+      let title = bctx.str("title", default="Init")
+      @Ui.ViewBuilder::make("ui:label")
+      .prop_str("testid", bctx.str("testid", default="acme-card-lbl"))
+      .prop_str("text", "Card:\{title}")
+      .to_node()
+    },
+    command=fn(_tag, _bag, action, arg) {
+      if action == "bump" {
+        let next = "Bumped:\{arg}"
+        Ok({
+          result: next,
+          patch: [("title", @UiKitSpec.PropValue::Str(next))],
+          events: [("bumped", [@UiKitSpec.PropValue::Str(next)])],
+        })
+      } else {
+        Err(@UiKitAuthoring.BagCommandError::UnsupportedCommand(action))
+      }
+    },
+  )
+  let typed_spec : @UiKitSpec.ComponentSpec = {
+    name: "acme:TypedOnly",
+    js_name: "acme:TypedOnly",
+    layer: @UiKitSpec.ComponentLayer::Widget,
+    meta: @UiKitSpec.ComponentMeta::new(role="region"),
+    slots: [],
+    props: [],
+    events: [],
+    actions: [],
+  }
+  let typed_def = @UiKitAuthoring.define_component(typed_spec, fn(
+    _env,
+    _props,
+    _reg,
+  ) {
+    fn(_h, _env, _p : Unit) { @Ui.ViewNode::empty() }
   })
   let comp_reg = @UiKitHost.host_catalog_registry()
   comp_reg.add(def).unwrap()
+  comp_reg.add(typed_def).unwrap()
   let custom_env = @UiKitAuthoring.KitEnv::new(
     @UiKitSkinCore.default_skin(),
     comp_reg,
@@ -972,6 +1005,10 @@ test "KitEnv.registry custom <ns>:<Name> ComponentDef mounts via UiKitHostRegist
   )
   reg.set_kit_env_before_mount(custom_env)
   assert_true(reg.has_tag("acme:CounterCard"))
+  // Typed-only ComponentDef (non-bag) without KitComponentHandler must not crash via abort.
+  assert_false(reg.has_tag("acme:TypedOnly"))
+  assert_true(reg.create("acme:TypedOnly") is Err(UnknownTag(_)))
+
   let card = reg.create("acme:CounterCard").unwrap()
   ignore(reg.set_prop(card, "title", Str("Mode2")))
   ignore(reg.set_prop(card, "testid", Str("acme-card-lbl")))
@@ -979,6 +1016,25 @@ test "KitEnv.registry custom <ns>:<Name> ComponentDef mounts via UiKitHostRegist
   session.flush()
   let lbl = mock.node_by_testid("acme-card-lbl").unwrap()
   assert_true(mock.prop_of(lbl, "text") is Some(Text("Card:Mode2")))
+  // Dynamic set_prop update re-renders the bag component cleanly.
+  ignore(reg.set_prop(card, "title", Str("Updated")))
+  session.flush()
+  assert_true(
+    mock.prop_of(mock.node_by_testid("acme-card-lbl").unwrap(), "text")
+    is Some(Text("Card:Updated")),
+  )
+  // Custom define_bag_component(command=...) runs, patches state, emits events, and re-renders.
+  assert_eq(reg.command(card, "bump", "5"), Ok("Bumped:5"))
+  session.flush()
+  assert_true(
+    mock.prop_of(mock.node_by_testid("acme-card-lbl").unwrap(), "text")
+    is Some(Text("Card:Bumped:5")),
+  )
+  assert_eq(reg.drain_events(), [
+    { node: card, name: "bumped", args: [Str("Bumped:5")], },
+  ])
+  let specs_json = reg.command(card, "component_specs", "").unwrap()
+  assert_true(specs_json.contains("\"acme:CounterCard\""))
 
   reg
   .register_component(

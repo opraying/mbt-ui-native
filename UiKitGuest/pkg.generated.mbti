@@ -20,10 +20,12 @@ pub fn[Node] install_with_options(@UiGuest.HostGuestUi[Node], GuestKitOptions) -
 
 pub fn supported_tags() -> Array[String]
 
+pub fn[Node] try_install_with_options(@UiGuest.HostGuestUi[Node], GuestKitOptions) -> Result[KitComponentHost[Node], @UiKitAuthoring.RegisterError]
+
 // Errors
 
 // Types and methods
-pub struct GuestKitOptions {
+pub(all) struct GuestKitOptions {
   kit_env : @UiKitAuthoring.KitEnv?
   custom_handlers : Array[(String, @UiKitHost.KitComponentHandler)]
 }

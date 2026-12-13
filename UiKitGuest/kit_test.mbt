@@ -134,4 +134,11 @@ test "install_with_options and components_with mount KitEnv custom tag and pass 
     is Ok(Bytes(b"\xaa\xbb\xcc")),
   )
   dispose()
+
+  let bad_opts = @UiKitGuest.GuestKitOptions::new(custom_handlers=[
+    ("kit:BadPrefix", byte_echo),
+  ])
+  assert_true(
+    @UiKitGuest.try_install_with_options(ui, bad_opts) is Err(InvalidName(_)),
+  )
 }

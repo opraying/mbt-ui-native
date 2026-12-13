@@ -986,7 +986,7 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
         }
       }
       Edit(s) =>
-        if live.kind == TextField || live.kind == SearchField {
+        if session.is_controlled_prop(live.kind, "value") {
           lt.notify_controlled_change(live, "value", Value(s), fn() {
             dispatch_any(["input", "edit"], @Ui.DomEventPayload::make(value=s))
           })
@@ -994,7 +994,7 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
           dispatch_any(["input", "edit"], @Ui.DomEventPayload::make(value=s))
         }
       ChangeBool(b) =>
-        if live.kind == Checkbox || live.kind == Switch {
+        if session.is_controlled_prop(live.kind, "checked") {
           lt.notify_controlled_change(live, "checked", Checked(b), fn() {
             dispatch_any(["change"], @Ui.DomEventPayload::make(checked=b))
           })
@@ -1002,7 +1002,7 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
           dispatch_any(["change"], @Ui.DomEventPayload::make(checked=b))
         }
       ChangeStr(s) =>
-        if live.kind == Segmented {
+        if session.is_controlled_prop(live.kind, "selected") {
           lt.notify_controlled_change(live, "selected", Selected(s), fn() {
             dispatch_any(
               ["change", "select"],
@@ -1013,7 +1013,7 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
           dispatch_any(["change", "select"], @Ui.DomEventPayload::make(value=s))
         }
       ChangeNum(v) =>
-        if live.kind == Slider {
+        if session.is_controlled_prop(live.kind, "num_value") {
           lt.notify_controlled_change(live, "num_value", NumValue(v), fn() {
             dispatch_any(
               ["change"],
@@ -1074,7 +1074,7 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
       live.kind == Scroll ||
       live.kind == TextField ||
       live.kind == SearchField ||
-      (live.kind.is_controlled() && live.has_controlled_prop) ||
+      live.has_controlled_prop ||
       live.pan_recognizer is Some(_) ||
       live.kind == RefreshControl ||
       live.props.get("custom:zoom_enabled") is Some(CustomProp(_, Bool(true)))
@@ -1123,7 +1123,7 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
     destroy=fn(live) { session.destroy_host_node(live) },
     set_prop=fn(live, key, prop) {
       session.set_prop_on_node(live, key, prop)
-      if @UiHost.is_controlled_prop_key(live.kind, key) ||
+      if session.is_controlled_prop(live.kind, key) ||
         key == "pan_enabled" ||
         key == "pan_threshold" ||
         key == "pan_axis" ||
@@ -1183,7 +1183,7 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
     is_controlled_prop=fn(kind, key) {
       match kind {
         Root => false
-        Widget(k) => @UiHost.is_controlled_prop_key(k, key)
+        Widget(k) => session.is_controlled_prop(k, key)
       }
     },
     is_virtual=fn(kind, _props, _dyn_props, _events) { kind == Root },

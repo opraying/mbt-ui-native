@@ -13,7 +13,7 @@ pub fn[Node] KitComponentHost::new(
 
 ///|
 /// Options for installing `UiKitHostRegistry` onto a `@UiGuest.HostGuestUi`.
-pub struct GuestKitOptions {
+pub(all) struct GuestKitOptions {
   kit_env : @UiKitAuthoring.KitEnv?
   custom_handlers : Array[(String, @UiKitHost.KitComponentHandler)]
 }
@@ -33,6 +33,31 @@ pub fn[Node] install(ui : @UiGuest.HostGuestUi[Node]) -> KitComponentHost[Node] 
   let host = KitComponentHost::new(ui.session())
   ui.set_component_host(host)
   host
+}
+
+///|
+/// Create and configure the kit host with custom `KitEnv` and custom
+/// `KitComponentHandler`s, failing cleanly if any handler tag is invalid.
+pub fn[Node] try_install_with_options(
+  ui : @UiGuest.HostGuestUi[Node],
+  options : GuestKitOptions,
+) -> Result[KitComponentHost[Node], @UiKitAuthoring.RegisterError] {
+  let host = KitComponentHost::new(ui.session())
+  match options.kit_env {
+    Some(env) => host.registry.set_kit_env_before_mount(env)
+    None => ()
+  }
+  for entry in options.custom_handlers {
+    match host.registry.register_component(entry.0, entry.1) {
+      Ok(_) => ()
+      Err(e) => {
+        host.dispose()
+        return Err(e)
+      }
+    }
+  }
+  ui.set_component_host(host)
+  Ok(host)
 }
 
 ///|

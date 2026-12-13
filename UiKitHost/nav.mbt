@@ -327,7 +327,19 @@ fn[Node] is_overlay_for_registry(
 ) -> Bool {
   match reg.custom_handlers.get(tag) {
     Some(h) => h.is_overlay
-    None => is_overlay_kit_tag(tag)
+    None =>
+      if is_overlay_kit_tag(tag) {
+        true
+      } else {
+        match catalog_entry(reg, tag) {
+          Some(entry) =>
+            match entry.spec.meta.role {
+              "dialog" | "alertdialog" | "tooltip" | "menu" => true
+              _ => false
+            }
+          None => false
+        }
+      }
   }
 }
 

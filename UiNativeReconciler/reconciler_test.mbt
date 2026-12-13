@@ -799,3 +799,48 @@ test "idle flush skips render/commit and auto_flush=false signal flush skips VDO
   assert_eq(commits, commits_after_mount + 1)
   root.dispose()
 }
+
+///|
+test "custom view controlled_props reverts unaccepted native ChangeBool back to model value" {
+  let mock = @HostTesting.MockNativeHost::new(
+    viewport_w=320.0,
+    viewport_h=200.0,
+  )
+  let emit_ref : Ref[((@UiHostCore.HostEvent) -> Unit)?] = { val: None, }
+  let applied : Array[Bool] = []
+  let spec = @UiHostCore.HostCustomViewSpec::make(
+    create=fn() { mock.alloc_custom_node("ctrl_switch") },
+    attach=fn(_node, emit) { emit_ref.val = Some(emit) },
+    set_prop=fn(_node, prop) {
+      match prop {
+        Checked(b) | CustomProp("checked", Bool(b)) => applied.push(b)
+        _ => ()
+      }
+    },
+    controlled_props=["checked"],
+  )
+  let comp : @Ui.UiComp[Unit, Bool, Bool, @Ui.NoEnv] = @Ui.UiComp::make(
+    "ControlledCustom",
+    init=fn(ctx) { ctx.set(false) },
+    // Reject native updates intentionally (model stays false).
+    update=fn(ctx, _msg) { ctx.set(false) },
+    view=fn(_h, checked) {
+      @Ui.ViewBuilder::make("ui:custom:ctrl_switch")
+      .prop_bool("checked", checked)
+      .prop_str("testid", "ctrl-sw")
+      .to_node()
+    },
+  )
+  let root = @UiNativeReconciler.mount_root_host(mock.host_ops(), comp, (), setup_session=fn(
+    sess,
+  ) {
+    @UiHost.define_native_component(mock, Some(sess), "ctrl_switch", spec)
+  })
+  root.flush()
+  assert_eq(applied, [false])
+  emit_ref.val.unwrap()(ChangeBool(true))
+  root.flush()
+  // Parent rejected ChangeBool(true) -> reconciler reverted the custom node back to false.
+  assert_eq(applied, [false, false])
+  root.dispose()
+}

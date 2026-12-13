@@ -12,6 +12,7 @@ import {
 
 import {
   "opraying/fabric/FabricStyle",
+  "opraying/ui-host/HostTesting",
 } for "test"
 
 supported_targets = "native+js"

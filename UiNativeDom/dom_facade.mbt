@@ -20,6 +20,7 @@ pub fn[Props, Model, Msg] mount(
   props : Props,
   initial_url~ : String = "/",
   hydrated_state? : @json.Json,
+  graph? : @Reactive.Graph,
   device_hub? : @UiNative.DeviceHub,
   motion~ : Bool = true,
   setup? : (@HostDom.DomNativeSurface) -> Unit,
@@ -47,6 +48,7 @@ pub fn[Props, Model, Msg] mount(
     use_engine_layout=false,
     initial_url~,
     hydrated_state?,
+    graph?,
     device?=device_hub,
     setup_session?=setup_session.map(fn(cb) { fn(sess) { cb(surface, sess) } }),
   )

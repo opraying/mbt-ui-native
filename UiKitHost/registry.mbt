@@ -123,9 +123,37 @@ fn[Node] UiKitHostRegistry::env_has_tag(
   tag : String,
 ) -> Bool {
   match self.kit_env.env() {
-    Some(env) => env.registry.contains(tag)
+    Some(env) =>
+      match env.registry.get(tag) {
+        Some(entry) => entry.bag_command is Some(_)
+        None => false
+      }
     None => false
   }
+}
+
+///|
+fn[Node] UiKitHostRegistry::component_specs_json(
+  self : UiKitHostRegistry[Node],
+) -> String {
+  let builtin = @UiKitSpec.all_component_specs()
+  let seen : Map[String, Bool] = Map([])
+  let out : Array[Json] = []
+  for spec in builtin {
+    seen[spec.js_name] = true
+    out.push(spec.to_json())
+  }
+  match self.kit_env.env() {
+    Some(env) =>
+      for entry in env.registry.entries() {
+        if !seen.contains(entry.spec.js_name) {
+          seen[entry.spec.js_name] = true
+          out.push(entry.spec.to_json())
+        }
+      }
+    None => ()
+  }
+  Json::array(out).stringify()
 }
 
 ///|
@@ -434,7 +462,7 @@ pub fn[Node] UiKitHostRegistry::command(
   arg : String,
 ) -> Result[String, KitHostError] {
   if name == "component_specs" {
-    return Ok(@UiKitSpec.component_catalog_json().stringify())
+    return Ok(self.component_specs_json())
   }
   guard self.instances.get(id) is Some(inst) else {
     return Err(NotFound("component \{id} not found"))
@@ -493,14 +521,16 @@ pub fn[Node] UiKitHostRegistry::command(
     _ =>
       match typed_command(self, inst, canon, arg) {
         Some(res) => res
-        None =>
-          match
-            @UiKitAuthoring.bag_command(
-              inst.tag,
-              props_to_bag(inst.props),
-              canon,
-              arg,
-            ) {
+        None => {
+          let cmd_fn = match catalog_entry(self, inst.tag) {
+            Some(entry) =>
+              match entry.bag_command {
+                Some(f) => f
+                None => @UiKitAuthoring.bag_command
+              }
+            None => @UiKitAuthoring.bag_command
+          }
+          match cmd_fn(inst.tag, props_to_bag(inst.props), canon, arg) {
             Ok(out) => {
               for p in out.patch {
                 inst.props.set(p.0, prop_to_host(p.1))
@@ -517,6 +547,7 @@ pub fn[Node] UiKitHostRegistry::command(
             Err(UnsupportedCommand(msg)) | Err(CommandDenied(msg)) =>
               Err(UnsupportedAction(msg))
           }
+        }
       }
   }
 }
@@ -532,7 +563,7 @@ pub fn[Node] UiKitHostRegistry::command_value(
   arg : @UiHostCore.HostPropValue,
 ) -> Result[@UiHostCore.HostPropValue, KitHostError] {
   if name == "component_specs" {
-    return Ok(Str(@UiKitSpec.component_catalog_json().stringify()))
+    return Ok(Str(self.component_specs_json()))
   }
   guard self.instances.get(id) is Some(inst) else {
     return Err(NotFound("component \{id} not found"))

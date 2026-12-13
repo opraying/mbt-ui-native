@@ -342,7 +342,9 @@ pub fn register_switch_system(
 ///
 /// ```moonbit nocheck
 /// setup_session=fn(sess) {
-///   env_ref.set_env_before_mount(Some(surface.authoring_switch_system_env(sess)))
+///   env_ref.set_env_before_mount(
+///     Some(@UiAppKit.authoring_switch_system_env(surface, sess)),
+///   )
 /// }
 /// ```
 ///
