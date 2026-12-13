@@ -12,6 +12,7 @@ pub fn[Props, Model, Msg] mount_box(
   initial_url~ : String = "/",
   hydrated_state? : @json.Json,
   device_hub? : @UiNative.DeviceHub,
+  motion~ : Bool = true,
   setup? : (@HostGtk.GtkSurface) -> Unit,
   setup_session? : (@HostGtk.GtkSurface, @UiHost.UiHostSession[Int32]) -> Unit,
 ) -> (
@@ -22,6 +23,9 @@ pub fn[Props, Model, Msg] mount_box(
   match device_hub {
     Some(hub) => surface.attach_device_hub(hub)
     None => ()
+  }
+  if motion {
+    ignore(@HostMotionGtk.GtkMotion::attach(surface))
   }
   match setup {
     Some(f) => f(surface)
@@ -51,6 +55,7 @@ pub fn[Props, Model, Msg] mount_window(
   initial_url~ : String = "/",
   hydrated_state? : @json.Json,
   device_hub? : @UiNative.DeviceHub,
+  motion~ : Bool = true,
   setup? : (@HostGtk.GtkSurface) -> Unit,
   setup_session? : (@HostGtk.GtkSurface, @UiHost.UiHostSession[Int32]) -> Unit,
 ) -> (
@@ -69,6 +74,7 @@ pub fn[Props, Model, Msg] mount_window(
     initial_url~,
     hydrated_state?,
     device_hub?,
+    motion~,
     setup?,
     setup_session?,
   )

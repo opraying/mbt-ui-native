@@ -118,12 +118,25 @@ pub fn[Node] UiKitHostRegistry::register_component(
 }
 
 ///|
-/// Return whether `tag` is handled by a custom registration or built-in catalog.
+fn[Node] UiKitHostRegistry::env_has_tag(
+  self : UiKitHostRegistry[Node],
+  tag : String,
+) -> Bool {
+  match self.kit_env.env() {
+    Some(env) => env.registry.contains(tag)
+    None => false
+  }
+}
+
+///|
+/// Return whether `tag` is handled by a custom registration, `KitEnv.registry`,
+/// or the built-in catalog.
 pub fn[Node] UiKitHostRegistry::has_tag(
   self : UiKitHostRegistry[Node],
   tag : String,
 ) -> Bool {
   self.custom_handlers.contains(tag) ||
+  self.env_has_tag(tag) ||
   host_catalog().contains(normalize_kit_tag(tag))
 }
 
@@ -225,12 +238,13 @@ pub fn[Node] UiKitHostRegistry::create(
   self : UiKitHostRegistry[Node],
   tag : String,
 ) -> Result[Int32, KitHostError] {
-  let canonical = if self.custom_handlers.contains(tag) {
+  let canonical = if self.custom_handlers.contains(tag) || self.env_has_tag(tag) {
     tag
   } else {
     normalize_kit_tag(tag)
   }
   if !self.custom_handlers.contains(canonical) &&
+    !self.env_has_tag(canonical) &&
     !host_catalog().contains(canonical) {
     return Err(
       UnknownTag(
@@ -429,7 +443,24 @@ pub fn[Node] UiKitHostRegistry::command(
     Some(handler) =>
       match handler.command {
         Some(cmd_fn) => return cmd_fn(make_component_ctx(self, inst), name, arg)
-        None => ()
+        None =>
+          match handler.command_value {
+            Some(cmd_val_fn) =>
+              return match
+                cmd_val_fn(make_component_ctx(self, inst), name, Str(arg)) {
+                Ok(Str(s)) => Ok(s)
+                Ok(Num(n)) => Ok(n.to_string())
+                Ok(Bool(b)) => Ok(b.to_string())
+                Ok(Bytes(_)) =>
+                  Err(
+                    BadArgs(
+                      "component command \{name}: bytes return is not supported by string command",
+                    ),
+                  )
+                Err(e) => Err(e)
+              }
+            None => ()
+          }
       }
     None => ()
   }
@@ -487,6 +518,46 @@ pub fn[Node] UiKitHostRegistry::command(
               Err(UnsupportedAction(msg))
           }
       }
+  }
+}
+
+///|
+/// Invoke a component action with a typed `@UiHostCore.HostPropValue` argument
+/// and return value (including `Bytes` pass-through when handled by a custom
+/// `KitComponentHandler::command_value`).
+pub fn[Node] UiKitHostRegistry::command_value(
+  self : UiKitHostRegistry[Node],
+  id : Int32,
+  name : String,
+  arg : @UiHostCore.HostPropValue,
+) -> Result[@UiHostCore.HostPropValue, KitHostError] {
+  if name == "component_specs" {
+    return Ok(Str(@UiKitSpec.component_catalog_json().stringify()))
+  }
+  guard self.instances.get(id) is Some(inst) else {
+    return Err(NotFound("component \{id} not found"))
+  }
+  match self.custom_handlers.get(inst.tag) {
+    Some(handler) =>
+      match handler.command_value {
+        Some(cmd_val_fn) =>
+          return cmd_val_fn(make_component_ctx(self, inst), name, arg)
+        None => ()
+      }
+    None => ()
+  }
+  let text = match arg {
+    Str(s) => s
+    Num(n) => n.to_string()
+    Bool(b) => b.to_string()
+    Bytes(_) =>
+      return Err(
+        BadArgs("component command \{name}: bytes arguments are not supported"),
+      )
+  }
+  match self.command(id, name, text) {
+    Ok(s) => Ok(Str(s))
+    Err(e) => Err(e)
   }
 }
 

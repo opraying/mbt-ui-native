@@ -12,10 +12,44 @@ pub fn[Node] KitComponentHost::new(
 }
 
 ///|
+/// Options for installing `UiKitHostRegistry` onto a `@UiGuest.HostGuestUi`.
+pub struct GuestKitOptions {
+  kit_env : @UiKitAuthoring.KitEnv?
+  custom_handlers : Array[(String, @UiKitHost.KitComponentHandler)]
+}
+
+///|
+pub fn GuestKitOptions::new(
+  kit_env? : @UiKitAuthoring.KitEnv,
+  custom_handlers~ : Array[(String, @UiKitHost.KitComponentHandler)] = [],
+) -> GuestKitOptions {
+  { kit_env, custom_handlers, }
+}
+
+///|
 /// Create the kit host for `ui`'s session; component-name tags (`Button`,
 /// `acme:Counter`, …) route through it.
 pub fn[Node] install(ui : @UiGuest.HostGuestUi[Node]) -> KitComponentHost[Node] {
   let host = KitComponentHost::new(ui.session())
+  ui.set_component_host(host)
+  host
+}
+
+///|
+/// Create and configure the kit host with custom `KitEnv` (including shared
+/// `<ns>:<Name>` `ComponentDef` entries) and custom `KitComponentHandler`s.
+pub fn[Node] install_with_options(
+  ui : @UiGuest.HostGuestUi[Node],
+  options : GuestKitOptions,
+) -> KitComponentHost[Node] {
+  let host = KitComponentHost::new(ui.session())
+  match options.kit_env {
+    Some(env) => host.registry.set_kit_env_before_mount(env)
+    None => ()
+  }
+  for entry in options.custom_handlers {
+    ignore(host.registry.register_component(entry.0, entry.1))
+  }
   ui.set_component_host(host)
   host
 }
@@ -26,6 +60,17 @@ pub fn[Node] install(ui : @UiGuest.HostGuestUi[Node]) -> KitComponentHost[Node] 
 pub fn[Node] components(ui : @UiGuest.HostGuestUi[Node]) -> () -> Unit {
   let host = install(ui)
   fn() { host.dispose() }
+}
+
+///|
+/// Parametric `GuestSession::boot(components=...)` installer using `options`.
+pub fn[Node] components_with(
+  options : GuestKitOptions,
+) -> (@UiGuest.HostGuestUi[Node]) -> () -> Unit {
+  fn(ui) {
+    let host = install_with_options(ui, options)
+    fn() { host.dispose() }
+  }
 }
 
 ///|
@@ -73,6 +118,16 @@ fn to_prop(v : @HostValue.HostArg) -> @UiHostCore.HostPropValue? {
 
 ///|
 fn to_arg(v : @UiHostCore.HostPropValue) -> @HostValue.HostArg {
+  match v {
+    Str(s) => Str(s)
+    Num(n) => Number(n)
+    Bool(b) => Bool(b)
+    Bytes(b) => Bytes(b)
+  }
+}
+
+///|
+fn to_ret(v : @UiHostCore.HostPropValue) -> @HostValue.HostRet {
   match v {
     Str(s) => Str(s)
     Num(n) => Number(n)
@@ -151,22 +206,15 @@ pub impl[Node] @UiGuest.ComponentHost for KitComponentHost[Node] with fn command
   name,
   arg,
 ) {
-  // Registry commands take and return strings. Scalars are passed in their
-  // string form; bytes are rejected rather than silently dropped.
-  let text = match arg {
-    Str(s) => s
-    Number(n) => n.to_string()
-    Bool(b) => b.to_string()
-    Undef | Null => ""
-    Bytes(_) =>
-      return Err(
-        @HostValue.HostError::bad_args(
-          "component command \{name}: bytes arguments are not supported",
-        ),
-      )
+  let prop_arg : @UiHostCore.HostPropValue = match arg {
+    Str(s) => Str(s)
+    Number(n) => Num(n)
+    Bool(b) => Bool(b)
+    Bytes(b) => Bytes(b)
+    Undef | Null => Str("")
   }
-  match self.registry.command(id, name, text) {
-    Ok(s) => Ok(Str(s))
+  match self.registry.command_value(id, name, prop_arg) {
+    Ok(v) => Ok(to_ret(v))
     Err(e) => Err(lift(e))
   }
 }

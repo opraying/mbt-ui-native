@@ -31,10 +31,11 @@ pub fn KitComponentContext::tag(Self) -> String
 pub struct KitComponentHandler {
   render : (KitComponentContext) -> @Ui.ViewNode[Int32, @Ui.NoEnv]
   command : ((KitComponentContext, String, String) -> Result[String, KitHostError])?
+  command_value : ((KitComponentContext, String, @UiHostCore.HostPropValue) -> Result[@UiHostCore.HostPropValue, KitHostError])?
   is_overlay : Bool
   default_slot : String
 }
-pub fn KitComponentHandler::make(render~ : (KitComponentContext) -> @Ui.ViewNode[Int32, @Ui.NoEnv], command? : (KitComponentContext, String, String) -> Result[String, KitHostError], is_overlay? : Bool, default_slot? : String) -> Self
+pub fn KitComponentHandler::make(render~ : (KitComponentContext) -> @Ui.ViewNode[Int32, @Ui.NoEnv], command? : (KitComponentContext, String, String) -> Result[String, KitHostError], command_value? : (KitComponentContext, String, @UiHostCore.HostPropValue) -> Result[@UiHostCore.HostPropValue, KitHostError], is_overlay? : Bool, default_slot? : String) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum KitHostError {
@@ -56,6 +57,7 @@ pub struct UiKitHostRegistry[Node] {
   // private fields
 }
 pub fn[Node] UiKitHostRegistry::command(Self[Node], Int32, String, String) -> Result[String, KitHostError]
+pub fn[Node] UiKitHostRegistry::command_value(Self[Node], Int32, String, @UiHostCore.HostPropValue) -> Result[@UiHostCore.HostPropValue, KitHostError]
 pub fn[Node] UiKitHostRegistry::create(Self[Node], String) -> Result[Int32, KitHostError]
 pub fn[Node] UiKitHostRegistry::destroy(Self[Node], Int32) -> Unit
 pub fn[Node] UiKitHostRegistry::dispose(Self[Node]) -> Unit

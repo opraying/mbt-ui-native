@@ -67,3 +67,71 @@ test "kit command passes scalars as strings and rejects bytes" {
   )
   kit.dispose()
 }
+
+///|
+test "install_with_options and components_with mount KitEnv custom tag and pass Bytes command" {
+  let spec : @UiKitSpec.ComponentSpec = {
+    name: "acme:CounterCard",
+    js_name: "acme:CounterCard",
+    layer: @UiKitSpec.ComponentLayer::Widget,
+    meta: @UiKitSpec.ComponentMeta::new(role="region"),
+    slots: [],
+    props: [
+      @UiKitSpec.PropSpec::value("title", ty=@UiKitSpec.ValueType::Text),
+      @UiKitSpec.PropSpec::value("testid", ty=@UiKitSpec.ValueType::Text),
+    ],
+    events: [],
+    actions: [],
+  }
+  let def = @UiKitAuthoring.define_bag_component(spec, fn(bctx) {
+    let title = bctx.str("title", default="Init")
+    @Ui.ViewBuilder::make("ui:label")
+    .prop_str("testid", bctx.str("testid", default="guest-acme-lbl"))
+    .prop_str("text", "Card:\{title}")
+    .to_node()
+  })
+  let comp_reg = @UiKitHost.host_catalog_registry()
+  comp_reg.add(def).unwrap()
+  let env = @UiKitAuthoring.KitEnv::new(
+    @UiKitSkinCore.default_skin(),
+    comp_reg,
+    @UiKitSpec.AgentRegistry::new(),
+  )
+  let byte_echo = @UiKitHost.KitComponentHandler::make(
+    render=fn(_) { @Ui.ViewBuilder::make("ui:vstack").to_node() },
+    command_value=fn(_ctx, name, arg) {
+      if name == "echo" {
+        Ok(arg)
+      } else {
+        Err(@UiKitHost.KitHostError::UnsupportedAction(name))
+      }
+    },
+  )
+  let opts = @UiKitGuest.GuestKitOptions::new(kit_env=env, custom_handlers=[
+    ("acme:ByteEcho", byte_echo),
+  ])
+  let mock = @HostTesting.MockNativeHost::new(
+    viewport_w=480.0,
+    viewport_h=320.0,
+  )
+  let ui = @UiGuest.HostGuestUi::new(
+    @UiHost.UiHostSession::new(mock.host_ops()),
+  )
+  let dispose = @UiKitGuest.components_with(opts)(ui)
+  let g : &@UiGuest.GuestUi = ui
+  let card = g.create("acme:CounterCard").unwrap()
+  ignore(g.set_prop(card, "title", Str("GuestOk")))
+  ignore(g.set_prop(card, "testid", Str("guest-acme-lbl")))
+  ignore(g.insert_before(g.root(), card, None))
+  g.flush()
+  let lbl = mock.node_by_testid("guest-acme-lbl").unwrap()
+  assert_true(mock.prop_of(lbl, "text") is Some(Text("Card:GuestOk")))
+
+  let echo = g.create("acme:ByteEcho").unwrap()
+  ignore(g.insert_before(g.root(), echo, None))
+  assert_true(
+    g.run_op("echo", Some(echo), Bytes(b"\xaa\xbb\xcc"))
+    is Ok(Bytes(b"\xaa\xbb\xcc")),
+  )
+  dispose()
+}

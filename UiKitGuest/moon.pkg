@@ -6,14 +6,20 @@ import {
   "opraying/ui-host/UiGuest",
   "opraying/ui-host/UiHost",
   "opraying/ui-host/UiHostCore",
+  "opraying/ui-kit/UiKitAuthoring",
   "opraying/ui-native/UiKitHost",
 }
 
 import {
+  "opraying/ui/Ui",
   "opraying/ui-host/UiGuest",
   "opraying/ui-host/UiHost",
   "opraying/ui-host/HostTesting",
+  "opraying/ui-kit/UiKitAuthoring",
+  "opraying/ui-kit/UiKitSkinCore",
+  "opraying/ui-kit/UiKitSpec",
   "opraying/ui-native/UiKitGuest",
+  "opraying/ui-native/UiKitHost",
 } for "test"
 
 supported_targets = "native+js"

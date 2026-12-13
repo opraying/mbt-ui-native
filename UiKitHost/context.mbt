@@ -99,6 +99,10 @@ pub struct KitComponentHandler {
     String,
     KitHostError,
   ])?
+  command_value : ((KitComponentContext, String, @UiHostCore.HostPropValue) -> Result[
+    @UiHostCore.HostPropValue,
+    KitHostError,
+  ])?
   is_overlay : Bool
   default_slot : String
 }
@@ -110,8 +114,12 @@ pub fn KitComponentHandler::make(
     String,
     KitHostError,
   ],
+  command_value? : (KitComponentContext, String, @UiHostCore.HostPropValue) -> Result[
+    @UiHostCore.HostPropValue,
+    KitHostError,
+  ],
   is_overlay~ : Bool = false,
   default_slot~ : String = "default",
 ) -> KitComponentHandler {
-  { render, command, is_overlay, default_slot, }
+  { render, command, command_value, is_overlay, default_slot, }
 }

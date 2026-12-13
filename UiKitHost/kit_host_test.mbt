@@ -934,3 +934,73 @@ test "P6 guest dispatch: Batch 1-3 typed entries handle create, set_prop, comman
   reg.dispose()
   session.dispose()
 }
+
+///|
+test "KitEnv.registry custom <ns>:<Name> ComponentDef mounts via UiKitHostRegistry and command_value supports Bytes" {
+  let mock = @HostTesting.MockNativeHost::new(
+    viewport_w=480.0,
+    viewport_h=320.0,
+  )
+  let session = @UiHost.UiHostSession::new(mock.host_ops())
+  let reg = @UiKitHost.UiKitHostRegistry::new(session)
+  let spec : @UiKitSpec.ComponentSpec = {
+    name: "acme:CounterCard",
+    js_name: "acme:CounterCard",
+    layer: @UiKitSpec.ComponentLayer::Widget,
+    meta: @UiKitSpec.ComponentMeta::new(role="region"),
+    slots: [],
+    props: [
+      @UiKitSpec.PropSpec::value("title", ty=@UiKitSpec.ValueType::Text),
+      @UiKitSpec.PropSpec::value("testid", ty=@UiKitSpec.ValueType::Text),
+    ],
+    events: [],
+    actions: [],
+  }
+  let def = @UiKitAuthoring.define_bag_component(spec, fn(bctx) {
+    let title = bctx.str("title", default="Init")
+    @Ui.ViewBuilder::make("ui:label")
+    .prop_str("testid", bctx.str("testid", default="acme-card-lbl"))
+    .prop_str("text", "Card:\{title}")
+    .to_node()
+  })
+  let comp_reg = @UiKitHost.host_catalog_registry()
+  comp_reg.add(def).unwrap()
+  let custom_env = @UiKitAuthoring.KitEnv::new(
+    @UiKitSkinCore.default_skin(),
+    comp_reg,
+    @UiKitSpec.AgentRegistry::new(),
+  )
+  reg.set_kit_env_before_mount(custom_env)
+  assert_true(reg.has_tag("acme:CounterCard"))
+  let card = reg.create("acme:CounterCard").unwrap()
+  ignore(reg.set_prop(card, "title", Str("Mode2")))
+  ignore(reg.set_prop(card, "testid", Str("acme-card-lbl")))
+  session.insert_before(session.root_id(), card)
+  session.flush()
+  let lbl = mock.node_by_testid("acme-card-lbl").unwrap()
+  assert_true(mock.prop_of(lbl, "text") is Some(Text("Card:Mode2")))
+
+  reg
+  .register_component(
+    "acme:ByteEcho",
+    @UiKitHost.KitComponentHandler::make(
+      render=fn(_) { @Ui.ViewBuilder::make("ui:vstack").to_node() },
+      command_value=fn(_ctx, name, arg) {
+        if name == "echo" {
+          Ok(arg)
+        } else {
+          Err(@UiKitHost.KitHostError::UnsupportedAction(name))
+        }
+      },
+    ),
+  )
+  .unwrap()
+  let echo_id = reg.create("acme:ByteEcho").unwrap()
+  session.insert_before(session.root_id(), echo_id)
+  assert_eq(
+    reg.command_value(echo_id, "echo", Bytes(b"\x10\x20\x30")),
+    Ok(Bytes(b"\x10\x20\x30")),
+  )
+  reg.dispose()
+  session.dispose()
+}

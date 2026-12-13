@@ -20,6 +20,7 @@ pub fn[Props, Model, Msg] mount_window(
   initial_url~ : String = "/",
   hydrated_state? : @json.Json,
   device_hub? : @UiNative.DeviceHub,
+  motion~ : Bool = true,
   setup? : (@HostWinUI3.WinUI3Surface) -> Unit,
   setup_session? : (@HostWinUI3.WinUI3Surface, @UiHost.UiHostSession[Int32]) -> Unit,
 ) -> (
@@ -31,6 +32,9 @@ pub fn[Props, Model, Msg] mount_window(
     None => @Win32Runtime.system_is_dark_mode()
   }
   let surface = @HostWinUI3.WinUI3Surface::new(window, width~, height~, dark~)
+  if motion {
+    ignore(@HostMotionWinUI3.WinUI3Motion::attach(surface))
+  }
   match setup {
     Some(f) => f(surface)
     None => ()
