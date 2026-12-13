@@ -959,13 +959,14 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
     live : @UiHost.HostNode[Node],
     val : @UiHostCore.HostPropValue,
   ) -> (String, @UiHostCore.HostProp)? {
+    let matches : Array[(String, @UiHostCore.HostProp)] = []
     for cp in session.controlled_props_for(live.kind) {
       let bare = strip_custom_key_prefix(cp)
       let ck = "custom:" + bare
       match live.props.get(bare) {
         Some(prev) =>
           match host_prop_matches_value(prev, val) {
-            Some(actual) => return Some((bare, actual))
+            Some(actual) => matches.push((bare, actual))
             None => ()
           }
         None => ()
@@ -973,13 +974,17 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
       match live.props.get(ck) {
         Some(prev) =>
           match host_prop_matches_value(prev, val) {
-            Some(actual) => return Some((ck, actual))
+            Some(actual) => matches.push((ck, actual))
             None => ()
           }
         None => ()
       }
     }
-    None
+    if matches.length() == 1 {
+      Some(matches[0])
+    } else {
+      None
+    }
   }
   fn dispatch_host_event(
     live : @UiHost.HostNode[Node],

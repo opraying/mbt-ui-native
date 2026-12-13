@@ -1,0 +1,386 @@
+///|
+priv struct CameraAiHost {
+  mut model : String
+  queue : Array[@CapMount.CapEvent]
+}
+
+///|
+priv enum CameraAppMsg {
+  RunDetect
+  DetectDone(String)
+  Streamed(Json)
+  ZoomRejected
+  CapFailed(@CapError.CapError)
+}
+
+///|
+test "PluginBundle fail-fast validation blocks bad view names, reserved overrides, kit_def duplicates, and collides safely" {
+  let bundle : @UiNativePlugins.PluginBundle[Int32] = @UiNativePlugins.PluginBundle::new()
+  let noop_view = fn() {
+    @UiHostCore.HostCustomViewSpec::make(create=fn() { 1 })
+  }
+  let noop_handler = @UiKitHost.KitComponentHandler::make(render=fn(_ctx) {
+    @Ui.ViewBuilder::make("ui:vstack").to_node()
+  })
+
+  // Double-prefixed or system-reserved view name rejected by default.
+  assert_true(
+    bundle.add(
+      @UiNativePlugins.FeaturePlugin::new(name="bad_prefix", native_views=[
+        ("ui:custom:acme:preview", noop_view),
+      ]),
+    )
+    is Err(InvalidNativeViewName(_)),
+  )
+  assert_true(
+    bundle.add(
+      @UiNativePlugins.FeaturePlugin::new(name="bad_override", native_views=[
+        ("switch", noop_view),
+      ]),
+    )
+    is Err(InvalidNativeViewName("switch")),
+  )
+  // Explicit opt-in allows overriding reserved system view.
+  assert_true(
+    bundle.add(
+      @UiNativePlugins.FeaturePlugin::new(
+        name="sys_override",
+        native_views=[("switch", noop_view)],
+        allow_system_view_override=true,
+      ),
+    )
+    is Ok(_),
+  )
+
+  // Underscore in component handler tag is now accepted uniformly across planes.
+  assert_true(
+    bundle.add(
+      @UiNativePlugins.FeaturePlugin::new(name="ok_underscore", kit_handlers=[
+        ("acme_camera_ai:CameraScanner", noop_handler),
+      ]),
+    )
+    is Ok(_),
+  )
+
+  // Underscore boundary stays distinct ("com.acme_ai" vs "com_acme.ai" accepted)
+  // while genuine TS namespace ident collision ("com.acme.ai" vs "com.acme__ai") is rejected!
+  assert_true(
+    bundle.add(
+      @UiNativePlugins.FeaturePlugin::new(name="ns_1", caps=[
+        fn() {
+          @CapMount.CapMount::new(@CapTable.CapTable::new("com.acme_ai", []), make_host=fn() {
+            ()
+          }).erase()
+        },
+      ]),
+    )
+    is Ok(_),
+  )
+  assert_true(
+    bundle.add(
+      @UiNativePlugins.FeaturePlugin::new(name="ns_distinct", caps=[
+        fn() {
+          @CapMount.CapMount::new(@CapTable.CapTable::new("com_acme.ai", []), make_host=fn() {
+            ()
+          }).erase()
+        },
+      ]),
+    )
+    is Ok(_),
+  )
+  assert_true(
+    bundle.add(
+      @UiNativePlugins.FeaturePlugin::new(name="ns_2_collide", caps=[
+        fn() {
+          @CapMount.CapMount::new(@CapTable.CapTable::new("com.acme__ai", []), make_host=fn() {
+            ()
+          }).erase()
+        },
+        fn() {
+          @CapMount.CapMount::new(@CapTable.CapTable::new("com.acme.ai", []), make_host=fn() {
+            ()
+          }).erase()
+        },
+      ]),
+    )
+    is Err(
+      DuplicateTsNamespaceIdent("com.acme.ai", "com.acme__ai", "com__acme__ai"),
+    ),
+  )
+
+  // Invalid kit_def fails fast inside `add`.
+  assert_true(
+    bundle.add(
+      @UiNativePlugins.FeaturePlugin::new(name="bad_kit_def", kit_defs=[
+        fn(_reg) { Err(DuplicateName("Button")) },
+      ]),
+    )
+    is Err(KitEnvError(DuplicateName("Button"))),
+  )
+}
+
+///|
+test "Multi-window PluginBundle isolation, strict=true build_kit_env without Switch, and CameraAi end-to-end" {
+  let camera_slot : @CapMount.CapSlot[CameraAiHost] = @CapMount.CapSlot::new(
+    "com.acme.camera_ai",
+  )
+  let camera_table : @CapTable.CapTable[CameraAiHost] = @CapTable.CapTable::new(
+    "com.acme.camera_ai",
+    version="1.0.0",
+    [
+      @CapTable.OpSpec::new("setModel", args=[("model", Str)], ret=Bool, fn(
+        h,
+        args,
+      ) {
+        h.model = @HostValue.arg_str(args, 0)
+        Ok(Bool(true))
+      }),
+      @CapTable.OpSpec::new("detectFrame", args=[("frame", Bytes)], ret=Str, fn(
+        h,
+        args,
+      ) {
+        let bytes = match args.get(0) {
+          Some(Bytes(b)) => b
+          _ => b""
+        }
+        Ok(
+          Str(
+            Json::object({
+              "model": Json::string(h.model),
+              "bytes": Json::number(bytes.length().to_double()),
+            }).stringify(),
+          ),
+        )
+      }),
+    ],
+    events=[
+      @CapTable.EventSpec::new(
+        "detection",
+        Record([@CapTable.Field::new("label", Str)]),
+        survives_reload=true,
+      ),
+    ],
+  )
+  let cap_factory = fn() {
+    @CapMount.CapMount::new(
+      camera_table,
+      make_host=fn() { { model: "yolo-v8", queue: [], } },
+      take_events=fn(h) {
+        let ev = h.queue.copy()
+        h.queue.clear()
+        ev
+      },
+      has_pending=fn(h) { !h.queue.is_empty() },
+    ).erase(slot=camera_slot)
+  }
+
+  let m1 = @HostTesting.MockNativeHost::new(viewport_w=480.0, viewport_h=320.0)
+  let m2 = @HostTesting.MockNativeHost::new(viewport_w=480.0, viewport_h=320.0)
+  let preview_emit : Ref[((@UiHostCore.HostEvent) -> Unit)?] = { val: None, }
+  let applied_zooms : Array[Double] = []
+  let view_allocs = Ref(0)
+  let view_factory = fn() {
+    view_allocs.val += 1
+    let which = view_allocs.val
+    let host_target = if which == 1 { m1 } else { m2 }
+    @UiHostCore.HostCustomViewSpec::make(
+      create=fn() { host_target.alloc_custom_node("acme:camera_preview") },
+      attach=fn(_node, emit) { preview_emit.val = Some(emit) },
+      set_prop=fn(_node, prop) {
+        match prop {
+          CustomProp("zoom", Num(z)) => applied_zooms.push(z)
+          _ => ()
+        }
+      },
+      controlled_props=["zoom"],
+    )
+  }
+
+  let scanner_handler = @UiKitHost.KitComponentHandler::make(
+    render=fn(ctx) {
+      let zoom = ctx.prop_num("zoom", default=1.0)
+      @Ui.ViewBuilder::make("ui:vstack").children([
+        @Ui.ViewBuilder::make("ui:custom:acme:camera_preview")
+        .prop_str("testid", "cam-preview")
+        .prop_num("zoom", zoom)
+        .to_node(),
+        ctx.slot_anchor("hud"),
+      ])
+    },
+    command_value=fn(ctx, name, arg) {
+      match name {
+        "capture" => {
+          ctx.emit("captured", [arg])
+          Ok(Str("captured"))
+        }
+        _ => Err(UnsupportedAction(name))
+      }
+    },
+  )
+
+  let bundle : @UiNativePlugins.PluginBundle[Int32] = @UiNativePlugins.PluginBundle::new()
+  assert_true(
+    bundle.add(
+      @UiNativePlugins.FeaturePlugin::new(
+        name="acme-camera-ai",
+        caps=[cap_factory],
+        native_views=[("acme:camera_preview", view_factory)],
+        kit_handlers=[("acme_camera_ai:CameraScanner", scanner_handler)],
+        napi_addons=[
+          @UiNativePlugins.NapiAddonDecl::new(
+            name="acme_tensor_rt",
+            static_symbol="napi_register_acme_trt",
+          ),
+        ],
+      ),
+    )
+    is Ok(_),
+  )
+  assert_eq(bundle.napi_addons().length(), 1)
+
+  // Install the SAME PluginBundle onto TWO independent CapSessions -> zero shared state!
+  let caps1 = @CapSession.CapSession::memory()
+  let caps2 = @CapSession.CapSession::memory()
+  assert_true(bundle.install_caps(caps1) is Ok(_))
+  assert_true(bundle.install_caps(caps2) is Ok(_))
+  assert_true(
+    caps1.dispatch("com.acme.camera_ai", "setModel", [Str("v1-custom")])
+    is Ok(Bool(true)),
+  )
+  assert_eq(caps1.host(camera_slot).unwrap().model, "v1-custom")
+  assert_eq(caps2.host(camera_slot).unwrap().model, "yolo-v8")
+  caps2.close()
+  // Closing session 2 leaves session 1 healthy.
+  assert_eq(caps1.host(camera_slot).unwrap().model, "v1-custom")
+
+  // strict=true build_kit_env / guest_kit_options SUCCEEDS on MockNativeHost without "switch"!
+  let bare_sess = @UiHost.UiHostSession::new(m2.host_ops())
+  assert_true(bundle.build_kit_env(bare_sess, strict=true) is Ok(_))
+  bare_sess.dispose()
+
+  // Effect UI root on MockNativeHost 1 with CameraAi cap + preview rollback + wake.
+  let root_comp : @Ui.UiComp[
+    Unit,
+    String,
+    CameraAppMsg,
+    @Ui.Provided[@CapsUi.CapSessionCap],
+  ] = @Ui.UiComp::make(
+    "CameraApp",
+    init=fn(ctx) { ctx.set("idle") },
+    update=fn(ctx, msg) {
+      match msg {
+        RunDetect =>
+          ctx.run_one(
+            @CapsUi.cap_dispatch_cmd.issue_match(
+              ("com.acme.camera_ai", "detectFrame", [Bytes(b"\xaa\xbb")]),
+              on_success=fn(ret) {
+                match ret {
+                  Str(s) => DetectDone(s)
+                  _ => DetectDone("other")
+                }
+              },
+              on_failure=fn(e) { CapFailed(e) },
+            ),
+          )
+        DetectDone(res) => ctx.set("op:" + res)
+        Streamed(ev) => ctx.set("det:" + ev.stringify())
+        ZoomRejected => ctx.set("zoom-rejected")
+        CapFailed(e) => ctx.set("err:" + e.to_string())
+      }
+    },
+    subscriptions=fn(_m, _p) {
+      [
+        @CapsUi.cap_ns_channel_sub.subscribe(
+          ("com.acme.camera_ai", "detection"),
+          fn(j) { Streamed(j) },
+        ),
+      ]
+    },
+    view=fn(_h, state) {
+      @Ui.ViewBuilder::make("ui:vstack").children([
+        @Ui.ViewBuilder::make("ui:custom:acme:camera_preview")
+        .prop_str("testid", "preview")
+        .prop_num("zoom", 1.5)
+        .on_with("change", fn(_) { Some(ZoomRejected) })
+        .to_node(),
+        @Ui.ViewBuilder::make("ui:label")
+        .prop_str("testid", "status")
+        .prop_str("text", state)
+        .to_node(),
+      ])
+    },
+  )
+
+  let root = @UiNativeReconciler.mount_root_host(
+    m1.host_ops(),
+    root_comp.provide(@CapsUi.cap_session_layer(caps1)),
+    (),
+    setup_session=fn(sess) { bundle.install_views_on_host(m1, Some(sess)) },
+  )
+  let _att = @UiNativeCaps.attach_cap_session(
+    root,
+    caps1,
+    close_on_dispose=true,
+  )
+  root.flush()
+
+  root.send(RunDetect)
+  root.flush()
+  let lbl = m1.node_by_testid("status").unwrap()
+  match m1.prop_of(lbl, "text") {
+    Some(Text(s)) => assert_true(s.contains("\"bytes\":2"))
+    _ => fail("expected CmdService result on status")
+  }
+
+  // Controlled zoom reverts ChangeNum(3.0) back to 1.5.
+  assert_eq(applied_zooms, [1.5])
+  preview_emit.val.unwrap()(ChangeNum(3.0))
+  root.flush()
+  assert_eq(applied_zooms, [1.5, 1.5])
+
+  // Background wake pushes event into cap_ns_channel_sub.
+  caps1.host(camera_slot).unwrap().queue.push({
+    channel: "detection",
+    payload: Json::object({ "label": Json::string("person") }),
+  })
+  caps1.wake()
+  match m1.prop_of(lbl, "text") {
+    Some(Text(s)) => assert_true(s.contains("\"label\":\"person\""))
+    _ => fail("expected detection payload on status")
+  }
+
+  let guest_opts = bundle
+    .guest_kit_options(root.session(), strict=true)
+    .unwrap()
+  let kit_reg = @UiKitHost.UiKitHostRegistry::new(root.session())
+  kit_reg.set_kit_env_before_mount(guest_opts.kit_env.unwrap())
+  for h in guest_opts.custom_handlers {
+    assert_true(kit_reg.register_component(h.0, h.1) is Ok(_))
+  }
+  let scanner_id = kit_reg.create("acme_camera_ai:CameraScanner").unwrap()
+  let hud_id = root.session().create_node(Label)
+  assert_true(
+    kit_reg.insert_child(scanner_id, hud_id, Some("hud"), None) is Ok(_),
+  )
+  assert_true(
+    kit_reg.command_value(scanner_id, "capture", Str("frame-99"))
+    is Ok(Str("captured")),
+  )
+  assert_eq(kit_reg.drain_events(), [
+    { node: scanner_id, name: "captured", args: [Str("frame-99")], },
+  ])
+  kit_reg.dispose()
+
+  let dts = bundle.to_host_caps_dts()
+  assert_true(dts.contains("export declare namespace com__acme__camera_ai {"))
+  let facades = bundle.to_mbt_js_facades()
+  assert_eq(facades.length(), 1)
+  assert_true(
+    facades[0].1.contains(
+      "pub extern \"js\" fn com__acme__camera_ai_detect_frame(frame : Bytes) -> String",
+    ),
+  )
+
+  root.dispose()
+  assert_true(caps1.is_closed())
+}

@@ -946,4 +946,57 @@ test "custom view controlled_props reverts custom:* num/value props on ChangeNum
   root2.flush()
   assert_eq(applied_vals, ["num:5", "num:5", "num:5"])
   root2.dispose()
+
+  // Multiple same-type controlled props ("min_zoom", "max_zoom"): unnamed ChangeNum must not
+  // guess the first prop, while named Custom("max_zoom", [Num(...)]) rolls back max_zoom accurately.
+  let multi_emit : Ref[((@UiHostCore.HostEvent) -> Unit)?] = { val: None, }
+  let applied_mins : Array[Double] = []
+  let applied_maxs : Array[Double] = []
+  let multi_spec = @UiHostCore.HostCustomViewSpec::make(
+    create=fn() { mock.alloc_custom_node("zoom_range") },
+    attach=fn(_node, emit) { multi_emit.val = Some(emit) },
+    set_prop=fn(_node, prop) {
+      match prop {
+        CustomProp("min_zoom", Num(v)) => applied_mins.push(v)
+        CustomProp("max_zoom", Num(v)) => applied_maxs.push(v)
+        _ => ()
+      }
+    },
+    controlled_props=["min_zoom", "max_zoom"],
+  )
+  let range_comp : @Ui.UiComp[Unit, (Double, Double), Unit, @Ui.NoEnv] = @Ui.UiComp::make(
+    "MultiNumControlled",
+    init=fn(ctx) { ctx.set((1.0, 4.0)) },
+    update=fn(ctx, _msg) { ctx.set((1.0, 4.0)) },
+    view=fn(_h, pair) {
+      @Ui.ViewBuilder::make("ui:custom:zoom_range")
+      .prop_num("min_zoom", pair.0)
+      .prop_num("max_zoom", pair.1)
+      .to_node()
+    },
+  )
+  let root3 = @UiNativeReconciler.mount_root_host(
+    mock.host_ops(),
+    range_comp,
+    (),
+    setup_session=fn(sess) {
+      @UiHost.define_native_component(
+        mock,
+        Some(sess),
+        "zoom_range",
+        multi_spec,
+      )
+    },
+  )
+  root3.flush()
+  assert_eq((applied_mins, applied_maxs), ([1.0], [4.0]))
+  // Ambiguous unnamed ChangeNum does NOT falsely roll back min_zoom.
+  multi_emit.val.unwrap()(ChangeNum(9.0))
+  root3.flush()
+  assert_eq((applied_mins, applied_maxs), ([1.0], [4.0]))
+  // Disambiguated named Custom("max_zoom", [Num(9.0)]) rolls back max_zoom accurately.
+  multi_emit.val.unwrap()(Custom("max_zoom", [Num(9.0)]))
+  root3.flush()
+  assert_eq((applied_mins, applied_maxs), ([1.0], [4.0, 4.0]))
+  root3.dispose()
 }
