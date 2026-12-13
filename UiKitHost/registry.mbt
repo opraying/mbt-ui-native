@@ -18,6 +18,19 @@ pub(all) enum KitHostError {
 }
 
 ///|
+priv struct TypedSignals {
+  str_sigs : Map[String, @Reactive.Signal[String]]
+  int_sigs : Map[String, @Reactive.Signal[Int32]]
+  num_sigs : Map[String, @Reactive.Signal[Double]]
+  u32_sigs : Map[String, @Reactive.Signal[UInt32]]
+  date_sigs : Map[String, @Reactive.Signal[@UiKitBehaviors.CalDate]]
+  time_sigs : Map[String, @Reactive.Signal[@UiKitBehaviors.TimeOfDay]]
+  str_arr_sigs : Map[String, @Reactive.Signal[Array[String]]]
+  otp_states : Map[String, @UiKitBehaviors.OtpState]
+  term_sigs : Map[String, @Reactive.Signal[Array[@UiKitBehaviors.TerminalLine]]]
+}
+
+///|
 priv struct KitInstance[Node] {
   anchor_id : Int32
   render_host_id : Int32
@@ -30,19 +43,11 @@ priv struct KitInstance[Node] {
   mut slot_rev : Int32
   mut rev : Int32
   mut mounted : @UiNativeReconciler.MountedNativeRoot[Node, Int32, Int32]?
-  mut unhook_flush : (() -> Unit)?
   /// Guest-controlled bool props of authoring pilots (`checked`, `open`, `revealed`)
   /// mirrored into controlled Signals; synced from `props` on every bump.
   sigs : Map[String, @Reactive.Signal[Bool]]
-  str_sigs : Map[String, @Reactive.Signal[String]]
-  int_sigs : Map[String, @Reactive.Signal[Int32]]
-  num_sigs : Map[String, @Reactive.Signal[Double]]
-  u32_sigs : Map[String, @Reactive.Signal[UInt32]]
-  date_sigs : Map[String, @Reactive.Signal[@UiKitBehaviors.CalDate]]
-  time_sigs : Map[String, @Reactive.Signal[@UiKitBehaviors.TimeOfDay]]
-  str_arr_sigs : Map[String, @Reactive.Signal[Array[String]]]
-  otp_states : Map[String, @UiKitBehaviors.OtpState]
-  term_sigs : Map[String, @Reactive.Signal[Array[@UiKitBehaviors.TerminalLine]]]
+  /// Cold typed-widget signal/state maps, allocated lazily only for typed_host components.
+  mut typed : TypedSignals?
 }
 
 ///|
@@ -57,6 +62,12 @@ pub struct UiKitHostRegistry[Node] {
   priv instances : Map[Int32, KitInstance[Node]]
   priv custom_handlers : Map[String, KitComponentHandler]
   priv outbox : Array[KitHostEvent]
+  priv dirty_ids : Array[Int32]
+  priv dirty_set : Map[Int32, Bool]
+  priv slot_sync_ids : Array[Int32]
+  priv slot_sync_set : Map[Int32, Bool]
+  priv mut unhook_before_flush : (() -> Unit)?
+  priv mut unhook_after_flush : (() -> Unit)?
   /// The `UiKitAuthoring` env shared into every instance (pilots
   /// `Button` / `Switch` / `Dialog` render through its registry).
   priv kit_env : @UiKitAuthoring.KitEnvRef
@@ -66,11 +77,17 @@ pub struct UiKitHostRegistry[Node] {
 pub fn[Node] UiKitHostRegistry::new(
   session : @UiHost.UiHostSession[Node],
 ) -> UiKitHostRegistry[Node] {
-  {
+  let reg : UiKitHostRegistry[Node] = {
     session,
     instances: Map([]),
     custom_handlers: Map([]),
     outbox: [],
+    dirty_ids: [],
+    dirty_set: Map([]),
+    slot_sync_ids: [],
+    slot_sync_set: Map([]),
+    unhook_before_flush: None,
+    unhook_after_flush: None,
     kit_env: @UiKitAuthoring.KitEnvRef::new(
       @UiKitAuthoring.KitEnv::new(
         @UiKitSkinCore.default_skin(),
@@ -79,6 +96,13 @@ pub fn[Node] UiKitHostRegistry::new(
       ),
     ),
   }
+  reg.unhook_before_flush = Some(
+    session.add_before_flush_hook(fn() { reg.flush_dirty() }),
+  )
+  reg.unhook_after_flush = Some(
+    session.add_after_flush_hook(fn() { reg.flush_slot_sync() }),
+  )
+  reg
 }
 
 ///|
@@ -337,6 +361,74 @@ fn[Node] sync_projected_slots(
 }
 
 ///|
+fn[Node] mark_slot_sync(reg : UiKitHostRegistry[Node], id : Int32) -> Unit {
+  if !reg.slot_sync_set.contains(id) {
+    reg.slot_sync_set[id] = true
+    reg.slot_sync_ids.push(id)
+  }
+}
+
+///|
+fn[Node] mark_dirty(reg : UiKitHostRegistry[Node], id : Int32) -> Unit {
+  if !reg.dirty_set.contains(id) {
+    reg.dirty_set[id] = true
+    reg.dirty_ids.push(id)
+  }
+  mark_slot_sync(reg, id)
+}
+
+///|
+fn[Node] flush_instance_if_dirty(
+  reg : UiKitHostRegistry[Node],
+  id : Int32,
+) -> Unit {
+  if reg.dirty_set.contains(id) {
+    reg.dirty_set.remove(id)
+    if reg.instances.get(id) is Some(inst) {
+      bump_instance(inst)
+      sync_projected_slots(reg, inst)
+    }
+  }
+}
+
+///|
+/// Reconcile all instances marked dirty by batched `set_prop` / `unset_prop`
+/// calls (automatically triggered before each `UiHostSession::flush()`).
+pub fn[Node] UiKitHostRegistry::flush_dirty(
+  self : UiKitHostRegistry[Node],
+) -> Unit {
+  if self.dirty_ids.is_empty() {
+    return
+  }
+  let ids = self.dirty_ids.copy()
+  self.dirty_ids.clear()
+  self.dirty_set.clear()
+  for id in ids {
+    if self.instances.get(id) is Some(inst) {
+      bump_instance(inst)
+      mark_slot_sync(self, id)
+    }
+  }
+}
+
+///|
+fn[Node] UiKitHostRegistry::flush_slot_sync(
+  self : UiKitHostRegistry[Node],
+) -> Unit {
+  if self.slot_sync_ids.is_empty() {
+    return
+  }
+  let ids = self.slot_sync_ids.copy()
+  self.slot_sync_ids.clear()
+  self.slot_sync_set.clear()
+  for id in ids {
+    if self.instances.get(id) is Some(inst) {
+      sync_projected_slots(self, inst)
+    }
+  }
+}
+
+///|
 fn[Node] bump_instance(inst : KitInstance[Node]) -> Unit {
   for key, sig in inst.sigs {
     ignore(sig.set(prop_bool(inst.props, key)))
@@ -393,17 +485,8 @@ pub fn[Node] UiKitHostRegistry::create(
     slot_rev: 0,
     rev: 0,
     mounted: None,
-    unhook_flush: None,
     sigs: Map([]),
-    str_sigs: Map([]),
-    int_sigs: Map([]),
-    num_sigs: Map([]),
-    u32_sigs: Map([]),
-    date_sigs: Map([]),
-    time_sigs: Map([]),
-    str_arr_sigs: Map([]),
-    otp_states: Map([]),
-    term_sigs: Map([]),
+    typed: None,
   }
   let comp : @Ui.UiComp[Unit, Int32, Int32, @Ui.NoEnv] = @Ui.UiComp::make(
     canonical,
@@ -421,9 +504,6 @@ pub fn[Node] UiKitHostRegistry::create(
   )
   inst.mounted = Some(mounted)
   self.instances.set(anchor_live.id, inst)
-  inst.unhook_flush = Some(
-    self.session.add_after_flush_hook(fn() { sync_projected_slots(self, inst) }),
-  )
   sync_nav_instance(self, inst)
   sync_projected_slots(self, inst)
   Ok(anchor_live.id)
@@ -451,8 +531,7 @@ pub fn[Node] UiKitHostRegistry::set_prop(
   sync_slot_visibility_for(self, inst)
   sync_nav_instance(self, inst)
   notify_parent_navigator(self, inst)
-  bump_instance(inst)
-  sync_projected_slots(self, inst)
+  mark_dirty(self, id)
   Ok(())
 }
 
@@ -469,8 +548,7 @@ pub fn[Node] UiKitHostRegistry::unset_prop(
   sync_slot_visibility_for(self, inst)
   sync_nav_instance(self, inst)
   notify_parent_navigator(self, inst)
-  bump_instance(inst)
-  sync_projected_slots(self, inst)
+  mark_dirty(self, id)
   Ok(())
 }
 
@@ -537,6 +615,7 @@ pub fn[Node] UiKitHostRegistry::insert_child(
     bump_instance(inst)
   }
   sync_projected_slots(self, inst)
+  mark_slot_sync(self, comp_id)
   Ok(())
 }
 
@@ -567,6 +646,7 @@ pub fn[Node] UiKitHostRegistry::remove_child(
     bump_instance(inst)
   }
   sync_projected_slots(self, inst)
+  mark_slot_sync(self, comp_id)
   Ok(())
 }
 
@@ -584,6 +664,7 @@ pub fn[Node] UiKitHostRegistry::command(
   if name == "component_specs" {
     return Ok(self.component_specs_json())
   }
+  flush_instance_if_dirty(self, id)
   guard self.instances.get(id) is Some(inst) else {
     return Err(NotFound("component \{id} not found"))
   }
@@ -685,6 +766,7 @@ pub fn[Node] UiKitHostRegistry::command_value(
   if name == "component_specs" {
     return Ok(Str(self.component_specs_json()))
   }
+  flush_instance_if_dirty(self, id)
   guard self.instances.get(id) is Some(inst) else {
     return Err(NotFound("component \{id} not found"))
   }
@@ -728,15 +810,10 @@ pub fn[Node] UiKitHostRegistry::destroy(
     collect_nested_kit_ids(self, inst.anchor_id, id, nested)
   }
   self.instances.remove(id)
+  self.dirty_set.remove(id)
+  self.slot_sync_set.remove(id)
   for child_kit_id in nested {
     self.destroy(child_kit_id)
-  }
-  match inst.unhook_flush {
-    Some(unhook) => {
-      unhook()
-      inst.unhook_flush = None
-    }
-    None => ()
   }
   match inst.mounted {
     Some(m) => {
@@ -768,10 +845,28 @@ pub fn[Node] UiKitHostRegistry::drain_events(
 
 ///|
 pub fn[Node] UiKitHostRegistry::dispose(self : UiKitHostRegistry[Node]) -> Unit {
+  match self.unhook_before_flush {
+    Some(unhook) => {
+      unhook()
+      self.unhook_before_flush = None
+    }
+    None => ()
+  }
+  match self.unhook_after_flush {
+    Some(unhook) => {
+      unhook()
+      self.unhook_after_flush = None
+    }
+    None => ()
+  }
   let ids : Array[Int32] = []
   self.instances.each(fn(id, _inst) { ids.push(id) })
   for id in ids {
     self.destroy(id)
   }
+  self.dirty_ids.clear()
+  self.dirty_set.clear()
+  self.slot_sync_ids.clear()
+  self.slot_sync_set.clear()
   self.outbox.clear()
 }

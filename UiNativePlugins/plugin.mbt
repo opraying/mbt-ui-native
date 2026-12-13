@@ -192,12 +192,11 @@ fn[Node] has_kit_handler(
 }
 
 ///|
-let builtin_bare_channels : Array[String] = ["tray", "hotkeys", "deep_link"]
 
 ///|
-/// Validate `plugin` atomically (name, cap namespaces & TS idents, non-dotted
-/// event channels, custom view names, cumulative `kit_defs` dry-run, and
-/// `kit_handlers` tags) BEFORE appending to `self`.
+/// Validate `plugin` atomically (name, cap namespaces & TS idents, intra-bundle
+/// non-dotted event channels, custom view names, cumulative `kit_defs` dry-run,
+/// and `kit_handlers` tags) BEFORE appending to `self`.
 pub fn[Node] PluginBundle::add(
   self : PluginBundle[Node],
   plugin : FeaturePlugin[Node],
@@ -237,9 +236,6 @@ pub fn[Node] PluginBundle::add(
     // Check un-namespaced channel collisions across non-dotted namespaces.
     if !cap.ns.contains(".") {
       for ev in cap.events {
-        if builtin_bare_channels.contains(ev.channel) {
-          return Err(ConflictingEventChannel(cap.ns, "<builtin>", ev.channel))
-        }
         for prev in self.cap_snaps {
           if !prev.ns.contains(".") && prev.meta.event(ev.channel) is Some(_) {
             return Err(ConflictingEventChannel(cap.ns, prev.ns, ev.channel))
@@ -378,6 +374,15 @@ pub fn[Node] PluginBundle::install_caps(
       return Err(
         CapMountFailed(snap.ns, "capability already registered: \{snap.ns}"),
       )
+    }
+    if !snap.ns.contains(".") {
+      for ev in snap.meta.events {
+        match caps.has_bare_event_channel(ev.channel) {
+          Some(owner) if !(replace && owner == snap.ns) =>
+            return Err(ConflictingEventChannel(snap.ns, owner, ev.channel))
+          _ => ()
+        }
+      }
     }
   }
   for p in self.plugins {

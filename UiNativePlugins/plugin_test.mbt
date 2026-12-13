@@ -384,3 +384,61 @@ test "Multi-window PluginBundle isolation, strict=true build_kit_env without Swi
   root.dispose()
   assert_true(caps1.is_closed())
 }
+
+///|
+test "PluginBundle checks bare channels generically via CapSession (mount_defaults=false vs true) and supports SlotSpec::unstyled" {
+  let empty_caps = @CapSession.CapSession::memory(mount_defaults=false)
+  let bare_plugin : @UiNativePlugins.FeaturePlugin[Int32] = @UiNativePlugins.FeaturePlugin::new(
+    name="custom-bare-tray",
+    caps=[
+      fn() {
+        @CapMount.CapMount::new(
+          @CapTable.CapTable::new("tray_alt", [], events=[
+            @CapTable.EventSpec::new("tray", Str),
+          ]),
+          make_host=fn() { () },
+        ).erase()
+      },
+    ],
+    kit_defs=[
+      fn(reg) {
+        let spec : @UiKitSpec.ComponentSpec = {
+          name: "acme::RawOverlay",
+          js_name: "acme:RawOverlay",
+          meta: @UiKitSpec.ComponentMeta::new(role="region"),
+          layer: Core,
+          slots: [@UiKitSpec.SlotSpec::unstyled("overlay")],
+          props: [],
+          events: [],
+          actions: [],
+        }
+        reg.add(
+          @UiKitAuthoring.define_bag_component(spec, fn(c) {
+            c.slot_or_empty("overlay")
+          }),
+        )
+      },
+    ],
+  )
+  let bundle : @UiNativePlugins.PluginBundle[Int32] = @UiNativePlugins.PluginBundle::new()
+  // Bare "tray" channel is allowed at add() time (no hardcoded builtin blocklist).
+  assert_true(bundle.add(bare_plugin) is Ok(_))
+  // On mount_defaults=false CapSession, installing it succeeds!
+  assert_true(bundle.install_caps(empty_caps) is Ok(_))
+  // On mount_defaults=true CapSession (which already owns "tray" event channel),
+  // install_caps detects the bare channel conflict generically!
+  let default_caps = @CapSession.CapSession::memory(mount_defaults=true)
+  assert_true(
+    bundle.install_caps(default_caps)
+    is Err(ConflictingEventChannel("tray_alt", "tray", "tray")),
+  )
+  let mock = @HostTesting.MockNativeHost::new(
+    viewport_w=320.0,
+    viewport_h=240.0,
+  )
+  let ui_sess = @UiHost.UiHostSession::new(mock.host_ops())
+  assert_true(bundle.guest_kit_options(ui_sess, strict=true) is Ok(_))
+  ui_sess.dispose()
+  default_caps.close()
+  empty_caps.close()
+}

@@ -1367,3 +1367,51 @@ test "Wave 8D.1 slot edge cases: initially hidden short-circuit, role=dialog wit
   reg.dispose()
   session.dispose()
 }
+
+///|
+test "UiKitHostRegistry batches multiple set_prop updates into one reconcile per flush" {
+  let mock = @HostTesting.MockNativeHost::new(
+    viewport_w=480.0,
+    viewport_h=320.0,
+  )
+  let session = @UiHost.UiHostSession::new(mock.host_ops())
+  let reg = @UiKitHost.UiKitHostRegistry::new(session)
+  let renders = Ref(0)
+  reg
+  .register_component(
+    "acme_batch:Meter",
+    @UiKitHost.KitComponentHandler::make(render=fn(ctx) {
+      renders.val += 1
+      let title = ctx.prop_str("title", default="init")
+      let a = ctx.prop_num("a", default=0.0)
+      let b = ctx.prop_num("b", default=0.0)
+      @Ui.ViewBuilder::make("ui:label")
+      .prop_str("testid", "meter-lbl")
+      .prop_str("text", "\{title}:\{a}:\{b}")
+      .to_node()
+    }),
+  )
+  .unwrap()
+  let id = reg.create("acme_batch:Meter").unwrap()
+  session.insert_before(session.root_id(), id)
+  session.flush()
+  assert_eq(renders.val, 1)
+
+  // Five consecutive set_prop calls batch into ZERO intermediate reconciles until flush().
+  for i = 1; i <= 5; i = i + 1 {
+    ignore(reg.set_prop(id, "title", Str("t\{i}")))
+    ignore(reg.set_prop(id, "a", Num(i.to_double())))
+    ignore(reg.set_prop(id, "b", Num((i * 2).to_double())))
+  }
+  assert_eq(renders.val, 1)
+  session.flush()
+  assert_eq(renders.val, 2)
+  let lbl = mock.node_by_testid("meter-lbl").unwrap()
+  assert_eq(mock.text_of(lbl), "t5:5:10")
+
+  reg.dispose()
+  // Disposed registry leaves no dangling flush hooks on the host session.
+  session.flush()
+  assert_eq(renders.val, 2)
+  session.dispose()
+}

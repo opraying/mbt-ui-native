@@ -67,6 +67,7 @@ pub fn[Node] UiKitHostRegistry::create(Self[Node], String) -> Result[Int32, KitH
 pub fn[Node] UiKitHostRegistry::destroy(Self[Node], Int32) -> Unit
 pub fn[Node] UiKitHostRegistry::dispose(Self[Node]) -> Unit
 pub fn[Node] UiKitHostRegistry::drain_events(Self[Node]) -> Array[KitHostEvent]
+pub fn[Node] UiKitHostRegistry::flush_dirty(Self[Node]) -> Unit
 pub fn[Node] UiKitHostRegistry::has_tag(Self[Node], String) -> Bool
 pub fn[Node] UiKitHostRegistry::insert_child(Self[Node], Int32, Int32, String?, Int32?) -> Result[Unit, KitHostError]
 pub fn[Node] UiKitHostRegistry::is_component(Self[Node], Int32) -> Bool

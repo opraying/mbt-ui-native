@@ -375,16 +375,39 @@ fn prop_tree_rows(
 }
 
 ///|
+fn[Node] ensure_typed(inst : KitInstance[Node]) -> TypedSignals {
+  match inst.typed {
+    Some(t) => t
+    None => {
+      let t : TypedSignals = {
+        str_sigs: Map([]),
+        int_sigs: Map([]),
+        num_sigs: Map([]),
+        u32_sigs: Map([]),
+        date_sigs: Map([]),
+        time_sigs: Map([]),
+        str_arr_sigs: Map([]),
+        otp_states: Map([]),
+        term_sigs: Map([]),
+      }
+      inst.typed = Some(t)
+      t
+    }
+  }
+}
+
+///|
 fn[Node] inst_str_sig(
   inst : KitInstance[Node],
   key : String,
   default~ : String = "",
 ) -> @Reactive.Signal[String] {
-  match inst.str_sigs.get(key) {
+  let t = ensure_typed(inst)
+  match t.str_sigs.get(key) {
     Some(s) => s
     None => {
       let s = @Reactive.Signal::new(prop_str(inst.props, key, default~))
-      inst.str_sigs.set(key, s)
+      t.str_sigs.set(key, s)
       s
     }
   }
@@ -396,11 +419,12 @@ fn[Node] inst_int_sig(
   key : String,
   default~ : Int32 = 0,
 ) -> @Reactive.Signal[Int32] {
-  match inst.int_sigs.get(key) {
+  let t = ensure_typed(inst)
+  match t.int_sigs.get(key) {
     Some(s) => s
     None => {
       let s = @Reactive.Signal::new(prop_int(inst.props, key, default~))
-      inst.int_sigs.set(key, s)
+      t.int_sigs.set(key, s)
       s
     }
   }
@@ -412,11 +436,12 @@ fn[Node] inst_num_sig(
   key : String,
   default~ : Double = 0.0,
 ) -> @Reactive.Signal[Double] {
-  match inst.num_sigs.get(key) {
+  let t = ensure_typed(inst)
+  match t.num_sigs.get(key) {
     Some(s) => s
     None => {
       let s = @Reactive.Signal::new(prop_num(inst.props, key, default~))
-      inst.num_sigs.set(key, s)
+      t.num_sigs.set(key, s)
       s
     }
   }
@@ -428,11 +453,12 @@ fn[Node] inst_u32_sig(
   key : String,
   default~ : UInt32 = 0x3b82f6U,
 ) -> @Reactive.Signal[UInt32] {
-  match inst.u32_sigs.get(key) {
+  let t = ensure_typed(inst)
+  match t.u32_sigs.get(key) {
     Some(s) => s
     None => {
       let s = @Reactive.Signal::new(prop_u32(inst.props, key, default~))
-      inst.u32_sigs.set(key, s)
+      t.u32_sigs.set(key, s)
       s
     }
   }
@@ -443,11 +469,12 @@ fn[Node] inst_date_sig(
   inst : KitInstance[Node],
   key : String,
 ) -> @Reactive.Signal[@UiKitBehaviors.CalDate] {
-  match inst.date_sigs.get(key) {
+  let t = ensure_typed(inst)
+  match t.date_sigs.get(key) {
     Some(s) => s
     None => {
       let s = @Reactive.Signal::new(prop_cal_date(inst.props, key))
-      inst.date_sigs.set(key, s)
+      t.date_sigs.set(key, s)
       s
     }
   }
@@ -458,11 +485,12 @@ fn[Node] inst_time_sig(
   inst : KitInstance[Node],
   key : String,
 ) -> @Reactive.Signal[@UiKitBehaviors.TimeOfDay] {
-  match inst.time_sigs.get(key) {
+  let t = ensure_typed(inst)
+  match t.time_sigs.get(key) {
     Some(s) => s
     None => {
       let s = @Reactive.Signal::new(prop_time_of_day(inst.props, key))
-      inst.time_sigs.set(key, s)
+      t.time_sigs.set(key, s)
       s
     }
   }
@@ -474,11 +502,12 @@ fn[Node] inst_str_arr_sig(
   key : String,
   default~ : Array[String] = ["$"],
 ) -> @Reactive.Signal[Array[String]] {
-  match inst.str_arr_sigs.get(key) {
+  let t = ensure_typed(inst)
+  match t.str_arr_sigs.get(key) {
     Some(s) => s
     None => {
       let s = @Reactive.Signal::new(prop_str_array(inst.props, key, default~))
-      inst.str_arr_sigs.set(key, s)
+      t.str_arr_sigs.set(key, s)
       s
     }
   }
@@ -489,11 +518,12 @@ fn[Node] inst_term_sig(
   inst : KitInstance[Node],
   key : String,
 ) -> @Reactive.Signal[Array[@UiKitBehaviors.TerminalLine]] {
-  match inst.term_sigs.get(key) {
+  let t = ensure_typed(inst)
+  match t.term_sigs.get(key) {
     Some(s) => s
     None => {
       let s = @Reactive.Signal::new(prop_terminal_lines(inst.props))
-      inst.term_sigs.set(key, s)
+      t.term_sigs.set(key, s)
       s
     }
   }
@@ -503,11 +533,12 @@ fn[Node] inst_term_sig(
 fn[Node] inst_otp_state(inst : KitInstance[Node]) -> @UiKitBehaviors.OtpState {
   let len = prop_int(inst.props, "length", default=6).max(1)
   let alnum = prop_bool(inst.props, "alphanumeric")
-  match inst.otp_states.get("otp") {
+  let t = ensure_typed(inst)
+  match t.otp_states.get("otp") {
     Some(st) if st.length == len && st.alphanumeric == alnum => st
     _ => {
       let st = @UiKitBehaviors.OtpState::new(length=len, alphanumeric=alnum)
-      inst.otp_states.set("otp", st)
+      t.otp_states.set("otp", st)
       st
     }
   }
@@ -515,42 +546,43 @@ fn[Node] inst_otp_state(inst : KitInstance[Node]) -> @UiKitBehaviors.OtpState {
 
 ///|
 fn[Node] sync_typed_instance_signals(inst : KitInstance[Node]) -> Unit {
-  for key, sig in inst.str_sigs {
+  guard inst.typed is Some(t) else { return }
+  for key, sig in t.str_sigs {
     if inst.props.contains(key) {
       ignore(sig.set(prop_str(inst.props, key)))
     }
   }
-  for key, sig in inst.int_sigs {
+  for key, sig in t.int_sigs {
     if inst.props.contains(key) {
       ignore(sig.set(prop_int(inst.props, key)))
     }
   }
-  for key, sig in inst.num_sigs {
+  for key, sig in t.num_sigs {
     if inst.props.contains(key) {
       ignore(sig.set(prop_num(inst.props, key)))
     }
   }
-  for key, sig in inst.u32_sigs {
+  for key, sig in t.u32_sigs {
     if inst.props.contains(key) {
       ignore(sig.set(prop_u32(inst.props, key)))
     }
   }
-  for key, sig in inst.date_sigs {
+  for key, sig in t.date_sigs {
     if inst.props.contains(key) {
       ignore(sig.set(prop_cal_date(inst.props, key)))
     }
   }
-  for key, sig in inst.time_sigs {
+  for key, sig in t.time_sigs {
     if inst.props.contains(key) {
       ignore(sig.set(prop_time_of_day(inst.props, key)))
     }
   }
-  for key, sig in inst.str_arr_sigs {
+  for key, sig in t.str_arr_sigs {
     if inst.props.contains(key) {
       ignore(sig.set(prop_str_array(inst.props, key)))
     }
   }
-  for key, sig in inst.term_sigs {
+  for key, sig in t.term_sigs {
     if inst.props.contains(key) {
       ignore(sig.set(prop_terminal_lines(inst.props)))
     }
