@@ -1,44 +1,62 @@
 # opraying/ui-native
 
-Native UI hosts and semantic DSL for `opraying/ui`, integrated with `opraying/ui-kit` (`UiNative/kit.mbt` typed `@UiKitComponents` builders) and backed by `opraying/ui-host` across **macOS (AppKit)**, **iOS (UIKit)**, **GTK4**, **Android**, **Windows (Win32 & WinUI 3)**, and the **DOM**, plus a headless test host. Consumed by `opraying/design-studio` and Holt Mode-3 (`holt/runtime/native`).
+Native UI hosts and semantic DSL for `opraying/ui`, integrated with `opraying/ui-kit` and backed by `opraying/ui-host` across macOS (AppKit), iOS/visionOS (UIKit), Linux (GTK4), Android (JNI), Windows (Win32 & WinUI 3), and Web DOM, plus headless testing (`UiNativeTesting`) and compositor motion bridges (`UiMotion*`).
 
-The native hosts do not embed a JavaScript engine and do not open a web view. Retained tree state, `@FabricStyle.StyleEngine`, and `@Taffy.LayoutTree` execution live in `opraying/ui-host`, while `UiNativeReconciler` reconciles `@Ui.ViewNode` trees onto it.
+- **Supported targets**: `native+js` (`UiNative`, `UiNativeReconciler`, `UiNativeTesting`, `UiMotionCommon`, `UiMotionSampler` support `native+js`; OS hosts are `native`; `UiNativeDom` and `UiMotionDom` are `js`-only)
 
-## Scripts
+## Packages
 
-`./scripts/ui-native.sh` checks and tests the shared packages, and builds the platform shells: `smoke-macos`, `smoke-ios`, `build-android`, `build-windows`, and `build-web`. The shared view model is `opraying/ui`.
+| Package | Target | Role |
+| --- | --- | --- |
+| `opraying/ui-native/UiNative` | `native+js` | Semantic widget DSL (`vstack`, `hstack`, `zstack`, `label`, `button`, `text_field`, `scroll`, `virtual_list_view`, `NativeRouter`, animations, gestures, `UiKitComponents` re-exports) |
+| `opraying/ui-native/UiNativeReconciler` | `native+js` | Reconciles `@Ui.ViewNode` trees onto `UiHostSession` (`mount_root`, `mount_into_session`, `MountedNativeRoot`) |
+| `opraying/ui-native/UiNativeTesting` | `native+js` | Headless in-memory mount & craft audit facade (`mount_root`, `TestDevice`, `assert_ui_craft`) |
+| `opraying/ui-native/UiNativeSystem`, `UiKitGuest`, `UiKitHost` | `native+js` | Standalone native OS control helpers and guest/host kit wiring |
+| `opraying/ui-native/UiAppKit`, `UiUIKit`, `UiGtk`, `UiAndroid`, `UiWin32`, `UiWinUI3` | `native` | Platform window/surface facades (`mount_window`, `make_vibrant_window`, system views) |
+| `opraying/ui-native/UiNativeDom` | `js` | Browser DOM surface facade (`mount`, `DomNativeSurface`) |
+| `opraying/ui-native/UiMotionCommon`, `UiMotionSampler` | `native+js` | Shared compositor motion types and frame sampler |
+| `opraying/ui-native/UiMotionAppKit`, `UiMotionUIKit`, `UiMotionDom` | platform | Compositor motion bridges (`UiMotionDom` is `js`-only) |
 
-## Design
+## Usage
 
-`UiNative` is the semantic widget vocabulary (including `UiNative/kit.mbt` over `@UiKitComponents` with explicit `kit_env`) and `UiNativeSystem` provides native OS controls. `UiNativeReconciler` diffs trees with `opraying/reconciler` and drives `opraying/ui-host` (`UiHostSession`), while platform facades (`UiAppKit`, `UiUIKit`, `UiGtk`, `UiAndroid`, `UiWin32`, `UiWinUI3`, `UiNativeDom`, `UiNativeTesting`) and `UiMotion*` bridges delegate to the corresponding `opraying/ui-host` backends (`HostAppKit`..`HostWinUI3`, `HostMotion*`).
+Add to `moon.mod`:
 
-## Example
-
-`examples/notebook` is one travel-notes application. Each platform directory is a thin entry that mounts the same component. The web entry is the shortest:
-
-```moonbit
-fn main {
-  let doc_any = @JsRuntime.global_this().get_prop("document")
-  if !@JsRuntime.is_object(doc_any) {
-    return
-  }
-  let doc : @Dom.Document = @JsRuntime.from_any(doc_any)
-  let container = match doc.get_element_by_id("app") catch { _ => None } {
-    Some(el) => el
-    None => return
-  }
-  let _ = @UiNativeDom.mount(doc, container, @app.notebook_app(), ())
+```json
+"import": {
+  "opraying/ui-native": "0.14.18"
 }
 ```
 
-This needs a browser document with an `#app` element. The macOS, iOS, Android, and Windows directories build that same app into a native shell.
+Define a portable component with `UiNative` and mount it headlessly or on a platform surface:
 
-## Backends & Motion Bridges
+```moonbit
+let app : @Ui.UiComp[Unit, Int32, Unit, @Ui.NoEnv] = @UiNative.component(
+  "Counter",
+  init=fn(ctx) { ctx.set(0) },
+  update=fn(ctx, _) { ctx.set(ctx.model() + 1) },
+  view=fn(_h, count) {
+    @UiNative.vstack(spacing=8.0, [
+      @UiNative.label("Count: \{count}"),
+      @UiNative.button("Increment", on_press=(), testid="inc"),
+    ])
+  },
+)
 
-`UiAppKit` is macOS. `UiUIKit` is iOS, iPadOS, and visionOS. `UiGtk` is Linux. `UiAndroid` is Android. `UiWin32` and `UiWinUI3` are Windows. `UiNativeDom` is the browser and lets the document do its own layout. `UiNativeTesting` is the headless host. Each delegates retained host ops to `opraying/ui-host`.
+// Headless test mount (`native+js`):
+let (host, root) = @UiNativeTesting.mount_root(app, ())
+```
 
-Compositor-first motion bridges over `opraying/motion` live alongside the hosts: `UiMotionAppKit` (delegating `AppKitMotion` and `MotionHost` to `HostMotionAppKit`), `UiMotionUIKit` (iOS/UIKit Core Animation with centered `anchorPoint = (0.5, 0.5)`), `UiMotionDom` (browser WAAPI), and `UiMotionSampler` (zero-FFI `native+js` sampler).
+On the browser (`UiNativeDom`, `js` target):
 
-## License
+```moonbit
+let (_surface, _root) = @UiNativeDom.mount(doc, container, app, ())
+```
 
-Apache-2.0. Copyright the opraying contributors.
+## Runtime Caveats
+
+- Native backends render directly through OS toolkits via `opraying/ui-host` with no embedded JS engine or web view.
+- Keep shared app packages targeting `native+js` (`UiNative` / `UiNativeReconciler` / `UiNativeTesting`), and isolate platform entrypoints (`UiAppKit`, `UiNativeDom`, etc.) in thin target-specific packages.
+
+## Changelog & License
+
+See [CHANGELOG.md](CHANGELOG.md) and [LICENSE](LICENSE) (Apache-2.0).
