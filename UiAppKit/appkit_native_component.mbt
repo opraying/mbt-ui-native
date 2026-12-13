@@ -312,12 +312,18 @@ pub fn register_switch_system(
   surface : @HostAppKit.AppKitSurface,
   session : @UiHost.UiHostSession[Int32],
 ) -> Unit {
-  if !surface.host_ops().custom_views.contains("switch") {
-    define_native_component(surface, "switch", make_switch_system_spec(surface))
-  }
-  match surface.host_ops().custom_views.get("switch") {
-    Some(spec) => session.define_view("switch", spec)
-    None => ()
+  if !surface.has_custom_view("switch") {
+    @UiHost.define_native_component(
+      surface,
+      Some(session),
+      "switch",
+      make_switch_system_spec(surface),
+    )
+  } else {
+    match surface.host_ops().custom_views.get("switch") {
+      Some(spec) => session.define_view("switch", spec)
+      None => ()
+    }
   }
 }
 

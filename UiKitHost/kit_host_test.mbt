@@ -1004,3 +1004,32 @@ test "KitEnv.registry custom <ns>:<Name> ComponentDef mounts via UiKitHostRegist
   reg.dispose()
   session.dispose()
 }
+
+///|
+test "authoring_system_env checks session.has_native_view with strict/non-strict modes" {
+  let mock = @HostTesting.MockNativeHost::new()
+  let session = @UiHost.UiHostSession::new(mock.host_ops())
+  // Without "switch" registered on session:
+  assert_true(
+    @UiKitHost.authoring_system_env(session)
+    is Err(@UiKitAuthoring.RegisterError::MissingImpl("Switch", System)),
+  )
+  let relaxed = @UiKitHost.authoring_system_env(session, strict=false).unwrap()
+  assert_eq(relaxed.binding_of("Switch"), @UiKitAuthoring.Realization::Styled)
+
+  // Register via @UiHost.define_native_component -> both host & session agree.
+  @UiHost.define_native_component(
+    mock,
+    Some(session),
+    "switch",
+    @UiHostCore.HostCustomViewSpec::make(create=fn() {
+      mock.alloc_custom_node("switch")
+    }),
+  )
+  let strict_env = @UiKitHost.authoring_system_env(session).unwrap()
+  assert_eq(
+    strict_env.binding_of("Switch"),
+    @UiKitAuthoring.Realization::System,
+  )
+  session.dispose()
+}

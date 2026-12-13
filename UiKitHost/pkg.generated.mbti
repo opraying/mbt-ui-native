@@ -6,11 +6,16 @@ import {
   "opraying/ui-host/UiHost",
   "opraying/ui-host/UiHostCore",
   "opraying/ui-kit/UiKitAuthoring",
+  "opraying/ui-kit/UiKitSkinCore",
   "opraying/ui/Ui",
 }
 
 // Values
+pub fn[Node] authoring_system_env(@UiHost.UiHostSession[Node], skin? : @UiKitSkinCore.Skin, components? : Array[String], strict? : Bool) -> Result[@UiKitAuthoring.KitEnv, @UiKitAuthoring.RegisterError]
+
 pub fn host_catalog_registry() -> @UiKitAuthoring.ComponentRegistry
+
+pub fn required_system_custom_view(String) -> String?
 
 // Errors
 
