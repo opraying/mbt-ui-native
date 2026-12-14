@@ -620,7 +620,7 @@ pub fn[Node] PluginBundle::to_mbt_native_facades(
 ///|
 /// Attach a shared `KitEnvRef` provider to `comp` via `kit_env_share` without
 /// altering `comp`'s `(Props, Model, Msg, R)` signature.
-pub fn[Props, Model, Msg, R] attach_kit_env_ref(
+fn[Props, Model, Msg, R] attach_kit_env_ref(
   comp : @Ui.UiComp[Props, Model, Msg, R],
   env_ref : @UiKitAuthoring.KitEnvRef,
 ) -> @Ui.UiComp[Props, Model, Msg, R] {
@@ -639,38 +639,6 @@ pub fn[Props, Model, Msg, R] attach_kit_env_ref(
   comp.with_providers([
     @Ui.ProviderEntry::make(provider, props=fn(_, _) { env_ref }),
   ])
-}
-
-///|
-/// Install plugin custom views onto `host` and `session`, then populate
-/// `env_ref` with the resulting `KitEnv` before the root component mounts.
-pub fn[H : @UiHostCore.NativeViewHost] PluginBundle::mount_into_host(
-  self : PluginBundle[Int32],
-  host : H,
-  session : @UiHost.UiHostSession[Int32],
-  env_ref : @UiKitAuthoring.KitEnvRef,
-) -> Unit {
-  self.install_views_on_host(host, session)
-  match self.build_kit_env(session) {
-    Ok(env) => env_ref.set_env_before_mount(Some(env))
-    Err(err) => abort("PluginBundle::build_kit_env failed: \{err}")
-  }
-}
-
-///|
-/// Wrap `comp` with a fresh `KitEnvRef` provider and return `(eff_comp,
-/// setup_host)` so a host facade can install views and populate `KitEnv`
-/// inside `setup_session` before the root tree mounts.
-pub fn[H : @UiHostCore.NativeViewHost, Props, Model, Msg, R] PluginBundle::prepare_root(
-  self : PluginBundle[Int32],
-  comp : @Ui.UiComp[Props, Model, Msg, R],
-) -> (
-  @Ui.UiComp[Props, Model, Msg, R],
-  (H, @UiHost.UiHostSession[Int32]) -> Unit,
-) {
-  let env_ref = @UiKitAuthoring.KitEnvRef::empty()
-  let wrapped = attach_kit_env_ref(comp, env_ref)
-  (wrapped, fn(host, sess) { self.mount_into_host(host, sess, env_ref) })
 }
 
 ///|
@@ -821,34 +789,4 @@ pub fn[H : @UiHostCore.NativeViewHost, Props, Model, Msg, R] try_prepare_mount(
     None => ()
   }
   Ok(prepare_scene_mount(plugins, comp))
-}
-
-///|
-/// Shared host-facade preflight for `plugins` and `caps`: installs bundle
-/// capabilities into `caps` (aborting fast if the bundle defines capabilities
-/// without a `CapSession`), wraps `comp` with `KitEnvRef` when `plugins` is
-/// `Some`, and returns `(eff_comp, mount_plugins)` for `setup_session`.
-pub fn[H : @UiHostCore.NativeViewHost, Props, Model, Msg, R] prepare_mount(
-  plugins : PluginBundle[Int32]?,
-  caps : @CapSession.CapSession?,
-  comp : @Ui.UiComp[Props, Model, Msg, R],
-) -> (
-  @Ui.UiComp[Props, Model, Msg, R],
-  (H, @UiHost.UiHostSession[Int32]) -> Unit,
-) {
-  let prepared : PreparedMount[H, Props, Model, Msg, R] = match
-    try_prepare_mount(plugins, caps, comp, skip_existing=true) {
-    Ok(p) => p
-    Err(err) => abort("PluginBundle::prepare_mount failed: \{err}")
-  }
-  (
-    prepared.comp(),
-    fn(host, sess) {
-      prepared.install_views(host, sess)
-      match prepared.finalize_kit_env(sess) {
-        Ok(_) => ()
-        Err(err) => abort("PluginBundle::build_kit_env failed: \{err}")
-      }
-    },
-  )
 }

@@ -15,11 +15,7 @@ import {
 }
 
 // Values
-pub fn[Props, Model, Msg, R] attach_kit_env_ref(@Ui.UiComp[Props, Model, Msg, R], @UiKitAuthoring.KitEnvRef) -> @Ui.UiComp[Props, Model, Msg, R]
-
 pub let napi_addon_ext : @CapMount.ExtensionTag[NapiAddonDecl]
-
-pub fn[H : @UiHostCore.NativeViewHost, Props, Model, Msg, R] prepare_mount(PluginBundle[Int32]?, @CapSession.CapSession?, @Ui.UiComp[Props, Model, Msg, R]) -> (@Ui.UiComp[Props, Model, Msg, R], (H, @UiHost.UiHostSession[Int32]) -> Unit)
 
 pub fn[H : @UiHostCore.NativeViewHost, Props, Model, Msg, R] prepare_scene_mount(PluginBundle[Int32]?, @Ui.UiComp[Props, Model, Msg, R]) -> PreparedMount[H, Props, Model, Msg, R]
 
@@ -68,12 +64,10 @@ pub fn[Node] PluginBundle::install_caps(Self[Node], @CapSession.CapSession, repl
 pub fn[Node] PluginBundle::install_views(Self[Node], @UiHost.UiHostSession[Node]) -> Unit
 pub fn[H : @UiHostCore.NativeViewHost] PluginBundle::install_views_on_host(Self[Int32], H, @UiHost.UiHostSession[Int32]) -> Unit
 pub fn[Node] PluginBundle::kit_handler_tags(Self[Node]) -> Array[String]
-pub fn[H : @UiHostCore.NativeViewHost] PluginBundle::mount_into_host(Self[Int32], H, @UiHost.UiHostSession[Int32], @UiKitAuthoring.KitEnvRef) -> Unit
 pub fn[Node] PluginBundle::napi_addons(Self[Node]) -> Array[NapiAddonDecl]
 pub fn[Node] PluginBundle::native_view_names(Self[Node]) -> Array[String]
 pub fn[Node] PluginBundle::new() -> Self[Node]
 pub fn[Node] PluginBundle::plugin_names(Self[Node]) -> Array[String]
-pub fn[H : @UiHostCore.NativeViewHost, Props, Model, Msg, R] PluginBundle::prepare_root(Self[Int32], @Ui.UiComp[Props, Model, Msg, R]) -> (@Ui.UiComp[Props, Model, Msg, R], (H, @UiHost.UiHostSession[Int32]) -> Unit)
 pub fn[Node] PluginBundle::to_host_caps_dts(Self[Node], header? : String) -> String
 pub fn[Node] PluginBundle::to_mbt_js_facades(Self[Node], zero_copy_input_bytes? : Bool) -> Array[(String, String)]
 pub fn[Node] PluginBundle::to_mbt_native_facades(Self[Node]) -> Array[(String, String)]

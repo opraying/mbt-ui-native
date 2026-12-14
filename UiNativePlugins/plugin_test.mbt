@@ -574,7 +574,7 @@ test "PluginBundle::to_mbt_native_facades emits pure-MoonBit CapSession wrappers
 }
 
 ///|
-test "attach_kit_env_ref and prepare_mount deliver PluginBundle KitEnv and views before mount_root_host" {
+test "try_prepare_mount delivers PluginBundle KitEnv and views before mount_root_host" {
   let mock = @HostTesting.MockNativeHost::new(
     viewport_w=320.0,
     viewport_h=240.0,
@@ -645,17 +645,26 @@ test "attach_kit_env_ref and prepare_mount deliver PluginBundle KitEnv and views
     },
   )
 
-  let (eff_comp, mount_plugins) = @UiNativePlugins.prepare_mount(
-    Some(bundle),
+  let prepared : @UiNativePlugins.PreparedMount[
+    @HostTesting.MockNativeHost,
+    Unit,
+    Unit,
+    Unit,
+    @Ui.NoEnv,
+  ] = @UiNativePlugins.try_prepare_mount(Some(bundle), None, app_comp).unwrap()
+  let finalize_res : Ref[Result[Unit, @UiNativePlugins.PluginError]?] = Ref(
     None,
-    app_comp,
   )
   let root = @UiNativeReconciler.mount_root_host(
     mock.host_ops(),
-    eff_comp,
+    prepared.comp(),
     (),
-    setup_session=fn(sess) { mount_plugins(mock, sess) },
+    setup_session=fn(sess) {
+      prepared.install_views(mock, sess)
+      finalize_res.val = Some(prepared.finalize_kit_env(sess))
+    },
   )
+  assert_true(finalize_res.val is Some(Ok(_)))
   root.flush()
 
   assert_true(mock.node_by_testid("acme-banner") is Some(_))
