@@ -13,4 +13,10 @@ pkgtype(kind: "executable")
 
 options(
   "native-stub": [ "host_capture.c" ],
+  link: {
+    "native": {
+      // A windowed app, not a console program (no console window beside it).
+      "cc-link-flags": "/SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup",
+    },
+  },
 )
