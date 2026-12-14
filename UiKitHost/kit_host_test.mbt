@@ -1415,3 +1415,60 @@ test "UiKitHostRegistry batches multiple set_prop updates into one reconcile per
   assert_eq(renders.val, 2)
   session.dispose()
 }
+
+///|
+test "UiKitHostRegistry projects BagCtx::slot inside single before_flush pass with non-zero frame-1 layout" {
+  let mock = @HostTesting.MockNativeHost::new(
+    viewport_w=480.0,
+    viewport_h=320.0,
+  )
+  let session = @UiHost.UiHostSession::new(mock.host_ops())
+  let reg = @UiKitHost.UiKitHostRegistry::new(session)
+  let spec : @UiKitSpec.ComponentSpec = {
+    name: "acme_cam::SlotFrame1",
+    js_name: "acme_cam:SlotFrame1",
+    layer: @UiKitSpec.ComponentLayer::Widget,
+    meta: @UiKitSpec.ComponentMeta::new(),
+    slots: [@UiKitSpec.SlotSpec::unstyled("hud")],
+    props: [@UiKitSpec.PropSpec::value("show_hud", ty=@UiKitSpec.ValueType::Bool)],
+    events: [],
+    actions: [],
+  }
+  let def = @UiKitAuthoring.define_bag_component(spec, fn(ctx) {
+    let hud : Array[@Ui.ViewNode[@UiKitAuthoring.Silent, @Ui.NoEnv]] = [
+      ctx.slot_or_empty("hud", class="w-40 h-12"),
+    ]
+    @Ui.ViewBuilder::make("ui:vstack")
+    .prop_str("testid", "frame1-root")
+    .children(hud)
+  })
+  let comp_reg = @UiKitHost.host_catalog_registry()
+  comp_reg.add(def).unwrap()
+  reg.set_kit_env_before_mount(
+    @UiKitAuthoring.KitEnv::new(
+      @UiKitSkinCore.default_skin(),
+      comp_reg,
+      @UiKitSpec.AgentRegistry::new(),
+    ),
+  )
+
+  let id = reg.create("acme_cam:SlotFrame1").unwrap()
+  session.insert_before(session.root_id(), id)
+  let child = session.create_node(Label)
+  session.set_prop(child, TestId("frame1-child"))
+  session.set_prop(child, Text("Overlay"))
+  session.set_prop(child, ClassName("w-32 h-8"))
+  // Trigger batched dirty update + child projection in the exact same single flush!
+  ignore(reg.set_prop(id, "show_hud", Bool(true)))
+  ignore(reg.insert_child(id, child, Some("hud"), None))
+  session.flush()
+
+  let sh_id = session.parent_of(child).unwrap()
+  let sh_frame = mock.frame_of(sh_id).unwrap()
+  let child_frame = mock.frame_of(child).unwrap()
+  assert_true(sh_frame.width() > 0.0 && sh_frame.height() > 0.0)
+  assert_true(child_frame.width() > 0.0 && child_frame.height() > 0.0)
+
+  reg.dispose()
+  session.dispose()
+}

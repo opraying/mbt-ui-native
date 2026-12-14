@@ -48,7 +48,7 @@ pub fn[Node] PluginBundle::add(Self[Node], FeaturePlugin[Node]) -> Result[Unit, 
 pub fn[Node] PluginBundle::build_kit_env(Self[Node], @UiHost.UiHostSession[Node], skin? : @UiKitSkinCore.Skin, strict? : Bool) -> Result[@UiKitAuthoring.KitEnv, PluginError]
 pub fn[Node] PluginBundle::cap_namespaces(Self[Node]) -> Array[String]
 pub fn[Node] PluginBundle::guest_kit_options(Self[Node], @UiHost.UiHostSession[Node], skin? : @UiKitSkinCore.Skin, strict? : Bool) -> Result[@UiKitGuest.GuestKitOptions, PluginError]
-pub fn[Node] PluginBundle::install_caps(Self[Node], @CapSession.CapSession, replace? : Bool) -> Result[Unit, PluginError]
+pub fn[Node] PluginBundle::install_caps(Self[Node], @CapSession.CapSession, replace? : Bool, skip_existing? : Bool) -> Result[Unit, PluginError]
 pub fn[Node] PluginBundle::install_views(Self[Node], @UiHost.UiHostSession[Node]) -> Unit
 pub fn[H : @UiHostCore.NativeViewHost] PluginBundle::install_views_on_host(Self[Int32], H, @UiHost.UiHostSession[Int32]?) -> Unit
 pub fn[Node] PluginBundle::kit_handler_tags(Self[Node]) -> Array[String]
@@ -57,7 +57,7 @@ pub fn[Node] PluginBundle::native_view_names(Self[Node]) -> Array[String]
 pub fn[Node] PluginBundle::new() -> Self[Node]
 pub fn[Node] PluginBundle::plugin_names(Self[Node]) -> Array[String]
 pub fn[Node] PluginBundle::to_host_caps_dts(Self[Node], header? : String) -> String
-pub fn[Node] PluginBundle::to_mbt_js_facades(Self[Node]) -> Array[(String, String)]
+pub fn[Node] PluginBundle::to_mbt_js_facades(Self[Node], zero_copy_input_bytes? : Bool) -> Array[(String, String)]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum PluginError {
@@ -74,6 +74,7 @@ pub(all) enum PluginError {
   CapMountFailed(String, String)
   KitEnvError(@UiKitAuthoring.RegisterError)
 }
+pub impl Show for PluginError
 
 // Type aliases
 

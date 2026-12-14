@@ -442,3 +442,32 @@ test "PluginBundle checks bare channels generically via CapSession (mount_defaul
   default_caps.close()
   empty_caps.close()
 }
+
+///|
+test "PluginBundle::install_caps skip_existing and to_mbt_js_facades zero_copy_input_bytes" {
+  let table : @CapTable.CapTable[Ref[Int32]] = @CapTable.CapTable::new("com.acme.bytes", [
+    @CapTable.OpSpec::new("send", args=[("buf", Bytes)], ret=Void, fn(
+      _h,
+      _args,
+    ) {
+      Ok(Void)
+    }),
+  ])
+  let plugin : @UiNativePlugins.FeaturePlugin[Int32] = @UiNativePlugins.FeaturePlugin::new(
+    name="bytes_plug",
+    caps=[
+      fn() { @CapMount.CapMount::new(table, make_host=fn() { Ref(0) }).erase() },
+    ],
+  )
+  let bundle : @UiNativePlugins.PluginBundle[Int32] = @UiNativePlugins.PluginBundle::new()
+  assert_true(bundle.add(plugin) is Ok(_))
+  let shared_caps = @CapSession.CapSession::memory(mount_defaults=false)
+  assert_true(bundle.install_caps(shared_caps) is Ok(_))
+  assert_true(bundle.install_caps(shared_caps) is Err(CapMountFailed(_, _)))
+  assert_true(bundle.install_caps(shared_caps, skip_existing=true) is Ok(_))
+  shared_caps.close()
+
+  let zc = bundle.to_mbt_js_facades(zero_copy_input_bytes=true)
+  assert_eq(zc.length(), 1)
+  assert_false(zc[0].1.contains("new Uint8Array(__p0)"))
+}

@@ -63,12 +63,22 @@ pub fn[Props, Model, Msg] mount_window(
   motion~ : Bool = true,
   plugins? : @UiNativePlugins.PluginBundle[Int32],
   caps? : @CapSession.CapSession,
+  close_caps_on_dispose~ : Bool = false,
+  schedule_main? : (() -> Unit) -> Unit,
   setup? : (@HostAppKit.AppKitSurface) -> Unit,
   setup_session? : (@HostAppKit.AppKitSurface, @UiHost.UiHostSession[Int32]) -> Unit,
 ) -> (
   @HostAppKit.AppKitSurface,
   @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg],
 ) {
+  match (plugins, caps) {
+    (Some(pb), Some(cap_sess)) =>
+      match pb.install_caps(cap_sess, skip_existing=true) {
+        Ok(_) => ()
+        Err(err) => abort("PluginBundle::install_caps failed: \{err}")
+      }
+    _ => ()
+  }
   let surface = @HostAppKit.AppKitSurface::new(window)
   register_switch_system_on_surface(surface)
   match device_hub {
@@ -99,14 +109,17 @@ pub fn[Props, Model, Msg] mount_window(
       }
     },
   )
-  match (plugins, caps) {
-    (Some(pb), Some(cap_sess)) => {
-      ignore(pb.install_caps(cap_sess))
-      ignore(@UiNativeCaps.attach_cap_session(root, cap_sess))
-    }
-    (None, Some(cap_sess)) =>
-      ignore(@UiNativeCaps.attach_cap_session(root, cap_sess))
-    _ => ()
+  match caps {
+    Some(cap_sess) =>
+      ignore(
+        @UiNativeCaps.attach_cap_session(
+          root,
+          cap_sess,
+          close_on_dispose=close_caps_on_dispose,
+          schedule_main?,
+        ),
+      )
+    None => ()
   }
   root.set_dark_mode(surface.is_dark_mode())
   root.set_reduce_motion(@AppKit.is_reduce_motion_enabled())

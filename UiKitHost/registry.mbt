@@ -64,10 +64,7 @@ pub struct UiKitHostRegistry[Node] {
   priv outbox : Array[KitHostEvent]
   priv dirty_ids : Array[Int32]
   priv dirty_set : Map[Int32, Bool]
-  priv slot_sync_ids : Array[Int32]
-  priv slot_sync_set : Map[Int32, Bool]
   priv mut unhook_before_flush : (() -> Unit)?
-  priv mut unhook_after_flush : (() -> Unit)?
   /// The `UiKitAuthoring` env shared into every instance (pilots
   /// `Button` / `Switch` / `Dialog` render through its registry).
   priv kit_env : @UiKitAuthoring.KitEnvRef
@@ -84,10 +81,7 @@ pub fn[Node] UiKitHostRegistry::new(
     outbox: [],
     dirty_ids: [],
     dirty_set: Map([]),
-    slot_sync_ids: [],
-    slot_sync_set: Map([]),
     unhook_before_flush: None,
-    unhook_after_flush: None,
     kit_env: @UiKitAuthoring.KitEnvRef::new(
       @UiKitAuthoring.KitEnv::new(
         @UiKitSkinCore.default_skin(),
@@ -98,9 +92,6 @@ pub fn[Node] UiKitHostRegistry::new(
   }
   reg.unhook_before_flush = Some(
     session.add_before_flush_hook(fn() { reg.flush_dirty() }),
-  )
-  reg.unhook_after_flush = Some(
-    session.add_after_flush_hook(fn() { reg.flush_slot_sync() }),
   )
   reg
 }
@@ -361,20 +352,11 @@ fn[Node] sync_projected_slots(
 }
 
 ///|
-fn[Node] mark_slot_sync(reg : UiKitHostRegistry[Node], id : Int32) -> Unit {
-  if !reg.slot_sync_set.contains(id) {
-    reg.slot_sync_set[id] = true
-    reg.slot_sync_ids.push(id)
-  }
-}
-
-///|
 fn[Node] mark_dirty(reg : UiKitHostRegistry[Node], id : Int32) -> Unit {
   if !reg.dirty_set.contains(id) {
     reg.dirty_set[id] = true
     reg.dirty_ids.push(id)
   }
-  mark_slot_sync(reg, id)
 }
 
 ///|
@@ -406,23 +388,6 @@ pub fn[Node] UiKitHostRegistry::flush_dirty(
   for id in ids {
     if self.instances.get(id) is Some(inst) {
       bump_instance(inst)
-      mark_slot_sync(self, id)
-    }
-  }
-}
-
-///|
-fn[Node] UiKitHostRegistry::flush_slot_sync(
-  self : UiKitHostRegistry[Node],
-) -> Unit {
-  if self.slot_sync_ids.is_empty() {
-    return
-  }
-  let ids = self.slot_sync_ids.copy()
-  self.slot_sync_ids.clear()
-  self.slot_sync_set.clear()
-  for id in ids {
-    if self.instances.get(id) is Some(inst) {
       sync_projected_slots(self, inst)
     }
   }
@@ -615,7 +580,6 @@ pub fn[Node] UiKitHostRegistry::insert_child(
     bump_instance(inst)
   }
   sync_projected_slots(self, inst)
-  mark_slot_sync(self, comp_id)
   Ok(())
 }
 
@@ -646,7 +610,6 @@ pub fn[Node] UiKitHostRegistry::remove_child(
     bump_instance(inst)
   }
   sync_projected_slots(self, inst)
-  mark_slot_sync(self, comp_id)
   Ok(())
 }
 
@@ -811,7 +774,6 @@ pub fn[Node] UiKitHostRegistry::destroy(
   }
   self.instances.remove(id)
   self.dirty_set.remove(id)
-  self.slot_sync_set.remove(id)
   for child_kit_id in nested {
     self.destroy(child_kit_id)
   }
@@ -852,13 +814,6 @@ pub fn[Node] UiKitHostRegistry::dispose(self : UiKitHostRegistry[Node]) -> Unit 
     }
     None => ()
   }
-  match self.unhook_after_flush {
-    Some(unhook) => {
-      unhook()
-      self.unhook_after_flush = None
-    }
-    None => ()
-  }
   let ids : Array[Int32] = []
   self.instances.each(fn(id, _inst) { ids.push(id) })
   for id in ids {
@@ -866,7 +821,5 @@ pub fn[Node] UiKitHostRegistry::dispose(self : UiKitHostRegistry[Node]) -> Unit 
   }
   self.dirty_ids.clear()
   self.dirty_set.clear()
-  self.slot_sync_ids.clear()
-  self.slot_sync_set.clear()
   self.outbox.clear()
 }

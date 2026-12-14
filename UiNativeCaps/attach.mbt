@@ -41,8 +41,8 @@ pub fn[Node, Model, Msg] attach_cap_session(
     let mut rounds = 0
     while rounds < 8 && !detached.val && !caps.is_closed() {
       caps.poll_tasks()
-      let emitted = caps.pump()
-      if emitted.is_empty() && !caps.has_pending() {
+      let routed = caps.pump_subscribers()
+      if routed == 0 && !caps.has_pending() {
         break
       }
       rounds += 1

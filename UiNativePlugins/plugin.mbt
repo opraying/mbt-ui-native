@@ -37,6 +37,27 @@ pub(all) enum PluginError {
 }
 
 ///|
+pub impl Show for PluginError with fn output(self, logger) {
+  let msg = match self {
+    InvalidPluginName(n) => "InvalidPluginName(\{n})"
+    DuplicatePlugin(n) => "DuplicatePlugin(\{n})"
+    InvalidCapNamespace(ns, e) => "InvalidCapNamespace(\{ns}: \{e})"
+    DuplicateCapNamespace(ns) => "DuplicateCapNamespace(\{ns})"
+    DuplicateTsNamespaceIdent(a, b, id) =>
+      "DuplicateTsNamespaceIdent(\{a}, \{b}, \{id})"
+    ConflictingEventChannel(ns, owner, ch) =>
+      "ConflictingEventChannel(\{ns}, \{owner}, \{ch})"
+    InvalidNativeViewName(v) => "InvalidNativeViewName(\{v})"
+    DuplicateNativeView(v) => "DuplicateNativeView(\{v})"
+    InvalidKitHandlerTag(t, _) => "InvalidKitHandlerTag(\{t})"
+    DuplicateKitHandler(t) => "DuplicateKitHandler(\{t})"
+    CapMountFailed(ns, e) => "CapMountFailed(\{ns}: \{e})"
+    KitEnvError(_) => "KitEnvError"
+  }
+  logger.write_string(msg)
+}
+
+///|
 let reserved_system_views : Array[String] = [
   "switch", "canvas", "gpu", "webview", "video", "text_area", "radio", "stepper",
   "date_picker", "color_well", "glass_view",
@@ -356,24 +377,34 @@ pub fn[Node] PluginBundle::napi_addons(
 
 ///|
 /// Atomically pre-flight and mount fresh capability instances into `caps`.
-/// Safe to invoke across multiple independent `CapSession`s.
+/// Safe to invoke across multiple independent `CapSession`s. When
+/// `skip_existing=true`, namespaces already present on `caps` are left untouched
+/// while invalid namespaces or colliding bare event channels still fail fast.
 pub fn[Node] PluginBundle::install_caps(
   self : PluginBundle[Node],
   caps : @CapSession.CapSession,
   replace~ : Bool = false,
+  skip_existing~ : Bool = false,
 ) -> Result[Unit, PluginError] {
   if caps.is_closed() {
     return Err(CapMountFailed("", "session is closed"))
   }
+  let skipped : Map[String, Bool] = Map([])
   for snap in self.cap_snaps {
     match @CapTable.validate_cap_ns(snap.ns) {
       Ok(_) => ()
       Err(msg) => return Err(InvalidCapNamespace(snap.ns, msg))
     }
-    if !replace && caps.mount_by_ns(snap.ns) is Some(_) {
-      return Err(
-        CapMountFailed(snap.ns, "capability already registered: \{snap.ns}"),
-      )
+    if caps.mount_by_ns(snap.ns) is Some(_) {
+      if skip_existing && !replace {
+        skipped[snap.ns] = true
+        continue
+      }
+      if !replace {
+        return Err(
+          CapMountFailed(snap.ns, "capability already registered: \{snap.ns}"),
+        )
+      }
     }
     if !snap.ns.contains(".") {
       for ev in snap.meta.events {
@@ -388,6 +419,9 @@ pub fn[Node] PluginBundle::install_caps(
   for p in self.plugins {
     for factory in p.caps {
       let c = factory()
+      if skipped.contains(c.ns) {
+        continue
+      }
       match caps.try_mount_erased(c, replace~) {
         Ok(_) => ()
         Err(msg) => return Err(CapMountFailed(c.ns, msg))
@@ -509,6 +543,9 @@ pub fn[Node] PluginBundle::to_host_caps_dts(
 /// capabilities in registration order without instantiating OS hosts.
 pub fn[Node] PluginBundle::to_mbt_js_facades(
   self : PluginBundle[Node],
+  zero_copy_input_bytes~ : Bool = false,
 ) -> Array[(String, String)] {
-  self.cap_snaps.map(fn(s) { (s.ns, s.meta.to_mbt_js_facade()) })
+  self.cap_snaps.map(fn(s) {
+    (s.ns, s.meta.to_mbt_js_facade(zero_copy_input_bytes~))
+  })
 }
