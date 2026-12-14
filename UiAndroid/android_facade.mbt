@@ -50,12 +50,7 @@ pub fn[Props, Model, Msg] mount_activity(
     Msg,
     @Ui.NoEnv,
   ] = match
-    @UiNativePlugins.try_prepare_mount(
-      plugins,
-      caps,
-      comp,
-      skip_existing=false,
-    ) {
+    @UiNativePlugins.try_prepare_mount(plugins, caps, comp, skip_existing=false) {
     Ok(p) => p
     Err(err) => abort("PluginBundle::try_prepare_mount failed: \{err}")
   }
@@ -104,6 +99,7 @@ pub fn[Props, Model, Msg] mount_activity(
       )
     None => ()
   }
+  prepared.bind_device_hub(mounted.session(), hub?=device_hub)
   let (init_dark, init_rtl, init_safe) = @HostAndroid.bind_activity_lifecycle(
     surface,
     on_relayout=fn() { mounted.relayout() },

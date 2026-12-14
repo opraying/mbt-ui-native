@@ -975,6 +975,93 @@ test "[UI-1] PreparedMount::set_dark_mode and set_window_active update KitEnv si
 }
 
 ///|
+test "[NEW-4] PreparedMount::bind_device_hub propagates HostDeviceHub changes and unsubscribes on dispose" {
+  let mock = @HostTesting.MockNativeHost::new(
+    viewport_w=320.0,
+    viewport_h=240.0,
+  )
+  let hub = @UiHostCore.HostDeviceHub::new()
+  let bundle : @UiNativePlugins.PluginBundle[Int32] = @UiNativePlugins.PluginBundle::new()
+  let captured_env : Ref[@UiKitAuthoring.KitEnv?] = Ref(None)
+  let app_comp : @Ui.UiComp[Unit, Unit, Unit, @Ui.NoEnv] = @Ui.UiComp::make(
+    "New4DeviceHubApp",
+    init=fn(ctx) { ctx.set(()) },
+    update=fn(ctx, _) { ctx.set(()) },
+    view=fn(h, _) {
+      let env = h
+        .read_shared(@UiKitAuthoring.kit_env_slot)
+        .unwrap()
+        .env()
+        .unwrap()
+      captured_env.val = Some(env)
+      @Ui.ViewBuilder::make("ui:label")
+      .prop_str("testid", "new4-status")
+      .dyn_attr("ui_prop:text", fn() {
+        let _pal = env.palette()
+        let mode_label = if env.dark.get() { "dark" } else { "light" }
+        let active_label = if env.window_active.get() {
+          "active"
+        } else {
+          "inactive"
+        }
+        "\{mode_label}:\{active_label}"
+      })
+      .to_node()
+    },
+  )
+
+  let prepared : @UiNativePlugins.PreparedMount[
+    @HostTesting.MockNativeHost,
+    Unit,
+    Unit,
+    Unit,
+    @Ui.NoEnv,
+  ] = @UiNativePlugins.try_prepare_mount(Some(bundle), None, app_comp).unwrap()
+  let root = @UiNativeReconciler.mount_root_host(
+    mock.host_ops(),
+    prepared.comp(),
+    (),
+    device=hub,
+    setup_session=fn(sess) {
+      prepared.install_views(mock, sess)
+      match prepared.finalize_kit_env(sess, dark=false, window_active=true) {
+        Ok(_) => ()
+        Err(err) => abort("finalize_kit_env failed: \{err}")
+      }
+    },
+  )
+  prepared.bind_device_hub(root.session())
+  root.flush()
+
+  let env = captured_env.val.unwrap()
+  let light_pal = env.skin.peek().palette_for(false)
+  let dark_pal = env.skin.peek().palette_for(true)
+  assert_false(env.dark.peek())
+  assert_true(env.window_active.peek())
+  assert_eq(env.palette(), light_pal)
+
+  hub.set_color_scheme(@UiHostCore.ColorScheme::Dark)
+  hub.set_window_active(false)
+  root.flush()
+
+  assert_true(env.dark.peek())
+  assert_false(env.window_active.peek())
+  assert_eq(env.palette(), dark_pal)
+  let lbl = mock.node_by_testid("new4-status").unwrap()
+  match mock.prop_of(lbl, "text") {
+    Some(Text(s)) => assert_eq(s, "dark:inactive")
+    _ => fail("expected reactive new4-status label text")
+  }
+
+  root.dispose()
+  hub.set_color_scheme(@UiHostCore.ColorScheme::Light)
+  hub.set_window_active(true)
+  assert_true(env.dark.peek())
+  assert_false(env.window_active.peek())
+  assert_eq(env.palette(), dark_pal)
+}
+
+///|
 test "[UI-3] PluginBundle::add rejects cross-plugin case collisions on capability namespaces" {
   let bundle : @UiNativePlugins.PluginBundle[Int32] = @UiNativePlugins.PluginBundle::new()
   assert_true(

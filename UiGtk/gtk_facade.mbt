@@ -31,12 +31,7 @@ pub fn[Props, Model, Msg] mount_box(
     Msg,
     @Ui.NoEnv,
   ] = match
-    @UiNativePlugins.try_prepare_mount(
-      plugins,
-      caps,
-      comp,
-      skip_existing=false,
-    ) {
+    @UiNativePlugins.try_prepare_mount(plugins, caps, comp, skip_existing=false) {
     Ok(p) => p
     Err(err) => abort("PluginBundle::try_prepare_mount failed: \{err}")
   }
@@ -96,6 +91,7 @@ pub fn[Props, Model, Msg] mount_box(
       )
     None => ()
   }
+  prepared.bind_device_hub(mounted.session(), hub?=device_hub)
   mounted.set_safe_area(@UiNative.Insets::zero())
   @HostGtk.bind_surface_lifecycle(surface, on_relayout=fn() {
     mounted.relayout()

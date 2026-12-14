@@ -54,12 +54,7 @@ pub fn[Props, Model, Msg] mount_window(
     Msg,
     @Ui.NoEnv,
   ] = match
-    @UiNativePlugins.try_prepare_mount(
-      plugins,
-      caps,
-      comp,
-      skip_existing=false,
-    ) {
+    @UiNativePlugins.try_prepare_mount(plugins, caps, comp, skip_existing=false) {
     Ok(p) => p
     Err(err) => abort("PluginBundle::try_prepare_mount failed: \{err}")
   }
@@ -88,10 +83,6 @@ pub fn[Props, Model, Msg] mount_window(
       if setup_session is Some(cb) {
         cb(surface, sess)
       }
-      let initial_dark = match device_hub {
-        Some(hub) => hub.state().color_scheme is Dark
-        None => false
-      }
       let initial_window_active = match device_hub {
         Some(hub) => hub.window_active()
         None => true
@@ -99,7 +90,7 @@ pub fn[Props, Model, Msg] mount_window(
       match
         prepared.finalize_kit_env(
           sess,
-          dark=initial_dark,
+          dark=surface.is_dark_mode(),
           window_active=initial_window_active,
         ) {
         Ok(_) => ()
@@ -119,6 +110,7 @@ pub fn[Props, Model, Msg] mount_window(
       )
     None => ()
   }
+  prepared.bind_device_hub(root.session(), hub?=device_hub)
   let (init_dark, init_reduce, init_rtl, init_safe) = @HostUIKit.bind_window_lifecycle(
     surface,
     on_relayout=fn() { root.relayout() },

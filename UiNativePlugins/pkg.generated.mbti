@@ -93,6 +93,7 @@ pub impl Show for PluginError
 pub struct PreparedMount[H, Props, Model, Msg, R] {
   // private fields
 }
+pub fn[H, Props, Model, Msg, R] PreparedMount::bind_device_hub(Self[H, Props, Model, Msg, R], @UiHost.UiHostSession[Int32], hub? : @UiHostCore.HostDeviceHub) -> Unit
 pub fn[H, Props, Model, Msg, R] PreparedMount::comp(Self[H, Props, Model, Msg, R]) -> @Ui.UiComp[Props, Model, Msg, R]
 pub fn[H, Props, Model, Msg, R] PreparedMount::finalize_kit_env(Self[H, Props, Model, Msg, R], @UiHost.UiHostSession[Int32], dark? : Bool, window_active? : Bool) -> Result[Unit, PluginError]
 pub fn[H, Props, Model, Msg, R] PreparedMount::install_views(Self[H, Props, Model, Msg, R], H, @UiHost.UiHostSession[Int32]) -> Unit

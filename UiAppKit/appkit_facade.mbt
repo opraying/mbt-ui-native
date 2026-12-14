@@ -79,12 +79,7 @@ pub fn[Props, Model, Msg] mount_window(
     Msg,
     @Ui.NoEnv,
   ] = match
-    @UiNativePlugins.try_prepare_mount(
-      plugins,
-      caps,
-      comp,
-      skip_existing=false,
-    ) {
+    @UiNativePlugins.try_prepare_mount(plugins, caps, comp, skip_existing=false) {
     Ok(p) => p
     Err(err) => abort("PluginBundle::try_prepare_mount failed: \{err}")
   }
@@ -141,6 +136,7 @@ pub fn[Props, Model, Msg] mount_window(
       )
     None => ()
   }
+  prepared.bind_device_hub(root.session(), hub?=device_hub)
   let initial_dark = surface.is_dark_mode()
   root.set_dark_mode(initial_dark)
   prepared.set_dark_mode(initial_dark)

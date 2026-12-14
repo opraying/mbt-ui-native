@@ -48,12 +48,7 @@ pub fn[Props, Model, Msg] mount_window(
     Msg,
     @Ui.NoEnv,
   ] = match
-    @UiNativePlugins.try_prepare_mount(
-      plugins,
-      caps,
-      comp,
-      skip_existing=false,
-    ) {
+    @UiNativePlugins.try_prepare_mount(plugins, caps, comp, skip_existing=false) {
     Ok(p) => p
     Err(err) => abort("PluginBundle::try_prepare_mount failed: \{err}")
   }
@@ -102,6 +97,7 @@ pub fn[Props, Model, Msg] mount_window(
       )
     None => ()
   }
+  prepared.bind_device_hub(mounted.session(), hub?=device_hub)
   let (init_dark, init_reduce) = @HostWin32.bind_window_lifecycle(
     surface,
     on_relayout=fn() { mounted.relayout() },

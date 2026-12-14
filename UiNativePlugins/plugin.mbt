@@ -718,6 +718,41 @@ pub fn[H, Props, Model, Msg, R] PreparedMount::set_window_active(
 }
 
 ///|
+/// Subscribe `PreparedMount` to `HostDeviceHub` color-scheme and window-active
+/// updates (defaulting to `session.device_hub()` when `hub` is omitted), and
+/// unregister both listeners automatically when `session` is disposed.
+pub fn[H, Props, Model, Msg, R] PreparedMount::bind_device_hub(
+  self : PreparedMount[H, Props, Model, Msg, R],
+  session : @UiHost.UiHostSession[Int32],
+  hub? : @UiHostCore.HostDeviceHub,
+) -> Unit {
+  if self.bundle is None {
+    return
+  }
+  let eff_hub = match hub {
+    Some(h) => Some(h)
+    None => session.device_hub()
+  }
+  match eff_hub {
+    Some(h) => {
+      self.set_dark_mode(
+        h.state().color_scheme is @UiHostCore.ColorScheme::Dark,
+      )
+      self.set_window_active(h.window_active())
+      let unsub_dark = h.on_color_scheme(fn(cs) {
+        self.set_dark_mode(cs is @UiHostCore.ColorScheme::Dark)
+      })
+      let unsub_act = h.on_window_active(fn(a) { self.set_window_active(a) })
+      session.add_dispose_hook(fn() {
+        unsub_dark()
+        unsub_act()
+      })
+    }
+    None => ()
+  }
+}
+
+///|
 /// Prepare a per-scene / per-window mount handle for `plugins` without
 /// re-installing capabilities into a `CapSession`. Allocates a fresh
 /// `KitEnvRef` per call so multiple windows stay isolated.
