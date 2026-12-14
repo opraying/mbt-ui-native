@@ -32,14 +32,9 @@ pub fn[Props, Model, Msg] mount_window(
   @HostWinUI3.WinUI3Surface,
   @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg],
 ) raise @Win32Runtime.Win32Failure {
-  match (plugins, caps) {
-    (Some(pb), Some(cap_sess)) =>
-      match pb.install_caps(cap_sess, skip_existing=true) {
-        Ok(_) => ()
-        Err(err) => abort("PluginBundle::install_caps failed: \{err}")
-      }
-    _ => ()
-  }
+  let (eff_comp, mount_plugins) = @UiNativePlugins.prepare_mount(
+    plugins, caps, comp,
+  )
   let dark = match dark {
     Some(d) => d
     None => @Win32Runtime.system_is_dark_mode()
@@ -58,16 +53,14 @@ pub fn[Props, Model, Msg] mount_window(
   }
   let mounted = @UiNativeReconciler.mount_root_host(
     surface.host_ops(),
-    comp,
+    eff_comp,
     props,
     initial_url~,
     hydrated_state?,
     graph?,
     device?=device_hub,
     setup_session=fn(sess) {
-      if plugins is Some(pb) {
-        pb.install_views_on_host(surface, sess)
-      }
+      mount_plugins(surface, sess)
       if setup_session is Some(cb) {
         cb(surface, sess)
       }

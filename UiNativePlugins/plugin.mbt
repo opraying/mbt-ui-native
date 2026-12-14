@@ -92,7 +92,10 @@ pub struct FeaturePlugin[Node] {
   version : String
   caps : Array[@CapMount.AnyCapDef]
   views : Array[
-    (String, (@UiHost.UiHostSession[Node]) -> @UiHostCore.HostCustomViewSpec[Node]),
+    (
+      String,
+      (@UiHost.UiHostSession[Node]) -> @UiHostCore.HostCustomViewSpec[Node],
+    ),
   ]
   allow_system_view_override : Bool
   kit_defs : Array[
@@ -124,7 +127,10 @@ pub fn[Node] FeaturePlugin::new(
   version~ : String = "0.1.0",
   caps~ : Array[@CapMount.AnyCapDef] = [],
   views~ : Array[
-    (String, (@UiHost.UiHostSession[Node]) -> @UiHostCore.HostCustomViewSpec[Node]),
+    (
+      String,
+      (@UiHost.UiHostSession[Node]) -> @UiHostCore.HostCustomViewSpec[Node],
+    ),
   ] = [],
   allow_system_view_override~ : Bool = false,
   kit_defs~ : Array[
@@ -163,7 +169,7 @@ pub fn[Node, T] FeaturePlugin::with_extension(
 ) -> FeaturePlugin[Node] {
   let bag = self.extensions.copy()
   bag.add(tag, value)
-  { ..self, extensions: bag }
+  { ..self, extensions: bag, }
 }
 
 ///|
@@ -558,4 +564,106 @@ pub fn[Node] PluginBundle::to_mbt_js_facades(
   self.cap_snaps.map(fn(s) {
     (s.ns, s.schema.to_mbt_js_facade(zero_copy_input_bytes~))
   })
+}
+
+///|
+/// Generate `(ns, source)` pure-MoonBit native facades over `@CapSession.CapSession`
+/// for all plugin capabilities in registration order without instantiating OS hosts.
+pub fn[Node] PluginBundle::to_mbt_native_facades(
+  self : PluginBundle[Node],
+) -> Array[(String, String)] {
+  self.cap_snaps.map(fn(s) { (s.ns, s.schema.to_mbt_native_facade()) })
+}
+
+///|
+/// Attach a shared `KitEnvRef` provider to `comp` via `kit_env_share` without
+/// altering `comp`'s `(Props, Model, Msg, R)` signature.
+pub fn[Props, Model, Msg, R] attach_kit_env_ref(
+  comp : @Ui.UiComp[Props, Model, Msg, R],
+  env_ref : @UiKitAuthoring.KitEnvRef,
+) -> @Ui.UiComp[Props, Model, Msg, R] {
+  let provider : @Ui.UiComp[
+    @UiKitAuthoring.KitEnvRef,
+    @UiKitAuthoring.KitEnvRef,
+    Unit,
+    R,
+  ] = @Ui.UiComp::make(
+    "__ui_native_plugins_kit_env",
+    init=fn(ctx) { ctx.set(ctx.props()) },
+    update=fn(ctx, _) { ctx.set(ctx.model()) },
+    shares=[@UiKitAuthoring.kit_env_share(fn(r) { Some(r) })],
+    view=fn(_h, _) { @Ui.ViewNode::empty() },
+  )
+  comp.with_providers([
+    @Ui.ProviderEntry::make(provider, props=fn(_, _) { env_ref }),
+  ])
+}
+
+///|
+/// Install plugin custom views onto `host` and `session`, then populate
+/// `env_ref` with the resulting `KitEnv` before the root component mounts.
+pub fn[H : @UiHostCore.NativeViewHost] PluginBundle::mount_into_host(
+  self : PluginBundle[Int32],
+  host : H,
+  session : @UiHost.UiHostSession[Int32],
+  env_ref : @UiKitAuthoring.KitEnvRef,
+) -> Unit {
+  self.install_views_on_host(host, session)
+  match self.build_kit_env(session) {
+    Ok(env) => env_ref.set_env_before_mount(Some(env))
+    Err(err) => abort("PluginBundle::build_kit_env failed: \{err}")
+  }
+}
+
+///|
+/// Wrap `comp` with a fresh `KitEnvRef` provider and return `(eff_comp,
+/// setup_host)` so a host facade can install views and populate `KitEnv`
+/// inside `setup_session` before the root tree mounts.
+pub fn[H : @UiHostCore.NativeViewHost, Props, Model, Msg, R] PluginBundle::prepare_root(
+  self : PluginBundle[Int32],
+  comp : @Ui.UiComp[Props, Model, Msg, R],
+) -> (
+  @Ui.UiComp[Props, Model, Msg, R],
+  (H, @UiHost.UiHostSession[Int32]) -> Unit,
+) {
+  let env_ref = @UiKitAuthoring.KitEnvRef::empty()
+  let wrapped = attach_kit_env_ref(comp, env_ref)
+  (wrapped, fn(host, sess) { self.mount_into_host(host, sess, env_ref) })
+}
+
+///|
+/// Shared host-facade preflight for `plugins` and `caps`: installs bundle
+/// capabilities into `caps` (aborting fast if the bundle defines capabilities
+/// without a `CapSession`), wraps `comp` with `KitEnvRef` when `plugins` is
+/// `Some`, and returns `(eff_comp, mount_plugins)` for `setup_session`.
+pub fn[H : @UiHostCore.NativeViewHost, Props, Model, Msg, R] prepare_mount(
+  plugins : PluginBundle[Int32]?,
+  caps : @CapSession.CapSession?,
+  comp : @Ui.UiComp[Props, Model, Msg, R],
+) -> (
+  @Ui.UiComp[Props, Model, Msg, R],
+  (H, @UiHost.UiHostSession[Int32]) -> Unit,
+) {
+  match plugins {
+    None => (comp, fn(_, _) { () })
+    Some(pb) => {
+      match caps {
+        Some(cap_sess) =>
+          match pb.install_caps(cap_sess, skip_existing=true) {
+            Ok(_) => ()
+            Err(err) => abort("PluginBundle::install_caps failed: \{err}")
+          }
+        None => {
+          let cap_ns = pb.cap_namespaces()
+          if !cap_ns.is_empty() {
+            let joined = cap_ns.join(", ")
+            abort(
+              "PluginBundle defines capabilities (\{joined}) but no CapSession was passed to caps=",
+            )
+          }
+        }
+      }
+      pb.prepare_root(comp)
+    }
+  }
 }

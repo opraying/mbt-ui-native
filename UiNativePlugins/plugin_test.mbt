@@ -221,7 +221,9 @@ test "Multi-window PluginBundle isolation, strict=true build_kit_env without Swi
       @UiNativePlugins.FeaturePlugin::new(
         name="acme-camera-ai",
         caps=[cap_def],
-        views=[@UiNativePlugins.stateless_view("acme:camera_preview", view_factory)],
+        views=[
+          @UiNativePlugins.stateless_view("acme:camera_preview", view_factory),
+        ],
         kit_handlers=[("acme_camera_ai:CameraScanner", scanner_handler)],
       )
       .with_napi_addon(
@@ -445,19 +447,20 @@ test "PluginBundle checks bare channels generically via CapSession (mount_defaul
 
 ///|
 test "PluginBundle::install_caps skip_existing and to_mbt_js_facades zero_copy_input_bytes" {
-  let table : @CapTable.CapTable[Ref[Int32]] = @CapTable.CapTable::new("com.acme.bytes", [
-    @CapTable.OpSpec::new("send", args=[("buf", Bytes)], ret=Void, fn(
-      _h,
-      _args,
-    ) {
-      Ok(Void)
-    }),
-  ])
+  let table : @CapTable.CapTable[Ref[Int32]] = @CapTable.CapTable::new(
+    "com.acme.bytes",
+    [
+      @CapTable.OpSpec::new("send", args=[("buf", Bytes)], ret=Void, fn(
+        _h,
+        _args,
+      ) {
+        Ok(Void)
+      }),
+    ],
+  )
   let plugin : @UiNativePlugins.FeaturePlugin[Int32] = @UiNativePlugins.FeaturePlugin::new(
     name="bytes_plug",
-    caps=[
-      @CapMount.CapMount::new(table, make_host=fn() { Ref(0) }).def(),
-    ],
+    caps=[@CapMount.CapMount::new(table, make_host=fn() { Ref(0) }).def()],
   )
   let bundle : @UiNativePlugins.PluginBundle[Int32] = @UiNativePlugins.PluginBundle::new()
   assert_true(bundle.add(plugin) is Ok(_))
@@ -505,7 +508,9 @@ test "FeaturePlugin::views validates uniqueness and receives live UiHostSession 
       }),
     ],
   )
-  assert_true(bundle.add(bad_dup) is Err(DuplicateNativeView("acme:session_cam")))
+  assert_true(
+    bundle.add(bad_dup) is Err(DuplicateNativeView("acme:session_cam")),
+  )
 
   let sess1 = @UiHost.UiHostSession::new(mock.host_ops())
   bundle.install_views(sess1)
@@ -519,4 +524,163 @@ test "FeaturePlugin::views validates uniqueness and receives live UiHostSession 
 
   sess1.dispose()
   sess2.dispose()
+}
+
+///|
+test "PluginBundle::to_mbt_native_facades emits pure-MoonBit CapSession wrappers" {
+  let table : @CapTable.CapTable[Unit] = @CapTable.CapTable::new(
+    "com.acme.native_cap",
+    [
+      @CapTable.OpSpec::new("ping", args=[("name", Str)], ret=Str, fn(
+        _h,
+        _args,
+      ) {
+        Ok(Str("pong"))
+      }),
+      @CapTable.OpSpec::new("send", args=[("buf", Bytes)], ret=Void, fn(
+        _h,
+        _args,
+      ) {
+        Ok(Void)
+      }),
+    ],
+    events=[@CapTable.EventSpec::new("updated", Str)],
+  )
+  let plugin : @UiNativePlugins.FeaturePlugin[Int32] = @UiNativePlugins.FeaturePlugin::new(
+    name="native-facade-plug",
+    caps=[@CapMount.CapMount::new(table, make_host=fn() { () }).def()],
+  )
+  let bundle : @UiNativePlugins.PluginBundle[Int32] = @UiNativePlugins.PluginBundle::new()
+  assert_true(bundle.add(plugin) is Ok(_))
+
+  let facades = bundle.to_mbt_native_facades()
+  assert_eq(facades.length(), 1)
+  assert_eq(facades[0].0, "com.acme.native_cap")
+  let src = facades[0].1
+  assert_false(src.contains("extern \"js\""))
+  assert_true(
+    src.contains(
+      "pub fn com__acme__native_cap_ping(session : @CapSession.CapSession, name : String) -> Result[String, @HostValue.HostError]",
+    ),
+  )
+  assert_true(
+    src.contains("session.dispatch(\"com.acme.native_cap\", \"ping\", __args)"),
+  )
+  assert_true(
+    src.contains(
+      "pub fn com__acme__native_cap_send(session : @CapSession.CapSession, buf : Bytes) -> Result[Unit, @HostValue.HostError]",
+    ),
+  )
+}
+
+///|
+test "attach_kit_env_ref and prepare_mount deliver PluginBundle KitEnv and views before mount_root_host" {
+  let mock = @HostTesting.MockNativeHost::new(
+    viewport_w=320.0,
+    viewport_h=240.0,
+  )
+  let greeting_plugin : @UiNativePlugins.FeaturePlugin[Int32] = @UiNativePlugins.FeaturePlugin::new(
+    name="greeting-kit",
+    views=[
+      (
+        "acme:banner",
+        fn(sess) {
+          let host = sess.host_surface(@HostTesting.surface_slot).unwrap()
+          @UiHostCore.HostCustomViewSpec::make(create=fn() {
+            host.alloc_custom_node("acme:banner")
+          })
+        },
+      ),
+    ],
+    kit_defs=[
+      fn(reg) {
+        let spec : @UiKitSpec.ComponentSpec = {
+          name: "acme::Greeting",
+          js_name: "acme:Greeting",
+          meta: @UiKitSpec.ComponentMeta::new(role="region"),
+          layer: Core,
+          slots: [],
+          props: [@UiKitSpec.PropSpec::value("name", ty=Text)],
+          events: [],
+          actions: [],
+        }
+        reg.add(
+          @UiKitAuthoring.define_bag_component(spec, fn(c) {
+            @Ui.ViewBuilder::make("ui:label")
+            .prop_str("testid", "acme-greeting")
+            .prop_str("text", "hi:" + c.str("name", default="guest"))
+            .to_node()
+          }),
+        )
+      },
+    ],
+  )
+  let bundle : @UiNativePlugins.PluginBundle[Int32] = @UiNativePlugins.PluginBundle::new()
+  assert_true(bundle.add(greeting_plugin) is Ok(_))
+
+  let app_comp : @Ui.UiComp[Unit, Unit, Unit, @Ui.NoEnv] = @Ui.UiComp::make(
+    "PluginKitApp",
+    init=fn(ctx) { ctx.set(()) },
+    update=fn(ctx, _) { ctx.set(()) },
+    view=fn(h, _) {
+      let kit_env = h
+        .read_shared(@UiKitAuthoring.kit_env_slot)
+        .unwrap()
+        .env()
+        .unwrap()
+      let entry = kit_env.registry.get("acme:Greeting").unwrap()
+      @Ui.ViewBuilder::make("ui:vstack").children([
+        @Ui.ViewBuilder::make("ui:custom:acme:banner")
+        .prop_str("testid", "acme-banner")
+        .to_node(),
+        @UiKitAuthoring.mount_bag_named(
+          h,
+          "acme:Greeting",
+          entry,
+          @UiKitAuthoring.BagProps::new(
+            @UiKitSpec.PropBag::of([("name", Str("world"))]),
+          ),
+        ),
+      ])
+    },
+  )
+
+  let (eff_comp, mount_plugins) = @UiNativePlugins.prepare_mount(
+    Some(bundle),
+    None,
+    app_comp,
+  )
+  let root = @UiNativeReconciler.mount_root_host(
+    mock.host_ops(),
+    eff_comp,
+    (),
+    setup_session=fn(sess) { mount_plugins(mock, sess) },
+  )
+  root.flush()
+
+  assert_true(mock.node_by_testid("acme-banner") is Some(_))
+  let lbl = mock.node_by_testid("acme-greeting").unwrap()
+  match mock.prop_of(lbl, "text") {
+    Some(Text(s)) => assert_eq(s, "hi:world")
+    _ => fail("expected custom kit_defs component text on MockNativeHost")
+  }
+  root.dispose()
+
+  // Explicit system_components still fail fast under strict=true when missing.
+  let sys_bundle : @UiNativePlugins.PluginBundle[Int32] = @UiNativePlugins.PluginBundle::new()
+  assert_true(
+    sys_bundle.add(
+      @UiNativePlugins.FeaturePlugin::new(
+        name="needs-switch",
+        system_components=["Switch"],
+      ),
+    )
+    is Ok(_),
+  )
+  let bare_sess = @UiHost.UiHostSession::new(mock.host_ops())
+  assert_true(
+    sys_bundle.build_kit_env(bare_sess, strict=true)
+    is Err(KitEnvError(MissingImpl("Switch", System))),
+  )
+  bare_sess.dispose()
 }

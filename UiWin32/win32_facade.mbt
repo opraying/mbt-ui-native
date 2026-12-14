@@ -41,14 +41,9 @@ pub fn[Props, Model, Msg] mount_window(
   @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg],
 ) {
   ignore(motion)
-  match (plugins, caps) {
-    (Some(pb), Some(cap_sess)) =>
-      match pb.install_caps(cap_sess, skip_existing=true) {
-        Ok(_) => ()
-        Err(err) => abort("PluginBundle::install_caps failed: \{err}")
-      }
-    _ => ()
-  }
+  let (eff_comp, mount_plugins) = @UiNativePlugins.prepare_mount(
+    plugins, caps, comp,
+  )
   let surface = @HostWin32.Win32Surface::new(window, device_hub?)
   match setup {
     Some(f) => f(surface)
@@ -56,16 +51,14 @@ pub fn[Props, Model, Msg] mount_window(
   }
   let mounted = @UiNativeReconciler.mount_root_host(
     surface.host_ops(),
-    comp,
+    eff_comp,
     props,
     initial_url~,
     hydrated_state?,
     graph?,
     device?=device_hub,
     setup_session=fn(sess) {
-      if plugins is Some(pb) {
-        pb.install_views_on_host(surface, sess)
-      }
+      mount_plugins(surface, sess)
       if setup_session is Some(cb) {
         cb(surface, sess)
       }
