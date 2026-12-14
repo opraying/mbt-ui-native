@@ -6,7 +6,7 @@
 
 ## Packages
 
-- Portable (`native+js`): `UiNative`, `UiNativeSystem`, `UiNativeReconciler`, `UiNativeTesting`, `UiMotionCommon`, `UiMotionSampler`, `UiKitGuest`, `UiKitHost`.
+- Portable (`native+js`): `UiNative`, `UiNativeSystem`, `UiNativeReconciler`, `UiNativeTesting`, `UiKitGuest`, `UiKitHost`.
 - Native (`native`): `UiAppKit`, `UiUIKit`, `UiGtk`, `UiAndroid`, `UiWin32`, `UiWinUI3`, `UiMotionAppKit`, `UiMotionUIKit`.
 - Web (`js`): `UiNativeDom`, `UiMotionDom`.
 

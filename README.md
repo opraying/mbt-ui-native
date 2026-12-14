@@ -2,7 +2,7 @@
 
 Native UI hosts and semantic DSL for `opraying/ui`, integrated with `opraying/ui-kit` and backed by `opraying/ui-host` across macOS (AppKit), iOS/visionOS (UIKit), Linux (GTK4), Android (JNI), Windows (Win32 & WinUI 3), and Web DOM, plus headless testing (`UiNativeTesting`) and compositor motion bridges (`UiMotion*`).
 
-- **Supported targets**: `native+js` (`UiNative`, `UiNativeReconciler`, `UiNativeTesting`, `UiMotionCommon`, `UiMotionSampler` support `native+js`; OS hosts are `native`; `UiNativeDom` and `UiMotionDom` are `js`-only)
+- **Supported targets**: `native+js` (`UiNative`, `UiNativeReconciler`, `UiNativeTesting` support `native+js`; OS hosts are `native`; `UiNativeDom` and `UiMotionDom` are `js`-only)
 
 ## Packages
 
@@ -14,7 +14,6 @@ Native UI hosts and semantic DSL for `opraying/ui`, integrated with `opraying/ui
 | `opraying/ui-native/UiNativeSystem`, `UiKitGuest`, `UiKitHost` | `native+js` | Standalone native OS control helpers and guest/host kit wiring |
 | `opraying/ui-native/UiAppKit`, `UiUIKit`, `UiGtk`, `UiAndroid`, `UiWin32`, `UiWinUI3` | `native` | Platform window/surface facades (`mount_window`, `make_vibrant_window`, system views) |
 | `opraying/ui-native/UiNativeDom` | `js` | Browser DOM surface facade (`mount`, `DomNativeSurface`) |
-| `opraying/ui-native/UiMotionCommon`, `UiMotionSampler` | `native+js` | Shared compositor motion types and frame sampler |
 | `opraying/ui-native/UiMotionAppKit`, `UiMotionUIKit`, `UiMotionDom` | platform | Compositor motion bridges (`UiMotionDom` is `js`-only) |
 
 ## Usage

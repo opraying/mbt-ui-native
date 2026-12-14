@@ -22,6 +22,7 @@ import {
   "opraying/ui-kit/UiKitSkinBuiltin",
   "opraying/ui-native/UiNativeSystem",
   "opraying/ui-host/UiCanvas",
+  "opraying/ui-host/HostMotionSampler",
 } for "test"
 
 supported_targets = "native+js"

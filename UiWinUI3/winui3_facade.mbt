@@ -53,7 +53,7 @@ pub fn[Props, Model, Msg] mount_window(
     None => ()
   }
   if motion {
-    ignore(@HostMotionWinUI3.WinUI3Motion::attach(surface))
+    ignore(@HostMotionWinUI3.attach(surface))
   }
   match setup {
     Some(f) => f(surface)

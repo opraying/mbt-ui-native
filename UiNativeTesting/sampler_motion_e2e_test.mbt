@@ -112,7 +112,7 @@ test "SamplerMotion E2E over UiNativeReconciler: FLIP, visuals, matched_geometry
     viewport_w=440.0,
     viewport_h=520.0,
   )
-  let sm = @UiMotionSampler.SamplerMotion::new(resolve_frame=fn(id) {
+  let sm = @HostMotionSampler.SamplerMotion::new(resolve_frame=fn(id) {
     host.frame_of(id)
   })
   let base = host.host_ops()

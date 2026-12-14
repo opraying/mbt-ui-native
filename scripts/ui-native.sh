@@ -55,8 +55,6 @@ cmd_test() {
     UiNativeTesting
     UiKitHost
     UiKitGuest
-    UiMotionCommon
-    UiMotionSampler
     UiUIKit
     UiAndroid
     UiWin32
@@ -590,11 +588,9 @@ cmd_verify_isolation() {
       "${REPO_ROOT}/UiAndroid" \
       "${REPO_ROOT}/UiWin32" \
       "${REPO_ROOT}/UiNativeDom" \
-      "${REPO_ROOT}/UiMotionCommon" \
       "${REPO_ROOT}/UiMotionAppKit" \
       "${REPO_ROOT}/UiMotionUIKit" \
       "${REPO_ROOT}/UiMotionDom" \
-      "${REPO_ROOT}/UiMotionSampler" \
       "${REPO_ROOT}/examples" \
       "${REPO_ROOT}/moon.mod" 2>/dev/null; then
     echo "ERROR: JavaScriptCore/JSContext/JSValue import or symbol found in source!" >&2

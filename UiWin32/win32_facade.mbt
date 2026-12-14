@@ -53,7 +53,7 @@ pub fn[Props, Model, Msg] mount_window(
   }
   let surface = @HostWin32.Win32Surface::new(window, device_hub?)
   if motion {
-    ignore(@HostMotionWin32.Win32Motion::attach(surface))
+    ignore(@HostMotionWin32.attach(surface))
   }
   match setup {
     Some(f) => f(surface)
