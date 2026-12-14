@@ -40,7 +40,6 @@ pub fn[Props, Model, Msg] mount_window(
   @HostWin32.Win32Surface,
   @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg],
 ) {
-  ignore(motion)
   let prepared : @UiNativePlugins.PreparedMount[
     @HostWin32.Win32Surface,
     Props,
@@ -53,6 +52,9 @@ pub fn[Props, Model, Msg] mount_window(
     Err(err) => abort("PluginBundle::try_prepare_mount failed: \{err}")
   }
   let surface = @HostWin32.Win32Surface::new(window, device_hub?)
+  if motion {
+    ignore(@HostMotionWin32.Win32Motion::attach(surface))
+  }
   match setup {
     Some(f) => f(surface)
     None => ()

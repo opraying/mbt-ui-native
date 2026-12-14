@@ -42,7 +42,6 @@ pub fn[Props, Model, Msg] mount_activity(
   @HostAndroid.AndroidSurface,
   @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg],
 ) {
-  ignore(motion)
   let prepared : @UiNativePlugins.PreparedMount[
     @HostAndroid.AndroidSurface,
     Props,
@@ -55,6 +54,9 @@ pub fn[Props, Model, Msg] mount_activity(
     Err(err) => abort("PluginBundle::try_prepare_mount failed: \{err}")
   }
   let surface = @HostAndroid.AndroidSurface::new(activity, device_hub?)
+  if motion {
+    ignore(@HostMotionAndroid.AndroidMotion::attach(surface))
+  }
   match setup {
     Some(f) => f(surface)
     None => ()
@@ -114,5 +116,6 @@ pub fn[Props, Model, Msg] mount_activity(
   prepared.set_dark_mode(init_dark)
   mounted.set_rtl(init_rtl)
   mounted.set_safe_area(init_safe)
+  mounted.set_reduce_motion(surface.reduce_motion())
   (surface, mounted)
 }
