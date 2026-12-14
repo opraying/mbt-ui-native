@@ -1,24 +1,4 @@
 ///|
-/// Optional Mode 1/2 native N-API addon declaration bundled with a plugin.
-#derive(Eq, Debug)
-pub(all) struct NapiAddonDecl {
-  name : String
-  path : String?
-  static_symbol : String?
-  sha256 : String?
-}
-
-///|
-pub fn NapiAddonDecl::new(
-  name~ : String,
-  path? : String,
-  static_symbol? : String,
-  sha256? : String,
-) -> NapiAddonDecl {
-  { name, path, static_symbol, sha256, }
-}
-
-///|
 /// Errors returned by `PluginBundle` registration or installation.
 #derive(Eq, Debug)
 pub(all) enum PluginError {
@@ -106,7 +86,7 @@ pub fn validate_custom_view_name(
 /// - `kit_defs`: authoring `ComponentDef` installers for `KitEnv`
 /// - `kit_handlers`: `<ns>:<Name>` `KitComponentHandler`s for `UiKitHostRegistry`
 /// - `system_components`: explicit `Realization::System` components required from the host
-/// - `napi_addons`: optional Hermes native N-API `.node` / AOT declarations
+/// - `extensions`: open `CapMount::ExtensionBag` for optional domain metadata (such as N-API addon decls)
 pub struct FeaturePlugin[Node] {
   name : String
   version : String
@@ -123,7 +103,7 @@ pub struct FeaturePlugin[Node] {
   ]
   kit_handlers : Array[(String, @UiKitHost.KitComponentHandler)]
   system_components : Array[String]
-  napi_addons : Array[NapiAddonDecl]
+  extensions : @CapMount.ExtensionBag
 }
 
 ///|
@@ -155,8 +135,12 @@ pub fn[Node] FeaturePlugin::new(
   ] = [],
   kit_handlers~ : Array[(String, @UiKitHost.KitComponentHandler)] = [],
   system_components~ : Array[String] = [],
-  napi_addons~ : Array[NapiAddonDecl] = [],
+  extensions? : @CapMount.ExtensionBag,
 ) -> FeaturePlugin[Node] {
+  let bag = match extensions {
+    Some(b) => b.copy()
+    None => @CapMount.ExtensionBag::new()
+  }
   {
     name,
     version,
@@ -166,8 +150,20 @@ pub fn[Node] FeaturePlugin::new(
     kit_defs,
     kit_handlers,
     system_components,
-    napi_addons,
+    extensions: bag,
   }
+}
+
+///|
+/// Return a copy of this plugin with `value` attached under typed `tag`.
+pub fn[Node, T] FeaturePlugin::with_extension(
+  self : FeaturePlugin[Node],
+  tag : @CapMount.ExtensionTag[T],
+  value : T,
+) -> FeaturePlugin[Node] {
+  let bag = self.extensions.copy()
+  bag.add(tag, value)
+  { ..self, extensions: bag }
 }
 
 ///|
@@ -380,13 +376,14 @@ pub fn[Node] PluginBundle::kit_handler_tags(
 }
 
 ///|
-pub fn[Node] PluginBundle::napi_addons(
+pub fn[Node, T] PluginBundle::extensions(
   self : PluginBundle[Node],
-) -> Array[NapiAddonDecl] {
-  let out : Array[NapiAddonDecl] = []
+  tag : @CapMount.ExtensionTag[T],
+) -> Array[T] {
+  let out : Array[T] = []
   for p in self.plugins {
-    for a in p.napi_addons {
-      out.push(a)
+    for ext in p.extensions.get_all(tag) {
+      out.push(ext)
     }
   }
   out

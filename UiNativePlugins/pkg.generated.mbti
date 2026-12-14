@@ -14,6 +14,8 @@ import {
 }
 
 // Values
+pub let napi_addon_ext : @CapMount.ExtensionTag[NapiAddonDecl]
+
 pub fn[Node] stateless_view(String, () -> @UiHostCore.HostCustomViewSpec[Node]) -> (String, (@UiHost.UiHostSession[Node]) -> @UiHostCore.HostCustomViewSpec[Node])
 
 pub fn validate_custom_view_name(String, allow_system_override? : Bool) -> Result[Unit, PluginError]
@@ -30,9 +32,11 @@ pub struct FeaturePlugin[Node] {
   kit_defs : Array[(@UiKitAuthoring.ComponentRegistry) -> Result[Unit, @UiKitAuthoring.RegisterError]]
   kit_handlers : Array[(String, @UiKitHost.KitComponentHandler)]
   system_components : Array[String]
-  napi_addons : Array[NapiAddonDecl]
+  extensions : @CapMount.ExtensionBag
 }
-pub fn[Node] FeaturePlugin::new(name~ : String, version? : String, caps? : Array[@CapMount.AnyCapDef], views? : Array[(String, (@UiHost.UiHostSession[Node]) -> @UiHostCore.HostCustomViewSpec[Node])], allow_system_view_override? : Bool, kit_defs? : Array[(@UiKitAuthoring.ComponentRegistry) -> Result[Unit, @UiKitAuthoring.RegisterError]], kit_handlers? : Array[(String, @UiKitHost.KitComponentHandler)], system_components? : Array[String], napi_addons? : Array[NapiAddonDecl]) -> Self[Node]
+pub fn[Node] FeaturePlugin::new(name~ : String, version? : String, caps? : Array[@CapMount.AnyCapDef], views? : Array[(String, (@UiHost.UiHostSession[Node]) -> @UiHostCore.HostCustomViewSpec[Node])], allow_system_view_override? : Bool, kit_defs? : Array[(@UiKitAuthoring.ComponentRegistry) -> Result[Unit, @UiKitAuthoring.RegisterError]], kit_handlers? : Array[(String, @UiKitHost.KitComponentHandler)], system_components? : Array[String], extensions? : @CapMount.ExtensionBag) -> Self[Node]
+pub fn[Node, T] FeaturePlugin::with_extension(Self[Node], @CapMount.ExtensionTag[T], T) -> Self[Node]
+pub fn[Node] FeaturePlugin::with_napi_addon(Self[Node], NapiAddonDecl) -> Self[Node]
 
 #derive(Eq, @debug.Debug)
 pub(all) struct NapiAddonDecl {
@@ -49,6 +53,7 @@ pub struct PluginBundle[Node] {
 pub fn[Node] PluginBundle::add(Self[Node], FeaturePlugin[Node]) -> Result[Unit, PluginError]
 pub fn[Node] PluginBundle::build_kit_env(Self[Node], @UiHost.UiHostSession[Node], skin? : @UiKitSkinCore.Skin, strict? : Bool) -> Result[@UiKitAuthoring.KitEnv, PluginError]
 pub fn[Node] PluginBundle::cap_namespaces(Self[Node]) -> Array[String]
+pub fn[Node, T] PluginBundle::extensions(Self[Node], @CapMount.ExtensionTag[T]) -> Array[T]
 pub fn[Node] PluginBundle::guest_kit_options(Self[Node], @UiHost.UiHostSession[Node], skin? : @UiKitSkinCore.Skin, strict? : Bool) -> Result[@UiKitGuest.GuestKitOptions, PluginError]
 pub fn[Node] PluginBundle::install_caps(Self[Node], @CapSession.CapSession, replace? : Bool, skip_existing? : Bool) -> Result[Unit, PluginError]
 pub fn[Node] PluginBundle::install_views(Self[Node], @UiHost.UiHostSession[Node]) -> Unit

@@ -212,6 +212,9 @@ test "Multi-window PluginBundle isolation, strict=true build_kit_env without Swi
     },
   )
 
+  let custom_ext_tag : @CapMount.ExtensionTag[String] = @CapMount.ExtensionTag::new(
+    "custom_meta",
+  )
   let bundle : @UiNativePlugins.PluginBundle[Int32] = @UiNativePlugins.PluginBundle::new()
   assert_true(
     bundle.add(
@@ -220,17 +223,19 @@ test "Multi-window PluginBundle isolation, strict=true build_kit_env without Swi
         caps=[cap_def],
         views=[@UiNativePlugins.stateless_view("acme:camera_preview", view_factory)],
         kit_handlers=[("acme_camera_ai:CameraScanner", scanner_handler)],
-        napi_addons=[
-          @UiNativePlugins.NapiAddonDecl::new(
-            name="acme_tensor_rt",
-            static_symbol="napi_register_acme_trt",
-          ),
-        ],
-      ),
+      )
+      .with_napi_addon(
+        @UiNativePlugins.NapiAddonDecl::new(
+          name="acme_tensor_rt",
+          static_symbol="napi_register_acme_trt",
+        ),
+      )
+      .with_extension(custom_ext_tag, "meta-v1"),
     )
     is Ok(_),
   )
   assert_eq(bundle.napi_addons().length(), 1)
+  assert_eq(bundle.extensions(custom_ext_tag), ["meta-v1"])
   assert_eq(made_hosts.val, 0)
   assert_true(bundle.to_host_caps_dts().contains("com.acme.camera_ai"))
   assert_eq(made_hosts.val, 0)
