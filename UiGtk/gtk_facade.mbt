@@ -54,7 +54,7 @@ pub fn[Props, Model, Msg] mount_box(
     device?=device_hub,
     setup_session=fn(sess) {
       if plugins is Some(pb) {
-        pb.install_views_on_host(surface, Some(sess))
+        pb.install_views_on_host(surface, sess)
       }
       if setup_session is Some(cb) {
         cb(surface, sess)

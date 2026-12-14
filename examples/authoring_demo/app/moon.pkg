@@ -1,8 +1,0 @@
-import {
-  "opraying/reactive/Reactive",
-  "opraying/ui/Ui",
-  "opraying/ui-kit/UiKitAuthoring",
-  "opraying/ui-kit/UiKitSkinCore",
-}
-
-supported_targets = "native+js"

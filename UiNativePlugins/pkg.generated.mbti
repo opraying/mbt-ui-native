@@ -14,6 +14,8 @@ import {
 }
 
 // Values
+pub fn[Node] stateless_view(String, () -> @UiHostCore.HostCustomViewSpec[Node]) -> (String, (@UiHost.UiHostSession[Node]) -> @UiHostCore.HostCustomViewSpec[Node])
+
 pub fn validate_custom_view_name(String, allow_system_override? : Bool) -> Result[Unit, PluginError]
 
 // Errors
@@ -23,15 +25,14 @@ pub struct FeaturePlugin[Node] {
   name : String
   version : String
   caps : Array[() -> @CapMount.AnyMountedCap]
-  native_views : Array[(String, () -> @UiHostCore.HostCustomViewSpec[Node])]
-  session_views : Array[(String, (@UiHost.UiHostSession[Node]) -> @UiHostCore.HostCustomViewSpec[Node])]
+  views : Array[(String, (@UiHost.UiHostSession[Node]) -> @UiHostCore.HostCustomViewSpec[Node])]
   allow_system_view_override : Bool
   kit_defs : Array[(@UiKitAuthoring.ComponentRegistry) -> Result[Unit, @UiKitAuthoring.RegisterError]]
   kit_handlers : Array[(String, @UiKitHost.KitComponentHandler)]
   system_components : Array[String]
   napi_addons : Array[NapiAddonDecl]
 }
-pub fn[Node] FeaturePlugin::new(name~ : String, version? : String, caps? : Array[() -> @CapMount.AnyMountedCap], native_views? : Array[(String, () -> @UiHostCore.HostCustomViewSpec[Node])], session_views? : Array[(String, (@UiHost.UiHostSession[Node]) -> @UiHostCore.HostCustomViewSpec[Node])], allow_system_view_override? : Bool, kit_defs? : Array[(@UiKitAuthoring.ComponentRegistry) -> Result[Unit, @UiKitAuthoring.RegisterError]], kit_handlers? : Array[(String, @UiKitHost.KitComponentHandler)], system_components? : Array[String], napi_addons? : Array[NapiAddonDecl]) -> Self[Node]
+pub fn[Node] FeaturePlugin::new(name~ : String, version? : String, caps? : Array[() -> @CapMount.AnyMountedCap], views? : Array[(String, (@UiHost.UiHostSession[Node]) -> @UiHostCore.HostCustomViewSpec[Node])], allow_system_view_override? : Bool, kit_defs? : Array[(@UiKitAuthoring.ComponentRegistry) -> Result[Unit, @UiKitAuthoring.RegisterError]], kit_handlers? : Array[(String, @UiKitHost.KitComponentHandler)], system_components? : Array[String], napi_addons? : Array[NapiAddonDecl]) -> Self[Node]
 
 #derive(Eq, @debug.Debug)
 pub(all) struct NapiAddonDecl {
@@ -51,7 +52,7 @@ pub fn[Node] PluginBundle::cap_namespaces(Self[Node]) -> Array[String]
 pub fn[Node] PluginBundle::guest_kit_options(Self[Node], @UiHost.UiHostSession[Node], skin? : @UiKitSkinCore.Skin, strict? : Bool) -> Result[@UiKitGuest.GuestKitOptions, PluginError]
 pub fn[Node] PluginBundle::install_caps(Self[Node], @CapSession.CapSession, replace? : Bool, skip_existing? : Bool) -> Result[Unit, PluginError]
 pub fn[Node] PluginBundle::install_views(Self[Node], @UiHost.UiHostSession[Node]) -> Unit
-pub fn[H : @UiHostCore.NativeViewHost] PluginBundle::install_views_on_host(Self[Int32], H, @UiHost.UiHostSession[Int32]?) -> Unit
+pub fn[H : @UiHostCore.NativeViewHost] PluginBundle::install_views_on_host(Self[Int32], H, @UiHost.UiHostSession[Int32]) -> Unit
 pub fn[Node] PluginBundle::kit_handler_tags(Self[Node]) -> Array[String]
 pub fn[Node] PluginBundle::napi_addons(Self[Node]) -> Array[NapiAddonDecl]
 pub fn[Node] PluginBundle::native_view_names(Self[Node]) -> Array[String]

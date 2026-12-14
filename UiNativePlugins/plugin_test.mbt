@@ -26,16 +26,16 @@ test "PluginBundle fail-fast validation blocks bad view names, reserved override
   // Double-prefixed or system-reserved view name rejected by default.
   assert_true(
     bundle.add(
-      @UiNativePlugins.FeaturePlugin::new(name="bad_prefix", native_views=[
-        ("ui:custom:acme:preview", noop_view),
+      @UiNativePlugins.FeaturePlugin::new(name="bad_prefix", views=[
+        @UiNativePlugins.stateless_view("ui:custom:acme:preview", noop_view),
       ]),
     )
     is Err(InvalidNativeViewName(_)),
   )
   assert_true(
     bundle.add(
-      @UiNativePlugins.FeaturePlugin::new(name="bad_override", native_views=[
-        ("switch", noop_view),
+      @UiNativePlugins.FeaturePlugin::new(name="bad_override", views=[
+        @UiNativePlugins.stateless_view("switch", noop_view),
       ]),
     )
     is Err(InvalidNativeViewName("switch")),
@@ -45,7 +45,7 @@ test "PluginBundle fail-fast validation blocks bad view names, reserved override
     bundle.add(
       @UiNativePlugins.FeaturePlugin::new(
         name="sys_override",
-        native_views=[("switch", noop_view)],
+        views=[@UiNativePlugins.stateless_view("switch", noop_view)],
         allow_system_view_override=true,
       ),
     )
@@ -224,7 +224,7 @@ test "Multi-window PluginBundle isolation, strict=true build_kit_env without Swi
       @UiNativePlugins.FeaturePlugin::new(
         name="acme-camera-ai",
         caps=[cap_factory],
-        native_views=[("acme:camera_preview", view_factory)],
+        views=[@UiNativePlugins.stateless_view("acme:camera_preview", view_factory)],
         kit_handlers=[("acme_camera_ai:CameraScanner", scanner_handler)],
         napi_addons=[
           @UiNativePlugins.NapiAddonDecl::new(
@@ -315,7 +315,7 @@ test "Multi-window PluginBundle isolation, strict=true build_kit_env without Swi
     m1.host_ops(),
     root_comp.provide(@CapsUi.cap_session_layer(caps1)),
     (),
-    setup_session=fn(sess) { bundle.install_views_on_host(m1, Some(sess)) },
+    setup_session=fn(sess) { bundle.install_views_on_host(m1, sess) },
   )
   let _att = @UiNativeCaps.attach_cap_session(
     root,
@@ -473,7 +473,7 @@ test "PluginBundle::install_caps skip_existing and to_mbt_js_facades zero_copy_i
 }
 
 ///|
-test "FeaturePlugin::session_views validates uniqueness and receives live UiHostSession on install" {
+test "FeaturePlugin::views validates uniqueness and receives live UiHostSession on install" {
   let mock = @HostTesting.MockNativeHost::new(
     viewport_w=320.0,
     viewport_h=240.0,
@@ -481,7 +481,7 @@ test "FeaturePlugin::session_views validates uniqueness and receives live UiHost
   let sessions_seen = Ref(0)
   let cam_plugin : @UiNativePlugins.FeaturePlugin[Int32] = @UiNativePlugins.FeaturePlugin::new(
     name="session-cam",
-    session_views=[
+    views=[
       (
         "acme:session_cam",
         fn(sess) {
@@ -499,8 +499,10 @@ test "FeaturePlugin::session_views validates uniqueness and receives live UiHost
   assert_eq(bundle.native_view_names(), ["acme:session_cam"])
   let bad_dup : @UiNativePlugins.FeaturePlugin[Int32] = @UiNativePlugins.FeaturePlugin::new(
     name="dup-cam",
-    native_views=[
-      ("acme:session_cam", fn() { @UiHostCore.HostCustomViewSpec::make(create=fn() { 1 }) }),
+    views=[
+      @UiNativePlugins.stateless_view("acme:session_cam", fn() {
+        @UiHostCore.HostCustomViewSpec::make(create=fn() { 1 })
+      }),
     ],
   )
   assert_true(bundle.add(bad_dup) is Err(DuplicateNativeView("acme:session_cam")))
@@ -510,11 +512,8 @@ test "FeaturePlugin::session_views validates uniqueness and receives live UiHost
   assert_true(sess1.has_view("acme:session_cam"))
   assert_eq(sessions_seen.val, 1)
 
-  bundle.install_views_on_host(mock, None)
-  assert_eq(sessions_seen.val, 1)
-
   let sess2 = @UiHost.UiHostSession::new(mock.host_ops())
-  bundle.install_views_on_host(mock, Some(sess2))
+  bundle.install_views_on_host(mock, sess2)
   assert_true(sess2.has_view("acme:session_cam"))
   assert_eq(sessions_seen.val, 2)
 

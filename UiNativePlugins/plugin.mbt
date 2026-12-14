@@ -101,18 +101,17 @@ pub fn validate_custom_view_name(
 /// A self-contained third-party or feature extension using stateless factories
 /// so one `PluginBundle` installs cleanly across multiple windows and hosts:
 /// - `caps`: `() -> AnyMountedCap` capability mount factories
-/// - `native_views`: `(name, () -> HostCustomViewSpec[Node])` leaf view factories
+/// - `views`: `(name, (UiHostSession[Node]) -> HostCustomViewSpec[Node])` leaf view factories (use `stateless_view` when session access is not needed)
 /// - `allow_system_view_override`: opt-in to replace built-in system custom views
 /// - `kit_defs`: authoring `ComponentDef` installers for `KitEnv`
 /// - `kit_handlers`: `<ns>:<Name>` `KitComponentHandler`s for `UiKitHostRegistry`
 /// - `system_components`: explicit `Realization::System` components required from the host
-/// - `napi_addons`: optional Mode 1/2 native N-API `.node` / AOT declarations
+/// - `napi_addons`: optional Hermes native N-API `.node` / AOT declarations
 pub struct FeaturePlugin[Node] {
   name : String
   version : String
   caps : Array[() -> @CapMount.AnyMountedCap]
-  native_views : Array[(String, () -> @UiHostCore.HostCustomViewSpec[Node])]
-  session_views : Array[
+  views : Array[
     (String, (@UiHost.UiHostSession[Node]) -> @UiHostCore.HostCustomViewSpec[Node]),
   ]
   allow_system_view_override : Bool
@@ -128,12 +127,23 @@ pub struct FeaturePlugin[Node] {
 }
 
 ///|
+/// Lift a stateless view factory `() -> HostCustomViewSpec[Node]` into `FeaturePlugin.views`.
+pub fn[Node] stateless_view(
+  name : String,
+  make : () -> @UiHostCore.HostCustomViewSpec[Node],
+) -> (
+  String,
+  (@UiHost.UiHostSession[Node]) -> @UiHostCore.HostCustomViewSpec[Node],
+) {
+  (name, fn(_) { make() })
+}
+
+///|
 pub fn[Node] FeaturePlugin::new(
   name~ : String,
   version~ : String = "0.1.0",
   caps~ : Array[() -> @CapMount.AnyMountedCap] = [],
-  native_views~ : Array[(String, () -> @UiHostCore.HostCustomViewSpec[Node])] = [],
-  session_views~ : Array[
+  views~ : Array[
     (String, (@UiHost.UiHostSession[Node]) -> @UiHostCore.HostCustomViewSpec[Node]),
   ] = [],
   allow_system_view_override~ : Bool = false,
@@ -151,8 +161,7 @@ pub fn[Node] FeaturePlugin::new(
     name,
     version,
     caps,
-    native_views,
-    session_views,
+    views,
     allow_system_view_override,
     kit_defs,
     kit_handlers,
@@ -191,12 +200,7 @@ fn[Node] has_native_view(
     return true
   }
   for p in bundle.plugins {
-    for v in p.native_views {
-      if v.0 == name {
-        return true
-      }
-    }
-    for v in p.session_views {
+    for v in p.views {
       if v.0 == name {
         return true
       }
@@ -284,14 +288,8 @@ pub fn[Node] PluginBundle::add(
     new_snaps.push({ ns: cap.ns, ts_ident, meta: cap, })
   }
   let seen_views : Array[String] = []
-  let view_names : Array[String] = []
-  for v in plugin.native_views {
-    view_names.push(v.0)
-  }
-  for v in plugin.session_views {
-    view_names.push(v.0)
-  }
-  for name in view_names {
+  for v in plugin.views {
+    let name = v.0
     match
       validate_custom_view_name(
         name,
@@ -361,10 +359,7 @@ pub fn[Node] PluginBundle::native_view_names(
 ) -> Array[String] {
   let out : Array[String] = []
   for p in self.plugins {
-    for v in p.native_views {
-      out.push(v.0)
-    }
-    for v in p.session_views {
+    for v in p.views {
       out.push(v.0)
     }
   }
@@ -460,10 +455,7 @@ pub fn[Node] PluginBundle::install_views(
   session : @UiHost.UiHostSession[Node],
 ) -> Unit {
   for p in self.plugins {
-    for v in p.native_views {
-      session.define_view(v.0, (v.1)())
-    }
-    for v in p.session_views {
+    for v in p.views {
       session.define_view(v.0, (v.1)(session))
     }
   }
@@ -471,20 +463,15 @@ pub fn[Node] PluginBundle::install_views(
 
 ///|
 /// Register fresh custom view specs onto a concrete `NativeViewHost` surface
-/// and an optional `UiHostSession[Int32]`. `session_views` run whenever `session` is `Some(_)`.
+/// and live `UiHostSession[Int32]`.
 pub fn[H : @UiHostCore.NativeViewHost] PluginBundle::install_views_on_host(
   self : PluginBundle[Int32],
   host : H,
-  session : @UiHost.UiHostSession[Int32]?,
+  session : @UiHost.UiHostSession[Int32],
 ) -> Unit {
   for p in self.plugins {
-    for v in p.native_views {
-      @UiHost.define_native_component(host, session, v.0, (v.1)())
-    }
-    if session is Some(sess) {
-      for v in p.session_views {
-        @UiHost.define_native_component(host, session, v.0, (v.1)(sess))
-      }
+    for v in p.views {
+      @UiHost.define_native_component(host, Some(session), v.0, (v.1)(session))
     }
   }
 }
