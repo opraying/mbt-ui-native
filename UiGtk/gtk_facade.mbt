@@ -1,7 +1,7 @@
 /// - **Overlay**: host-facade — Thin Effect UI / `@Ui.UiComp` facade over `@HostGtk`.
 
 ///|
-pub using @HostGtk {type GtkSurface, sf_symbol_to_icon_name}
+pub using @HostGtk {type GtkSurface, surface_slot, sf_symbol_to_icon_name}
 
 ///|
 pub fn[Props, Model, Msg] mount_box(

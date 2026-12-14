@@ -21,6 +21,8 @@ pub fn[Props, Model, Msg] mount_window(@Gtk.Window, @Ui.UiComp[Props, Model, Msg
 
 pub fn sf_symbol_to_icon_name(String) -> String
 
+pub let surface_slot : @UiHostCore.SurfaceSlot[@HostGtk.GtkSurface]
+
 // Errors
 
 // Types and methods

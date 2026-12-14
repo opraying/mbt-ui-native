@@ -486,9 +486,9 @@ test "FeaturePlugin::views validates uniqueness and receives live UiHostSession 
         "acme:session_cam",
         fn(sess) {
           sessions_seen.val += 1
+          let host = sess.host_surface(@HostTesting.surface_slot).unwrap()
           @UiHostCore.HostCustomViewSpec::make(create=fn() {
-            ignore(sess)
-            mock.alloc_custom_node("acme:session_cam")
+            host.alloc_custom_node("acme:session_cam")
           })
         },
       ),

@@ -12,6 +12,7 @@ pub using @HostAppKit {
   type WindowChromeOptions,
   type WindowLevel,
   type WindowTitlebarStyle,
+  surface_slot,
   configure_window_chrome,
   make_vibrant_window,
   set_app_appearance,

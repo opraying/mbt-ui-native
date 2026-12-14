@@ -1,7 +1,7 @@
 /// - **Overlay**: host-facade — Thin Effect UI / `@Ui.UiComp` facade over `@HostWinUI3`.
 
 ///|
-pub using @HostWinUI3 {type WinUI3Surface}
+pub using @HostWinUI3 {type WinUI3Surface, surface_slot}
 
 ///|
 /// Mount `comp` into a WinUI 3 `window`. The surface starts in the OS app

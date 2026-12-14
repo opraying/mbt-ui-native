@@ -41,6 +41,8 @@ pub fn resolve_surface_rgba(@UiHostCore.SurfaceToken, dark? : Bool) -> (Double, 
 
 pub fn snap_slider_value(Double, Double, Double, Double) -> Double
 
+pub let surface_slot : @UiHostCore.SurfaceSlot[@HostUIKit.UIKitSurface]
+
 // Errors
 
 // Types and methods

@@ -7,6 +7,7 @@ pub using @HostUIKit {
   type UIKitGpuRegistry,
   type UIKitWebViewRegistry,
   type UIKitVideoRegistry,
+  surface_slot,
   register_canvas_view,
   register_gpu_view,
   register_webview_view,

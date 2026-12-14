@@ -4,6 +4,7 @@
 pub using @HostDom {
   type DomNativeSurface,
   type DomGpuSurfaceEvent,
+  surface_slot,
   sf_symbol_to_glyph,
   register_canvas_view,
   register_gpu_view,

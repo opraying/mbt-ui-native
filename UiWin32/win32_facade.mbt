@@ -3,6 +3,7 @@
 ///|
 pub using @HostWin32 {
   type Win32Surface,
+  surface_slot,
   clamp_scroll_offset,
   compute_win32_frame_px,
   dpi_scale_px,

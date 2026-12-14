@@ -10,6 +10,8 @@ pub using @HostTesting {
   type UiCraftAuditReport,
   type UiCraftFault,
   type UiCraftFaultKind,
+  surface_slot,
+  mock_surface_slot,
   assert_layout_cache_parity,
   assert_ui_craft,
   layout_cache_parity_diffs,

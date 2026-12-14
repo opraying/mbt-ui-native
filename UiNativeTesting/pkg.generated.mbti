@@ -19,6 +19,8 @@ pub fn[Node] layout_cache_parity_diffs(@UiHost.UiHostSession[Node], tolerance? :
 
 pub fn[Node] light_audit(@UiHost.UiHostSession[Node], include_layout_audit? : Bool) -> @HostTesting.UiCraftAuditReport
 
+pub let mock_surface_slot : @UiHostCore.SurfaceSlot[@HostTesting.MockNativeHost]
+
 pub fn[Props, Model, Msg] mount_root(@Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, echo_controlled? : Bool, viewport_w? : Double, viewport_h? : Double, scale? : Double, titlebar_safe_left? : Double, setup_session? : (@HostTesting.MockNativeHost, @UiHost.UiHostSession[Int32]) -> Unit) -> (@HostTesting.MockNativeHost, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg])
 
 pub fn register_canvas_view(@HostTesting.MockNativeHost, @UiHost.UiHostSession[Int32]) -> Unit
@@ -32,6 +34,8 @@ pub fn register_video_view(@HostTesting.MockNativeHost, @UiHost.UiHostSession[In
 pub fn register_webview_view(@HostTesting.MockNativeHost, @UiHost.UiHostSession[Int32]) -> Unit
 
 pub fn[Node] scroll_faults(@UiHost.UiHostSession[Node]) -> Array[@HostTesting.UiCraftFault]
+
+pub let surface_slot : @UiHostCore.SurfaceSlot[@HostTesting.MockNativeHost]
 
 pub fn[Node] unnamed_press_faults(@UiHost.UiHostSession[Node]) -> Array[@HostTesting.UiCraftFault]
 

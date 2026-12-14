@@ -3,6 +3,7 @@
 ///|
 pub using @HostAndroid {
   type AndroidSurface,
+  surface_slot,
   border_argb,
   clamp_double,
   color_argb,
