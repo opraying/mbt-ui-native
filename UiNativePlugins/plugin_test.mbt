@@ -67,11 +67,9 @@ test "PluginBundle fail-fast validation blocks bad view names, reserved override
   assert_true(
     bundle.add(
       @UiNativePlugins.FeaturePlugin::new(name="ns_1", caps=[
-        fn() {
-          @CapMount.CapMount::new(@CapTable.CapTable::new("com.acme_ai", []), make_host=fn() {
-            ()
-          }).erase()
-        },
+        @CapMount.CapMount::new(@CapTable.CapTable::new("com.acme_ai", []), make_host=fn() {
+          ()
+        }).def(),
       ]),
     )
     is Ok(_),
@@ -79,11 +77,9 @@ test "PluginBundle fail-fast validation blocks bad view names, reserved override
   assert_true(
     bundle.add(
       @UiNativePlugins.FeaturePlugin::new(name="ns_distinct", caps=[
-        fn() {
-          @CapMount.CapMount::new(@CapTable.CapTable::new("com_acme.ai", []), make_host=fn() {
-            ()
-          }).erase()
-        },
+        @CapMount.CapMount::new(@CapTable.CapTable::new("com_acme.ai", []), make_host=fn() {
+          ()
+        }).def(),
       ]),
     )
     is Ok(_),
@@ -91,16 +87,12 @@ test "PluginBundle fail-fast validation blocks bad view names, reserved override
   assert_true(
     bundle.add(
       @UiNativePlugins.FeaturePlugin::new(name="ns_2_collide", caps=[
-        fn() {
-          @CapMount.CapMount::new(@CapTable.CapTable::new("com.acme__ai", []), make_host=fn() {
-            ()
-          }).erase()
-        },
-        fn() {
-          @CapMount.CapMount::new(@CapTable.CapTable::new("com.acme.ai", []), make_host=fn() {
-            ()
-          }).erase()
-        },
+        @CapMount.CapMount::new(@CapTable.CapTable::new("com.acme__ai", []), make_host=fn() {
+          ()
+        }).def(),
+        @CapMount.CapMount::new(@CapTable.CapTable::new("com.acme.ai", []), make_host=fn() {
+          ()
+        }).def(),
       ]),
     )
     is Err(
@@ -161,18 +153,20 @@ test "Multi-window PluginBundle isolation, strict=true build_kit_env without Swi
       ),
     ],
   )
-  let cap_factory = fn() {
-    @CapMount.CapMount::new(
-      camera_table,
-      make_host=fn() { { model: "yolo-v8", queue: [], } },
-      take_events=fn(h) {
-        let ev = h.queue.copy()
-        h.queue.clear()
-        ev
-      },
-      has_pending=fn(h) { !h.queue.is_empty() },
-    ).erase(slot=camera_slot)
-  }
+  let made_hosts = Ref(0)
+  let cap_def = @CapMount.CapMount::new(
+    camera_table,
+    make_host=fn() {
+      made_hosts.val += 1
+      { model: "yolo-v8", queue: [], }
+    },
+    take_events=fn(h) {
+      let ev = h.queue.copy()
+      h.queue.clear()
+      ev
+    },
+    has_pending=fn(h) { !h.queue.is_empty() },
+  ).def(slot=camera_slot)
 
   let m1 = @HostTesting.MockNativeHost::new(viewport_w=480.0, viewport_h=320.0)
   let m2 = @HostTesting.MockNativeHost::new(viewport_w=480.0, viewport_h=320.0)
@@ -223,7 +217,7 @@ test "Multi-window PluginBundle isolation, strict=true build_kit_env without Swi
     bundle.add(
       @UiNativePlugins.FeaturePlugin::new(
         name="acme-camera-ai",
-        caps=[cap_factory],
+        caps=[cap_def],
         views=[@UiNativePlugins.stateless_view("acme:camera_preview", view_factory)],
         kit_handlers=[("acme_camera_ai:CameraScanner", scanner_handler)],
         napi_addons=[
@@ -237,6 +231,9 @@ test "Multi-window PluginBundle isolation, strict=true build_kit_env without Swi
     is Ok(_),
   )
   assert_eq(bundle.napi_addons().length(), 1)
+  assert_eq(made_hosts.val, 0)
+  assert_true(bundle.to_host_caps_dts().contains("com.acme.camera_ai"))
+  assert_eq(made_hosts.val, 0)
 
   // Install the SAME PluginBundle onto TWO independent CapSessions -> zero shared state!
   let caps1 = @CapSession.CapSession::memory()
@@ -391,14 +388,12 @@ test "PluginBundle checks bare channels generically via CapSession (mount_defaul
   let bare_plugin : @UiNativePlugins.FeaturePlugin[Int32] = @UiNativePlugins.FeaturePlugin::new(
     name="custom-bare-tray",
     caps=[
-      fn() {
-        @CapMount.CapMount::new(
-          @CapTable.CapTable::new("tray_alt", [], events=[
-            @CapTable.EventSpec::new("tray", Str),
-          ]),
-          make_host=fn() { () },
-        ).erase()
-      },
+      @CapMount.CapMount::new(
+        @CapTable.CapTable::new("tray_alt", [], events=[
+          @CapTable.EventSpec::new("tray", Str),
+        ]),
+        make_host=fn() { () },
+      ).def(),
     ],
     kit_defs=[
       fn(reg) {
@@ -456,7 +451,7 @@ test "PluginBundle::install_caps skip_existing and to_mbt_js_facades zero_copy_i
   let plugin : @UiNativePlugins.FeaturePlugin[Int32] = @UiNativePlugins.FeaturePlugin::new(
     name="bytes_plug",
     caps=[
-      fn() { @CapMount.CapMount::new(table, make_host=fn() { Ref(0) }).erase() },
+      @CapMount.CapMount::new(table, make_host=fn() { Ref(0) }).def(),
     ],
   )
   let bundle : @UiNativePlugins.PluginBundle[Int32] = @UiNativePlugins.PluginBundle::new()

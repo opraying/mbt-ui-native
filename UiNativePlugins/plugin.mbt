@@ -100,7 +100,7 @@ pub fn validate_custom_view_name(
 ///|
 /// A self-contained third-party or feature extension using stateless factories
 /// so one `PluginBundle` installs cleanly across multiple windows and hosts:
-/// - `caps`: `() -> AnyMountedCap` capability mount factories
+/// - `caps`: `AnyCapDef` stateless capability definitions (`CapMount::def`)
 /// - `views`: `(name, (UiHostSession[Node]) -> HostCustomViewSpec[Node])` leaf view factories (use `stateless_view` when session access is not needed)
 /// - `allow_system_view_override`: opt-in to replace built-in system custom views
 /// - `kit_defs`: authoring `ComponentDef` installers for `KitEnv`
@@ -110,7 +110,7 @@ pub fn validate_custom_view_name(
 pub struct FeaturePlugin[Node] {
   name : String
   version : String
-  caps : Array[() -> @CapMount.AnyMountedCap]
+  caps : Array[@CapMount.AnyCapDef]
   views : Array[
     (String, (@UiHost.UiHostSession[Node]) -> @UiHostCore.HostCustomViewSpec[Node]),
   ]
@@ -142,7 +142,7 @@ pub fn[Node] stateless_view(
 pub fn[Node] FeaturePlugin::new(
   name~ : String,
   version~ : String = "0.1.0",
-  caps~ : Array[() -> @CapMount.AnyMountedCap] = [],
+  caps~ : Array[@CapMount.AnyCapDef] = [],
   views~ : Array[
     (String, (@UiHost.UiHostSession[Node]) -> @UiHostCore.HostCustomViewSpec[Node]),
   ] = [],
@@ -174,7 +174,7 @@ pub fn[Node] FeaturePlugin::new(
 priv struct CapMetaSnapshot {
   ns : String
   ts_ident : String
-  meta : @CapMount.AnyMountedCap
+  schema : @CapMount.CapSchema
 }
 
 ///|
@@ -247,45 +247,45 @@ pub fn[Node] PluginBundle::add(
     }
   }
   let new_snaps : Array[CapMetaSnapshot] = []
-  for factory in plugin.caps {
-    let cap = factory()
-    match @CapTable.validate_cap_ns(cap.ns) {
+  for def in plugin.caps {
+    let schema = def.schema
+    match @CapTable.validate_cap_ns(schema.ns) {
       Ok(_) => ()
-      Err(msg) => return Err(InvalidCapNamespace(cap.ns, msg))
+      Err(msg) => return Err(InvalidCapNamespace(schema.ns, msg))
     }
-    let ts_ident = @CapTable.ts_namespace_ident(cap.ns)
+    let ts_ident = @CapTable.ts_namespace_ident(schema.ns)
     for prev in self.cap_snaps {
-      if prev.ns == cap.ns {
-        return Err(DuplicateCapNamespace(cap.ns))
+      if prev.ns == schema.ns {
+        return Err(DuplicateCapNamespace(schema.ns))
       }
       if prev.ts_ident == ts_ident {
-        return Err(DuplicateTsNamespaceIdent(cap.ns, prev.ns, ts_ident))
+        return Err(DuplicateTsNamespaceIdent(schema.ns, prev.ns, ts_ident))
       }
     }
     for seen in new_snaps {
-      if seen.ns == cap.ns {
-        return Err(DuplicateCapNamespace(cap.ns))
+      if seen.ns == schema.ns {
+        return Err(DuplicateCapNamespace(schema.ns))
       }
       if seen.ts_ident == ts_ident {
-        return Err(DuplicateTsNamespaceIdent(cap.ns, seen.ns, ts_ident))
+        return Err(DuplicateTsNamespaceIdent(schema.ns, seen.ns, ts_ident))
       }
     }
     // Check un-namespaced channel collisions across non-dotted namespaces.
-    if !cap.ns.contains(".") {
-      for ev in cap.events {
+    if !schema.ns.contains(".") {
+      for ev in schema.events {
         for prev in self.cap_snaps {
-          if !prev.ns.contains(".") && prev.meta.event(ev.channel) is Some(_) {
-            return Err(ConflictingEventChannel(cap.ns, prev.ns, ev.channel))
+          if !prev.ns.contains(".") && prev.schema.event(ev.channel) is Some(_) {
+            return Err(ConflictingEventChannel(schema.ns, prev.ns, ev.channel))
           }
         }
         for seen in new_snaps {
-          if !seen.ns.contains(".") && seen.meta.event(ev.channel) is Some(_) {
-            return Err(ConflictingEventChannel(cap.ns, seen.ns, ev.channel))
+          if !seen.ns.contains(".") && seen.schema.event(ev.channel) is Some(_) {
+            return Err(ConflictingEventChannel(schema.ns, seen.ns, ev.channel))
           }
         }
       }
     }
-    new_snaps.push({ ns: cap.ns, ts_ident, meta: cap, })
+    new_snaps.push({ ns: schema.ns, ts_ident, schema, })
   }
   let seen_views : Array[String] = []
   for v in plugin.views {
@@ -408,10 +408,6 @@ pub fn[Node] PluginBundle::install_caps(
   }
   let skipped : Map[String, Bool] = Map([])
   for snap in self.cap_snaps {
-    match @CapTable.validate_cap_ns(snap.ns) {
-      Ok(_) => ()
-      Err(msg) => return Err(InvalidCapNamespace(snap.ns, msg))
-    }
     if caps.mount_by_ns(snap.ns) is Some(_) {
       if skip_existing && !replace {
         skipped[snap.ns] = true
@@ -424,7 +420,7 @@ pub fn[Node] PluginBundle::install_caps(
       }
     }
     if !snap.ns.contains(".") {
-      for ev in snap.meta.events {
+      for ev in snap.schema.events {
         match caps.has_bare_event_channel(ev.channel) {
           Some(owner) if !(replace && owner == snap.ns) =>
             return Err(ConflictingEventChannel(snap.ns, owner, ev.channel))
@@ -434,11 +430,11 @@ pub fn[Node] PluginBundle::install_caps(
     }
   }
   for p in self.plugins {
-    for factory in p.caps {
-      let c = factory()
-      if skipped.contains(c.ns) {
+    for def in p.caps {
+      if skipped.contains(def.schema.ns) {
         continue
       }
+      let c = def.instantiate()
       match caps.try_mount_erased(c, replace~) {
         Ok(_) => ()
         Err(msg) => return Err(CapMountFailed(c.ns, msg))
@@ -551,8 +547,8 @@ pub fn[Node] PluginBundle::to_host_caps_dts(
   self : PluginBundle[Node],
   header? : String,
 ) -> String {
-  let mounts = self.cap_snaps.map(fn(s) { s.meta })
-  @CapMount.render_host_caps_dts(mounts, header?)
+  let schemas = self.cap_snaps.map(fn(s) { s.schema })
+  @CapMount.render_host_caps_dts_from_schemas(schemas, header?)
 }
 
 ///|
@@ -563,6 +559,6 @@ pub fn[Node] PluginBundle::to_mbt_js_facades(
   zero_copy_input_bytes~ : Bool = false,
 ) -> Array[(String, String)] {
   self.cap_snaps.map(fn(s) {
-    (s.ns, s.meta.to_mbt_js_facade(zero_copy_input_bytes~))
+    (s.ns, s.schema.to_mbt_js_facade(zero_copy_input_bytes~))
   })
 }
