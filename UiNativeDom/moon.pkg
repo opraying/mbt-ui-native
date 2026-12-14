@@ -6,7 +6,10 @@ import {
   "opraying/ui-host/UiHost",
   "opraying/ui-host/HostDom",
   "opraying/ui-host/HostMotionDom",
+  "opraying/caps/CapSession",
   "opraying/ui-native/UiNative",
+  "opraying/ui-native/UiNativeCaps",
+  "opraying/ui-native/UiNativePlugins",
   "opraying/ui-native/UiNativeReconciler",
 }
 

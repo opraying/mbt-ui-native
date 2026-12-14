@@ -14,6 +14,8 @@ pub fn[Props, Model, Msg] mount_box(
   graph? : @Reactive.Graph,
   device_hub? : @UiNative.DeviceHub,
   motion~ : Bool = true,
+  plugins? : @UiNativePlugins.PluginBundle[Int32],
+  caps? : @CapSession.CapSession,
   setup? : (@HostGtk.GtkSurface) -> Unit,
   setup_session? : (@HostGtk.GtkSurface, @UiHost.UiHostSession[Int32]) -> Unit,
 ) -> (
@@ -40,8 +42,24 @@ pub fn[Props, Model, Msg] mount_box(
     hydrated_state?,
     graph?,
     device?=device_hub,
-    setup_session?=setup_session.map(fn(cb) { fn(sess) { cb(surface, sess) } }),
+    setup_session=fn(sess) {
+      if plugins is Some(pb) {
+        pb.install_views_on_host(surface, Some(sess))
+      }
+      if setup_session is Some(cb) {
+        cb(surface, sess)
+      }
+    },
   )
+  match (plugins, caps) {
+    (Some(pb), Some(cap_sess)) => {
+      ignore(pb.install_caps(cap_sess))
+      ignore(@UiNativeCaps.attach_cap_session(mounted, cap_sess))
+    }
+    (None, Some(cap_sess)) =>
+      ignore(@UiNativeCaps.attach_cap_session(mounted, cap_sess))
+    _ => ()
+  }
   mounted.set_safe_area(@UiNative.Insets::zero())
   @HostGtk.bind_surface_lifecycle(surface, on_relayout=fn() {
     mounted.relayout()
@@ -59,6 +77,8 @@ pub fn[Props, Model, Msg] mount_window(
   graph? : @Reactive.Graph,
   device_hub? : @UiNative.DeviceHub,
   motion~ : Bool = true,
+  plugins? : @UiNativePlugins.PluginBundle[Int32],
+  caps? : @CapSession.CapSession,
   setup? : (@HostGtk.GtkSurface) -> Unit,
   setup_session? : (@HostGtk.GtkSurface, @UiHost.UiHostSession[Int32]) -> Unit,
 ) -> (
@@ -79,6 +99,8 @@ pub fn[Props, Model, Msg] mount_window(
     graph?,
     device_hub?,
     motion~,
+    plugins?,
+    caps?,
     setup?,
     setup_session?,
   )

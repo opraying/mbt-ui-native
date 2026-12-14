@@ -5,7 +5,10 @@ import {
   "opraying/ui-host/HostUIKit",
   "opraying/ui-host/HostMotionUIKit",
   "opraying/ui-host/UiHost",
+  "opraying/caps/CapSession",
   "opraying/ui-native/UiNative",
+  "opraying/ui-native/UiNativeCaps",
+  "opraying/ui-native/UiNativePlugins",
   "opraying/ui-native/UiNativeReconciler",
   "opraying/objc2/UIKit",
 }

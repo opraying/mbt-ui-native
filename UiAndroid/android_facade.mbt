@@ -31,6 +31,8 @@ pub fn[Props, Model, Msg] mount_activity(
   graph? : @Reactive.Graph,
   device_hub? : @UiNative.DeviceHub,
   motion~ : Bool = true,
+  plugins? : @UiNativePlugins.PluginBundle[Int32],
+  caps? : @CapSession.CapSession,
   setup? : (@HostAndroid.AndroidSurface) -> Unit,
   setup_session? : (@HostAndroid.AndroidSurface, @UiHost.UiHostSession[Int32]) -> Unit,
 ) -> (
@@ -51,8 +53,24 @@ pub fn[Props, Model, Msg] mount_activity(
     hydrated_state?,
     graph?,
     device?=device_hub,
-    setup_session?=setup_session.map(fn(cb) { fn(sess) { cb(surface, sess) } }),
+    setup_session=fn(sess) {
+      if plugins is Some(pb) {
+        pb.install_views_on_host(surface, Some(sess))
+      }
+      if setup_session is Some(cb) {
+        cb(surface, sess)
+      }
+    },
   )
+  match (plugins, caps) {
+    (Some(pb), Some(cap_sess)) => {
+      ignore(pb.install_caps(cap_sess))
+      ignore(@UiNativeCaps.attach_cap_session(mounted, cap_sess))
+    }
+    (None, Some(cap_sess)) =>
+      ignore(@UiNativeCaps.attach_cap_session(mounted, cap_sess))
+    _ => ()
+  }
   let (init_dark, init_rtl, init_safe) = @HostAndroid.bind_activity_lifecycle(
     surface,
     on_relayout=fn() { mounted.relayout() },
