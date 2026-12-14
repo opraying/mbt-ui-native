@@ -1254,7 +1254,7 @@ test "One CameraScanner define_bag_component projects BagCtx::slot across Mode 1
 }
 
 ///|
-test "Wave 8D.1 slot edge cases: initially hidden short-circuit, role=dialog without open, nested KitButton cleanup, class forward, and KitComponentContext::slot_anchor" {
+test "slot edge cases: initially hidden short-circuit, role=dialog without open, nested KitButton cleanup, class forward, and KitComponentContext::slot_anchor" {
   // 1. Short-circuited `show_hud && has_slot("hud")` starting with show_hud=false,
   //    plus role="dialog" without an "open" prop, plus nested KitButton inside slot, plus class="flex-row gap-2".
   let mock = @HostTesting.MockNativeHost::new(

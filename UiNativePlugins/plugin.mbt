@@ -112,6 +112,9 @@ pub struct FeaturePlugin[Node] {
   version : String
   caps : Array[() -> @CapMount.AnyMountedCap]
   native_views : Array[(String, () -> @UiHostCore.HostCustomViewSpec[Node])]
+  session_views : Array[
+    (String, (@UiHost.UiHostSession[Node]) -> @UiHostCore.HostCustomViewSpec[Node]),
+  ]
   allow_system_view_override : Bool
   kit_defs : Array[
     (@UiKitAuthoring.ComponentRegistry) -> Result[
@@ -130,6 +133,9 @@ pub fn[Node] FeaturePlugin::new(
   version~ : String = "0.1.0",
   caps~ : Array[() -> @CapMount.AnyMountedCap] = [],
   native_views~ : Array[(String, () -> @UiHostCore.HostCustomViewSpec[Node])] = [],
+  session_views~ : Array[
+    (String, (@UiHost.UiHostSession[Node]) -> @UiHostCore.HostCustomViewSpec[Node]),
+  ] = [],
   allow_system_view_override~ : Bool = false,
   kit_defs~ : Array[
     (@UiKitAuthoring.ComponentRegistry) -> Result[
@@ -146,6 +152,7 @@ pub fn[Node] FeaturePlugin::new(
     version,
     caps,
     native_views,
+    session_views,
     allow_system_view_override,
     kit_defs,
     kit_handlers,
@@ -185,6 +192,11 @@ fn[Node] has_native_view(
   }
   for p in bundle.plugins {
     for v in p.native_views {
+      if v.0 == name {
+        return true
+      }
+    }
+    for v in p.session_views {
       if v.0 == name {
         return true
       }
@@ -272,19 +284,26 @@ pub fn[Node] PluginBundle::add(
     new_snaps.push({ ns: cap.ns, ts_ident, meta: cap, })
   }
   let seen_views : Array[String] = []
-  for view in plugin.native_views {
+  let view_names : Array[String] = []
+  for v in plugin.native_views {
+    view_names.push(v.0)
+  }
+  for v in plugin.session_views {
+    view_names.push(v.0)
+  }
+  for name in view_names {
     match
       validate_custom_view_name(
-        view.0,
+        name,
         allow_system_override=plugin.allow_system_view_override,
       ) {
       Ok(_) => ()
       Err(e) => return Err(e)
     }
-    if has_native_view(self, view.0, seen_views) {
-      return Err(DuplicateNativeView(view.0))
+    if has_native_view(self, name, seen_views) {
+      return Err(DuplicateNativeView(name))
     }
-    seen_views.push(view.0)
+    seen_views.push(name)
   }
   let seen_handlers : Array[String] = []
   for entry in plugin.kit_handlers {
@@ -343,6 +362,9 @@ pub fn[Node] PluginBundle::native_view_names(
   let out : Array[String] = []
   for p in self.plugins {
     for v in p.native_views {
+      out.push(v.0)
+    }
+    for v in p.session_views {
       out.push(v.0)
     }
   }
@@ -441,12 +463,15 @@ pub fn[Node] PluginBundle::install_views(
     for v in p.native_views {
       session.define_view(v.0, (v.1)())
     }
+    for v in p.session_views {
+      session.define_view(v.0, (v.1)(session))
+    }
   }
 }
 
 ///|
 /// Register fresh custom view specs onto a concrete `NativeViewHost` surface
-/// and an optional `UiHostSession[Int32]`.
+/// and an optional `UiHostSession[Int32]`. `session_views` run whenever `session` is `Some(_)`.
 pub fn[H : @UiHostCore.NativeViewHost] PluginBundle::install_views_on_host(
   self : PluginBundle[Int32],
   host : H,
@@ -455,6 +480,11 @@ pub fn[H : @UiHostCore.NativeViewHost] PluginBundle::install_views_on_host(
   for p in self.plugins {
     for v in p.native_views {
       @UiHost.define_native_component(host, session, v.0, (v.1)())
+    }
+    if session is Some(sess) {
+      for v in p.session_views {
+        @UiHost.define_native_component(host, session, v.0, (v.1)(sess))
+      }
     }
   }
 }

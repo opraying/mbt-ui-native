@@ -24,13 +24,14 @@ pub struct FeaturePlugin[Node] {
   version : String
   caps : Array[() -> @CapMount.AnyMountedCap]
   native_views : Array[(String, () -> @UiHostCore.HostCustomViewSpec[Node])]
+  session_views : Array[(String, (@UiHost.UiHostSession[Node]) -> @UiHostCore.HostCustomViewSpec[Node])]
   allow_system_view_override : Bool
   kit_defs : Array[(@UiKitAuthoring.ComponentRegistry) -> Result[Unit, @UiKitAuthoring.RegisterError]]
   kit_handlers : Array[(String, @UiKitHost.KitComponentHandler)]
   system_components : Array[String]
   napi_addons : Array[NapiAddonDecl]
 }
-pub fn[Node] FeaturePlugin::new(name~ : String, version? : String, caps? : Array[() -> @CapMount.AnyMountedCap], native_views? : Array[(String, () -> @UiHostCore.HostCustomViewSpec[Node])], allow_system_view_override? : Bool, kit_defs? : Array[(@UiKitAuthoring.ComponentRegistry) -> Result[Unit, @UiKitAuthoring.RegisterError]], kit_handlers? : Array[(String, @UiKitHost.KitComponentHandler)], system_components? : Array[String], napi_addons? : Array[NapiAddonDecl]) -> Self[Node]
+pub fn[Node] FeaturePlugin::new(name~ : String, version? : String, caps? : Array[() -> @CapMount.AnyMountedCap], native_views? : Array[(String, () -> @UiHostCore.HostCustomViewSpec[Node])], session_views? : Array[(String, (@UiHost.UiHostSession[Node]) -> @UiHostCore.HostCustomViewSpec[Node])], allow_system_view_override? : Bool, kit_defs? : Array[(@UiKitAuthoring.ComponentRegistry) -> Result[Unit, @UiKitAuthoring.RegisterError]], kit_handlers? : Array[(String, @UiKitHost.KitComponentHandler)], system_components? : Array[String], napi_addons? : Array[NapiAddonDecl]) -> Self[Node]
 
 #derive(Eq, @debug.Debug)
 pub(all) struct NapiAddonDecl {

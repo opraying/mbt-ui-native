@@ -471,3 +471,53 @@ test "PluginBundle::install_caps skip_existing and to_mbt_js_facades zero_copy_i
   assert_eq(zc.length(), 1)
   assert_false(zc[0].1.contains("new Uint8Array(__p0)"))
 }
+
+///|
+test "FeaturePlugin::session_views validates uniqueness and receives live UiHostSession on install" {
+  let mock = @HostTesting.MockNativeHost::new(
+    viewport_w=320.0,
+    viewport_h=240.0,
+  )
+  let sessions_seen = Ref(0)
+  let cam_plugin : @UiNativePlugins.FeaturePlugin[Int32] = @UiNativePlugins.FeaturePlugin::new(
+    name="session-cam",
+    session_views=[
+      (
+        "acme:session_cam",
+        fn(sess) {
+          sessions_seen.val += 1
+          @UiHostCore.HostCustomViewSpec::make(create=fn() {
+            ignore(sess)
+            mock.alloc_custom_node("acme:session_cam")
+          })
+        },
+      ),
+    ],
+  )
+  let bundle : @UiNativePlugins.PluginBundle[Int32] = @UiNativePlugins.PluginBundle::new()
+  assert_true(bundle.add(cam_plugin) is Ok(_))
+  assert_eq(bundle.native_view_names(), ["acme:session_cam"])
+  let bad_dup : @UiNativePlugins.FeaturePlugin[Int32] = @UiNativePlugins.FeaturePlugin::new(
+    name="dup-cam",
+    native_views=[
+      ("acme:session_cam", fn() { @UiHostCore.HostCustomViewSpec::make(create=fn() { 1 }) }),
+    ],
+  )
+  assert_true(bundle.add(bad_dup) is Err(DuplicateNativeView("acme:session_cam")))
+
+  let sess1 = @UiHost.UiHostSession::new(mock.host_ops())
+  bundle.install_views(sess1)
+  assert_true(sess1.has_view("acme:session_cam"))
+  assert_eq(sessions_seen.val, 1)
+
+  bundle.install_views_on_host(mock, None)
+  assert_eq(sessions_seen.val, 1)
+
+  let sess2 = @UiHost.UiHostSession::new(mock.host_ops())
+  bundle.install_views_on_host(mock, Some(sess2))
+  assert_true(sess2.has_view("acme:session_cam"))
+  assert_eq(sessions_seen.val, 2)
+
+  sess1.dispose()
+  sess2.dispose()
+}
