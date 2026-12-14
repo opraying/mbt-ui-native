@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Breaking: removed `UiWin32` and `examples/notebook/windows`. `UiWinUI3` is the only Windows facade; it runs on Windows 10 1809+ with the Windows App Runtime shipped next to the app. `scripts/ui-native.sh build-windows` builds `examples/notebook/winui3`.
 - Breaking: removed `UiMotionCommon` and `UiMotionSampler`, pure `pub using` re-exports of `@HostMotionCommon` / `@HostMotionSampler` with no importers; use the ui-host packages. The sampler E2E over `UiNativeReconciler` now lives in `UiNativeTesting`.
 
 ## [0.14.18] - 2026-12-12
@@ -336,5 +337,4 @@ Local-registry 0.14.0 combines full `opraying/ui-host@0.1.23` de-shelling with t
 ## 0.11.0
 
 - Version currently recorded in `moon.mod`. Earlier changes are in the git history.
-
 

@@ -2,12 +2,12 @@
 
 ## Architecture
 
-`opraying/ui-native` layers a typed MoonBit widget DSL (`UiNative`) and keyed tree reconciler (`UiNativeReconciler`) over `opraying/ui` and `opraying/ui-host`. Shared application logic uses `UiNative` (`native+js`, zero FFI) while thin target packages mount onto `UiAppKit`, `UiUIKit`, `UiGtk`, `UiAndroid`, `UiWin32`, `UiWinUI3`, `UiNativeDom`, or headless `UiNativeTesting`.
+`opraying/ui-native` layers a typed MoonBit widget DSL (`UiNative`) and keyed tree reconciler (`UiNativeReconciler`) over `opraying/ui` and `opraying/ui-host`. Shared application logic uses `UiNative` (`native+js`, zero FFI) while thin target packages mount onto `UiAppKit`, `UiUIKit`, `UiGtk`, `UiAndroid`, `UiWinUI3`, `UiNativeDom`, or headless `UiNativeTesting`.
 
 ## Packages
 
 - Portable (`native+js`): `UiNative`, `UiNativeSystem`, `UiNativeReconciler`, `UiNativeTesting`, `UiKitGuest`, `UiKitHost`.
-- Native (`native`): `UiAppKit`, `UiUIKit`, `UiGtk`, `UiAndroid`, `UiWin32`, `UiWinUI3`, `UiMotionAppKit`, `UiMotionUIKit`.
+- Native (`native`): `UiAppKit`, `UiUIKit`, `UiGtk`, `UiAndroid`, `UiWinUI3`, `UiMotionAppKit`, `UiMotionUIKit`.
 - Web (`js`): `UiNativeDom`, `UiMotionDom`.
 
 ## Common Usage Patterns

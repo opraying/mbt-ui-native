@@ -10,7 +10,7 @@ Native UI hosts and semantic DSL for `opraying/ui` (`opraying/ui-native`), integ
 | `UiNativeSystem/` | Standalone native OS controls (`ChromeMode::System`) |
 | `UiNativeReconciler/` | Bridges `UiNative` trees onto `opraying/reconciler` and `opraying/ui-host` (`native+js`) |
 | `UiNativeTesting/` | Headless in-memory test facade over `HostTesting` (`native+js`) |
-| `UiAppKit/`, `UiUIKit/`, `UiGtk/`, `UiAndroid/`, `UiWin32/`, `UiWinUI3/` | Native platform facades delegating to `opraying/ui-host` (`HostAppKit`..`HostWinUI3`) |
+| `UiAppKit/`, `UiUIKit/`, `UiGtk/`, `UiAndroid/`, `UiWinUI3/` | Native platform facades delegating to `opraying/ui-host` (`HostAppKit`..`HostWinUI3`) |
 | `UiNativeDom/` | Browser DOM facade over `HostDom` (`js`) |
 | `UiMotionAppKit/`, `UiMotionUIKit/`, `UiMotionDom/` | Motion facades over `opraying/ui-host` (`HostMotion*`): `motion_view` widgets (AppKit, DOM) and the UIKit re-export. Platform facades (`Ui<Platform>.mount_window(motion=true)`) attach the host driver themselves |
 | `examples/` | `examples/notebook`, `examples/motion_demo`, `examples/motion_web_demo`, `examples/authoring_demo`, `examples/custom_kit` |
@@ -20,7 +20,7 @@ Native UI hosts and semantic DSL for `opraying/ui` (`opraying/ui-native`), integ
 ## Invariants
 
 - **Shared core stays FFI-free**: `UiNative/`, `UiNativeSystem/`, `UiNativeReconciler/`, and `UiNativeTesting/` contain zero platform FFI and must compile/test on both `--target native` and `--target js`.
-- **Platform isolation**: Each backend facade (`UiAppKit`, `UiUIKit`, `UiGtk`, `UiAndroid`, `UiWin32`, `UiWinUI3`, `UiNativeDom`) delegates to `opraying/ui-host` / `opraying/*` platform bindings — no JS engine embedding or web view fallbacks.
+- **Platform isolation**: Each backend facade (`UiAppKit`, `UiUIKit`, `UiGtk`, `UiAndroid`, `UiWinUI3`, `UiNativeDom`) delegates to `opraying/ui-host` / `opraying/*` platform bindings — no JS engine embedding or web view fallbacks.
 - **Single-process checking & loop bans**: Use `./scripts/ui-native.sh` subcommands; never loop `for p in ...; moon check "$p"` and never `rm -rf _build` blindly.
 - **No machine-local paths or credentials**: Resolve tools and platform SDKs via `PATH`, `MOON_HOME`, and `scripts/setup-env.sh`.
 

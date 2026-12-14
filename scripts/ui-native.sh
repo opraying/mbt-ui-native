@@ -13,11 +13,11 @@ Usage: ./scripts/ui-native.sh <command> [args...]
 
 Commands:
   check                           Type-check native (macOS), ios-sim (UiUIKit), and js targets with --deny-warn
-  test                            Run debug + release tests on native (including UiUIKit/UiAndroid/UiWin32) and js targets
+  test                            Run debug + release tests on native (including UiUIKit/UiAndroid/UiWinUI3) and js targets
   smoke-macos [--screenshot PNG] [--screenshot-dark PNG]  Build release macOS notebook binary and run real-NSWindow smoke test
   smoke-ios [--screenshot PNG] [--screenshot-dark PNG]    Build & run UiUIKit tests + iOS notebook smoke inside booted iOS Simulator
   build-android                   Cross-compile examples/notebook/android via Android NDK into arm64-v8a .so
-  build-windows                   Cross-compile examples/notebook/windows into Windows PE32+ executable
+  build-windows                   Cross-compile examples/notebook/winui3 into Windows PE32+ executable
   demo-macos                      Build and launch interactive macOS Kestrel Travel Notebook window
   demo-motion                     Build and launch interactive macOS Motion Showcase Studio (--live)
   demo-motion-web [--port PORT]   Build Web WAAPI bundle and serve Motion Showcase locally
@@ -57,7 +57,7 @@ cmd_test() {
     UiKitGuest
     UiUIKit
     UiAndroid
-    UiWin32
+    UiWinUI3
     examples/notebook/app
   )
   local native_target="macos"
@@ -258,9 +258,9 @@ cmd_build_windows() {
     WIN32_ARCH="${arch}" \
     MOON_CC="${win32_cc_dir}/cc" \
     MOON_AR="${win32_cc_dir}/ar" \
-    moon build --target native --release examples/notebook/windows --target-dir "${win_target_dir}"
+    moon build --target native --release examples/notebook/winui3 --target-dir "${win_target_dir}"
 
-  local exe_out="${win_target_dir}/native/release/build/examples/notebook/windows/windows.exe"
+  local exe_out="${win_target_dir}/native/release/build/examples/notebook/winui3/winui3.exe"
   if [[ ! -f "${exe_out}" ]]; then
     echo "ERROR: expected Windows executable at ${exe_out}" >&2
     exit 1
@@ -586,7 +586,7 @@ cmd_verify_isolation() {
       "${REPO_ROOT}/UiUIKit" \
       "${REPO_ROOT}/UiGtk" \
       "${REPO_ROOT}/UiAndroid" \
-      "${REPO_ROOT}/UiWin32" \
+      "${REPO_ROOT}/UiWinUI3" \
       "${REPO_ROOT}/UiNativeDom" \
       "${REPO_ROOT}/UiMotionAppKit" \
       "${REPO_ROOT}/UiMotionUIKit" \
