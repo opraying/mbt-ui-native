@@ -7,6 +7,7 @@ pub(all) enum PluginError {
   InvalidCapNamespace(String, String)
   DuplicateCapNamespace(String)
   DuplicateTsNamespaceIdent(String, String, String)
+  DuplicateMbtFacadePrefix(String, String, String)
   ConflictingEventChannel(String, String, String)
   InvalidNativeViewName(String)
   DuplicateNativeView(String)
@@ -25,6 +26,8 @@ pub impl Show for PluginError with fn output(self, logger) {
     DuplicateCapNamespace(ns) => "DuplicateCapNamespace(\{ns})"
     DuplicateTsNamespaceIdent(a, b, id) =>
       "DuplicateTsNamespaceIdent(\{a}, \{b}, \{id})"
+    DuplicateMbtFacadePrefix(a, b, id) =>
+      "DuplicateMbtFacadePrefix(\{a}, \{b}, \{id})"
     ConflictingEventChannel(ns, owner, ch) =>
       "ConflictingEventChannel(\{ns}, \{owner}, \{ch})"
     InvalidNativeViewName(v) => "InvalidNativeViewName(\{v})"
@@ -175,8 +178,33 @@ pub fn[Node, T] FeaturePlugin::with_extension(
 ///|
 priv struct CapMetaSnapshot {
   ns : String
+  ns_lower : String
   ts_ident : String
+  ts_ident_lower : String
   schema : @CapMount.CapSchema
+}
+
+///|
+fn check_cap_ns_collision(
+  ns : String,
+  ns_lower : String,
+  ts_ident : String,
+  ts_ident_lower : String,
+  other : CapMetaSnapshot,
+) -> PluginError? {
+  if other.ns == ns {
+    return Some(DuplicateCapNamespace(ns))
+  }
+  if other.ts_ident == ts_ident {
+    return Some(DuplicateTsNamespaceIdent(ns, other.ns, ts_ident))
+  }
+  if other.ts_ident_lower == ts_ident_lower {
+    return Some(DuplicateMbtFacadePrefix(ns, other.ns, ts_ident_lower))
+  }
+  if other.ns_lower == ns_lower {
+    return Some(DuplicateCapNamespace(ns))
+  }
+  None
 }
 
 ///|
@@ -255,21 +283,31 @@ pub fn[Node] PluginBundle::add(
       Ok(_) => ()
       Err(msg) => return Err(InvalidCapNamespace(schema.ns, msg))
     }
+    let ns_lower = schema.ns.to_lower()
     let ts_ident = @CapTable.ts_namespace_ident(schema.ns)
+    let ts_ident_lower = ts_ident.to_lower()
     for prev in self.cap_snaps {
-      if prev.ns == schema.ns {
-        return Err(DuplicateCapNamespace(schema.ns))
-      }
-      if prev.ts_ident == ts_ident {
-        return Err(DuplicateTsNamespaceIdent(schema.ns, prev.ns, ts_ident))
+      if check_cap_ns_collision(
+          schema.ns,
+          ns_lower,
+          ts_ident,
+          ts_ident_lower,
+          prev,
+        )
+        is Some(err) {
+        return Err(err)
       }
     }
     for seen in new_snaps {
-      if seen.ns == schema.ns {
-        return Err(DuplicateCapNamespace(schema.ns))
-      }
-      if seen.ts_ident == ts_ident {
-        return Err(DuplicateTsNamespaceIdent(schema.ns, seen.ns, ts_ident))
+      if check_cap_ns_collision(
+          schema.ns,
+          ns_lower,
+          ts_ident,
+          ts_ident_lower,
+          seen,
+        )
+        is Some(err) {
+        return Err(err)
       }
     }
     // Check un-namespaced channel collisions across non-dotted namespaces.
@@ -287,7 +325,7 @@ pub fn[Node] PluginBundle::add(
         }
       }
     }
-    new_snaps.push({ ns: schema.ns, ts_ident, schema, })
+    new_snaps.push({ ns: schema.ns, ns_lower, ts_ident, ts_ident_lower, schema, })
   }
   let seen_views : Array[String] = []
   for v in plugin.views {
@@ -484,6 +522,8 @@ pub fn[Node] PluginBundle::build_kit_env(
   session : @UiHost.UiHostSession[Node],
   skin? : @UiKitSkinCore.Skin,
   strict~ : Bool = true,
+  dark~ : Bool = false,
+  window_active~ : Bool = true,
 ) -> Result[@UiKitAuthoring.KitEnv, PluginError] {
   let reg = @UiKitHost.host_catalog_registry()
   for p in self.plugins {
@@ -509,6 +549,8 @@ pub fn[Node] PluginBundle::build_kit_env(
       registry=reg,
       components=explicit_sys,
       strict~,
+      dark~,
+      window_active~,
     ) {
     Ok(e) => e
     Err(e) => return Err(KitEnvError(e))
@@ -632,6 +674,156 @@ pub fn[H : @UiHostCore.NativeViewHost, Props, Model, Msg, R] PluginBundle::prepa
 }
 
 ///|
+/// Per-window / per-scene mount handle holding the wrapped component, a fresh
+/// `KitEnvRef`, idempotent custom-view installation, deferred `KitEnv`
+/// finalization (after user `setup_session`), and live appearance/focus sync.
+pub struct PreparedMount[H, Props, Model, Msg, R] {
+  priv bundle : PluginBundle[Int32]?
+  priv eff_comp : @Ui.UiComp[Props, Model, Msg, R]
+  priv env_ref : @UiKitAuthoring.KitEnvRef
+  priv views_installed : Ref[Bool]
+  priv install_fn : (H, @UiHost.UiHostSession[Int32]) -> Unit
+}
+
+///|
+/// The component wrapped with the per-window `KitEnvRef` provider (or the original
+/// component when `plugins` is `None`).
+pub fn[H, Props, Model, Msg, R] PreparedMount::comp(
+  self : PreparedMount[H, Props, Model, Msg, R],
+) -> @Ui.UiComp[Props, Model, Msg, R] {
+  self.eff_comp
+}
+
+///|
+/// Install plugin custom views onto `host` and `session` at most once per
+/// `PreparedMount`.
+pub fn[H, Props, Model, Msg, R] PreparedMount::install_views(
+  self : PreparedMount[H, Props, Model, Msg, R],
+  host : H,
+  session : @UiHost.UiHostSession[Int32],
+) -> Unit {
+  if self.views_installed.val {
+    return
+  }
+  self.views_installed.val = true
+  (self.install_fn)(host, session)
+}
+
+///|
+/// Build `KitEnv` after user `setup_session` has registered any extra native
+/// views, and populate the per-window `KitEnvRef` before the root tree mounts.
+pub fn[H, Props, Model, Msg, R] PreparedMount::finalize_kit_env(
+  self : PreparedMount[H, Props, Model, Msg, R],
+  session : @UiHost.UiHostSession[Int32],
+  dark~ : Bool = false,
+  window_active~ : Bool = true,
+) -> Result[Unit, PluginError] {
+  match self.bundle {
+    None => Ok(())
+    Some(pb) =>
+      match pb.build_kit_env(session, dark~, window_active~) {
+        Ok(env) => {
+          self.env_ref.set_env_before_mount(Some(env))
+          Ok(())
+        }
+        Err(err) => Err(err)
+      }
+  }
+}
+
+///|
+/// Update `KitEnv.dark` reactively when the host appearance changes.
+pub fn[H, Props, Model, Msg, R] PreparedMount::set_dark_mode(
+  self : PreparedMount[H, Props, Model, Msg, R],
+  dark : Bool,
+) -> Unit {
+  match self.env_ref.env() {
+    Some(env) => ignore(env.dark.set(dark))
+    None => ()
+  }
+}
+
+///|
+/// Update `KitEnv.window_active` reactively when window key/focus state changes.
+pub fn[H, Props, Model, Msg, R] PreparedMount::set_window_active(
+  self : PreparedMount[H, Props, Model, Msg, R],
+  active : Bool,
+) -> Unit {
+  match self.env_ref.env() {
+    Some(env) => ignore(env.window_active.set(active))
+    None => ()
+  }
+}
+
+///|
+/// Prepare a per-scene / per-window mount handle for `plugins` without
+/// re-installing capabilities into a `CapSession`. Allocates a fresh
+/// `KitEnvRef` per call so multiple windows stay isolated.
+pub fn[H : @UiHostCore.NativeViewHost, Props, Model, Msg, R] prepare_scene_mount(
+  plugins : PluginBundle[Int32]?,
+  comp : @Ui.UiComp[Props, Model, Msg, R],
+) -> PreparedMount[H, Props, Model, Msg, R] {
+  match plugins {
+    None =>
+      {
+        bundle: None,
+        eff_comp: comp,
+        env_ref: @UiKitAuthoring.KitEnvRef::empty(),
+        views_installed: Ref(false),
+        install_fn: fn(_host, _sess) { () },
+      }
+    Some(pb) => {
+      let env_ref = @UiKitAuthoring.KitEnvRef::empty()
+      let eff_comp = attach_kit_env_ref(comp, env_ref)
+      {
+        bundle: Some(pb),
+        eff_comp,
+        env_ref,
+        views_installed: Ref(false),
+        install_fn: fn(host, sess) { pb.install_views_on_host(host, sess) },
+      }
+    }
+  }
+}
+
+///|
+/// Fallible host-facade preflight for `plugins` and `caps`: installs bundle
+/// capabilities into `caps` (returning `Err(CapMountFailed(...))` instead of
+/// aborting when `caps` is missing or installation fails), and allocates a
+/// fresh per-window `PreparedMount`.
+pub fn[H : @UiHostCore.NativeViewHost, Props, Model, Msg, R] try_prepare_mount(
+  plugins : PluginBundle[Int32]?,
+  caps : @CapSession.CapSession?,
+  comp : @Ui.UiComp[Props, Model, Msg, R],
+  skip_existing~ : Bool = false,
+) -> Result[PreparedMount[H, Props, Model, Msg, R], PluginError] {
+  match plugins {
+    Some(pb) =>
+      match caps {
+        Some(cap_sess) =>
+          match pb.install_caps(cap_sess, skip_existing~) {
+            Ok(_) => ()
+            Err(err) => return Err(err)
+          }
+        None => {
+          let cap_ns = pb.cap_namespaces()
+          if !cap_ns.is_empty() {
+            let joined = cap_ns.join(", ")
+            return Err(
+              CapMountFailed(
+                joined,
+                "PluginBundle defines capabilities (\{joined}) but no CapSession was passed to caps=",
+              ),
+            )
+          }
+        }
+      }
+    None => ()
+  }
+  Ok(prepare_scene_mount(plugins, comp))
+}
+
+///|
 /// Shared host-facade preflight for `plugins` and `caps`: installs bundle
 /// capabilities into `caps` (aborting fast if the bundle defines capabilities
 /// without a `CapSession`), wraps `comp` with `KitEnvRef` when `plugins` is
@@ -644,26 +836,19 @@ pub fn[H : @UiHostCore.NativeViewHost, Props, Model, Msg, R] prepare_mount(
   @Ui.UiComp[Props, Model, Msg, R],
   (H, @UiHost.UiHostSession[Int32]) -> Unit,
 ) {
-  match plugins {
-    None => (comp, fn(_, _) { () })
-    Some(pb) => {
-      match caps {
-        Some(cap_sess) =>
-          match pb.install_caps(cap_sess, skip_existing=true) {
-            Ok(_) => ()
-            Err(err) => abort("PluginBundle::install_caps failed: \{err}")
-          }
-        None => {
-          let cap_ns = pb.cap_namespaces()
-          if !cap_ns.is_empty() {
-            let joined = cap_ns.join(", ")
-            abort(
-              "PluginBundle defines capabilities (\{joined}) but no CapSession was passed to caps=",
-            )
-          }
-        }
-      }
-      pb.prepare_root(comp)
-    }
+  let prepared : PreparedMount[H, Props, Model, Msg, R] = match
+    try_prepare_mount(plugins, caps, comp, skip_existing=true) {
+    Ok(p) => p
+    Err(err) => abort("PluginBundle::prepare_mount failed: \{err}")
   }
+  (
+    prepared.comp(),
+    fn(host, sess) {
+      prepared.install_views(host, sess)
+      match prepared.finalize_kit_env(sess) {
+        Ok(_) => ()
+        Err(err) => abort("PluginBundle::build_kit_env failed: \{err}")
+      }
+    },
+  )
 }

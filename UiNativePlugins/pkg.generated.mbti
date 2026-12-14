@@ -21,7 +21,11 @@ pub let napi_addon_ext : @CapMount.ExtensionTag[NapiAddonDecl]
 
 pub fn[H : @UiHostCore.NativeViewHost, Props, Model, Msg, R] prepare_mount(PluginBundle[Int32]?, @CapSession.CapSession?, @Ui.UiComp[Props, Model, Msg, R]) -> (@Ui.UiComp[Props, Model, Msg, R], (H, @UiHost.UiHostSession[Int32]) -> Unit)
 
+pub fn[H : @UiHostCore.NativeViewHost, Props, Model, Msg, R] prepare_scene_mount(PluginBundle[Int32]?, @Ui.UiComp[Props, Model, Msg, R]) -> PreparedMount[H, Props, Model, Msg, R]
+
 pub fn[Node] stateless_view(String, () -> @UiHostCore.HostCustomViewSpec[Node]) -> (String, (@UiHost.UiHostSession[Node]) -> @UiHostCore.HostCustomViewSpec[Node])
+
+pub fn[H : @UiHostCore.NativeViewHost, Props, Model, Msg, R] try_prepare_mount(PluginBundle[Int32]?, @CapSession.CapSession?, @Ui.UiComp[Props, Model, Msg, R], skip_existing? : Bool) -> Result[PreparedMount[H, Props, Model, Msg, R], PluginError]
 
 pub fn validate_custom_view_name(String, allow_system_override? : Bool) -> Result[Unit, PluginError]
 
@@ -56,7 +60,7 @@ pub struct PluginBundle[Node] {
   // private fields
 }
 pub fn[Node] PluginBundle::add(Self[Node], FeaturePlugin[Node]) -> Result[Unit, PluginError]
-pub fn[Node] PluginBundle::build_kit_env(Self[Node], @UiHost.UiHostSession[Node], skin? : @UiKitSkinCore.Skin, strict? : Bool) -> Result[@UiKitAuthoring.KitEnv, PluginError]
+pub fn[Node] PluginBundle::build_kit_env(Self[Node], @UiHost.UiHostSession[Node], skin? : @UiKitSkinCore.Skin, strict? : Bool, dark? : Bool, window_active? : Bool) -> Result[@UiKitAuthoring.KitEnv, PluginError]
 pub fn[Node] PluginBundle::cap_namespaces(Self[Node]) -> Array[String]
 pub fn[Node, T] PluginBundle::extensions(Self[Node], @CapMount.ExtensionTag[T]) -> Array[T]
 pub fn[Node] PluginBundle::guest_kit_options(Self[Node], @UiHost.UiHostSession[Node], skin? : @UiKitSkinCore.Skin, strict? : Bool) -> Result[@UiKitGuest.GuestKitOptions, PluginError]
@@ -81,6 +85,7 @@ pub(all) enum PluginError {
   InvalidCapNamespace(String, String)
   DuplicateCapNamespace(String)
   DuplicateTsNamespaceIdent(String, String, String)
+  DuplicateMbtFacadePrefix(String, String, String)
   ConflictingEventChannel(String, String, String)
   InvalidNativeViewName(String)
   DuplicateNativeView(String)
@@ -90,6 +95,15 @@ pub(all) enum PluginError {
   KitEnvError(@UiKitAuthoring.RegisterError)
 }
 pub impl Show for PluginError
+
+pub struct PreparedMount[H, Props, Model, Msg, R] {
+  // private fields
+}
+pub fn[H, Props, Model, Msg, R] PreparedMount::comp(Self[H, Props, Model, Msg, R]) -> @Ui.UiComp[Props, Model, Msg, R]
+pub fn[H, Props, Model, Msg, R] PreparedMount::finalize_kit_env(Self[H, Props, Model, Msg, R], @UiHost.UiHostSession[Int32], dark? : Bool, window_active? : Bool) -> Result[Unit, PluginError]
+pub fn[H, Props, Model, Msg, R] PreparedMount::install_views(Self[H, Props, Model, Msg, R], H, @UiHost.UiHostSession[Int32]) -> Unit
+pub fn[H, Props, Model, Msg, R] PreparedMount::set_dark_mode(Self[H, Props, Model, Msg, R], Bool) -> Unit
+pub fn[H, Props, Model, Msg, R] PreparedMount::set_window_active(Self[H, Props, Model, Msg, R], Bool) -> Unit
 
 // Type aliases
 

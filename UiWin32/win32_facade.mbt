@@ -41,9 +41,22 @@ pub fn[Props, Model, Msg] mount_window(
   @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg],
 ) {
   ignore(motion)
-  let (eff_comp, mount_plugins) = @UiNativePlugins.prepare_mount(
-    plugins, caps, comp,
-  )
+  let prepared : @UiNativePlugins.PreparedMount[
+    @HostWin32.Win32Surface,
+    Props,
+    Model,
+    Msg,
+    @Ui.NoEnv,
+  ] = match
+    @UiNativePlugins.try_prepare_mount(
+      plugins,
+      caps,
+      comp,
+      skip_existing=false,
+    ) {
+    Ok(p) => p
+    Err(err) => abort("PluginBundle::try_prepare_mount failed: \{err}")
+  }
   let surface = @HostWin32.Win32Surface::new(window, device_hub?)
   match setup {
     Some(f) => f(surface)
@@ -51,16 +64,29 @@ pub fn[Props, Model, Msg] mount_window(
   }
   let mounted = @UiNativeReconciler.mount_root_host(
     surface.host_ops(),
-    eff_comp,
+    prepared.comp(),
     props,
     initial_url~,
     hydrated_state?,
     graph?,
     device?=device_hub,
     setup_session=fn(sess) {
-      mount_plugins(surface, sess)
+      prepared.install_views(surface, sess)
       if setup_session is Some(cb) {
         cb(surface, sess)
+      }
+      let initial_window_active = match device_hub {
+        Some(hub) => hub.window_active()
+        None => true
+      }
+      match
+        prepared.finalize_kit_env(
+          sess,
+          dark=surface.is_dark_mode(),
+          window_active=initial_window_active,
+        ) {
+        Ok(_) => ()
+        Err(err) => abort("PluginBundle::finalize_kit_env failed: \{err}")
       }
     },
   )
@@ -79,10 +105,14 @@ pub fn[Props, Model, Msg] mount_window(
   let (init_dark, init_reduce) = @HostWin32.bind_window_lifecycle(
     surface,
     on_relayout=fn() { mounted.relayout() },
-    on_dark_mode=fn(d) { mounted.set_dark_mode(d) },
+    on_dark_mode=fn(d) {
+      mounted.set_dark_mode(d)
+      prepared.set_dark_mode(d)
+    },
     on_reduce_motion=fn(rm) { mounted.set_reduce_motion(rm) },
   )
   mounted.set_dark_mode(init_dark)
+  prepared.set_dark_mode(init_dark)
   mounted.set_reduce_motion(init_reduce)
   mounted.set_safe_area(@UiNative.Insets::zero())
   (surface, mounted)

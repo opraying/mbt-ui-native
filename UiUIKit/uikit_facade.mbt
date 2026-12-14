@@ -47,9 +47,22 @@ pub fn[Props, Model, Msg] mount_window(
   @HostUIKit.UIKitSurface,
   @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg],
 ) {
-  let (eff_comp, mount_plugins) = @UiNativePlugins.prepare_mount(
-    plugins, caps, comp,
-  )
+  let prepared : @UiNativePlugins.PreparedMount[
+    @HostUIKit.UIKitSurface,
+    Props,
+    Model,
+    Msg,
+    @Ui.NoEnv,
+  ] = match
+    @UiNativePlugins.try_prepare_mount(
+      plugins,
+      caps,
+      comp,
+      skip_existing=false,
+    ) {
+    Ok(p) => p
+    Err(err) => abort("PluginBundle::try_prepare_mount failed: \{err}")
+  }
   let surface = @HostUIKit.UIKitSurface::new(window)
   match device_hub {
     Some(hub) => surface.attach_device_hub(hub)
@@ -64,16 +77,33 @@ pub fn[Props, Model, Msg] mount_window(
   }
   let root = @UiNativeReconciler.mount_root_host(
     surface.host_ops(),
-    eff_comp,
+    prepared.comp(),
     props,
     initial_url~,
     hydrated_state?,
     graph?,
     device?=device_hub,
     setup_session=fn(sess) {
-      mount_plugins(surface, sess)
+      prepared.install_views(surface, sess)
       if setup_session is Some(cb) {
         cb(surface, sess)
+      }
+      let initial_dark = match device_hub {
+        Some(hub) => hub.state().color_scheme is Dark
+        None => false
+      }
+      let initial_window_active = match device_hub {
+        Some(hub) => hub.window_active()
+        None => true
+      }
+      match
+        prepared.finalize_kit_env(
+          sess,
+          dark=initial_dark,
+          window_active=initial_window_active,
+        ) {
+        Ok(_) => ()
+        Err(err) => abort("PluginBundle::finalize_kit_env failed: \{err}")
       }
     },
   )
@@ -92,12 +122,16 @@ pub fn[Props, Model, Msg] mount_window(
   let (init_dark, init_reduce, init_rtl, init_safe) = @HostUIKit.bind_window_lifecycle(
     surface,
     on_relayout=fn() { root.relayout() },
-    on_dark_mode=fn(d) { root.set_dark_mode(d) },
+    on_dark_mode=fn(d) {
+      root.set_dark_mode(d)
+      prepared.set_dark_mode(d)
+    },
     on_reduce_motion=fn(rm) { root.set_reduce_motion(rm) },
     on_rtl=fn(r) { root.set_rtl(r) },
     on_safe_area=fn(ins) { root.set_safe_area(ins) },
   )
   root.set_dark_mode(init_dark)
+  prepared.set_dark_mode(init_dark)
   root.set_reduce_motion(init_reduce)
   root.set_rtl(init_rtl)
   root.set_safe_area(init_safe)

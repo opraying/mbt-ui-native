@@ -684,3 +684,300 @@ test "attach_kit_env_ref and prepare_mount deliver PluginBundle KitEnv and views
   )
   bare_sess.dispose()
 }
+
+///|
+test "[F-06] try_prepare_mount returns Err on missing caps or duplicate cap namespace" {
+  let table : @CapTable.CapTable[Unit] = @CapTable.CapTable::new(
+    "com.acme.preflight",
+    [],
+  )
+  let bundle : @UiNativePlugins.PluginBundle[Int32] = @UiNativePlugins.PluginBundle::new()
+  assert_true(
+    bundle.add(
+      @UiNativePlugins.FeaturePlugin::new(name="preflight", caps=[
+        @CapMount.CapMount::new(table, make_host=fn() { () }).def(),
+      ]),
+    )
+    is Ok(_),
+  )
+  let app_comp : @Ui.UiComp[Unit, Unit, Unit, @Ui.NoEnv] = @Ui.UiComp::make(
+    "PreflightApp",
+    init=fn(ctx) { ctx.set(()) },
+    update=fn(ctx, _) { ctx.set(()) },
+    view=fn(_h, _) { @Ui.ViewNode::empty() },
+  )
+
+  // Missing CapSession returns Err(CapMountFailed) instead of aborting.
+  let missing_res : Result[
+    @UiNativePlugins.PreparedMount[
+      @HostTesting.MockNativeHost,
+      Unit,
+      Unit,
+      Unit,
+      @Ui.NoEnv,
+    ],
+    @UiNativePlugins.PluginError,
+  ] = @UiNativePlugins.try_prepare_mount(Some(bundle), None, app_comp)
+  assert_true(missing_res is Err(CapMountFailed("com.acme.preflight", _)))
+
+  // First mount succeeds; duplicate mount with skip_existing=false returns Err.
+  let caps = @CapSession.CapSession::memory(mount_defaults=false)
+  let ok_res : Result[
+    @UiNativePlugins.PreparedMount[
+      @HostTesting.MockNativeHost,
+      Unit,
+      Unit,
+      Unit,
+      @Ui.NoEnv,
+    ],
+    @UiNativePlugins.PluginError,
+  ] = @UiNativePlugins.try_prepare_mount(
+    Some(bundle),
+    Some(caps),
+    app_comp,
+    skip_existing=false,
+  )
+  assert_true(ok_res is Ok(_))
+
+  let dup_res : Result[
+    @UiNativePlugins.PreparedMount[
+      @HostTesting.MockNativeHost,
+      Unit,
+      Unit,
+      Unit,
+      @Ui.NoEnv,
+    ],
+    @UiNativePlugins.PluginError,
+  ] = @UiNativePlugins.try_prepare_mount(
+    Some(bundle),
+    Some(caps),
+    app_comp,
+    skip_existing=false,
+  )
+  assert_true(dup_res is Err(CapMountFailed("com.acme.preflight", _)))
+
+  // skip_existing=true and prepare_scene_mount both succeed on already-mounted caps.
+  let skip_res : Result[
+    @UiNativePlugins.PreparedMount[
+      @HostTesting.MockNativeHost,
+      Unit,
+      Unit,
+      Unit,
+      @Ui.NoEnv,
+    ],
+    @UiNativePlugins.PluginError,
+  ] = @UiNativePlugins.try_prepare_mount(
+    Some(bundle),
+    Some(caps),
+    app_comp,
+    skip_existing=true,
+  )
+  assert_true(skip_res is Ok(_))
+  let _scene : @UiNativePlugins.PreparedMount[
+    @HostTesting.MockNativeHost,
+    Unit,
+    Unit,
+    Unit,
+    @Ui.NoEnv,
+  ] = @UiNativePlugins.prepare_scene_mount(Some(bundle), app_comp)
+  caps.close()
+}
+
+///|
+test "[UI-2] PreparedMount::finalize_kit_env sees views registered in user setup_session and install_views is idempotent" {
+  let mock = @HostTesting.MockNativeHost::new(
+    viewport_w=320.0,
+    viewport_h=240.0,
+  )
+  let view_installs = Ref(0)
+  let bundle : @UiNativePlugins.PluginBundle[Int32] = @UiNativePlugins.PluginBundle::new()
+  assert_true(
+    bundle.add(
+      @UiNativePlugins.FeaturePlugin::new(
+        name="needs-switch-from-user-setup",
+        views=[
+          (
+            "acme:badge",
+            fn(sess) {
+              view_installs.val += 1
+              let host = sess.host_surface(@HostTesting.surface_slot).unwrap()
+              @UiHostCore.HostCustomViewSpec::make(create=fn() {
+                host.alloc_custom_node("acme:badge")
+              })
+            },
+          ),
+        ],
+        system_components=["Switch"],
+      ),
+    )
+    is Ok(_),
+  )
+
+  let captured_binding : Ref[@UiKitAuthoring.Realization?] = Ref(None)
+  let app_comp : @Ui.UiComp[Unit, Unit, Unit, @Ui.NoEnv] = @Ui.UiComp::make(
+    "Ui2OrderApp",
+    init=fn(ctx) { ctx.set(()) },
+    update=fn(ctx, _) { ctx.set(()) },
+    view=fn(h, _) {
+      let env = h.read_shared(@UiKitAuthoring.kit_env_slot).unwrap().env().unwrap()
+      captured_binding.val = Some(env.binding_of("Switch"))
+      @Ui.ViewBuilder::make("ui:custom:acme:badge")
+      .prop_str("testid", "ui2-badge")
+      .to_node()
+    },
+  )
+
+  let prepared : @UiNativePlugins.PreparedMount[
+    @HostTesting.MockNativeHost,
+    Unit,
+    Unit,
+    Unit,
+    @Ui.NoEnv,
+  ] = @UiNativePlugins.try_prepare_mount(Some(bundle), None, app_comp).unwrap()
+
+  let finalize_res : Ref[Result[Unit, @UiNativePlugins.PluginError]?] = Ref(
+    None,
+  )
+  let root = @UiNativeReconciler.mount_root_host(
+    mock.host_ops(),
+    prepared.comp(),
+    (),
+    setup_session=fn(sess) {
+      prepared.install_views(mock, sess)
+      // Calling install_views twice is a no-op (idempotent).
+      prepared.install_views(mock, sess)
+      // Simulated user setup_session registers "switch" AFTER install_views.
+      sess.define_view(
+        "switch",
+        @UiHostCore.HostCustomViewSpec::make(create=fn() {
+          mock.alloc_custom_node("switch")
+        }),
+      )
+      finalize_res.val = Some(prepared.finalize_kit_env(sess))
+    },
+  )
+  assert_true(finalize_res.val is Some(Ok(_)))
+  root.flush()
+  assert_eq(view_installs.val, 1)
+  assert_true(mock.node_by_testid("ui2-badge") is Some(_))
+  assert_eq(captured_binding.val, Some(@UiKitAuthoring.Realization::System))
+  root.dispose()
+}
+
+///|
+test "[UI-1] PreparedMount::set_dark_mode and set_window_active update KitEnv signals and palette reactively" {
+  let mock = @HostTesting.MockNativeHost::new(
+    viewport_w=320.0,
+    viewport_h=240.0,
+  )
+  let bundle : @UiNativePlugins.PluginBundle[Int32] = @UiNativePlugins.PluginBundle::new()
+  let captured_env : Ref[@UiKitAuthoring.KitEnv?] = Ref(None)
+  let app_comp : @Ui.UiComp[Unit, Unit, Unit, @Ui.NoEnv] = @Ui.UiComp::make(
+    "Ui1ReactiveApp",
+    init=fn(ctx) { ctx.set(()) },
+    update=fn(ctx, _) { ctx.set(()) },
+    view=fn(h, _) {
+      let env = h.read_shared(@UiKitAuthoring.kit_env_slot).unwrap().env().unwrap()
+      captured_env.val = Some(env)
+      @Ui.ViewBuilder::make("ui:label")
+      .prop_str("testid", "ui1-status")
+      .dyn_attr("ui_prop:text", fn() {
+        let _pal = env.palette()
+        let mode_label = if env.dark.get() { "dark" } else { "light" }
+        let active_label = if env.window_active.get() {
+          "active"
+        } else {
+          "inactive"
+        }
+        "\{mode_label}:\{active_label}"
+      })
+      .to_node()
+    },
+  )
+
+  let prepared : @UiNativePlugins.PreparedMount[
+    @HostTesting.MockNativeHost,
+    Unit,
+    Unit,
+    Unit,
+    @Ui.NoEnv,
+  ] = @UiNativePlugins.try_prepare_mount(Some(bundle), None, app_comp).unwrap()
+  let finalize_res : Ref[Result[Unit, @UiNativePlugins.PluginError]?] = Ref(
+    None,
+  )
+  let root = @UiNativeReconciler.mount_root_host(
+    mock.host_ops(),
+    prepared.comp(),
+    (),
+    setup_session=fn(sess) {
+      prepared.install_views(mock, sess)
+      finalize_res.val = Some(
+        prepared.finalize_kit_env(sess, dark=false, window_active=true),
+      )
+    },
+  )
+  assert_true(finalize_res.val is Some(Ok(_)))
+  root.flush()
+
+  let env = captured_env.val.unwrap()
+  assert_false(env.dark.peek())
+  assert_true(env.window_active.peek())
+  let light_pal = env.skin.peek().palette_for(false)
+  let dark_pal = env.skin.peek().palette_for(true)
+  assert_true(light_pal != dark_pal)
+  assert_eq(env.palette(), light_pal)
+
+  prepared.set_dark_mode(true)
+  prepared.set_window_active(false)
+  root.flush()
+
+  assert_true(env.dark.peek())
+  assert_false(env.window_active.peek())
+  assert_eq(env.palette(), dark_pal)
+  let lbl = mock.node_by_testid("ui1-status").unwrap()
+  match mock.prop_of(lbl, "text") {
+    Some(Text(s)) => assert_eq(s, "dark:inactive")
+    _ => fail("expected reactive ui1-status label text")
+  }
+  root.dispose()
+}
+
+///|
+test "[UI-3] PluginBundle::add rejects cross-plugin case collisions on capability namespaces" {
+  let bundle : @UiNativePlugins.PluginBundle[Int32] = @UiNativePlugins.PluginBundle::new()
+  assert_true(
+    bundle.add(
+      @UiNativePlugins.FeaturePlugin::new(name="cap-upper", caps=[
+        @CapMount.CapMount::new(@CapTable.CapTable::new("com.acme.Foo", []), make_host=fn() {
+          ()
+        }).def(),
+      ]),
+    )
+    is Ok(_),
+  )
+  assert_true(
+    bundle.add(
+      @UiNativePlugins.FeaturePlugin::new(name="cap-lower", caps=[
+        @CapMount.CapMount::new(@CapTable.CapTable::new("com.acme.foo", []), make_host=fn() {
+          ()
+        }).def(),
+      ]),
+    )
+    is Err(
+      DuplicateMbtFacadePrefix("com.acme.foo", "com.acme.Foo", "com__acme__foo"),
+    ),
+  )
+  // Also catches upper/mixed-case single-segment collisions.
+  assert_true(
+    bundle.add(
+      @UiNativePlugins.FeaturePlugin::new(name="cap-mixed", caps=[
+        @CapMount.CapMount::new(@CapTable.CapTable::new("com.acme.FOO", []), make_host=fn() {
+          ()
+        }).def(),
+      ]),
+    )
+    is Err(
+      DuplicateMbtFacadePrefix("com.acme.FOO", "com.acme.Foo", "com__acme__foo"),
+    ),
+  )
+}

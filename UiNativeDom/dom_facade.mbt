@@ -34,9 +34,22 @@ pub fn[Props, Model, Msg] mount(
   @HostDom.DomNativeSurface,
   @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg],
 ) {
-  let (eff_comp, mount_plugins) = @UiNativePlugins.prepare_mount(
-    plugins, caps, comp,
-  )
+  let prepared : @UiNativePlugins.PreparedMount[
+    @HostDom.DomNativeSurface,
+    Props,
+    Model,
+    Msg,
+    @Ui.NoEnv,
+  ] = match
+    @UiNativePlugins.try_prepare_mount(
+      plugins,
+      caps,
+      comp,
+      skip_existing=false,
+    ) {
+    Ok(p) => p
+    Err(err) => abort("PluginBundle::try_prepare_mount failed: \{err}")
+  }
   let surface = @HostDom.DomNativeSurface::new(doc, container)
   match device_hub {
     Some(hub) => surface.attach_device_hub(hub)
@@ -51,7 +64,7 @@ pub fn[Props, Model, Msg] mount(
   }
   let mounted = @UiNativeReconciler.mount_root_host(
     surface.host_ops(),
-    eff_comp,
+    prepared.comp(),
     props,
     use_engine_layout=false,
     initial_url~,
@@ -59,9 +72,26 @@ pub fn[Props, Model, Msg] mount(
     graph?,
     device?=device_hub,
     setup_session=fn(sess) {
-      mount_plugins(surface, sess)
+      prepared.install_views(surface, sess)
       if setup_session is Some(cb) {
         cb(surface, sess)
+      }
+      let initial_dark = match device_hub {
+        Some(hub) => hub.state().color_scheme is Dark
+        None => false
+      }
+      let initial_window_active = match device_hub {
+        Some(hub) => hub.window_active()
+        None => true
+      }
+      match
+        prepared.finalize_kit_env(
+          sess,
+          dark=initial_dark,
+          window_active=initial_window_active,
+        ) {
+        Ok(_) => ()
+        Err(err) => abort("PluginBundle::finalize_kit_env failed: \{err}")
       }
     },
   )

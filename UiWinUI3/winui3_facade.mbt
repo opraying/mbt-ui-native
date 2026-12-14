@@ -32,9 +32,22 @@ pub fn[Props, Model, Msg] mount_window(
   @HostWinUI3.WinUI3Surface,
   @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg],
 ) raise @Win32Runtime.Win32Failure {
-  let (eff_comp, mount_plugins) = @UiNativePlugins.prepare_mount(
-    plugins, caps, comp,
-  )
+  let prepared : @UiNativePlugins.PreparedMount[
+    @HostWinUI3.WinUI3Surface,
+    Props,
+    Model,
+    Msg,
+    @Ui.NoEnv,
+  ] = match
+    @UiNativePlugins.try_prepare_mount(
+      plugins,
+      caps,
+      comp,
+      skip_existing=false,
+    ) {
+    Ok(p) => p
+    Err(err) => abort("PluginBundle::try_prepare_mount failed: \{err}")
+  }
   let dark = match dark {
     Some(d) => d
     None => @Win32Runtime.system_is_dark_mode()
@@ -53,16 +66,29 @@ pub fn[Props, Model, Msg] mount_window(
   }
   let mounted = @UiNativeReconciler.mount_root_host(
     surface.host_ops(),
-    eff_comp,
+    prepared.comp(),
     props,
     initial_url~,
     hydrated_state?,
     graph?,
     device?=device_hub,
     setup_session=fn(sess) {
-      mount_plugins(surface, sess)
+      prepared.install_views(surface, sess)
       if setup_session is Some(cb) {
         cb(surface, sess)
+      }
+      let initial_window_active = match device_hub {
+        Some(hub) => hub.window_active()
+        None => true
+      }
+      match
+        prepared.finalize_kit_env(
+          sess,
+          dark=surface.is_dark_mode(),
+          window_active=initial_window_active,
+        ) {
+        Ok(_) => ()
+        Err(err) => abort("PluginBundle::finalize_kit_env failed: \{err}")
       }
     },
   )
@@ -81,10 +107,14 @@ pub fn[Props, Model, Msg] mount_window(
   let (init_dark, init_reduce) = @HostWinUI3.bind_window_lifecycle(
     surface,
     on_relayout=fn() { mounted.relayout() },
-    on_dark_mode=fn(d) { mounted.set_dark_mode(d) },
+    on_dark_mode=fn(d) {
+      mounted.set_dark_mode(d)
+      prepared.set_dark_mode(d)
+    },
     on_reduce_motion=fn(rm) { mounted.set_reduce_motion(rm) },
   )
   mounted.set_dark_mode(init_dark)
+  prepared.set_dark_mode(init_dark)
   mounted.set_reduce_motion(init_reduce)
   mounted.set_safe_area(@UiNative.Insets::zero())
   mounted.relayout()

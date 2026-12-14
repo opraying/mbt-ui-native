@@ -11,7 +11,7 @@ import {
 }
 
 // Values
-pub fn[Node] authoring_system_env(@UiHost.UiHostSession[Node], skin? : @UiKitSkinCore.Skin, registry? : @UiKitAuthoring.ComponentRegistry, components? : Array[String], strict? : Bool) -> Result[@UiKitAuthoring.KitEnv, @UiKitAuthoring.RegisterError]
+pub fn[Node] authoring_system_env(@UiHost.UiHostSession[Node], skin? : @UiKitSkinCore.Skin, registry? : @UiKitAuthoring.ComponentRegistry, components? : Array[String], strict? : Bool, dark? : Bool, window_active? : Bool) -> Result[@UiKitAuthoring.KitEnv, @UiKitAuthoring.RegisterError]
 
 pub fn host_catalog_registry() -> @UiKitAuthoring.ComponentRegistry
 

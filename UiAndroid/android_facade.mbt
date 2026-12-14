@@ -43,9 +43,22 @@ pub fn[Props, Model, Msg] mount_activity(
   @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg],
 ) {
   ignore(motion)
-  let (eff_comp, mount_plugins) = @UiNativePlugins.prepare_mount(
-    plugins, caps, comp,
-  )
+  let prepared : @UiNativePlugins.PreparedMount[
+    @HostAndroid.AndroidSurface,
+    Props,
+    Model,
+    Msg,
+    @Ui.NoEnv,
+  ] = match
+    @UiNativePlugins.try_prepare_mount(
+      plugins,
+      caps,
+      comp,
+      skip_existing=false,
+    ) {
+    Ok(p) => p
+    Err(err) => abort("PluginBundle::try_prepare_mount failed: \{err}")
+  }
   let surface = @HostAndroid.AndroidSurface::new(activity, device_hub?)
   match setup {
     Some(f) => f(surface)
@@ -53,16 +66,29 @@ pub fn[Props, Model, Msg] mount_activity(
   }
   let mounted = @UiNativeReconciler.mount_root_host(
     surface.host_ops(),
-    eff_comp,
+    prepared.comp(),
     props,
     initial_url~,
     hydrated_state?,
     graph?,
     device?=device_hub,
     setup_session=fn(sess) {
-      mount_plugins(surface, sess)
+      prepared.install_views(surface, sess)
       if setup_session is Some(cb) {
         cb(surface, sess)
+      }
+      let initial_window_active = match device_hub {
+        Some(hub) => hub.window_active()
+        None => true
+      }
+      match
+        prepared.finalize_kit_env(
+          sess,
+          dark=surface.is_dark(),
+          window_active=initial_window_active,
+        ) {
+        Ok(_) => ()
+        Err(err) => abort("PluginBundle::finalize_kit_env failed: \{err}")
       }
     },
   )
@@ -81,11 +107,15 @@ pub fn[Props, Model, Msg] mount_activity(
   let (init_dark, init_rtl, init_safe) = @HostAndroid.bind_activity_lifecycle(
     surface,
     on_relayout=fn() { mounted.relayout() },
-    on_dark_mode=fn(d) { mounted.set_dark_mode(d) },
+    on_dark_mode=fn(d) {
+      mounted.set_dark_mode(d)
+      prepared.set_dark_mode(d)
+    },
     on_rtl=fn(r) { mounted.set_rtl(r) },
     on_safe_area=fn(ins) { mounted.set_safe_area(ins) },
   )
   mounted.set_dark_mode(init_dark)
+  prepared.set_dark_mode(init_dark)
   mounted.set_rtl(init_rtl)
   mounted.set_safe_area(init_safe)
   (surface, mounted)
