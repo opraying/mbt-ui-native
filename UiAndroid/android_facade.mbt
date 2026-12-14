@@ -55,7 +55,7 @@ pub fn[Props, Model, Msg] mount_activity(
   }
   let surface = @HostAndroid.AndroidSurface::new(activity, device_hub?)
   if motion {
-    ignore(@HostMotionAndroid.attach(surface))
+    ignore(@HostMotionAndroid.AndroidMotion::attach(surface))
   }
   match setup {
     Some(f) => f(surface)

@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Breaking: removed `UiMotionCommon` and `UiMotionSampler`, pure `pub using` re-exports of `@HostMotionCommon` / `@HostMotionSampler` with no importers; use the ui-host packages. The sampler E2E over `UiNativeReconciler` now lives in `UiNativeTesting`. The GTK, WinUI 3, Android and Win32 facades attach motion through `@HostMotion<X>.attach`.
+- Breaking: removed `UiMotionCommon` and `UiMotionSampler`, pure `pub using` re-exports of `@HostMotionCommon` / `@HostMotionSampler` with no importers; use the ui-host packages. The sampler E2E over `UiNativeReconciler` now lives in `UiNativeTesting`.
 
 ## [0.14.18] - 2026-12-12
 

@@ -41,7 +41,7 @@ pub fn[Props, Model, Msg] mount_box(
     None => ()
   }
   if motion {
-    ignore(@HostMotionGtk.attach(surface))
+    ignore(@HostMotionGtk.GtkMotion::attach(surface))
   }
   match setup {
     Some(f) => f(surface)
