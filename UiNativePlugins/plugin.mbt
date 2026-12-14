@@ -180,7 +180,7 @@ priv struct CapMetaSnapshot {
   ns : String
   ns_lower : String
   ts_ident : String
-  ts_ident_lower : String
+  mbt_prefix : String
   schema : @CapMount.CapSchema
 }
 
@@ -189,7 +189,7 @@ fn check_cap_ns_collision(
   ns : String,
   ns_lower : String,
   ts_ident : String,
-  ts_ident_lower : String,
+  mbt_prefix : String,
   other : CapMetaSnapshot,
 ) -> PluginError? {
   if other.ns == ns {
@@ -198,8 +198,8 @@ fn check_cap_ns_collision(
   if other.ts_ident == ts_ident {
     return Some(DuplicateTsNamespaceIdent(ns, other.ns, ts_ident))
   }
-  if other.ts_ident_lower == ts_ident_lower {
-    return Some(DuplicateMbtFacadePrefix(ns, other.ns, ts_ident_lower))
+  if other.mbt_prefix == mbt_prefix {
+    return Some(DuplicateMbtFacadePrefix(ns, other.ns, mbt_prefix))
   }
   if other.ns_lower == ns_lower {
     return Some(DuplicateCapNamespace(ns))
@@ -285,27 +285,15 @@ pub fn[Node] PluginBundle::add(
     }
     let ns_lower = schema.ns.to_lower()
     let ts_ident = @CapTable.ts_namespace_ident(schema.ns)
-    let ts_ident_lower = ts_ident.to_lower()
+    let mbt_prefix = @CapTable.mbt_ns_prefix(schema.ns)
     for prev in self.cap_snaps {
-      if check_cap_ns_collision(
-          schema.ns,
-          ns_lower,
-          ts_ident,
-          ts_ident_lower,
-          prev,
-        )
+      if check_cap_ns_collision(schema.ns, ns_lower, ts_ident, mbt_prefix, prev)
         is Some(err) {
         return Err(err)
       }
     }
     for seen in new_snaps {
-      if check_cap_ns_collision(
-          schema.ns,
-          ns_lower,
-          ts_ident,
-          ts_ident_lower,
-          seen,
-        )
+      if check_cap_ns_collision(schema.ns, ns_lower, ts_ident, mbt_prefix, seen)
         is Some(err) {
         return Err(err)
       }
@@ -325,7 +313,7 @@ pub fn[Node] PluginBundle::add(
         }
       }
     }
-    new_snaps.push({ ns: schema.ns, ns_lower, ts_ident, ts_ident_lower, schema, })
+    new_snaps.push({ ns: schema.ns, ns_lower, ts_ident, mbt_prefix, schema, })
   }
   let seen_views : Array[String] = []
   for v in plugin.views {
@@ -603,8 +591,10 @@ pub fn[Node] PluginBundle::to_mbt_js_facades(
   self : PluginBundle[Node],
   zero_copy_input_bytes~ : Bool = false,
 ) -> Array[(String, String)] {
+  let used_prefixes : Map[String, Bool] = Map([])
   self.cap_snaps.map(fn(s) {
-    (s.ns, s.schema.to_mbt_js_facade(zero_copy_input_bytes~))
+    let ns_prefix = @CapTable.unique_mbt_ns_prefix(s.ns, used_prefixes)
+    (s.ns, s.schema.to_mbt_js_facade(zero_copy_input_bytes~, ns_prefix~))
   })
 }
 
@@ -614,7 +604,11 @@ pub fn[Node] PluginBundle::to_mbt_js_facades(
 pub fn[Node] PluginBundle::to_mbt_native_facades(
   self : PluginBundle[Node],
 ) -> Array[(String, String)] {
-  self.cap_snaps.map(fn(s) { (s.ns, s.schema.to_mbt_native_facade()) })
+  let used_prefixes : Map[String, Bool] = Map([])
+  self.cap_snaps.map(fn(s) {
+    let ns_prefix = @CapTable.unique_mbt_ns_prefix(s.ns, used_prefixes)
+    (s.ns, s.schema.to_mbt_native_facade(ns_prefix~))
+  })
 }
 
 ///|

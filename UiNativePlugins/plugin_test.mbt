@@ -84,8 +84,24 @@ test "PluginBundle fail-fast validation blocks bad view names, reserved override
     )
     is Ok(_),
   )
+  // Adding "com.acme__ai" alongside "com.acme_ai" collides on mbt_ns_prefix ("com__acme_ai").
   assert_true(
     bundle.add(
+      @UiNativePlugins.FeaturePlugin::new(name="ns_mbt_collide", caps=[
+        @CapMount.CapMount::new(@CapTable.CapTable::new("com.acme__ai", []), make_host=fn() {
+          ()
+        }).def(),
+      ]),
+    )
+    is Err(
+      DuplicateMbtFacadePrefix("com.acme__ai", "com.acme_ai", "com__acme_ai"),
+    ),
+  )
+  // On a fresh bundle without "com.acme_ai", genuine TS namespace ident collision
+  // ("com.acme.ai" vs "com.acme__ai") is rejected with DuplicateTsNamespaceIdent!
+  let ts_collide_bundle : @UiNativePlugins.PluginBundle[Int32] = @UiNativePlugins.PluginBundle::new()
+  assert_true(
+    ts_collide_bundle.add(
       @UiNativePlugins.FeaturePlugin::new(name="ns_2_collide", caps=[
         @CapMount.CapMount::new(@CapTable.CapTable::new("com.acme__ai", []), make_host=fn() {
           ()
@@ -679,10 +695,9 @@ test "try_prepare_mount delivers PluginBundle KitEnv and views before mount_root
   let sys_bundle : @UiNativePlugins.PluginBundle[Int32] = @UiNativePlugins.PluginBundle::new()
   assert_true(
     sys_bundle.add(
-      @UiNativePlugins.FeaturePlugin::new(
-        name="needs-switch",
-        system_components=["Switch"],
-      ),
+      @UiNativePlugins.FeaturePlugin::new(name="needs-switch", system_components=[
+        "Switch",
+      ]),
     )
     is Ok(_),
   )
@@ -828,7 +843,11 @@ test "[UI-2] PreparedMount::finalize_kit_env sees views registered in user setup
     init=fn(ctx) { ctx.set(()) },
     update=fn(ctx, _) { ctx.set(()) },
     view=fn(h, _) {
-      let env = h.read_shared(@UiKitAuthoring.kit_env_slot).unwrap().env().unwrap()
+      let env = h
+        .read_shared(@UiKitAuthoring.kit_env_slot)
+        .unwrap()
+        .env()
+        .unwrap()
       captured_binding.val = Some(env.binding_of("Switch"))
       @Ui.ViewBuilder::make("ui:custom:acme:badge")
       .prop_str("testid", "ui2-badge")
@@ -886,7 +905,11 @@ test "[UI-1] PreparedMount::set_dark_mode and set_window_active update KitEnv si
     init=fn(ctx) { ctx.set(()) },
     update=fn(ctx, _) { ctx.set(()) },
     view=fn(h, _) {
-      let env = h.read_shared(@UiKitAuthoring.kit_env_slot).unwrap().env().unwrap()
+      let env = h
+        .read_shared(@UiKitAuthoring.kit_env_slot)
+        .unwrap()
+        .env()
+        .unwrap()
       captured_env.val = Some(env)
       @Ui.ViewBuilder::make("ui:label")
       .prop_str("testid", "ui1-status")
@@ -987,6 +1010,62 @@ test "[UI-3] PluginBundle::add rejects cross-plugin case collisions on capabilit
     )
     is Err(
       DuplicateMbtFacadePrefix("com.acme.FOO", "com.acme.Foo", "com__acme__foo"),
+    ),
+  )
+}
+
+///|
+test "PluginBundle::add rejects camelCase vs snake_case mbt_ns_prefix collisions" {
+  let bundle : @UiNativePlugins.PluginBundle[Int32] = @UiNativePlugins.PluginBundle::new()
+  assert_true(
+    bundle.add(
+      @UiNativePlugins.FeaturePlugin::new(name="cap-camel", caps=[
+        @CapMount.CapMount::new(
+          @CapTable.CapTable::new("com.acme.fooBar", []),
+          make_host=fn() { () },
+        ).def(),
+      ]),
+    )
+    is Ok(_),
+  )
+  assert_true(
+    bundle.add(
+      @UiNativePlugins.FeaturePlugin::new(name="cap-snake", caps=[
+        @CapMount.CapMount::new(
+          @CapTable.CapTable::new("com.acme.foo_bar", []),
+          make_host=fn() { () },
+        ).def(),
+      ]),
+    )
+    is Err(
+      DuplicateMbtFacadePrefix(
+        "com.acme.foo_bar",
+        "com.acme.fooBar",
+        "com__acme__foo_bar",
+      ),
+    ),
+  )
+  // Also rejects intra-plugin camelCase vs snake_case prefix collision.
+  let single : @UiNativePlugins.PluginBundle[Int32] = @UiNativePlugins.PluginBundle::new()
+  assert_true(
+    single.add(
+      @UiNativePlugins.FeaturePlugin::new(name="cap-both", caps=[
+        @CapMount.CapMount::new(
+          @CapTable.CapTable::new("com.acme.fooBar", []),
+          make_host=fn() { () },
+        ).def(),
+        @CapMount.CapMount::new(
+          @CapTable.CapTable::new("com.acme.foo_bar", []),
+          make_host=fn() { () },
+        ).def(),
+      ]),
+    )
+    is Err(
+      DuplicateMbtFacadePrefix(
+        "com.acme.foo_bar",
+        "com.acme.fooBar",
+        "com__acme__foo_bar",
+      ),
     ),
   )
 }
