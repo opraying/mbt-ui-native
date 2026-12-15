@@ -22,7 +22,7 @@ fn main {
       }
     }
   }
-  let (_surface, _root) = @UiNativeDom.mount(
+  let (_surface, _root) = @UiNativeDom.hydrate_or_mount(
     doc,
     container,
     @app.notebook_app(),

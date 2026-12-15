@@ -15,6 +15,7 @@ pub using @UiHostCore {
   type PanAxis,
   type DrawerEdge,
   type KeyboardAvoidingBehavior,
+  type LandmarkKind,
   type NativeKind,
   type PlatformColor,
   type ColorScheme,

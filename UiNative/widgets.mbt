@@ -1206,6 +1206,9 @@ pub fn[Msg, R] search_field(
   value~ : String,
   on_edit~ : (String) -> Msg,
   placeholder? : String,
+  name? : String,
+  autocomplete? : String,
+  inputmode? : String,
   on_submit? : (String) -> Msg,
   on_key_down? : (String) -> Msg?,
   disabled? : Bool,
@@ -1225,6 +1228,18 @@ pub fn[Msg, R] search_field(
     .on_input(on_edit)
   match placeholder {
     Some(ph) => b = b.attr("placeholder", ph).prop_str("placeholder", ph)
+    Option::None => ()
+  }
+  match name {
+    Some(n) => b = b.attr("name", n)
+    Option::None => ()
+  }
+  match autocomplete {
+    Some(ac) => b = b.attr("autocomplete", ac)
+    Option::None => ()
+  }
+  match inputmode {
+    Some(im) => b = b.attr("inputmode", im)
     Option::None => ()
   }
   match on_submit {
@@ -1256,6 +1271,9 @@ pub fn[Msg, R] text_field(
   on_edit~ : (String) -> Msg,
   placeholder? : String,
   secure? : Bool,
+  name? : String,
+  autocomplete? : String,
+  inputmode? : String,
   on_submit? : (String) -> Msg,
   on_key_down? : (String) -> Msg?,
   disabled? : Bool,
@@ -1280,6 +1298,18 @@ pub fn[Msg, R] text_field(
   }
   match placeholder {
     Some(ph) => b = b.attr("placeholder", ph).prop_str("placeholder", ph)
+    Option::None => ()
+  }
+  match name {
+    Some(n) => b = b.attr("name", n)
+    Option::None => ()
+  }
+  match autocomplete {
+    Some(ac) => b = b.attr("autocomplete", ac)
+    Option::None => ()
+  }
+  match inputmode {
+    Some(im) => b = b.attr("inputmode", im)
     Option::None => ()
   }
   match on_submit {
@@ -1387,4 +1417,460 @@ pub fn[Msg, R] progress(
     class?,
   )
   b.to_node()
+}
+
+///|
+/// Semantic hyperlink (`ui:link` -> `<a href=...>` on Web, pressable link natively).
+/// Supports `on_press`, legacy `on_navigate(href)`, and optional nested `children`.
+pub fn[Msg, R] link(
+  label : String,
+  href~ : String,
+  target? : String,
+  rel? : String,
+  on_press? : Msg,
+  on_navigate? : (String) -> Msg,
+  aria_current? : String,
+  aria_label? : String,
+  spacing? : Double,
+  padding? : Insets,
+  align? : Align,
+  justify? : Justify,
+  wrap? : WrapMode,
+  surface? : SurfaceToken,
+  corner_radius? : Double,
+  border? : Bool,
+  width? : Double,
+  height? : Double,
+  min_width? : Double,
+  max_width? : Double,
+  grow? : Bool,
+  disabled? : Bool,
+  class? : String,
+  key? : String,
+  testid? : String,
+  ref_? : @Ui.ElemRef[Unit],
+  tooltip? : String,
+  children? : ArrayView[@Ui.ViewNode[Msg, R]],
+) -> @Ui.ViewNode[Msg, R] {
+  let mut b = @Ui.ViewBuilder::make(NativeKind::Link.tag()).attr("href", href)
+  match target {
+    Some(t) => b = b.attr("target", t)
+    Option::None => ()
+  }
+  match rel {
+    Some(r) => b = b.attr("rel", r)
+    Option::None => ()
+  }
+  match aria_current {
+    Some(cur) => b = b.attr("aria-current", cur)
+    Option::None => ()
+  }
+  match aria_label {
+    Some(lbl) => b = b.attr("aria-label", lbl)
+    Option::None => ()
+  }
+  match (on_press, on_navigate) {
+    (Some(msg), _) => b = b.on_click(msg)
+    (Option::None, Some(nav)) => b = b.on_click(nav(href))
+    (Option::None, Option::None) => ()
+  }
+  b = apply_style_props(
+    apply_identity(
+      apply_layout(
+        b,
+        padding?,
+        spacing?,
+        grow?,
+        align?,
+        justify?,
+        wrap?,
+        width?,
+        height?,
+        min_width?,
+        max_width?,
+        surface?,
+        corner_radius?,
+        border?,
+      ),
+      key,
+      testid,
+      ref_,
+      tooltip,
+      disabled,
+    ),
+    class?,
+  )
+  match children {
+    Some(cs) if !cs.is_empty() => b.children(cs)
+    _ => b.text_child(label)
+  }
+}
+
+///|
+/// Semantic heading (`ui:heading:<1..6>` -> `<h1>`..`<h6>` on Web, styled headline natively).
+pub fn[Msg, R] heading(
+  content : String,
+  level~ : Int32 = 2,
+  role? : TextRole,
+  font_size? : Double,
+  weight? : FontWeight,
+  color? : ColorToken,
+  selectable? : Bool,
+  align? : Align,
+  grow? : Bool,
+  width? : Double,
+  min_width? : Double,
+  max_width? : Double,
+  class? : String,
+  key? : String,
+  testid? : String,
+  ref_? : @Ui.ElemRef[Unit],
+  tooltip? : String,
+) -> @Ui.ViewNode[Msg, R] {
+  let clamped : Int32 = match level {
+    n if n <= 1 => 1
+    2 => 2
+    3 => 3
+    4 => 4
+    5 => 5
+    _ => 6
+  }
+  let mut b = @Ui.ViewBuilder::make(NativeKind::Heading(clamped).tag()).prop_str(
+    "text", content,
+  )
+  match role {
+    Some(r) => b = b.prop_str("text_role", r.to_token())
+    Option::None => ()
+  }
+  match font_size {
+    Some(sz) => b = b.prop_num("font_size", sz)
+    Option::None => ()
+  }
+  match weight {
+    Some(w) => b = b.prop_str("font_weight", w.to_token())
+    Option::None => ()
+  }
+  match color {
+    Some(c) => b = b.prop_str("color", c.to_token())
+    Option::None => ()
+  }
+  match selectable {
+    Some(sel) => b = b.prop_bool("selectable", sel)
+    Option::None => ()
+  }
+  b = apply_style_props(
+    apply_identity(
+      apply_layout(b, grow?, align?, width?, min_width?, max_width?),
+      key,
+      testid,
+      ref_,
+      tooltip,
+      Option::None,
+    ),
+    class?,
+  )
+  b.children([])
+}
+
+///|
+/// Semantic form container (`ui:form` -> `<form>` on Web with submit handling).
+pub fn[Msg, R] form(
+  on_submit? : Msg,
+  action? : String,
+  method_? : String,
+  novalidate~ : Bool = false,
+  spacing? : Double,
+  padding? : Insets,
+  align? : Align,
+  justify? : Justify,
+  wrap? : WrapMode,
+  fill_cross? : Bool,
+  surface? : SurfaceToken,
+  corner_radius? : Double,
+  border? : Bool,
+  width? : Double,
+  height? : Double,
+  min_width? : Double,
+  max_width? : Double,
+  grow? : Bool,
+  aria_label? : String,
+  class? : String,
+  key? : String,
+  testid? : String,
+  ref_? : @Ui.ElemRef[Unit],
+  tooltip? : String,
+  children : ArrayView[@Ui.ViewNode[Msg, R]],
+) -> @Ui.ViewNode[Msg, R] {
+  let mut b = @Ui.ViewBuilder::make(NativeKind::Form.tag())
+  match action {
+    Some(a) => b = b.attr("action", a)
+    Option::None => ()
+  }
+  match method_ {
+    Some(m) => b = b.attr("method", m)
+    Option::None => ()
+  }
+  if novalidate {
+    b = b.bool_attr("novalidate", true)
+  }
+  match aria_label {
+    Some(lbl) => b = b.attr("aria-label", lbl)
+    Option::None => ()
+  }
+  match on_submit {
+    Some(msg) => b = b.on_submit(msg)
+    Option::None => ()
+  }
+  b = apply_style_props(
+    apply_identity(
+      apply_layout(
+        b,
+        padding?,
+        spacing?,
+        grow?,
+        fill_cross?,
+        align?,
+        justify?,
+        wrap?,
+        width?,
+        height?,
+        min_width?,
+        max_width?,
+        surface?,
+        corner_radius?,
+        border?,
+      ),
+      key,
+      testid,
+      ref_,
+      tooltip,
+      Option::None,
+    ),
+    class?,
+  )
+  b.children(children)
+}
+
+///|
+/// Semantic landmark container (`ui:landmark:<kind>` -> `<main>`, `<nav>`, `<header>`, etc. on Web).
+pub fn[Msg, R] landmark(
+  kind : LandmarkKind,
+  spacing? : Double,
+  padding? : Insets,
+  align? : Align,
+  justify? : Justify,
+  wrap? : WrapMode,
+  fill_cross? : Bool,
+  surface? : SurfaceToken,
+  corner_radius? : Double,
+  border? : Bool,
+  width? : Double,
+  height? : Double,
+  min_width? : Double,
+  max_width? : Double,
+  grow? : Bool,
+  aria_label? : String,
+  aria_labelledby? : String,
+  class? : String,
+  key? : String,
+  testid? : String,
+  ref_? : @Ui.ElemRef[Unit],
+  tooltip? : String,
+  children : ArrayView[@Ui.ViewNode[Msg, R]],
+) -> @Ui.ViewNode[Msg, R] {
+  let mut b = @Ui.ViewBuilder::make(NativeKind::Landmark(kind).tag())
+  match aria_label {
+    Some(lbl) => b = b.attr("aria-label", lbl)
+    Option::None => ()
+  }
+  match aria_labelledby {
+    Some(lbl_id) => b = b.attr("aria-labelledby", lbl_id)
+    Option::None => ()
+  }
+  b = apply_style_props(
+    apply_identity(
+      apply_layout(
+        b,
+        padding?,
+        spacing?,
+        grow?,
+        fill_cross?,
+        align?,
+        justify?,
+        wrap?,
+        width?,
+        height?,
+        min_width?,
+        max_width?,
+        surface?,
+        corner_radius?,
+        border?,
+      ),
+      key,
+      testid,
+      ref_,
+      tooltip,
+      Option::None,
+    ),
+    class?,
+  )
+  b.children(children)
+}
+
+///|
+/// Rich inline paragraph (`<p>`) supporting mixed semantic child nodes (`link`, `inline_code`, `strong_text`, `em_text`, `label`).
+pub fn[Msg, R] rich_paragraph(
+  children : ArrayView[@Ui.ViewNode[Msg, R]],
+  class? : String,
+  key? : String,
+  testid? : String,
+) -> @Ui.ViewNode[Msg, R] {
+  let mut b = @Ui.ViewBuilder::make(NativeKind::HStack.tag()).prop_str(
+    "__html_tag", "p",
+  )
+  b = apply_style_props(
+    apply_identity(b, key, testid, Option::None, Option::None, Option::None),
+    class?,
+  )
+  b.children(children)
+}
+
+///|
+/// Inline semantic code span (`<code>`).
+pub fn[Msg, R] inline_code(
+  text : String,
+  class? : String,
+  key? : String,
+  testid? : String,
+) -> @Ui.ViewNode[Msg, R] {
+  let mut b = @Ui.ViewBuilder::make(NativeKind::Label.tag())
+    .prop_str("text", text)
+    .prop_str("__html_tag", "code")
+  b = apply_style_props(
+    apply_identity(b, key, testid, Option::None, Option::None, Option::None),
+    class?,
+  )
+  b.children([])
+}
+
+///|
+/// Semantic strong emphasis span (`<strong>`).
+pub fn[Msg, R] strong_text(
+  text : String,
+  class? : String,
+  key? : String,
+  testid? : String,
+) -> @Ui.ViewNode[Msg, R] {
+  let mut b = @Ui.ViewBuilder::make(NativeKind::Label.tag())
+    .prop_str("text", text)
+    .prop_str("__html_tag", "strong")
+  b = apply_style_props(
+    apply_identity(b, key, testid, Option::None, Option::None, Option::None),
+    class?,
+  )
+  b.children([])
+}
+
+///|
+/// Semantic emphasis span (`<em>`).
+pub fn[Msg, R] em_text(
+  text : String,
+  class? : String,
+  key? : String,
+  testid? : String,
+) -> @Ui.ViewNode[Msg, R] {
+  let mut b = @Ui.ViewBuilder::make(NativeKind::Label.tag())
+    .prop_str("text", text)
+    .prop_str("__html_tag", "em")
+  b = apply_style_props(
+    apply_identity(b, key, testid, Option::None, Option::None, Option::None),
+    class?,
+  )
+  b.children([])
+}
+
+///|
+/// Semantic preformatted code block (`<pre><code>...</code></pre>`).
+pub fn[Msg, R] code_block(
+  code : String,
+  lang? : String,
+  class? : String,
+  code_class? : String,
+  key? : String,
+  testid? : String,
+) -> @Ui.ViewNode[Msg, R] {
+  let eff_code_cls = match (lang, code_class) {
+    (Some(l), Some(c)) if !l.is_empty() => Some("language-\{l} \{c}")
+    (Some(l), None) if !l.is_empty() => Some("language-\{l}")
+    (_, c) => c
+  }
+  let code_el : @Ui.ViewNode[Msg, R] = inline_code(code, class?=eff_code_cls)
+  let mut b = @Ui.ViewBuilder::make(NativeKind::VStack.tag()).prop_str(
+    "__html_tag", "pre",
+  )
+  b = apply_style_props(
+    apply_identity(b, key, testid, Option::None, Option::None, Option::None),
+    class?,
+  )
+  b.children([code_el])
+}
+
+///|
+/// Semantic ordered or unordered list container (`<ul>` or `<ol>`).
+pub fn[Msg, R] list_view(
+  ordered~ : Bool = false,
+  children : ArrayView[@Ui.ViewNode[Msg, R]],
+  class? : String,
+  key? : String,
+  testid? : String,
+) -> @Ui.ViewNode[Msg, R] {
+  let mut b = @Ui.ViewBuilder::make(NativeKind::VStack.tag()).prop_str(
+    "__html_tag",
+    if ordered {
+      "ol"
+    } else {
+      "ul"
+    },
+  )
+  b = apply_style_props(
+    apply_identity(b, key, testid, Option::None, Option::None, Option::None),
+    class?,
+  )
+  b.children(children)
+}
+
+///|
+/// Semantic list item (`<li>`).
+pub fn[Msg, R] list_item(
+  children : ArrayView[@Ui.ViewNode[Msg, R]],
+  class? : String,
+  key? : String,
+  testid? : String,
+) -> @Ui.ViewNode[Msg, R] {
+  let mut b = @Ui.ViewBuilder::make(NativeKind::VStack.tag()).prop_str(
+    "__html_tag", "li",
+  )
+  b = apply_style_props(
+    apply_identity(b, key, testid, Option::None, Option::None, Option::None),
+    class?,
+  )
+  b.children(children)
+}
+
+///|
+/// Semantic blockquote container (`<blockquote>`).
+pub fn[Msg, R] blockquote_view(
+  children : ArrayView[@Ui.ViewNode[Msg, R]],
+  class? : String,
+  key? : String,
+  testid? : String,
+) -> @Ui.ViewNode[Msg, R] {
+  let mut b = @Ui.ViewBuilder::make(NativeKind::VStack.tag()).prop_str(
+    "__html_tag", "blockquote",
+  )
+  b = apply_style_props(
+    apply_identity(b, key, testid, Option::None, Option::None, Option::None),
+    class?,
+  )
+  b.children(children)
 }

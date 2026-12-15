@@ -14,6 +14,54 @@ pub using @HostDom {
 }
 
 ///|
+fn ensure_device_hub(
+  surface : @HostDom.DomNativeSurface,
+  device_hub : @UiNative.DeviceHub?,
+) -> @UiHostCore.HostDeviceHub {
+  let hub = match device_hub {
+    Some(h) => h
+    None => @UiHostCore.HostDeviceHub::new()
+  }
+  surface.attach_device_hub(hub)
+  hub
+}
+
+///|
+fn[Props, Model, Msg] finalize_mounted_root(
+  surface : @HostDom.DomNativeSurface,
+  mounted : @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg],
+  prepared : @UiNativePlugins.PreparedMount[
+    @HostDom.DomNativeSurface,
+    Props,
+    Model,
+    Msg,
+    @Ui.NoEnv,
+  ],
+  hub : @UiHostCore.HostDeviceHub,
+  caps : @CapSession.CapSession?,
+  close_caps_on_dispose : Bool,
+  schedule_main : ((() -> Unit) -> Unit)?,
+) -> (
+  @HostDom.DomNativeSurface,
+  @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg],
+) {
+  match caps {
+    Some(cap_sess) =>
+      ignore(
+        @UiNativeCaps.attach_cap_session(
+          mounted,
+          cap_sess,
+          close_on_dispose=close_caps_on_dispose,
+          schedule_main?,
+        ),
+      )
+    None => ()
+  }
+  prepared.bind_device_hub(mounted.session(), hub~)
+  (surface, mounted)
+}
+
+///|
 pub fn[Props, Model, Msg] mount(
   doc : @Dom.Document,
   container : @Dom.Element,
@@ -46,10 +94,7 @@ pub fn[Props, Model, Msg] mount(
     Err(err) => abort("PluginBundle::try_prepare_mount failed: \{err}")
   }
   let surface = @HostDom.DomNativeSurface::new(doc, container)
-  match device_hub {
-    Some(hub) => surface.attach_device_hub(hub)
-    None => ()
-  }
+  let hub = ensure_device_hub(surface, device_hub)
   if motion {
     ignore(@HostMotionDom.DomMotion::attach(surface))
   }
@@ -65,20 +110,14 @@ pub fn[Props, Model, Msg] mount(
     initial_url~,
     hydrated_state?,
     graph?,
-    device?=device_hub,
+    device=hub,
     setup_session=fn(sess) {
       prepared.install_views(surface, sess)
       if setup_session is Some(cb) {
         cb(surface, sess)
       }
-      let initial_dark = match device_hub {
-        Some(hub) => hub.state().color_scheme is Dark
-        None => false
-      }
-      let initial_window_active = match device_hub {
-        Some(hub) => hub.window_active()
-        None => true
-      }
+      let initial_dark = hub.state().color_scheme is Dark
+      let initial_window_active = hub.window_active()
       match
         prepared.finalize_kit_env(
           sess,
@@ -90,18 +129,301 @@ pub fn[Props, Model, Msg] mount(
       }
     },
   )
-  match caps {
-    Some(cap_sess) =>
-      ignore(
-        @UiNativeCaps.attach_cap_session(
-          mounted,
-          cap_sess,
-          close_on_dispose=close_caps_on_dispose,
-          schedule_main?,
-        ),
-      )
+  finalize_mounted_root(
+    surface, mounted, prepared, hub, caps, close_caps_on_dispose, schedule_main,
+  )
+}
+
+///|
+fn[Props, Model, Msg] mount_css_native_impl(
+  doc : @Dom.Document,
+  container : @Dom.Element,
+  comp : @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv],
+  props : Props,
+  css : String?,
+  hydrate : Bool,
+  state_script_id : String,
+  initial_url : String?,
+  hydrated_state : @json.Json?,
+  restore : Bool,
+  intercept_links : Bool,
+  sync_head : Bool,
+  scroll_restoration : Bool,
+  graph : @Reactive.Graph?,
+  device_hub : @UiNative.DeviceHub?,
+  motion : Bool,
+  plugins : @UiNativePlugins.PluginBundle[Int32]?,
+  caps : @CapSession.CapSession?,
+  close_caps_on_dispose : Bool,
+  schedule_main : ((() -> Unit) -> Unit)?,
+  setup : ((@HostDom.DomNativeSurface) -> Unit)?,
+  setup_session : ((@HostDom.DomNativeSurface, @UiHost.UiHostSession[Int32]) -> Unit)?,
+) -> (
+  @HostDom.DomNativeSurface,
+  @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg],
+) {
+  let prepared : @UiNativePlugins.PreparedMount[
+    @HostDom.DomNativeSurface,
+    Props,
+    Model,
+    Msg,
+    @Ui.NoEnv,
+  ] = match
+    @UiNativePlugins.try_prepare_mount(plugins, caps, comp, skip_existing=false) {
+    Ok(p) => p
+    Err(err) => abort("PluginBundle::try_prepare_mount failed: \{err}")
+  }
+  let eff_state = match hydrated_state {
+    Some(_) => hydrated_state
+    None =>
+      if hydrate {
+        decode_hydration_script_state(doc, state_script_id)
+      } else {
+        None
+      }
+  }
+  let eff_url = match initial_url {
+    Some(u) => u
+    None => safe_browser_url("/")
+  }
+  let surface = @HostDom.DomNativeSurface::new_css_native(doc, container, css?)
+  let hub = ensure_device_hub(surface, device_hub)
+  if motion {
+    ignore(@HostMotionDom.DomMotion::attach(surface))
+  }
+  match setup {
+    Some(f) => f(surface)
     None => ()
   }
-  prepared.bind_device_hub(mounted.session(), hub?=device_hub)
+  let host_ops = surface.host_ops_css_native()
+  let session = @UiHost.UiHostSession::new_css_native(host_ops, device=hub)
+  prepared.install_views(surface, session)
+  if setup_session is Some(cb) {
+    cb(surface, session)
+  }
+  let initial_dark = hub.state().color_scheme is Dark
+  let initial_window_active = hub.window_active()
+  match
+    prepared.finalize_kit_env(
+      session,
+      dark=initial_dark,
+      window_active=initial_window_active,
+    ) {
+    Ok(_) => ()
+    Err(err) => abort("PluginBundle::finalize_kit_env failed: \{err}")
+  }
+  let browser : NativeBrowserCallbacks[Model, Msg] = create_browser_integration(
+    doc,
+    container,
+    intercept_links~,
+    sync_head~,
+    scroll_restoration~,
+  )
+  let do_mount = fn() {
+    @UiNativeReconciler.mount_into_session(
+      session,
+      session.root_node(),
+      prepared.comp(),
+      props,
+      schedule_flush=host_ops.schedule_flush,
+      initial_url=eff_url,
+      hydrated_state?=eff_state,
+      graph?,
+      auto_flush=true,
+      owns_session=true,
+      restore~,
+      on_host_effect=browser.on_host_effect,
+      on_runtime=browser.on_runtime,
+      on_flush=browser.on_flush,
+      on_dispose=browser.on_dispose,
+    )
+  }
+  let should_hydrate = hydrate && has_ssr_element_children(container)
+  let mounted : @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg] = if should_hydrate {
+    let mounted_box : Ref[
+      @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg]?,
+    ] = Ref(None)
+    surface.hydrate(fn() {
+      let m = do_mount()
+      m.session().flush()
+      mounted_box.val = Some(m)
+    })
+    match mounted_box.val {
+      Some(m) => m
+      None => abort("UiNativeDom::hydrate_or_mount failed to initialize root")
+    }
+  } else {
+    do_mount()
+  }
+  (browser.bind_root)(mounted)
+  finalize_mounted_root(
+    surface, mounted, prepared, hub, caps, close_caps_on_dispose, schedule_main,
+  )
+}
+
+///|
+/// Mount `@Ui.UiComp` in CSS-Native browser mode (`DomNativeSurface::new_css_native` +
+/// `UiHostSession::new_css_native`), auto-attaching `HostDeviceHub`, `BrowserRouter`,
+/// and incremental `<head>` synchronization while allowing `moonc` DCE of `@Taffy`
+/// and `@FabricStyle`.
+pub fn[Props, Model, Msg] mount_css_native(
+  doc : @Dom.Document,
+  container : @Dom.Element,
+  comp : @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv],
+  props : Props,
+  css? : String,
+  initial_url? : String,
+  hydrated_state? : @json.Json,
+  restore~ : Bool = true,
+  intercept_links~ : Bool = true,
+  sync_head~ : Bool = true,
+  scroll_restoration~ : Bool = true,
+  graph? : @Reactive.Graph,
+  device_hub? : @UiNative.DeviceHub,
+  motion~ : Bool = true,
+  plugins? : @UiNativePlugins.PluginBundle[Int32],
+  caps? : @CapSession.CapSession,
+  close_caps_on_dispose~ : Bool = false,
+  schedule_main? : (() -> Unit) -> Unit,
+  setup? : (@HostDom.DomNativeSurface) -> Unit,
+  setup_session? : (@HostDom.DomNativeSurface, @UiHost.UiHostSession[Int32]) -> Unit,
+) -> (
+  @HostDom.DomNativeSurface,
+  @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg],
+) {
+  mount_css_native_impl(
+    doc, container, comp, props, css, false, "opraying-ui-state", initial_url, hydrated_state,
+    restore, intercept_links, sync_head, scroll_restoration, graph, device_hub, motion,
+    plugins, caps, close_caps_on_dispose, schedule_main, setup, setup_session,
+  )
+}
+
+///|
+/// Hydrate pre-rendered SSR markup inside `container` (loading JSON state from
+/// `<script id=state_script_id>` when present) and bind browser listeners in CSS-Native mode,
+/// falling back gracefully to a clean CSS-Native mount when `container` is empty.
+pub fn[Props, Model, Msg] hydrate_or_mount(
+  doc : @Dom.Document,
+  container : @Dom.Element,
+  comp : @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv],
+  props : Props,
+  css? : String,
+  state_script_id~ : String = "opraying-ui-state",
+  initial_url? : String,
+  hydrated_state? : @json.Json,
+  restore~ : Bool = true,
+  intercept_links~ : Bool = true,
+  sync_head~ : Bool = true,
+  scroll_restoration~ : Bool = true,
+  graph? : @Reactive.Graph,
+  device_hub? : @UiNative.DeviceHub,
+  motion~ : Bool = true,
+  plugins? : @UiNativePlugins.PluginBundle[Int32],
+  caps? : @CapSession.CapSession,
+  close_caps_on_dispose~ : Bool = false,
+  schedule_main? : (() -> Unit) -> Unit,
+  setup? : (@HostDom.DomNativeSurface) -> Unit,
+  setup_session? : (@HostDom.DomNativeSurface, @UiHost.UiHostSession[Int32]) -> Unit,
+) -> (
+  @HostDom.DomNativeSurface,
+  @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg],
+) {
+  mount_css_native_impl(
+    doc, container, comp, props, css, true, state_script_id, initial_url, hydrated_state,
+    restore, intercept_links, sync_head, scroll_restoration, graph, device_hub, motion,
+    plugins, caps, close_caps_on_dispose, schedule_main, setup, setup_session,
+  )
+}
+
+///|
+/// Lightweight CSS-Native hydration entrypoint (`DomNativeSurface::new_css_native` +
+/// `UiHostSession::new_css_native`) that omits `UiNativePlugins`, `UiNativeCaps`, and
+/// `HostMotionDom` so `moonc` DCE eliminates `TailwindMerge`, `UiKit*`, and `Motion*`
+/// from small web apps and interactive islands.
+pub fn[Props, Model, Msg] hydrate_css_native(
+  doc : @Dom.Document,
+  container : @Dom.Element,
+  comp : @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv],
+  props : Props,
+  css? : String,
+  state_script_id~ : String = "opraying-ui-state",
+  initial_url? : String,
+  hydrated_state? : @json.Json,
+  restore~ : Bool = true,
+  intercept_links~ : Bool = true,
+  sync_head~ : Bool = true,
+  scroll_restoration~ : Bool = true,
+  graph? : @Reactive.Graph,
+  device_hub? : @UiNative.DeviceHub,
+  setup? : (@HostDom.DomNativeSurface) -> Unit,
+  setup_session? : (@HostDom.DomNativeSurface, @UiHost.UiHostSession[Int32]) -> Unit,
+) -> (
+  @HostDom.DomNativeSurface,
+  @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg],
+) {
+  let eff_state = match hydrated_state {
+    Some(_) => hydrated_state
+    None => decode_hydration_script_state(doc, state_script_id)
+  }
+  let eff_url = match initial_url {
+    Some(u) => u
+    None => safe_browser_url("/")
+  }
+  let surface = @HostDom.DomNativeSurface::new_css_native(doc, container, css?)
+  let hub = ensure_device_hub(surface, device_hub)
+  match setup {
+    Some(f) => f(surface)
+    None => ()
+  }
+  let host_ops = surface.host_ops_css_native()
+  let session = @UiHost.UiHostSession::new_css_native(host_ops, device=hub)
+  if setup_session is Some(cb) {
+    cb(surface, session)
+  }
+  let browser : NativeBrowserCallbacks[Model, Msg] = create_browser_integration(
+    doc,
+    container,
+    intercept_links~,
+    sync_head~,
+    scroll_restoration~,
+  )
+  let do_mount = fn() {
+    @UiNativeReconciler.mount_into_session(
+      session,
+      session.root_node(),
+      comp,
+      props,
+      schedule_flush=host_ops.schedule_flush,
+      initial_url=eff_url,
+      hydrated_state?=eff_state,
+      graph?,
+      auto_flush=true,
+      owns_session=true,
+      restore~,
+      on_host_effect=browser.on_host_effect,
+      on_runtime=browser.on_runtime,
+      on_flush=browser.on_flush,
+      on_dispose=browser.on_dispose,
+    )
+  }
+  let mounted : @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg] = if has_ssr_element_children(
+      container,
+    ) {
+    let mounted_box : Ref[
+      @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg]?,
+    ] = Ref(None)
+    surface.hydrate(fn() {
+      let m = do_mount()
+      m.session().flush()
+      mounted_box.val = Some(m)
+    })
+    match mounted_box.val {
+      Some(m) => m
+      None => abort("UiNativeDom::hydrate_css_native failed to initialize root")
+    }
+  } else {
+    do_mount()
+  }
+  (browser.bind_root)(mounted)
   (surface, mounted)
 }

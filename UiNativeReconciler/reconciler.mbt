@@ -158,6 +158,7 @@ fn[Node] flatten_rendered(
         capacity=props.length() + 1,
       )
       let mut has_testid = false
+      let mut has_text_prop = false
       let mut has_data_state = false
       let mut has_role = false
       let mut has_aria_label = false
@@ -233,6 +234,10 @@ fn[Node] flatten_rendered(
               @UiHostCore.decode_host_prop(pair.0, to_host_prop_value(pair.1)) {
               Some(np) => {
                 let k = np.key()
+                match np {
+                  Text(_) => has_text_prop = true
+                  _ => ()
+                }
                 if !attrs.is_empty() {
                   match np {
                     TestId(_) => has_testid = true
@@ -274,6 +279,21 @@ fn[Node] flatten_rendered(
         )
       }
       for pair in attrs {
+        match pair.0 {
+          "novalidate"
+          | "readonly"
+          | "required"
+          | "autofocus"
+          | "multiple"
+          | "download"
+          | "hidden" if pair.1.is_empty() || pair.1 == "true" => {
+            decoded_props.push(
+              ("attr:" + pair.0, CustomProp("attr:" + pair.0, Bool(true))),
+            )
+            continue
+          }
+          _ => ()
+        }
         if pair.1.is_empty() {
           continue
         }
@@ -310,7 +330,15 @@ fn[Node] flatten_rendered(
               ("custom:aria_selected", CustomProp("aria_selected", Str(pair.1))),
             )
           }
-          _ => ()
+          other =>
+            if other != "class" &&
+              other != "disabled" &&
+              other != "placeholder" &&
+              @UiHostCore.map_custom_html_attr(other) is Some(_) {
+              decoded_props.push(
+                ("attr:" + other, CustomProp("attr:" + other, Str(pair.1))),
+              )
+            }
         }
       }
       let decoded_dyn_props : Array[(String, () -> NativeProp?)] = if dyn_attrs.is_empty() {
@@ -322,6 +350,9 @@ fn[Node] flatten_rendered(
         for pair in dyn_attrs {
           let attr_key = pair.0
           let compute = pair.1
+          if attr_key == "ui_prop:text" {
+            has_text_prop = true
+          }
           let resolved : (String, () -> NativeProp?)? = match
             decode_dyn_num_prop(attr_key, compute) {
             Some(entry) => Some(entry)
@@ -336,7 +367,22 @@ fn[Node] flatten_rendered(
                       },
                     ),
                   )
-                None => None
+                None =>
+                  if attr_key != "class" &&
+                    attr_key != "disabled" &&
+                    attr_key != "placeholder" &&
+                    @UiHostCore.map_custom_html_attr(attr_key) is Some(_) {
+                    Some(
+                      (
+                        "attr:" + attr_key,
+                        fn() {
+                          Some(CustomProp("attr:" + attr_key, Str(compute())))
+                        },
+                      ),
+                    )
+                  } else {
+                    None
+                  }
               }
           }
           match resolved {
@@ -365,7 +411,11 @@ fn[Node] flatten_rendered(
           NativeProp,
           @Ui.DomEventPayload,
         ],
-      ] = if kind.is_container() && !children.is_empty() {
+      ] = if (
+          kind.is_container() ||
+          (kind == @UiNative.NativeKind::Paragraph && !has_text_prop)
+        ) &&
+        !children.is_empty() {
         let arr : Array[
           @Reconciler.SpecNode[
             @UiHost.HostNode[Node],
@@ -707,6 +757,19 @@ pub async fn[Node, Model, Msg] MountedNativeRoot::settle(
 }
 
 ///|
+/// Drain pending async commands and queries within a millisecond wall-clock deadline.
+pub async fn[Node, Model, Msg] MountedNativeRoot::settle_with_budget(
+  self : MountedNativeRoot[Node, Model, Msg],
+  budget_ms~ : Int32 = 500,
+) -> Bool {
+  let settled1 = self.tree.val.settle_with_budget(budget_ms~)
+  (self.flush_fn)()
+  let settled2 = self.tree.val.settle_with_budget(budget_ms~)
+  (self.flush_fn)()
+  settled1 && settled2
+}
+
+///|
 /// Export serializable component & query state as JSON for state-preserving hot reload.
 pub fn[Node, Model, Msg] MountedNativeRoot::export_state_json(
   self : MountedNativeRoot[Node, Model, Msg],
@@ -745,6 +808,14 @@ pub fn[Node, Model, Msg] MountedNativeRoot::node_id_by_ref_name(
     Some(lt) => lt.node_by_ref(ref_name).map(fn(live) { live.id })
     None => None
   }
+}
+
+///|
+/// Return the folded component-tree `<head>` entries for SSR or DOM head sync.
+pub fn[Node, Model, Msg] MountedNativeRoot::resolved_head(
+  self : MountedNativeRoot[Node, Model, Msg],
+) -> @Ui.ResolvedHead {
+  self.tree.val.resolved_head()
 }
 
 ///|
@@ -855,6 +926,12 @@ pub fn[Node, Props, Model, Msg] mount_into_session(
   graph? : @Reactive.Graph,
   auto_flush~ : Bool = true,
   owns_session~ : Bool = false,
+  restore~ : Bool = true,
+  is_server~ : Bool = false,
+  on_host_effect? : (String, String, String) -> String?,
+  on_runtime? : (@Ui.RuntimeContext) -> Unit,
+  on_flush? : () -> Unit,
+  on_dispose? : () -> Unit,
 ) -> MountedNativeRoot[Node, Model, Msg] {
   mount_into_session_impl(
     session,
@@ -867,6 +944,12 @@ pub fn[Node, Props, Model, Msg] mount_into_session(
     graph?,
     auto_flush~,
     owns_session~,
+    restore~,
+    is_server~,
+    on_host_effect?,
+    on_runtime?,
+    on_flush?,
+    on_dispose?,
   )
 }
 
@@ -882,6 +965,12 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
   graph? : @Reactive.Graph,
   auto_flush~ : Bool = true,
   owns_session~ : Bool = false,
+  restore~ : Bool = true,
+  is_server~ : Bool = false,
+  on_host_effect? : (String, String, String) -> String?,
+  on_runtime? : (@Ui.RuntimeContext) -> Unit,
+  on_flush? : () -> Unit,
+  on_dispose? : () -> Unit,
 ) -> MountedNativeRoot[Node, Model, Msg] {
   let root_live = anchor
   let dyn_graph = graph.unwrap_or(@Reactive.Graph::default_graph())
@@ -1399,6 +1488,10 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
       }
     }
     flushing.val = false
+    match on_flush {
+      Some(cb) => cb()
+      None => ()
+    }
   }
   flush_ref.val = do_flush
   // Host-scheduled flush: a no-op when an explicit flush already ran since it
@@ -1416,8 +1509,20 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
   }
   fn wire_runtime(rt : @Ui.RuntimeContext) -> Unit {
     rt.set_host_effect_handler(fn(kind, target, arg) {
+      match on_host_effect {
+        Some(handler) =>
+          match handler(kind, target, arg) {
+            Some(res) => return res
+            None => ()
+          }
+        None => ()
+      }
       session.run_host_effect_on_live(kind, lookup_ref_live(target), arg)
     })
+    match on_runtime {
+      Some(cb) => cb(rt)
+      None => ()
+    }
     rt.set_on_dirty(fn() {
       if disposed.val {
         return
@@ -1437,7 +1542,12 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
       }
     })
   }
-  let initial_rt = @Ui.RuntimeContext::new(initial_url~, hydrated_state?)
+  let initial_rt = @Ui.RuntimeContext::new(
+    initial_url~,
+    hydrated_state?,
+    restore~,
+    is_server~,
+  )
   wire_runtime(initial_rt)
   if owns_session && !effective_auto_flush {
     dyn_graph.set_schedule_hook(
@@ -1514,6 +1624,8 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
       let next_rt = @Ui.RuntimeContext::new(
         initial_url=prev_url,
         hydrated_state=state,
+        restore~,
+        is_server~,
       )
       wire_runtime(next_rt)
       let next_tree = @Ui.MountedTree::mount(comp, props, next_rt)
@@ -1542,6 +1654,10 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
           lt.dispose()
           live_tree_ref.val = None
         }
+        None => ()
+      }
+      match on_dispose {
+        Some(cb) => cb()
         None => ()
       }
       if owns_session {

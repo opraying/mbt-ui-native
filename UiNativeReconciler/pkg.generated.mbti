@@ -23,7 +23,7 @@ pub fn dyn_prop_key(String) -> String?
 
 pub fn from_host_prop_value(@UiHostCore.HostPropValue) -> @Ui.PropValue
 
-pub fn[Node, Props, Model, Msg] mount_into_session(@UiHost.UiHostSession[Node], @UiHost.HostNode[Node], @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, schedule_flush? : ((() -> Unit) -> Unit)?, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, auto_flush? : Bool, owns_session? : Bool) -> MountedNativeRoot[Node, Model, Msg]
+pub fn[Node, Props, Model, Msg] mount_into_session(@UiHost.UiHostSession[Node], @UiHost.HostNode[Node], @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, schedule_flush? : ((() -> Unit) -> Unit)?, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, auto_flush? : Bool, owns_session? : Bool, restore? : Bool, is_server? : Bool, on_host_effect? : (String, String, String) -> String?, on_runtime? : (@Ui.RuntimeContext) -> Unit, on_flush? : () -> Unit, on_dispose? : () -> Unit) -> MountedNativeRoot[Node, Model, Msg]
 
 pub fn[Node, Props, Model, Msg] mount_root(@UiHostCore.HostOps[Node], @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, auto_flush? : Bool, device? : @UiHostCore.HostDeviceHub, design? : @TailwindTokens.DesignSystemSpec, profiler? : @Fabric.FrameProfiler, clock_us? : () -> Int64, setup_session? : (@UiHost.UiHostSession[Node]) -> Unit) -> MountedNativeRoot[Node, Model, Msg]
 
@@ -58,6 +58,7 @@ pub fn[Node, Model, Msg, N] MountedNativeRoot::node_by_ref(Self[Node, Model, Msg
 pub fn[Node, Model, Msg] MountedNativeRoot::node_id_by_ref_name(Self[Node, Model, Msg], String) -> Int32?
 pub fn[Node, Model, Msg] MountedNativeRoot::relayout(Self[Node, Model, Msg]) -> Unit
 pub fn[Node, Model, Msg] MountedNativeRoot::reload_state_json(Self[Node, Model, Msg], @json.Json) -> Unit
+pub fn[Node, Model, Msg] MountedNativeRoot::resolved_head(Self[Node, Model, Msg]) -> @Ui.ResolvedHead
 pub fn[Node, Model, Msg] MountedNativeRoot::runtime(Self[Node, Model, Msg]) -> @Ui.RuntimeContext
 pub fn[Node, Model, Msg] MountedNativeRoot::send(Self[Node, Model, Msg], Msg) -> Unit
 pub fn[Node, Model, Msg] MountedNativeRoot::session(Self[Node, Model, Msg]) -> @UiHost.UiHostSession[Node]
@@ -69,6 +70,7 @@ pub fn[Node, Model, Msg] MountedNativeRoot::set_safe_area(Self[Node, Model, Msg]
 pub fn[Node, Model, Msg] MountedNativeRoot::set_scoped_design_system(Self[Node, Model, Msg], String, @TailwindTokens.DesignSystemSpec, dark? : Bool) -> Unit
 pub fn[Node, Model, Msg] MountedNativeRoot::set_window_active(Self[Node, Model, Msg], Bool) -> Unit
 pub async fn[Node, Model, Msg] MountedNativeRoot::settle(Self[Node, Model, Msg], budget? : Int32) -> Unit
+pub async fn[Node, Model, Msg] MountedNativeRoot::settle_with_budget(Self[Node, Model, Msg], budget_ms? : Int32) -> Bool
 
 // Type aliases
 pub using @UiHostCore {type HostCustomViewSpec as CustomViewSpec}

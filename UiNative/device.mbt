@@ -149,19 +149,6 @@ pub fn[Msg, R] back_handler_sub(
 }
 
 ///|
-/// Render a navigation link button (`@effect/ui-native/kit/Link`) that emits `on_navigate(href)` on press.
-pub fn[Msg, R] link(
-  label : String,
-  href~ : String,
-  on_navigate~ : (String) -> Msg,
-  disabled~ : Bool = false,
-  key? : String,
-  testid? : String,
-) -> @Ui.ViewNode[Msg, R] {
-  button(label, on_press=on_navigate(href), disabled~, key?, testid?)
-}
-
-///|
 /// Render a safe-area inset container (`@effect/ui-native/kit/SafeArea`).
 pub fn[Msg, R] safe_area(
   insets~ : Insets = Insets::zero(),

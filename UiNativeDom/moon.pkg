@@ -2,8 +2,14 @@ import {
   "moonbitlang/core/json",
   "opraying/reactive/Reactive",
   "opraying/js/Dom",
+  "opraying/js/Event",
+  "opraying/js/JsRuntime",
+  "opraying/js/Window",
   "opraying/ui/Ui",
+  "opraying/ui/UiDom",
+  "opraying/ui/UiHtml",
   "opraying/ui-host/UiHost",
+  "opraying/ui-host/UiHostCore",
   "opraying/ui-host/HostDom",
   "opraying/ui-host/HostMotionDom",
   "opraying/caps/CapSession",
@@ -14,7 +20,7 @@ import {
 }
 
 import {
-  "opraying/js/JsRuntime",
+  "opraying/ui-native/UiNativeSsr",
   "opraying/ui-native/UiNativeSystem",
 } for "test"
 
