@@ -82,8 +82,18 @@ fn head_sync_opt_attr(
   value : String?,
 ) -> Unit {
   match value {
-    Some(v) => el.set_attribute(name, v) catch { _ => () }
-    None => el.remove_attribute(name) catch { _ => () }
+    Some(v) =>
+      if (el.get_attribute(name) catch { _ => None }) != Some(v) {
+        el.set_attribute(name, v) catch {
+          _ => ()
+        }
+      }
+    None =>
+      if (el.has_attribute(name) catch { _ => false }) {
+        el.remove_attribute(name) catch {
+          _ => ()
+        }
+      }
   }
 }
 

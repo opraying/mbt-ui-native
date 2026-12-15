@@ -186,6 +186,29 @@ pub fn[Msg, R] configure_next_animation(
 }
 
 ///|
+fn[Msg, R] with_motion_props(
+  node : @Ui.ViewNode[Msg, R],
+  props : ArrayView[(String, @Ui.PropValue)],
+) -> @Ui.ViewNode[Msg, R] {
+  match node.to_vnode() {
+    Element(..) => with_props_and_events(node, props, [])
+    Child(cm) => {
+      let mut b : @Ui.ViewBuilder[Msg, R] = @Ui.ViewBuilder::make("ui:vstack").prop_str(
+        "class", "flex flex-col min-w-0",
+      )
+      if !cm.key.is_empty() {
+        b = b.key(cm.key)
+      }
+      for pair in props {
+        b = apply_prop_pair(b, pair.0, pair.1)
+      }
+      b.children([node])
+    }
+    _ => with_props_and_events(node, props, [])
+  }
+}
+
+///|
 /// Attach a view-level animation curve to `node` (takes precedence over
 /// transaction animations; pass `Immediate` to explicitly disable animation on
 /// this node even inside `with_animation`). Calling with `layout=true` also
@@ -195,14 +218,10 @@ pub fn[Msg, R] with_motion(
   transition : AnimTransition,
   layout~ : Bool = true,
 ) -> @Ui.ViewNode[Msg, R] {
-  with_props_and_events(
-    node,
-    [
-      ("__motion_transition", Str(transition.encode())),
-      ("__motion_layout", Bool(layout)),
-    ],
-    [],
-  )
+  with_motion_props(node, [
+    ("__motion_transition", Str(transition.encode())),
+    ("__motion_layout", Bool(layout)),
+  ])
 }
 
 ///|
@@ -222,7 +241,7 @@ pub fn[Msg, R] with_presence(
     Some(tr) => props.push(("__presence_transition", Str(tr.encode())))
     Option::None => ()
   }
-  with_props_and_events(node, props, [])
+  with_motion_props(node, props)
 }
 
 ///|
@@ -241,5 +260,5 @@ pub fn[Msg, R] with_matched_geometry(
     Some(tr) => props.push(("__matched_transition", Str(tr.encode())))
     Option::None => ()
   }
-  with_props_and_events(node, props, [])
+  with_motion_props(node, props)
 }
