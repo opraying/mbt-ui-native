@@ -1000,3 +1000,56 @@ test "custom view controlled_props reverts custom:* num/value props on ChangeNum
   assert_eq((applied_mins, applied_maxs), ([1.0], [4.0, 4.0]))
   root3.dispose()
 }
+
+///|
+test "controlled SearchField edit with async schedule_flush never reverts accepted input" {
+  let applied_vals : Array[String] = []
+  let listener_ref : Ref[((@UiHostCore.HostEvent) -> Unit)?] = Ref(None)
+  let pending : Array[() -> Unit] = []
+  let mut next_id : Int32 = 1
+  let host : @UiNativeReconciler.HostOps[Int32] = @UiNativeReconciler.HostOps::make(
+    root_node=fn() { 0 },
+    create_node=fn(_k) {
+      let id = next_id
+      next_id += 1
+      id
+    },
+    insert_before=fn(_p, _c, _b) { () },
+    detach_node=fn(_n) { () },
+    destroy_node=fn(_n) { () },
+    set_prop=fn(_n, p) {
+      match p {
+        Value(v) => applied_vals.push(v)
+        _ => ()
+      }
+    },
+    set_listener=fn(n, cb) {
+      if n != 0 {
+        listener_ref.val = cb
+      }
+    },
+    schedule_flush=fn(cb) { pending.push(cb) },
+  )
+  let comp : @Ui.UiComp[Unit, String, String, @Ui.NoEnv] = @Ui.UiComp::make(
+    "ControlledInputNoRevert",
+    init=fn(ctx) { ctx.set("") },
+    update=fn(ctx, msg) { ctx.set(msg) },
+    view=fn(_ctx, q) {
+      @UiNative.search_field(
+        value=q,
+        placeholder="Search",
+        on_edit=fn(v) { v },
+      )
+    },
+  )
+  let root = @UiNativeReconciler.mount_root(host, comp, ())
+  assert_eq(applied_vals, [""])
+  // Typing "a" -> "ab" -> "abc" must NEVER revert to "" / "a" / "ab" (no cursor clamp ping-pong)!
+  let emit = listener_ref.val.unwrap()
+  emit(Edit("a"))
+  emit(Edit("ab"))
+  emit(Edit("abc"))
+  assert_eq(root.model(), "abc")
+  assert_eq(applied_vals, ["", "a", "ab", "abc"])
+  root.dispose()
+}

@@ -343,10 +343,9 @@ fn[Node] flatten_rendered_memo(
         UiNodeKind,
         NativeProp,
         @Ui.DomEventPayload,
-      ] = @Reconciler.SpecNode::make(
-        Widget(@UiNative.NativeKind::Label),
-        props=[("text", Text(s))],
-      )
+      ] = @Reconciler.SpecNode::make(Widget(@UiNative.NativeKind::Label), props=[
+        ("text", Text(s)),
+      ])
       out.push(spec)
       MLeaf(node, spec)
     }
@@ -363,10 +362,9 @@ fn[Node] flatten_rendered_memo(
         UiNodeKind,
         NativeProp,
         @Ui.DomEventPayload,
-      ] = @Reconciler.SpecNode::make(
-        Widget(@UiNative.NativeKind::Label),
-        dyn_props=[("text", fn() { Some(Text(compute())) })],
-      )
+      ] = @Reconciler.SpecNode::make(Widget(@UiNative.NativeKind::Label), dyn_props=[
+        ("text", fn() { Some(Text(compute())) }),
+      ])
       out.push(spec)
       MLeaf(node, spec)
     }
@@ -470,9 +468,7 @@ fn[Node] flatten_rendered_memo(
             }
             ("aria-label" | "aria_label", Str(v)) if !v.is_empty() => {
               has_aria_label = true
-              acc.push(
-                ("custom:aria_label", CustomProp("aria_label", Str(v))),
-              )
+              acc.push(("custom:aria_label", CustomProp("aria_label", Str(v))))
             }
             ("aria-checked" | "aria_checked", Str(v)) if !v.is_empty() => {
               has_aria_checked = true
@@ -519,8 +515,7 @@ fn[Node] flatten_rendered_memo(
                       CustomProp("role", _) => has_role = true
                       CustomProp("aria_label", _) => has_aria_label = true
                       CustomProp("aria_checked", _) => has_aria_checked = true
-                      CustomProp("aria_selected", _) =>
-                        has_aria_selected = true
+                      CustomProp("aria_selected", _) => has_aria_selected = true
                       _ => ()
                     }
                   }
@@ -1393,39 +1388,58 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
         ignore(lt.dispatch_event(live, name, payload))
       }
     }
+    fn run_controlled_event(on_event : () -> Unit) -> Unit {
+      on_event()
+      // Flush accepted controlled edits synchronously BEFORE `notify_controlled_change`
+      // compares `actual` vs `wanted`. Otherwise `in_send_depth > 0` or async
+      // `schedule_flush` leaves `wanted` stale, causing a spurious revert-then-reapply
+      // ping-pong that clamps DOM/native input cursors back to index 0!
+      if (dirty.val || patches_dirty.val || needs_reflush.val) &&
+        !flushing.val &&
+        !disposed.val {
+        (flush_ref.val)()
+      }
+    }
     fn dispatch_controlled_event(
       bare_key : String,
       builtin_actual : @UiHostCore.HostProp,
       custom_actual : @UiHostCore.HostPropValue,
       on_event : () -> Unit,
     ) -> Unit {
+      let on_event_synced = fn() { run_controlled_event(on_event) }
       let ck = "custom:" + bare_key
       if live.props.contains(bare_key) &&
         session.is_controlled_prop(live.kind, bare_key) {
-        lt.notify_controlled_change(live, bare_key, builtin_actual, on_event)
+        lt.notify_controlled_change(
+          live, bare_key, builtin_actual, on_event_synced,
+        )
       } else if live.props.contains(ck) &&
         session.is_controlled_prop(live.kind, ck) {
         lt.notify_controlled_change(
           live,
           ck,
           CustomProp(bare_key, custom_actual),
-          on_event,
+          on_event_synced,
         )
       } else if live.kind is Custom(_) {
         match match_controlled_prop_by_value(live, custom_actual) {
           Some((key, actual_prop)) =>
-            lt.notify_controlled_change(live, key, actual_prop, on_event)
+            lt.notify_controlled_change(
+              live, key, actual_prop, on_event_synced,
+            )
           None =>
             if session.is_controlled_prop(live.kind, bare_key) {
               lt.notify_controlled_change(
-                live, bare_key, builtin_actual, on_event,
+                live, bare_key, builtin_actual, on_event_synced,
               )
             } else {
               on_event()
             }
         }
       } else if session.is_controlled_prop(live.kind, bare_key) {
-        lt.notify_controlled_change(live, bare_key, builtin_actual, on_event)
+        lt.notify_controlled_change(
+          live, bare_key, builtin_actual, on_event_synced,
+        )
       } else {
         on_event()
       }
@@ -1529,6 +1543,7 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
         let on_event = fn() {
           dispatch_any([name], @Ui.DomEventPayload::make(value~))
         }
+        let on_event_synced = fn() { run_controlled_event(on_event) }
         match args.get(0) {
           Some(arg_val) =>
             if session.is_controlled_prop(live.kind, name) {
@@ -1539,7 +1554,7 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
                   live,
                   ck,
                   CustomProp(bare, arg_val),
-                  on_event,
+                  on_event_synced,
                 )
               } else if live.props.contains(bare) {
                 let actual_prop = match
@@ -1547,17 +1562,19 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
                   Some(hp) => hp
                   None => CustomProp(bare, arg_val)
                 }
-                lt.notify_controlled_change(live, bare, actual_prop, on_event)
+                lt.notify_controlled_change(
+                  live, bare, actual_prop, on_event_synced,
+                )
               } else {
                 match @UiHostCore.decode_host_prop(bare, arg_val) {
                   Some(hp) =>
-                    lt.notify_controlled_change(live, bare, hp, on_event)
+                    lt.notify_controlled_change(live, bare, hp, on_event_synced)
                   None =>
                     lt.notify_controlled_change(
                       live,
                       ck,
                       CustomProp(bare, arg_val),
-                      on_event,
+                      on_event_synced,
                     )
                 }
               }
@@ -1567,7 +1584,9 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
               name == "select" {
               match match_controlled_prop_by_value(live, arg_val) {
                 Some((key, actual_prop)) =>
-                  lt.notify_controlled_change(live, key, actual_prop, on_event)
+                  lt.notify_controlled_change(
+                    live, key, actual_prop, on_event_synced,
+                  )
                 None => on_event()
               }
             } else {
