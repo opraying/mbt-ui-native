@@ -8,11 +8,24 @@ priv enum UiNodeKind {
 }
 
 ///|
+let empty_native_props : Array[(String, NativeProp)] = []
+
+///|
+let empty_dyn_props : Array[(String, () -> NativeProp?)] = []
+
+///|
+let empty_dom_events : Array[(String, (@Ui.DomEventPayload) -> Unit)] = []
+
+///|
 fn merge_dom_events(
   events : Array[(String, @Ui.PreventDefault, (@Ui.DomEventPayload) -> Unit)],
 ) -> Array[(String, (@Ui.DomEventPayload) -> Unit)] {
   if events.is_empty() {
-    return []
+    return empty_dom_events
+  }
+  if events.length() == 1 {
+    let ev = events[0]
+    return [(ev.0, ev.2)]
   }
   let out : Array[(String, (@Ui.DomEventPayload) -> Unit)] = Array(
     capacity=events.length(),
@@ -40,6 +53,60 @@ fn merge_dom_events(
     }
   }
   out
+}
+
+///|
+fn decode_ui_prop_fast(key : String, val : @Ui.PropValue) -> NativeProp? {
+  match (key, val) {
+    ("class", Str(s)) => Some(ClassName(s))
+    ("text", Str(s)) => Some(Text(s))
+    ("title", Str(s)) => Some(Title(s))
+    ("testid", Str(s)) => Some(TestId(s))
+    ("tooltip", Str(s)) => Some(Tooltip(s))
+    ("variant", Str(s)) => Some(Variant(s))
+    ("value", Str(s)) => Some(Value(s))
+    ("placeholder", Str(s)) => Some(Placeholder(s))
+    ("selected", Str(s)) => Some(Selected(s))
+    ("symbol", Str(s)) => Some(Symbol(s))
+    ("theme_scope", Str(s)) => Some(CustomProp("theme_scope", Str(s)))
+    ("data_state", Str(s)) => Some(CustomProp("data_state", Str(s)))
+    ("disabled", Bool(b)) => Some(Disabled(b))
+    ("checked", Bool(b)) => Some(Checked(b))
+    ("horizontal", Bool(b)) => Some(Horizontal(b))
+    ("vertical", Bool(b)) => Some(Vertical(b))
+    ("sticky", Bool(b)) => Some(Sticky(b))
+    ("border", Bool(b)) => Some(Border(b))
+    ("grow", Bool(b)) => Some(Grow(b))
+    ("fill_cross", Bool(b)) => Some(FillCross(b))
+    ("open", Bool(b)) => Some(Open(b))
+    ("selectable", Bool(b)) => Some(Selectable(b))
+    ("indeterminate", Bool(b)) => Some(Indeterminate(b))
+    ("hover_enabled", Bool(b)) => Some(HoverEnabled(b))
+    ("titlebar_safe_area", Bool(b)) => Some(TitlebarSafeArea(b))
+    ("opacity", Num(n)) => Some(Opacity(n))
+    ("scroll_offset_x", Num(n)) => Some(ScrollOffsetX(n))
+    ("scroll_offset_y", Num(n)) => Some(ScrollOffsetY(n))
+    ("corner_radius", Num(n)) => Some(CornerRadius(n))
+    ("spacing", Num(n)) => Some(Spacing(n))
+    ("row_gap", Num(n)) => Some(RowGap(n))
+    ("column_gap", Num(n)) => Some(ColumnGap(n))
+    ("width", Num(n)) => Some(Width(n))
+    ("height", Num(n)) => Some(Height(n))
+    ("min_width", Num(n)) => Some(MinWidth(n))
+    ("max_width", Num(n)) => Some(MaxWidth(n))
+    ("min_height", Num(n)) => Some(MinHeight(n))
+    ("max_height", Num(n)) => Some(MaxHeight(n))
+    ("flex_grow", Num(n)) => Some(FlexGrow(n))
+    ("flex_shrink", Num(n)) => Some(FlexShrink(n))
+    ("font_size", Num(n)) => Some(FontSize(n))
+    ("num_value", Num(n)) => Some(NumValue(n))
+    ("min", Num(n)) => Some(Min(n))
+    ("max", Num(n)) => Some(Max(n))
+    ("step", Num(n)) => Some(Step(n))
+    ("pressed_opacity", Num(n)) => Some(PressedOpacity(n))
+    ("padding", Num(n)) => Some(Padding(@UiHostCore.Insets::all(n)))
+    _ => @UiHostCore.decode_host_prop(key, to_host_prop_value(val))
+  }
 }
 
 ///|
@@ -108,8 +175,147 @@ fn decode_dyn_num_prop(
 }
 
 ///|
-fn[Node] flatten_rendered(
+priv enum SpecMemo[Node] {
+  MEmpty
+  MLeaf(
+    @Ui.RenderedNode,
+    @Reconciler.SpecNode[
+      @UiHost.HostNode[Node],
+      UiNodeKind,
+      NativeProp,
+      @Ui.DomEventPayload,
+    ],
+  )
+  MFrag(
+    @Ui.RenderedNode,
+    Array[
+      @Reconciler.SpecNode[
+        @UiHost.HostNode[Node],
+        UiNodeKind,
+        NativeProp,
+        @Ui.DomEventPayload,
+      ],
+    ],
+    Array[SpecMemo[Node]],
+  )
+  MElem(
+    @Ui.RenderedNode,
+    @Reconciler.SpecNode[
+      @UiHost.HostNode[Node],
+      UiNodeKind,
+      NativeProp,
+      @Ui.DomEventPayload,
+    ],
+    Array[SpecMemo[Node]],
+  )
+}
+
+///|
+fn[Node] memo_rendered(m : SpecMemo[Node]) -> @Ui.RenderedNode? {
+  match m {
+    MEmpty => None
+    MLeaf(rn, _) => Some(rn)
+    MFrag(rn, _, _) => Some(rn)
+    MElem(rn, _, _) => Some(rn)
+  }
+}
+
+///|
+fn rendered_key(node : @Ui.RenderedNode) -> String? {
+  match node {
+    RElement(key=Some(k), ..) if !k.is_empty() => Some(k)
+    _ => None
+  }
+}
+
+///|
+fn[Node] flatten_children_memo(
+  children : Array[@Ui.RenderedNode],
+  prev_memos : Array[SpecMemo[Node]]?,
+  out_specs : Array[
+    @Reconciler.SpecNode[
+      @UiHost.HostNode[Node],
+      UiNodeKind,
+      NativeProp,
+      @Ui.DomEventPayload,
+    ],
+  ],
+) -> Array[SpecMemo[Node]] {
+  let next_memos : Array[SpecMemo[Node]] = Array(capacity=children.length())
+  let mut key_map : Map[String, SpecMemo[Node]]? = None
+  for i, child in children {
+    let mut matched : SpecMemo[Node]? = None
+    match prev_memos {
+      Some(pm) => {
+        if i < pm.length() {
+          match memo_rendered(pm[i]) {
+            Some(prn) if physical_equal(child, prn) => matched = Some(pm[i])
+            _ => ()
+          }
+        }
+        if matched is None {
+          match rendered_key(child) {
+            Some(k) =>
+              if pm.length() <= 8 {
+                for prev_m in pm {
+                  match memo_rendered(prev_m) {
+                    Some(prn) =>
+                      if rendered_key(prn) == Some(k) {
+                        matched = Some(prev_m)
+                        break
+                      }
+                    None => ()
+                  }
+                }
+              } else {
+                let map = match key_map {
+                  Some(existing) => existing
+                  None => {
+                    let built : Map[String, SpecMemo[Node]] = Map(
+                      [],
+                      capacity=pm.length(),
+                    )
+                    for prev_m in pm {
+                      match memo_rendered(prev_m) {
+                        Some(prn) =>
+                          match rendered_key(prn) {
+                            Some(pk) =>
+                              if !built.contains(pk) {
+                                built[pk] = prev_m
+                              }
+                            None => ()
+                          }
+                        None => ()
+                      }
+                    }
+                    key_map = Some(built)
+                    built
+                  }
+                }
+                matched = map.get(k)
+              }
+            None =>
+              if i < pm.length() {
+                match memo_rendered(pm[i]) {
+                  Some(prn) if rendered_key(prn) is None =>
+                    matched = Some(pm[i])
+                  _ => ()
+                }
+              }
+          }
+        }
+      }
+      None => ()
+    }
+    next_memos.push(flatten_rendered_memo(child, matched, out_specs))
+  }
+  next_memos
+}
+
+///|
+fn[Node] flatten_rendered_memo(
   node : @Ui.RenderedNode,
+  prev_opt : SpecMemo[Node]?,
   out : Array[
     @Reconciler.SpecNode[
       @UiHost.HostNode[Node],
@@ -118,29 +324,85 @@ fn[Node] flatten_rendered(
       @Ui.DomEventPayload,
     ],
   ],
-) -> Unit {
+) -> SpecMemo[Node] {
   match node {
-    REmpty => ()
+    REmpty => MEmpty
     RText(s) => {
       if s.is_empty() {
-        return
+        return MEmpty
       }
-      out.push(
-        @Reconciler.SpecNode::make(Widget(@UiNative.NativeKind::Label), props=[
-          ("text", Text(s)),
-        ]),
+      match prev_opt {
+        Some(MLeaf(prev_rn, prev_spec) as prev) if physical_equal(node, prev_rn) => {
+          out.push(prev_spec)
+          return prev
+        }
+        _ => ()
+      }
+      let spec : @Reconciler.SpecNode[
+        @UiHost.HostNode[Node],
+        UiNodeKind,
+        NativeProp,
+        @Ui.DomEventPayload,
+      ] = @Reconciler.SpecNode::make(
+        Widget(@UiNative.NativeKind::Label),
+        props=[("text", Text(s))],
       )
+      out.push(spec)
+      MLeaf(node, spec)
     }
-    RDynText(compute) =>
-      out.push(
-        @Reconciler.SpecNode::make(Widget(@UiNative.NativeKind::Label), dyn_props=[
-          ("text", fn() { Some(Text(compute())) }),
-        ]),
-      )
-    RFragment(items) =>
-      for child in items {
-        flatten_rendered(child, out)
+    RDynText(compute) => {
+      match prev_opt {
+        Some(MLeaf(prev_rn, prev_spec) as prev) if physical_equal(node, prev_rn) => {
+          out.push(prev_spec)
+          return prev
+        }
+        _ => ()
       }
+      let spec : @Reconciler.SpecNode[
+        @UiHost.HostNode[Node],
+        UiNodeKind,
+        NativeProp,
+        @Ui.DomEventPayload,
+      ] = @Reconciler.SpecNode::make(
+        Widget(@UiNative.NativeKind::Label),
+        dyn_props=[("text", fn() { Some(Text(compute())) })],
+      )
+      out.push(spec)
+      MLeaf(node, spec)
+    }
+    RFragment(items) => {
+      match prev_opt {
+        Some(MFrag(prev_rn, prev_specs, _) as prev) if physical_equal(
+            node, prev_rn,
+          ) => {
+          for s in prev_specs {
+            out.push(s)
+          }
+          return prev
+        }
+        _ => ()
+      }
+      if items.is_empty() {
+        return MFrag(node, [], [])
+      }
+      let prev_children = match prev_opt {
+        Some(MFrag(_, _, pc)) => Some(pc)
+        _ => None
+      }
+      let frag_specs : Array[
+        @Reconciler.SpecNode[
+          @UiHost.HostNode[Node],
+          UiNodeKind,
+          NativeProp,
+          @Ui.DomEventPayload,
+        ],
+      ] = Array(capacity=items.length())
+      let next_memos = flatten_children_memo(items, prev_children, frag_specs)
+      for s in frag_specs {
+        out.push(s)
+      }
+      MFrag(node, frag_specs, next_memos)
+    }
     RElement(
       tag~,
       key~,
@@ -151,11 +413,17 @@ fn[Node] flatten_rendered(
       events~,
       children~,
     ) => {
+      match prev_opt {
+        Some(MElem(prev_rn, prev_spec, _) as prev) if physical_equal(
+            node, prev_rn,
+          ) => {
+          out.push(prev_spec)
+          return prev
+        }
+        _ => ()
+      }
       let kind = @UiNative.NativeKind::from_tag(tag).unwrap_or(
         @UiNative.NativeKind::VStack,
-      )
-      let decoded_props : Array[(String, NativeProp)] = Array(
-        capacity=props.length() + 1,
       )
       let mut has_testid = false
       let mut has_text_prop = false
@@ -170,179 +438,191 @@ fn[Node] flatten_rendered(
       let mut pad_right = 0.0
       let mut pad_bottom = 0.0
       let mut pad_left = 0.0
-      for pair in props {
-        match pair {
-          ("keep_alive", Bool(ka)) => keep_alive = ka
-          ("pad_top", Num(v)) => {
-            has_pad_nums = true
-            pad_top = v
-          }
-          ("pad_right", Num(v)) => {
-            has_pad_nums = true
-            pad_right = v
-          }
-          ("pad_bottom", Num(v)) => {
-            has_pad_nums = true
-            pad_bottom = v
-          }
-          ("pad_left", Num(v)) => {
-            has_pad_nums = true
-            pad_left = v
-          }
-          ("role", Str(v)) if !v.is_empty() => {
-            has_role = true
-            decoded_props.push(("custom:role", CustomProp("role", Str(v))))
-          }
-          ("aria-label" | "aria_label", Str(v)) if !v.is_empty() => {
-            has_aria_label = true
-            decoded_props.push(
-              ("custom:aria_label", CustomProp("aria_label", Str(v))),
-            )
-          }
-          ("aria-checked" | "aria_checked", Str(v)) if !v.is_empty() => {
-            has_aria_checked = true
-            decoded_props.push(
-              ("custom:aria_checked", CustomProp("aria_checked", Str(v))),
-            )
-          }
-          ("aria-checked" | "aria_checked", Bool(b)) => {
-            has_aria_checked = true
-            decoded_props.push(
-              (
-                "custom:aria_checked",
-                CustomProp("aria_checked", Str(b.to_string())),
-              ),
-            )
-          }
-          ("aria-selected" | "aria_selected", Str(v)) if !v.is_empty() => {
-            has_aria_selected = true
-            decoded_props.push(
-              ("custom:aria_selected", CustomProp("aria_selected", Str(v))),
-            )
-          }
-          ("aria-selected" | "aria_selected", Bool(b)) => {
-            has_aria_selected = true
-            decoded_props.push(
-              (
-                "custom:aria_selected",
-                CustomProp("aria_selected", Str(b.to_string())),
-              ),
-            )
-          }
-          _ =>
-            match
-              @UiHostCore.decode_host_prop(pair.0, to_host_prop_value(pair.1)) {
-              Some(np) => {
-                let k = np.key()
-                match np {
-                  Text(_) => has_text_prop = true
-                  _ => ()
-                }
-                if !attrs.is_empty() {
-                  match np {
-                    TestId(_) => has_testid = true
-                    CustomProp("data_state", _) => has_data_state = true
-                    CustomProp("role", _) => has_role = true
-                    CustomProp("aria_label", _) => has_aria_label = true
-                    CustomProp("aria_checked", _) => has_aria_checked = true
-                    CustomProp("aria_selected", _) => has_aria_selected = true
-                    _ => ()
-                  }
-                }
-                decoded_props.push((k, np))
-              }
-              None =>
-                match kind {
-                  Custom(_) =>
-                    decoded_props.push(
-                      (
-                        "custom:" + pair.0,
-                        CustomProp(pair.0, to_host_prop_value(pair.1)),
-                      ),
-                    )
-                  _ => ()
-                }
-            }
-        }
-      }
-      if has_pad_nums {
-        decoded_props.push(
-          (
-            "padding",
-            Padding({
-              top: pad_top,
-              right: pad_right,
-              bottom: pad_bottom,
-              left: pad_left,
-            }),
-          ),
+      let decoded_props : Array[(String, NativeProp)] = if props.is_empty() &&
+        attrs.is_empty() {
+        empty_native_props
+      } else {
+        let acc : Array[(String, NativeProp)] = Array(
+          capacity=props.length() + attrs.length() + 1,
         )
-      }
-      for pair in attrs {
-        match pair.0 {
-          "novalidate"
-          | "readonly"
-          | "required"
-          | "autofocus"
-          | "multiple"
-          | "download"
-          | "hidden" if pair.1.is_empty() || pair.1 == "true" => {
-            decoded_props.push(
-              ("attr:" + pair.0, CustomProp("attr:" + pair.0, Bool(true))),
-            )
-            continue
-          }
-          _ => ()
-        }
-        if pair.1.is_empty() {
-          continue
-        }
-        match pair.0 {
-          "data-testid" if !has_testid => {
-            has_testid = true
-            decoded_props.push(("testid", TestId(pair.1)))
-          }
-          "data-state" if !has_data_state => {
-            has_data_state = true
-            decoded_props.push(
-              ("custom:data_state", CustomProp("data_state", Str(pair.1))),
-            )
-          }
-          "role" if !has_role => {
-            has_role = true
-            decoded_props.push(("custom:role", CustomProp("role", Str(pair.1))))
-          }
-          "aria-label" if !has_aria_label => {
-            has_aria_label = true
-            decoded_props.push(
-              ("custom:aria_label", CustomProp("aria_label", Str(pair.1))),
-            )
-          }
-          "aria-checked" if !has_aria_checked => {
-            has_aria_checked = true
-            decoded_props.push(
-              ("custom:aria_checked", CustomProp("aria_checked", Str(pair.1))),
-            )
-          }
-          "aria-selected" if !has_aria_selected => {
-            has_aria_selected = true
-            decoded_props.push(
-              ("custom:aria_selected", CustomProp("aria_selected", Str(pair.1))),
-            )
-          }
-          other =>
-            if other != "class" &&
-              other != "disabled" &&
-              other != "placeholder" &&
-              @UiHostCore.map_custom_html_attr(other) is Some(_) {
-              decoded_props.push(
-                ("attr:" + other, CustomProp("attr:" + other, Str(pair.1))),
+        for pair in props {
+          match pair {
+            ("keep_alive", Bool(ka)) => keep_alive = ka
+            ("pad_top", Num(v)) => {
+              has_pad_nums = true
+              pad_top = v
+            }
+            ("pad_right", Num(v)) => {
+              has_pad_nums = true
+              pad_right = v
+            }
+            ("pad_bottom", Num(v)) => {
+              has_pad_nums = true
+              pad_bottom = v
+            }
+            ("pad_left", Num(v)) => {
+              has_pad_nums = true
+              pad_left = v
+            }
+            ("role", Str(v)) if !v.is_empty() => {
+              has_role = true
+              acc.push(("custom:role", CustomProp("role", Str(v))))
+            }
+            ("aria-label" | "aria_label", Str(v)) if !v.is_empty() => {
+              has_aria_label = true
+              acc.push(
+                ("custom:aria_label", CustomProp("aria_label", Str(v))),
               )
             }
+            ("aria-checked" | "aria_checked", Str(v)) if !v.is_empty() => {
+              has_aria_checked = true
+              acc.push(
+                ("custom:aria_checked", CustomProp("aria_checked", Str(v))),
+              )
+            }
+            ("aria-checked" | "aria_checked", Bool(b)) => {
+              has_aria_checked = true
+              acc.push(
+                (
+                  "custom:aria_checked",
+                  CustomProp("aria_checked", Str(b.to_string())),
+                ),
+              )
+            }
+            ("aria-selected" | "aria_selected", Str(v)) if !v.is_empty() => {
+              has_aria_selected = true
+              acc.push(
+                ("custom:aria_selected", CustomProp("aria_selected", Str(v))),
+              )
+            }
+            ("aria-selected" | "aria_selected", Bool(b)) => {
+              has_aria_selected = true
+              acc.push(
+                (
+                  "custom:aria_selected",
+                  CustomProp("aria_selected", Str(b.to_string())),
+                ),
+              )
+            }
+            _ =>
+              match decode_ui_prop_fast(pair.0, pair.1) {
+                Some(np) => {
+                  let k = np.key()
+                  match np {
+                    Text(_) => has_text_prop = true
+                    _ => ()
+                  }
+                  if !attrs.is_empty() {
+                    match np {
+                      TestId(_) => has_testid = true
+                      CustomProp("data_state", _) => has_data_state = true
+                      CustomProp("role", _) => has_role = true
+                      CustomProp("aria_label", _) => has_aria_label = true
+                      CustomProp("aria_checked", _) => has_aria_checked = true
+                      CustomProp("aria_selected", _) =>
+                        has_aria_selected = true
+                      _ => ()
+                    }
+                  }
+                  acc.push((k, np))
+                }
+                None =>
+                  match kind {
+                    Custom(_) =>
+                      acc.push(
+                        (
+                          "custom:" + pair.0,
+                          CustomProp(pair.0, to_host_prop_value(pair.1)),
+                        ),
+                      )
+                    _ => ()
+                  }
+              }
+          }
         }
+        if has_pad_nums {
+          acc.push(
+            (
+              "padding",
+              Padding({
+                top: pad_top,
+                right: pad_right,
+                bottom: pad_bottom,
+                left: pad_left,
+              }),
+            ),
+          )
+        }
+        for pair in attrs {
+          match pair.0 {
+            "novalidate"
+            | "readonly"
+            | "required"
+            | "autofocus"
+            | "multiple"
+            | "download"
+            | "hidden" if pair.1.is_empty() || pair.1 == "true" => {
+              acc.push(
+                ("attr:" + pair.0, CustomProp("attr:" + pair.0, Bool(true))),
+              )
+              continue
+            }
+            _ => ()
+          }
+          if pair.1.is_empty() {
+            continue
+          }
+          match pair.0 {
+            "data-testid" if !has_testid => {
+              has_testid = true
+              acc.push(("testid", TestId(pair.1)))
+            }
+            "data-state" if !has_data_state => {
+              has_data_state = true
+              acc.push(
+                ("custom:data_state", CustomProp("data_state", Str(pair.1))),
+              )
+            }
+            "role" if !has_role => {
+              has_role = true
+              acc.push(("custom:role", CustomProp("role", Str(pair.1))))
+            }
+            "aria-label" if !has_aria_label => {
+              has_aria_label = true
+              acc.push(
+                ("custom:aria_label", CustomProp("aria_label", Str(pair.1))),
+              )
+            }
+            "aria-checked" if !has_aria_checked => {
+              has_aria_checked = true
+              acc.push(
+                ("custom:aria_checked", CustomProp("aria_checked", Str(pair.1))),
+              )
+            }
+            "aria-selected" if !has_aria_selected => {
+              has_aria_selected = true
+              acc.push(
+                (
+                  "custom:aria_selected",
+                  CustomProp("aria_selected", Str(pair.1)),
+                ),
+              )
+            }
+            other =>
+              if other != "class" &&
+                other != "disabled" &&
+                other != "placeholder" &&
+                @UiHostCore.map_custom_html_attr(other) is Some(_) {
+                acc.push(
+                  ("attr:" + other, CustomProp("attr:" + other, Str(pair.1))),
+                )
+              }
+          }
+        }
+        acc
       }
       let decoded_dyn_props : Array[(String, () -> NativeProp?)] = if dyn_attrs.is_empty() {
-        []
+        empty_dyn_props
       } else {
         let out_dyn : Array[(String, () -> NativeProp?)] = Array(
           capacity=dyn_attrs.length(),
@@ -404,14 +684,21 @@ fn[Node] flatten_rendered(
         }
         out_dyn
       }
-      let flat_children : Array[
-        @Reconciler.SpecNode[
-          @UiHost.HostNode[Node],
-          UiNodeKind,
-          NativeProp,
-          @Ui.DomEventPayload,
+      let prev_children = match prev_opt {
+        Some(MElem(_, _, pc)) => Some(pc)
+        _ => None
+      }
+      let (flat_children, next_memos) : (
+        Array[
+          @Reconciler.SpecNode[
+            @UiHost.HostNode[Node],
+            UiNodeKind,
+            NativeProp,
+            @Ui.DomEventPayload,
+          ],
         ],
-      ] = if (
+        Array[SpecMemo[Node]],
+      ) = if (
           kind.is_container() ||
           (kind == @UiNative.NativeKind::Paragraph && !has_text_prop)
         ) &&
@@ -424,42 +711,44 @@ fn[Node] flatten_rendered(
             @Ui.DomEventPayload,
           ],
         ] = Array(capacity=children.length())
-        for child in children {
-          flatten_rendered(child, arr)
-        }
-        arr
+        let nm = flatten_children_memo(children, prev_children, arr)
+        (arr, nm)
       } else {
-        []
+        ([], [])
       }
       let clean_ref = match ref_name {
         Some(s) if !s.is_empty() => Some(s)
         _ => None
       }
-      out.push(
-        @Reconciler.SpecNode::make(
-          Widget(kind),
-          key?,
-          ref_name?=clean_ref,
-          props=decoded_props,
-          dyn_props=decoded_dyn_props,
-          events=merge_dom_events(events),
-          children=flat_children,
-          keep_alive~,
-        ),
+      let spec = @Reconciler.SpecNode::make(
+        Widget(kind),
+        key?,
+        ref_name?=clean_ref,
+        props=decoded_props,
+        dyn_props=decoded_dyn_props,
+        events=merge_dom_events(events),
+        children=flat_children,
+        keep_alive~,
       )
+      out.push(spec)
+      MElem(node, spec, next_memos)
     }
   }
 }
 
 ///|
-fn[Node] flatten_root_spec(
+fn[Node] flatten_root_spec_memo(
   node : @Ui.RenderedNode,
-) -> @Reconciler.SpecNode[
-  @UiHost.HostNode[Node],
-  UiNodeKind,
-  NativeProp,
-  @Ui.DomEventPayload,
-] {
+  prev_opt : SpecMemo[Node]?,
+) -> (
+  @Reconciler.SpecNode[
+    @UiHost.HostNode[Node],
+    UiNodeKind,
+    NativeProp,
+    @Ui.DomEventPayload,
+  ],
+  SpecMemo[Node],
+) {
   let children : Array[
     @Reconciler.SpecNode[
       @UiHost.HostNode[Node],
@@ -468,8 +757,8 @@ fn[Node] flatten_root_spec(
       @Ui.DomEventPayload,
     ],
   ] = []
-  flatten_rendered(node, children)
-  @Reconciler.SpecNode::make(Root, children~)
+  let next_memo = flatten_rendered_memo(node, prev_opt, children)
+  (@Reconciler.SpecNode::make(Root, children~), next_memo)
 }
 
 ///|
@@ -1000,6 +1289,7 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
       @Ui.DomEventPayload,
     ]?,
   ] = Ref(None)
+  let prev_spec_memo : Ref[SpecMemo[Node]?] = Ref(None)
   let flush_ref : Ref[() -> Unit] = Ref(fn() { () })
   fn flush_if_dirty() -> Unit {
     if dirty.val && !disposed.val {
@@ -1443,7 +1733,11 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
         Some(tree) => {
           session.mark_flush_start()
           let rendered = tree.render()
-          let spec = flatten_root_spec(rendered)
+          let (spec, next_memo) = flatten_root_spec_memo(
+            rendered,
+            prev_spec_memo.val,
+          )
+          prev_spec_memo.val = Some(next_memo)
           match live_tree_ref.val {
             Some(lt) => {
               lt.reconcile(spec)
@@ -1631,6 +1925,7 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
       let next_tree = @Ui.MountedTree::mount(comp, props, next_rt)
       tree_box.val = next_tree
       tree_ref.val = Some(next_tree)
+      prev_spec_memo.val = None
       dirty.val = true
       do_flush()
     },
@@ -1656,6 +1951,7 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
         }
         None => ()
       }
+      prev_spec_memo.val = None
       match on_dispose {
         Some(cb) => cb()
         None => ()
