@@ -1,6 +1,7 @@
 import {
   "opraying/ui/Ui",
   "opraying/ui-host/UiHostCore",
+  "opraying/ui-host/UiHost",
   "opraying/ui-host/UiCanvas",
   "opraying/ui-host/UiGpu",
   "opraying/ui-host/UiWebView",

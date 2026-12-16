@@ -1129,7 +1129,7 @@ pub fn[Node, Model, Msg] MountedNativeRoot::dispose(
 ///|
 /// Mount a requirement-free `@Ui.UiComp` onto a native host via `HostOps[Node]`.
 pub fn[Node, Props, Model, Msg] mount_root(
-  host : @UiHostCore.HostOps[Node],
+  host : @UiHost.HostOps[Node],
   comp : @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv],
   props : Props,
   initial_url~ : String = "/",
@@ -1138,6 +1138,7 @@ pub fn[Node, Props, Model, Msg] mount_root(
   auto_flush? : Bool,
   device? : @UiNative.DeviceHub,
   design? : @TailwindTokens.DesignSystemSpec,
+  design_hub? : @UiNative.DesignHub,
   profiler? : @Fabric.FrameProfiler,
   clock_us? : () -> Int64,
   setup_session? : (@UiHost.UiHostSession[Node]) -> Unit,
@@ -1153,6 +1154,7 @@ pub fn[Node, Props, Model, Msg] mount_root(
     auto_flush?,
     device?,
     design?,
+    design_hub?,
     profiler?,
     clock_us?,
     setup_session?,
@@ -1164,7 +1166,7 @@ pub fn[Node, Props, Model, Msg] mount_root(
 /// (for example browser DOM / CSS via `UiNativeDom`). Unlike `mount_root`, this
 /// skips building the Taffy layout tree even if `host.engine_layout` were true.
 pub fn[Node, Props, Model, Msg] mount_root_host_layout(
-  host : @UiHostCore.HostOps[Node],
+  host : @UiHost.HostOps[Node],
   comp : @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv],
   props : Props,
   initial_url~ : String = "/",
@@ -1173,6 +1175,7 @@ pub fn[Node, Props, Model, Msg] mount_root_host_layout(
   auto_flush? : Bool,
   device? : @UiNative.DeviceHub,
   design? : @TailwindTokens.DesignSystemSpec,
+  design_hub? : @UiNative.DesignHub,
   profiler? : @Fabric.FrameProfiler,
   clock_us? : () -> Int64,
   setup_session? : (@UiHost.UiHostSession[Node]) -> Unit,
@@ -1188,6 +1191,7 @@ pub fn[Node, Props, Model, Msg] mount_root_host_layout(
     auto_flush?,
     device?,
     design?,
+    design_hub?,
     profiler?,
     clock_us?,
     setup_session?,
@@ -1424,9 +1428,7 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
       } else if live.kind is Custom(_) {
         match match_controlled_prop_by_value(live, custom_actual) {
           Some((key, actual_prop)) =>
-            lt.notify_controlled_change(
-              live, key, actual_prop, on_event_synced,
-            )
+            lt.notify_controlled_change(live, key, actual_prop, on_event_synced)
           None =>
             if session.is_controlled_prop(live.kind, bare_key) {
               lt.notify_controlled_change(
@@ -1988,9 +1990,9 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
 }
 
 ///|
-/// Mount a requirement-free `@Ui.UiComp` directly onto `@UiHostCore.HostOps[Node]`.
+/// Mount a requirement-free `@Ui.UiComp` directly onto `@UiHost.HostOps[Node]`.
 pub fn[Node, Props, Model, Msg] mount_root_host(
-  host : @UiHostCore.HostOps[Node],
+  host : @UiHost.HostOps[Node],
   comp : @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv],
   props : Props,
   use_engine_layout~ : Bool = host.engine_layout,
@@ -2000,23 +2002,23 @@ pub fn[Node, Props, Model, Msg] mount_root_host(
   auto_flush? : Bool,
   device? : @UiNative.DeviceHub,
   design? : @TailwindTokens.DesignSystemSpec,
+  design_hub? : @UiNative.DesignHub,
   profiler? : @Fabric.FrameProfiler,
   clock_us? : () -> Int64,
   setup_session? : (@UiHost.UiHostSession[Node]) -> Unit,
 ) -> MountedNativeRoot[Node, Model, Msg] {
-  let effective_design : @TailwindTokens.DesignSystemSpec = match design {
-    Some(d) => d
-    None =>
-      match device {
-        Some(hub) => hub.design_system()
-        None => @TailwindTokens.default_design_system()
-      }
+  let effective_design : @TailwindTokens.DesignSystemSpec = match
+    (design, design_hub) {
+    (Some(d), _) => d
+    (None, Some(dh)) => dh.active_design_system()
+    (None, None) => @TailwindTokens.default_design_system()
   }
   let session = @UiHost.UiHostSession::new(
     host,
     use_engine_layout~,
     device?,
     design=effective_design,
+    design_hub?,
     profiler?,
     clock_us?,
   )

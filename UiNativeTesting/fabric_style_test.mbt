@@ -59,6 +59,7 @@ test "FabricStyle Tailwind layout and visual cascade in UiNativeReconciler" {
 ///|
 test "FabricStyle DesignSystemSpec switching via DeviceHub and MountedNativeRoot" {
   let hub = @UiNative.DeviceHub::new()
+  let design_hub = @UiNative.DesignHub::new()
   let comp : @Ui.UiComp[Unit, Unit, Unit, @Ui.NoEnv] = @Ui.UiComp::make(
     "FabricDesign",
     init=fn(ctx) { ctx.set(()) },
@@ -73,13 +74,14 @@ test "FabricStyle DesignSystemSpec switching via DeviceHub and MountedNativeRoot
     comp,
     (),
     device=hub,
+    design_hub~,
   )
   guard host.node_by_testid("panel") is Some(panel_id) else {
     abort("expected panel node")
   }
   let vis_default = host.visuals_of(panel_id).unwrap()
-  // Switch to shadcn via DeviceHub
-  hub.set_design_system(@UiNative.shadcn_design_system())
+  // Switch to shadcn via DesignHub
+  design_hub.set_design_system(@UiNative.shadcn_design_system())
   let vis_shadcn = host.visuals_of(panel_id).unwrap()
   assert_true(vis_shadcn.view.background != vis_default.view.background)
   // Switch to 8bit via MountedNativeRoot -> radius becomes 0.0

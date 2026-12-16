@@ -16,6 +16,8 @@ pub using @FabricStyle {
   type PatchVal,
   type PropOverride,
   type Transform2D,
+  encode_chrome_mode,
+  decode_chrome_mode,
 }
 
 ///|
@@ -35,9 +37,6 @@ pub using @TailwindTokens {
   fluent_mica_design_system,
   style_recipes,
 }
-
-///|
-pub using @UiHostCore {encode_chrome_mode, decode_chrome_mode}
 
 ///|
 /// Attach or replace a Tailwind/Fabric `class` string on any native or UiKit `ViewNode`.

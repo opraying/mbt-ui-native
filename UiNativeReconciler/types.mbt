@@ -2,11 +2,9 @@
 
 ///|
 pub using @UiHostCore {
-  type HostOps,
   type HostProp,
   type HostCustomViewSpec,
   type HostEvent,
-  type HostMotionOps,
   type HostPropValue,
   TRACKED_STATE_HOVERED,
   TRACKED_STATE_PRESSED,
@@ -15,10 +13,13 @@ pub using @UiHostCore {
 }
 
 ///|
+pub using @UiHost {type HostOps, type HostMotionOps}
+
+///|
 pub type NativeEvent = @UiHostCore.HostEvent
 
 ///|
-pub type MotionOps[Node] = @UiHostCore.HostMotionOps[Node]
+pub type MotionOps[Node] = @UiHost.HostMotionOps[Node]
 
 ///|
 pub type NativeProp = @UiHostCore.HostProp

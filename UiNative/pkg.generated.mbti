@@ -7,6 +7,7 @@ import {
   "opraying/fabric/FabricStyle",
   "opraying/reactive/Reactive",
   "opraying/tailwind/TailwindTokens",
+  "opraying/ui-host/HostDriverCore",
   "opraying/ui-host/UiCanvas",
   "opraying/ui-host/UiGpu",
   "opraying/ui-host/UiHostCore",
@@ -167,7 +168,7 @@ pub fn default_design_system() -> @TailwindTokens.DesignSystemSpec
 
 pub fn default_skin() -> @UiKitSkinCore.Skin
 
-pub fn[Msg, R] design_system_sub(@UiHostCore.HostDeviceHub, (@TailwindTokens.DesignSystemSpec) -> Msg, key? : String) -> @Ui.SubItem[Msg, R]
+pub fn[Msg, R] design_system_sub(@HostDriverCore.DesignHub, (@TailwindTokens.DesignSystemSpec) -> Msg, key? : String) -> @Ui.SubItem[Msg, R]
 
 pub fn[PProps, Msg, R] dialog(@Ui.ViewCtx[PProps], @Ui.ViewNode[Msg, R], open? : @Reactive.Signal[Bool], on_close? : (@UiKitSpec.ActionSource) -> Unit, testid? : String, animated? : Bool, key? : String, content_key? : @Ui.SlotKey[Msg]) -> @Ui.ViewNode[Msg, R]
 
@@ -633,6 +634,8 @@ pub using @UiHostCore {type ColorToken}
 pub using @UiKitSpec {type ComponentSpec}
 
 pub using @FabricStyle {type ControlSize}
+
+pub using @HostDriverCore {type DesignHub}
 
 pub using @TailwindTokens {type DesignSystemSpec}
 

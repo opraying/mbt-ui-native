@@ -88,9 +88,12 @@ pub fn[Msg, R] window_active_sub(
 }
 
 ///|
+pub type DesignHub = @UiHost.DesignHub
+
+///|
 /// Subscribe to `DesignSystemSpec` changes on `hub`.
 pub fn[Msg, R] design_system_sub(
-  hub : DeviceHub,
+  hub : DesignHub,
   to_msg : (DesignSystemSpec) -> Msg,
   key~ : String = "device:design_system",
 ) -> @Ui.SubItem[Msg, R] {

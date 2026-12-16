@@ -18,10 +18,11 @@ priv enum KitTestMsg {
 
 ///|
 test "UiKit components run interactively inside UiNativeReconciler with scoped DesignSystemSpec and data-state" {
-  let hub = @UiNative.DeviceHub::new(
+  let hub = @UiNative.DeviceHub::new()
+  let design_hub = @UiNative.DesignHub::new(
     design=@UiKitSkinBuiltin.default_skin().design(),
   )
-  hub.set_scoped_design(
+  design_hub.set_scoped_design_system(
     "preview",
     @UiKitSkinBuiltin.cartridge().design(),
     dark=false,
@@ -133,6 +134,7 @@ test "UiKit components run interactively inside UiNativeReconciler with scoped D
     comp,
     (),
     device=hub,
+    design_hub~,
   )
 
   let btn_id = host.node_by_testid("kit-btn").unwrap()
@@ -177,7 +179,7 @@ test "UiKit components run interactively inside UiNativeReconciler with scoped D
   let btn_vis_before = host.visuals_of(preview_btn_id).unwrap()
 
   // Update preview scope to dark Apple HIG -> only preview subtree changes, root stays identical
-  hub.set_scoped_design(
+  design_hub.set_scoped_design_system(
     "preview",
     @UiKitSkinBuiltin.apple_hig().design(),
     dark=true,

@@ -156,25 +156,21 @@ fn[Model, Msg] finalize_ssr_result(
 
 ///|
 fn make_ssr_hub(
-  design : @TailwindTokens.DesignSystemSpec?,
   dark : Bool,
   device_hub : @UiHostCore.HostDeviceHub?,
 ) -> @UiHostCore.HostDeviceHub {
   match device_hub {
     Some(hub) => hub
     None =>
-      @UiHostCore.HostDeviceHub::new(
-        initial={
-          ..@UiHostCore.DeviceState::default(),
-          color_scheme: if dark {
-            Dark
-          } else {
-            Light
-          },
-          dimensions: { width: 1280.0, height: 820.0, scale: 1.0, },
+      @UiHostCore.HostDeviceHub::new(initial={
+        ..@UiHostCore.DeviceState::default(),
+        color_scheme: if dark {
+          Dark
+        } else {
+          Light
         },
-        design?,
-      )
+        dimensions: { width: 1280.0, height: 820.0, scale: 1.0, },
+      })
   }
 }
 
@@ -199,7 +195,7 @@ pub async fn[Props, Model, Msg] render_to_html(
   setup_surface? : (@HostSsr.SsrSurface) -> Unit,
   setup_session? : (@UiHost.UiHostSession[Int32]) -> Unit,
 ) -> NativeSsrResult[Model] {
-  let hub = make_ssr_hub(design, dark, device_hub)
+  let hub = make_ssr_hub(dark, device_hub)
   let (surface, session) = @HostSsr.mount_session(
     design?,
     dark~,
@@ -256,7 +252,7 @@ pub fn[Props, Model, Msg] render_to_html_sync(
   setup_surface? : (@HostSsr.SsrSurface) -> Unit,
   setup_session? : (@UiHost.UiHostSession[Int32]) -> Unit,
 ) -> NativeSsrResult[Model] {
-  let hub = make_ssr_hub(design, dark, device_hub)
+  let hub = make_ssr_hub(dark, device_hub)
   let (surface, session) = @HostSsr.mount_session(
     design?,
     dark~,

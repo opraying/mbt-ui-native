@@ -7,6 +7,7 @@ import {
   "opraying/reactive/Reactive",
   "opraying/taffy/Taffy",
   "opraying/tailwind/TailwindTokens",
+  "opraying/ui-host/HostDriverCore",
   "opraying/ui-host/UiHost",
   "opraying/ui-host/UiHostCore",
   "opraying/ui/Ui",
@@ -25,11 +26,11 @@ pub fn from_host_prop_value(@UiHostCore.HostPropValue) -> @Ui.PropValue
 
 pub fn[Node, Props, Model, Msg] mount_into_session(@UiHost.UiHostSession[Node], @UiHost.HostNode[Node], @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, schedule_flush? : ((() -> Unit) -> Unit)?, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, auto_flush? : Bool, owns_session? : Bool, restore? : Bool, is_server? : Bool, on_host_effect? : (String, String, String) -> String?, on_runtime? : (@Ui.RuntimeContext) -> Unit, on_flush? : () -> Unit, on_dispose? : () -> Unit) -> MountedNativeRoot[Node, Model, Msg]
 
-pub fn[Node, Props, Model, Msg] mount_root(@UiHostCore.HostOps[Node], @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, auto_flush? : Bool, device? : @UiHostCore.HostDeviceHub, design? : @TailwindTokens.DesignSystemSpec, profiler? : @Fabric.FrameProfiler, clock_us? : () -> Int64, setup_session? : (@UiHost.UiHostSession[Node]) -> Unit) -> MountedNativeRoot[Node, Model, Msg]
+pub fn[Node, Props, Model, Msg] mount_root(@HostDriverCore.HostOps[Node], @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, auto_flush? : Bool, device? : @UiHostCore.HostDeviceHub, design? : @TailwindTokens.DesignSystemSpec, design_hub? : @HostDriverCore.DesignHub, profiler? : @Fabric.FrameProfiler, clock_us? : () -> Int64, setup_session? : (@UiHost.UiHostSession[Node]) -> Unit) -> MountedNativeRoot[Node, Model, Msg]
 
-pub fn[Node, Props, Model, Msg] mount_root_host(@UiHostCore.HostOps[Node], @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, use_engine_layout? : Bool, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, auto_flush? : Bool, device? : @UiHostCore.HostDeviceHub, design? : @TailwindTokens.DesignSystemSpec, profiler? : @Fabric.FrameProfiler, clock_us? : () -> Int64, setup_session? : (@UiHost.UiHostSession[Node]) -> Unit) -> MountedNativeRoot[Node, Model, Msg]
+pub fn[Node, Props, Model, Msg] mount_root_host(@HostDriverCore.HostOps[Node], @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, use_engine_layout? : Bool, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, auto_flush? : Bool, device? : @UiHostCore.HostDeviceHub, design? : @TailwindTokens.DesignSystemSpec, design_hub? : @HostDriverCore.DesignHub, profiler? : @Fabric.FrameProfiler, clock_us? : () -> Int64, setup_session? : (@UiHost.UiHostSession[Node]) -> Unit) -> MountedNativeRoot[Node, Model, Msg]
 
-pub fn[Node, Props, Model, Msg] mount_root_host_layout(@UiHostCore.HostOps[Node], @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, auto_flush? : Bool, device? : @UiHostCore.HostDeviceHub, design? : @TailwindTokens.DesignSystemSpec, profiler? : @Fabric.FrameProfiler, clock_us? : () -> Int64, setup_session? : (@UiHost.UiHostSession[Node]) -> Unit) -> MountedNativeRoot[Node, Model, Msg]
+pub fn[Node, Props, Model, Msg] mount_root_host_layout(@HostDriverCore.HostOps[Node], @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, auto_flush? : Bool, device? : @UiHostCore.HostDeviceHub, design? : @TailwindTokens.DesignSystemSpec, design_hub? : @HostDriverCore.DesignHub, profiler? : @Fabric.FrameProfiler, clock_us? : () -> Int64, setup_session? : (@UiHost.UiHostSession[Node]) -> Unit) -> MountedNativeRoot[Node, Model, Msg]
 
 pub fn to_host_prop_value(@Ui.PropValue) -> @UiHostCore.HostPropValue
 
@@ -79,15 +80,15 @@ pub using @UiHostCore {type HostCustomViewSpec}
 
 pub using @UiHostCore {type HostEvent}
 
-pub using @UiHostCore {type HostMotionOps}
+pub using @HostDriverCore {type HostMotionOps}
 
-pub using @UiHostCore {type HostOps}
+pub using @HostDriverCore {type HostOps}
 
 pub using @UiHostCore {type HostProp}
 
 pub using @UiHostCore {type HostPropValue}
 
-pub using @UiHostCore {type HostMotionOps as MotionOps}
+pub using @HostDriverCore {type HostMotionOps as MotionOps}
 
 pub using @UiHostCore {type HostEvent as NativeEvent}
 
