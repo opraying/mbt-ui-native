@@ -1535,12 +1535,18 @@ fn[Node, Props, Model, Msg] mount_into_session_impl(
       PointerCancel =>
         dispatch_any(["pointercancel"], @Ui.DomEventPayload::make())
       Custom(name, args) => {
-        let value = match args.get(0) {
-          Some(Str(s)) => s
-          Some(Num(n)) => n.to_string()
-          Some(Bool(b)) => b.to_string()
-          Some(Bytes(bs)) => "bytes(\{bs.length()})"
-          None => ""
+        let fmt_val = fn(v : @UiHostCore.HostPropValue) -> String {
+          match v {
+            Str(s) => s
+            Num(n) => n.to_string()
+            Bool(b) => b.to_string()
+            Bytes(bs) => "bytes(\{bs.length()})"
+          }
+        }
+        let value = match args.length() {
+          0 => ""
+          1 => fmt_val(args[0])
+          _ => args.map(fmt_val).join(",")
         }
         let on_event = fn() {
           dispatch_any([name], @Ui.DomEventPayload::make(value~))

@@ -1161,3 +1161,148 @@ test "PluginBundle::add rejects camelCase vs snake_case mbt_ns_prefix collisions
     ),
   )
 }
+
+///|
+test "community PluginSpec FeaturePlugin with ComponentDef + ui:custom:canvas resize_enabled + CapMount mounts across Route 0, Mode 1/2, and Mode 3" {
+  // Construct the exact zero-host PluginSpec.FeaturePlugin pattern used by external plugins.
+  let ops : Array[@CapTable.OpSpec[Ref[Double]]] = [
+    @CapTable.OpSpec::new("read_level", args=[], ret=Num, fn(level_ref, _a) {
+      Ok(Number(level_ref.val))
+    }),
+  ]
+  let cap_def = @CapMount.CapMount::new(
+    @CapTable.CapTable::new("acme.spark", ops),
+    make_host=fn() { Ref(0.75) },
+  ).def()
+  let resize_log : Array[String] = []
+  let gauge_spec : @UiKitSpec.ComponentSpec = {
+    name: "acme::SparkGauge",
+    js_name: "acme:SparkGauge",
+    meta: @UiKitSpec.ComponentMeta::new(role="meter"),
+    layer: Core,
+    slots: [],
+    props: [@UiKitSpec.PropSpec::value("level", ty=Float)],
+    events: [],
+    actions: [],
+  }
+  let view_def = @UiKitAuthoring.define_bag_component(gauge_spec, fn(c) {
+    let b = @UiCanvas.DrawBatchBuilder::new()
+    b.fill_rect(0.0, 0.0, 120.0, 20.0, 0.1, 0.5, 0.9, a=1.0)
+    @Ui.ViewBuilder::make("ui:custom:canvas")
+    .prop_str("testid", "spark-gauge-canvas")
+    .prop_num("width", 120.0)
+    .prop_num("height", 20.0)
+    .prop_bool("resize_enabled", true)
+    .prop_bytes("batch", b.to_bytes())
+    .on_ex("resize", fn(ev) {
+      resize_log.push(ev.value())
+      None
+    })
+    .prop_str("label", "lvl=" + c.num("level", default=0.5).to_string())
+    .to_node()
+  })
+  let canvas_emit : Ref[((@UiHostCore.HostEvent) -> Unit)?] = Ref(None)
+  let resize_enabled_seen = Ref(false)
+  let plugin : @UiNativePlugins.FeaturePlugin[Int32] = @UiNativePlugins.FeaturePlugin::new(
+    name="acme-spark-smoke",
+    caps=[cap_def],
+    views=[
+      (
+        "canvas",
+        fn(ctx) {
+          let host = ctx.host_surface(@HostTesting.surface_slot).unwrap()
+          @UiHostCore.HostCustomViewSpec::make(
+            create=fn() { host.alloc_custom_node("canvas") },
+            attach=fn(_id, emit) { canvas_emit.val = Some(emit) },
+            set_prop=fn(_id, prop) {
+              if prop
+                is @UiHostCore.HostProp::CustomProp(
+                  "resize_enabled",
+                  Bool(true),
+                ) {
+                resize_enabled_seen.val = true
+              }
+            },
+          )
+        },
+      ),
+    ],
+    allow_system_view_override=true,
+    kit_defs=[fn(reg) { reg.add(view_def) }],
+  )
+  let bundle : @UiNativePlugins.PluginBundle[Int32] = @UiNativePlugins.PluginBundle::new()
+  assert_true(bundle.add(plugin) is Ok(_))
+
+  // Mode 3 & Route 0: CapSession + MockNativeHost + KitEnv mount + multi-arg Custom("resize", ...)
+  let caps = @CapSession.CapSession::memory(mount_defaults=false)
+  defer caps.close()
+  let mock = @HostTesting.MockNativeHost::new(
+    viewport_w=360.0,
+    viewport_h=240.0,
+  )
+  let app : @Ui.UiComp[Unit, Unit, Unit, @Ui.NoEnv] = @Ui.UiComp::make(
+    "SparkSmokeHost",
+    init=fn(ctx) { ctx.set(()) },
+    update=fn(ctx, _) { ctx.set(()) },
+    view=fn(h, _) {
+      let env = h
+        .read_shared(@UiKitAuthoring.kit_env_slot)
+        .unwrap()
+        .env()
+        .unwrap()
+      let entry = env.registry.get("acme:SparkGauge").unwrap()
+      @UiKitAuthoring.mount_bag_named(
+        h,
+        "acme:SparkGauge",
+        entry,
+        @UiKitAuthoring.BagProps::new(
+          @UiKitSpec.PropBag::of([("level", Num(0.8))]),
+        ),
+      )
+    },
+  )
+  let prepared : @UiNativePlugins.PreparedMount[
+    @HostTesting.MockNativeHost,
+    Unit,
+    Unit,
+    Unit,
+    @Ui.NoEnv,
+  ] = @UiNativePlugins.try_prepare_mount(Some(bundle), Some(caps), app).unwrap()
+  let sess_ref : Ref[@UiHost.UiHostSession[Int32]?] = Ref(None)
+  let finalize_res : Ref[Result[Unit, @UiNativePlugins.PluginError]?] = Ref(
+    None,
+  )
+  let root = @UiNativeReconciler.mount_root_host(
+    mock.host_ops(),
+    prepared.comp(),
+    (),
+    setup_session=fn(sess) {
+      prepared.install_views(mock, sess)
+      finalize_res.val = Some(prepared.finalize_kit_env(sess))
+      sess_ref.val = Some(sess)
+    },
+  )
+  assert_true(finalize_res.val is Some(Ok(_)))
+  root.flush()
+  assert_true(caps.dispatch("acme.spark", "read_level", []) is Ok(Number(_)))
+  let _ = mock.node_by_testid("spark-gauge-canvas").unwrap()
+  assert_true(resize_enabled_seen.val)
+  canvas_emit.val.unwrap()(
+    @UiHostCore.HostEvent::Custom("resize", [Num(320.0), Num(180.0)]),
+  )
+  assert_eq(resize_log, ["320,180"])
+
+  // Mode 1/2: GuestKitOptions mounts the same ComponentDef from bundle
+  let guest_ui = @UiGuest.HostGuestUi::new(sess_ref.val.unwrap())
+  let guest_opts = bundle
+    .guest_kit_options(sess_ref.val.unwrap(), strict=false)
+    .unwrap()
+  match @UiKitGuest.try_install_with_options(guest_ui, guest_opts) {
+    Ok(host_comp) => {
+      let comp_id = @UiGuest.ComponentHost::create(host_comp, "acme:SparkGauge").unwrap()
+      assert_true(@UiGuest.ComponentHost::is_component(host_comp, comp_id))
+    }
+    Err(_) => fail("expected Mode 1/2 GuestKitOptions component host")
+  }
+  root.dispose()
+}
