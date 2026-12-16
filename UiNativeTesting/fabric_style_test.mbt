@@ -146,9 +146,10 @@ test "FabricStyle dual-mode UiNativeSystem button vs UiNative styled button" {
     update=fn(ctx, _msg) { ctx.set(()) },
     view=fn(_ctx, _m) {
       @UiNative.vstack([
-        @UiNativeSystem.glass_button(
+        @UiNativeSystem.button(
           "System Save",
           on_press=(),
+          bezel=Glass,
           tint=Accent,
           testid="sys_btn",
         ),

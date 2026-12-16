@@ -35,43 +35,44 @@ test "UiNativeSystem schedules macOS, iOS, Android, GTK, Win32 controls without 
         class="p-4 gap-3 items-start bg-slate-900",
         testid="container",
         [
-          @UiNativeSystem.push_button(
+          @UiKitMacos.ns_button(
             "Mini Action",
             on_press=Pressed,
-            control_size=Mini,
+            bezel=Push,
+            size=Mini,
             testid="mac_mini",
           ),
-          @UiNativeSystem.glass_button(
+          @UiKitMacos.ns_glass_button(
             "Large Glass",
             on_press=Pressed,
-            control_size=Large,
+            size=Large,
             testid="mac_large",
           ),
-          @UiNativeSystem.ios_switch(
+          @UiKitIos.ui_switch(
             checked=m.enabled,
             on_change=fn(v) { Toggled(v) },
             testid="ios_sw",
           ),
-          @UiNativeSystem.android_seek_bar(
+          @UiKitAndroid.android_seek_bar(
             value=m.level,
             on_change=fn(v) { Slid(v) },
             min=0.0,
             max=1.0,
             testid="and_slider",
           ),
-          @UiNativeSystem.ios_segmented(
+          @UiKitIos.ui_segmented_control(
             [("a", "Alpha"), ("b", "Beta")],
             selected=m.tab,
             on_change=fn(v) { Picked(v) },
             testid="ios_seg",
           ),
-          @UiNativeSystem.gtk_check_button(
+          @UiKitLinux.gtk_check_button(
             "GTK Check",
             checked=m.enabled,
             on_change=fn(v) { Toggled(v) },
             testid="gtk_chk",
           ),
-          @UiNativeSystem.win32_progress_bar(value=m.level, testid="win_prog"),
+          @UiKitWindows.win32_progress_bar(value=m.level, testid="win_prog"),
         ],
       )
     },

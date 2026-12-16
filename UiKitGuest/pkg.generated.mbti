@@ -3,26 +3,25 @@ package "opraying/ui-native/UiKitGuest"
 
 import {
   "opraying/host-value/HostValue",
-  "opraying/ui-host/UiGuest",
   "opraying/ui-host/UiHost",
   "opraying/ui-kit/UiKitAuthoring",
   "opraying/ui-native/UiKitHost",
 }
 
 // Values
-pub fn[Node] components(@UiGuest.HostGuestUi[Node]) -> () -> Unit
+pub fn[Node] components(@opraying/ui-host/UiGuest.HostGuestUi[Node]) -> () -> Unit
 
-pub fn[Node] components_with(GuestKitOptions) -> (@UiGuest.HostGuestUi[Node]) -> () -> Unit
+pub fn[Node] components_with(GuestKitOptions) -> (@opraying/ui-host/UiGuest.HostGuestUi[Node]) -> () -> Unit
 
-pub fn[Node] install(@UiGuest.HostGuestUi[Node]) -> KitComponentHost[Node]
+pub fn[Node] install(@opraying/ui-host/UiGuest.HostGuestUi[Node]) -> KitComponentHost[Node]
 
-pub fn[Node] install_with_options(@UiGuest.HostGuestUi[Node], GuestKitOptions) -> KitComponentHost[Node]
+pub fn[Node] install_with_options(@opraying/ui-host/UiGuest.HostGuestUi[Node], GuestKitOptions) -> KitComponentHost[Node]
 
 pub fn supported_tags() -> Array[String]
 
-pub fn[Node] try_components_with(GuestKitOptions) -> (@UiGuest.HostGuestUi[Node]) -> Result[() -> Unit, @UiKitAuthoring.RegisterError]
+pub fn[Node] try_components_with(GuestKitOptions) -> (@opraying/ui-host/UiGuest.HostGuestUi[Node]) -> Result[() -> Unit, @UiKitAuthoring.RegisterError]
 
-pub fn[Node] try_install_with_options(@UiGuest.HostGuestUi[Node], GuestKitOptions) -> Result[KitComponentHost[Node], @UiKitAuthoring.RegisterError]
+pub fn[Node] try_install_with_options(@opraying/ui-host/UiGuest.HostGuestUi[Node], GuestKitOptions) -> Result[KitComponentHost[Node], @UiKitAuthoring.RegisterError]
 
 // Errors
 
@@ -38,7 +37,7 @@ pub struct KitComponentHost[Node] {
 }
 pub fn[Node] KitComponentHost::dispose(Self[Node]) -> Unit
 pub fn[Node] KitComponentHost::new(@UiHost.UiHostSession[Node]) -> Self[Node]
-pub impl[Node] @UiGuest.ComponentHost for KitComponentHost[Node]
+pub impl[Node] @opraying/ui-core/UiGuest.ComponentHost for KitComponentHost[Node]
 
 // Type aliases
 

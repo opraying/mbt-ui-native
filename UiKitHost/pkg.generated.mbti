@@ -3,8 +3,8 @@ package "opraying/ui-native/UiKitHost"
 
 import {
   "moonbitlang/core/debug",
+  "opraying/ui-core/UiHostCore",
   "opraying/ui-host/UiHost",
-  "opraying/ui-host/UiHostCore",
   "opraying/ui-kit/UiKitAuthoring",
   "opraying/ui-kit/UiKitSkinCore",
   "opraying/ui/Ui",

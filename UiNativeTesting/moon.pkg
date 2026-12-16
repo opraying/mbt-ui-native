@@ -20,8 +20,13 @@ import {
   "opraying/ui-kit/UiKitSkinCore",
   "opraying/ui-kit/UiKitBehaviors",
   "opraying/ui-kit/UiKitSkinBuiltin",
+  "opraying/ui-kit/UiKitMacos",
+  "opraying/ui-kit/UiKitIos",
+  "opraying/ui-kit/UiKitAndroid",
+  "opraying/ui-kit/UiKitLinux",
+  "opraying/ui-kit/UiKitWindows",
   "opraying/ui-native/UiNativeSystem",
-  "opraying/ui-host/UiCanvas",
+  "opraying/ui-core/UiCanvas",
   "opraying/ui-host/HostMotionSampler",
 } for "test"
 

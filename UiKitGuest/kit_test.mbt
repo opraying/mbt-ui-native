@@ -8,7 +8,7 @@ test "bare-name components mount through GuestUi onto the shared kernel" {
     @UiHost.UiHostSession::new(mock.host_ops()),
   )
   let kit = @UiKitGuest.install(ui)
-  let g : &@UiGuest.GuestUi = ui
+  let g : &@ui_core_guest.GuestUi = ui
   assert_true(@UiKitGuest.supported_tags().contains("Button"))
   assert_true(g.create("Nope") is Err({ code: BadArgs, .. }))
   // The retired kit: prefix has no alias.
@@ -54,7 +54,7 @@ test "kit command passes scalars as strings and rejects bytes" {
     @UiHost.UiHostSession::new(mock.host_ops()),
   )
   let kit = @UiKitGuest.install(ui)
-  let g : &@UiGuest.GuestUi = ui
+  let g : &@ui_core_guest.GuestUi = ui
   let sel = g.create("Select").unwrap()
   ignore(
     g.set_prop(sel, "options", Str("[[\"a\",\"Alpha\"],[\"b\",\"Beta\"]]")),
@@ -118,7 +118,7 @@ test "install_with_options and components_with mount KitEnv custom tag and pass 
     @UiHost.UiHostSession::new(mock.host_ops()),
   )
   let dispose = @UiKitGuest.components_with(opts)(ui)
-  let g : &@UiGuest.GuestUi = ui
+  let g : &@ui_core_guest.GuestUi = ui
   let card = g.create("acme:CounterCard").unwrap()
   ignore(g.set_prop(card, "title", Str("GuestOk")))
   ignore(g.set_prop(card, "testid", Str("guest-acme-lbl")))

@@ -5,7 +5,7 @@ import {
   "opraying/ui/Ui",
   "opraying/ui/UiHtml",
   "opraying/ui-host/UiHost",
-  "opraying/ui-host/UiHostCore",
+  "opraying/ui-core/UiHostCore",
   "opraying/ui-host/HostSsr",
   "opraying/ui-native/UiNativeReconciler",
 }

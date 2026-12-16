@@ -85,7 +85,7 @@ test "UiKitHostRegistry handles commands, component_specs, and slot child persis
 }
 
 ///|
-test "UiKitHostRegistry matches all 78 UiKitSpec catalog tags and Textarea alias" {
+test "UiKitHostRegistry matches all 74 UiKitSpec catalog tags and Textarea alias" {
   let mock = @HostTesting.MockNativeHost::new(
     viewport_w=640.0,
     viewport_h=480.0,
@@ -95,7 +95,7 @@ test "UiKitHostRegistry matches all 78 UiKitSpec catalog tags and Textarea alias
 
   let specs = @UiKitSpec.all_component_specs()
   let supported = @UiKitHost.UiKitHostRegistry::supported_tags()
-  assert_eq(specs.length(), 78)
+  assert_eq(specs.length(), 74)
   assert_eq(supported.length(), specs.length())
   for spec in specs {
     assert_true(supported.contains(spec.host_tag()))
@@ -317,7 +317,7 @@ test "UiKitHostRegistry NavSplit manages sidebar, main, trailing widths and togg
 }
 
 ///|
-test "B-P0-08-HOST: UiKitHostRegistry achieves 100% UiKitSpec tag & action parity (78 tags, 91/91 actions)" {
+test "B-P0-08-HOST: UiKitHostRegistry achieves 100% UiKitSpec tag & action parity (74 tags, 91/91 actions)" {
   let parity_issues = @UiKitCodegen.check_host_parity(
     supported_tags=@UiKitHost.UiKitHostRegistry::supported_tags(),
     supported_actions=@UiKitHost.UiKitHostRegistry::supported_actions(),
@@ -332,7 +332,7 @@ test "B-P0-08-HOST: UiKitHostRegistry achieves 100% UiKitSpec tag & action parit
   let reg = @UiKitHost.UiKitHostRegistry::new(session)
 
   let entries = @UiKitCodegen.host_parity_entries()
-  assert_eq(entries.length(), 78)
+  assert_eq(entries.length(), 74)
   let mut total_actions = 0
   let mut supported_actions = 0
   for entry in entries {
@@ -538,13 +538,13 @@ test "B-P0-08-HOST: all 6 newly wired canonical actions and #55 handoff semantic
 }
 
 ///|
-test "UiKitHostRegistry matches 100% parity across all 78 UiKitSpec catalog tags" {
+test "UiKitHostRegistry matches 100% parity across all 74 UiKitSpec catalog tags" {
   let issues = @UiKitCodegen.check_host_parity(
     supported_tags=@UiKitHost.UiKitHostRegistry::supported_tags(),
     supported_actions=@UiKitHost.UiKitHostRegistry::supported_actions(),
   )
   assert_eq(issues, [])
-  assert_eq(@UiKitHost.UiKitHostRegistry::supported_tags().length(), 78)
+  assert_eq(@UiKitHost.UiKitHostRegistry::supported_tags().length(), 74)
 }
 
 ///|
@@ -641,12 +641,10 @@ test "UiKitHostRegistry Layer 3 widgets emit zero-copy HDB1 bytes to ui:custom:c
   ignore(reg.set_prop(icon_id, "size", Num(24.0)))
   session.insert_before(session.root_id(), icon_id)
 
-  let chart_id = reg.create("LineChart").unwrap()
-  ignore(reg.set_prop(chart_id, "xs", Str("[0,1,2,3]")))
-  ignore(reg.set_prop(chart_id, "ys", Str("[10,25,15,40]")))
-  ignore(reg.set_prop(chart_id, "width", Num(240.0)))
-  ignore(reg.set_prop(chart_id, "height", Num(120.0)))
-  session.insert_before(session.root_id(), chart_id)
+  let math_id = reg.create("MathFormula").unwrap()
+  ignore(reg.set_prop(math_id, "formula", Str("\\frac{a}{b}")))
+  ignore(reg.set_prop(math_id, "font_size", Num(18.0)))
+  session.insert_before(session.root_id(), math_id)
   session.flush()
 
   let info = match session.run_op("canvas:info") {

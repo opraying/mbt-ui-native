@@ -3,7 +3,7 @@ import {
   "opraying/reactive/Reactive",
   "opraying/ui/Ui",
   "opraying/ui-host/UiHost",
-  "opraying/ui-host/UiHostCore",
+  "opraying/ui-core/UiHostCore",
   "opraying/ui-host/HostAppKit",
   "opraying/ui-host/HostMotionAppKit",
   "opraying/caps/CapSession",
@@ -20,7 +20,7 @@ import {
 
 import {
   "moonbitlang/core/math",
-  "opraying/ui-host/UiCanvas",
+  "opraying/ui-core/UiCanvas",
   "opraying/ui-native/UiNativeSystem",
   "opraying/objc2/CoreFoundation",
   "opraying/objc2/QuartzCore",

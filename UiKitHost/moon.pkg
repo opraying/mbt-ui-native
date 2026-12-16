@@ -5,7 +5,7 @@ import {
   "opraying/ui/Ui",
   "opraying/reactive/Reactive",
   "opraying/ui-host/UiHost",
-  "opraying/ui-host/UiHostCore",
+  "opraying/ui-core/UiHostCore",
   "opraying/ui-kit/UiKitAuthoring",
   "opraying/ui-kit/UiKitBehaviors",
   "opraying/ui-kit/UiKitComponents",

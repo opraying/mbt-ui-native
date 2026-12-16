@@ -26,16 +26,16 @@ test "PluginBundle fail-fast validation blocks bad view names, reserved override
   // Double-prefixed or system-reserved view name rejected by default.
   assert_true(
     bundle.add(
-      @UiNativePlugins.FeaturePlugin::new(name="bad_prefix", views=[
-        @UiNativePlugins.stateless_view("ui:custom:acme:preview", noop_view),
+      @PluginSpec.FeaturePlugin::new(name="bad_prefix", views=[
+        @PluginSpec.stateless_view("ui:custom:acme:preview", noop_view),
       ]),
     )
     is Err(InvalidNativeViewName(_)),
   )
   assert_true(
     bundle.add(
-      @UiNativePlugins.FeaturePlugin::new(name="bad_override", views=[
-        @UiNativePlugins.stateless_view("switch", noop_view),
+      @PluginSpec.FeaturePlugin::new(name="bad_override", views=[
+        @PluginSpec.stateless_view("switch", noop_view),
       ]),
     )
     is Err(InvalidNativeViewName("switch")),
@@ -43,9 +43,9 @@ test "PluginBundle fail-fast validation blocks bad view names, reserved override
   // Explicit opt-in allows overriding reserved system view.
   assert_true(
     bundle.add(
-      @UiNativePlugins.FeaturePlugin::new(
+      @PluginSpec.FeaturePlugin::new(
         name="sys_override",
-        views=[@UiNativePlugins.stateless_view("switch", noop_view)],
+        views=[@PluginSpec.stateless_view("switch", noop_view)],
         allow_system_view_override=true,
       ),
     )
@@ -56,7 +56,7 @@ test "PluginBundle fail-fast validation blocks bad view names, reserved override
   assert_true(
     bundle.add(
       @UiNativePlugins.with_kit_handler(
-        @UiNativePlugins.FeaturePlugin::new(name="ok_underscore"),
+        @PluginSpec.FeaturePlugin::new(name="ok_underscore"),
         "acme_camera_ai:CameraScanner",
         noop_handler,
       ),
@@ -68,7 +68,7 @@ test "PluginBundle fail-fast validation blocks bad view names, reserved override
   // while genuine TS namespace ident collision ("com.acme.ai" vs "com.acme__ai") is rejected!
   assert_true(
     bundle.add(
-      @UiNativePlugins.FeaturePlugin::new(name="ns_1", caps=[
+      @PluginSpec.FeaturePlugin::new(name="ns_1", caps=[
         @CapMount.CapMount::new(@CapTable.CapTable::new("com.acme_ai", []), make_host=fn() {
           ()
         }).def(),
@@ -78,7 +78,7 @@ test "PluginBundle fail-fast validation blocks bad view names, reserved override
   )
   assert_true(
     bundle.add(
-      @UiNativePlugins.FeaturePlugin::new(name="ns_distinct", caps=[
+      @PluginSpec.FeaturePlugin::new(name="ns_distinct", caps=[
         @CapMount.CapMount::new(@CapTable.CapTable::new("com_acme.ai", []), make_host=fn() {
           ()
         }).def(),
@@ -89,7 +89,7 @@ test "PluginBundle fail-fast validation blocks bad view names, reserved override
   // Adding "com.acme__ai" alongside "com.acme_ai" collides on mbt_ns_prefix ("com__acme_ai").
   assert_true(
     bundle.add(
-      @UiNativePlugins.FeaturePlugin::new(name="ns_mbt_collide", caps=[
+      @PluginSpec.FeaturePlugin::new(name="ns_mbt_collide", caps=[
         @CapMount.CapMount::new(@CapTable.CapTable::new("com.acme__ai", []), make_host=fn() {
           ()
         }).def(),
@@ -104,7 +104,7 @@ test "PluginBundle fail-fast validation blocks bad view names, reserved override
   let ts_collide_bundle : @UiNativePlugins.PluginBundle[Int32] = @UiNativePlugins.PluginBundle::new()
   assert_true(
     ts_collide_bundle.add(
-      @UiNativePlugins.FeaturePlugin::new(name="ns_2_collide", caps=[
+      @PluginSpec.FeaturePlugin::new(name="ns_2_collide", caps=[
         @CapMount.CapMount::new(@CapTable.CapTable::new("com.acme__ai", []), make_host=fn() {
           ()
         }).def(),
@@ -121,7 +121,7 @@ test "PluginBundle fail-fast validation blocks bad view names, reserved override
   // Invalid kit_def fails fast inside `add`.
   assert_true(
     bundle.add(
-      @UiNativePlugins.FeaturePlugin::new(name="bad_kit_def", kit_defs=[
+      @PluginSpec.FeaturePlugin::new(name="bad_kit_def", kit_defs=[
         fn(_reg) { Err(DuplicateName("Button")) },
       ]),
     )
@@ -237,18 +237,14 @@ test "Multi-window PluginBundle isolation, strict=true build_kit_env without Swi
   assert_true(
     bundle.add(
       @UiNativePlugins.with_kit_handler(
-        @UiNativePlugins.FeaturePlugin::new(
-          name="acme-camera-ai",
-          caps=[cap_def],
-          views=[
-            @UiNativePlugins.stateless_view("acme:camera_preview", view_factory),
-          ],
-        ),
+        @PluginSpec.FeaturePlugin::new(name="acme-camera-ai", caps=[cap_def], views=[
+          @PluginSpec.stateless_view("acme:camera_preview", view_factory),
+        ]),
         "acme_camera_ai:CameraScanner",
         scanner_handler,
       )
       .with_napi_addon(
-        @UiNativePlugins.NapiAddonDecl::new(
+        @PluginSpec.NapiAddonDecl::new(
           name="acme_tensor_rt",
           static_symbol="napi_register_acme_trt",
         ),
@@ -413,7 +409,7 @@ test "Multi-window PluginBundle isolation, strict=true build_kit_env without Swi
 ///|
 test "PluginBundle checks bare channels generically via CapSession (mount_defaults=false vs true) and supports SlotSpec::unstyled" {
   let empty_caps = @CapSession.CapSession::memory(mount_defaults=false)
-  let bare_plugin : @UiNativePlugins.FeaturePlugin[Int32] = @UiNativePlugins.FeaturePlugin::new(
+  let bare_plugin : @PluginSpec.FeaturePlugin[Int32] = @PluginSpec.FeaturePlugin::new(
     name="custom-bare-tray",
     caps=[
       @CapMount.CapMount::new(
@@ -479,7 +475,7 @@ test "PluginBundle::install_caps skip_existing and to_mbt_js_facades zero_copy_i
       }),
     ],
   )
-  let plugin : @UiNativePlugins.FeaturePlugin[Int32] = @UiNativePlugins.FeaturePlugin::new(
+  let plugin : @PluginSpec.FeaturePlugin[Int32] = @PluginSpec.FeaturePlugin::new(
     name="bytes_plug",
     caps=[@CapMount.CapMount::new(table, make_host=fn() { Ref(0) }).def()],
   )
@@ -503,7 +499,7 @@ test "FeaturePlugin::views validates uniqueness and receives live UiHostSession 
     viewport_h=240.0,
   )
   let sessions_seen = Ref(0)
-  let cam_plugin : @UiNativePlugins.FeaturePlugin[Int32] = @UiNativePlugins.FeaturePlugin::new(
+  let cam_plugin : @PluginSpec.FeaturePlugin[Int32] = @PluginSpec.FeaturePlugin::new(
     name="session-cam",
     views=[
       (
@@ -521,10 +517,10 @@ test "FeaturePlugin::views validates uniqueness and receives live UiHostSession 
   let bundle : @UiNativePlugins.PluginBundle[Int32] = @UiNativePlugins.PluginBundle::new()
   assert_true(bundle.add(cam_plugin) is Ok(_))
   assert_eq(bundle.native_view_names(), ["acme:session_cam"])
-  let bad_dup : @UiNativePlugins.FeaturePlugin[Int32] = @UiNativePlugins.FeaturePlugin::new(
+  let bad_dup : @PluginSpec.FeaturePlugin[Int32] = @PluginSpec.FeaturePlugin::new(
     name="dup-cam",
     views=[
-      @UiNativePlugins.stateless_view("acme:session_cam", fn() {
+      @PluginSpec.stateless_view("acme:session_cam", fn() {
         @UiHostCore.HostCustomViewSpec::make(create=fn() { 1 })
       }),
     ],
@@ -567,7 +563,7 @@ test "PluginBundle::to_mbt_native_facades emits pure-MoonBit CapSession wrappers
     ],
     events=[@CapTable.EventSpec::new("updated", Str)],
   )
-  let plugin : @UiNativePlugins.FeaturePlugin[Int32] = @UiNativePlugins.FeaturePlugin::new(
+  let plugin : @PluginSpec.FeaturePlugin[Int32] = @PluginSpec.FeaturePlugin::new(
     name="native-facade-plug",
     caps=[@CapMount.CapMount::new(table, make_host=fn() { () }).def()],
   )
@@ -600,7 +596,7 @@ test "try_prepare_mount delivers PluginBundle KitEnv and views before mount_root
     viewport_w=320.0,
     viewport_h=240.0,
   )
-  let greeting_plugin : @UiNativePlugins.FeaturePlugin[Int32] = @UiNativePlugins.FeaturePlugin::new(
+  let greeting_plugin : @PluginSpec.FeaturePlugin[Int32] = @PluginSpec.FeaturePlugin::new(
     name="greeting-kit",
     views=[
       (
@@ -700,7 +696,7 @@ test "try_prepare_mount delivers PluginBundle KitEnv and views before mount_root
   let sys_bundle : @UiNativePlugins.PluginBundle[Int32] = @UiNativePlugins.PluginBundle::new()
   assert_true(
     sys_bundle.add(
-      @UiNativePlugins.FeaturePlugin::new(name="needs-switch", system_components=[
+      @PluginSpec.FeaturePlugin::new(name="needs-switch", system_components=[
         "Switch",
       ]),
     )
@@ -723,7 +719,7 @@ test "[F-06] try_prepare_mount returns Err on missing caps or duplicate cap name
   let bundle : @UiNativePlugins.PluginBundle[Int32] = @UiNativePlugins.PluginBundle::new()
   assert_true(
     bundle.add(
-      @UiNativePlugins.FeaturePlugin::new(name="preflight", caps=[
+      @PluginSpec.FeaturePlugin::new(name="preflight", caps=[
         @CapMount.CapMount::new(table, make_host=fn() { () }).def(),
       ]),
     )
@@ -822,7 +818,7 @@ test "[UI-2] PreparedMount::finalize_kit_env sees views registered in user setup
   let bundle : @UiNativePlugins.PluginBundle[Int32] = @UiNativePlugins.PluginBundle::new()
   assert_true(
     bundle.add(
-      @UiNativePlugins.FeaturePlugin::new(
+      @PluginSpec.FeaturePlugin::new(
         name="needs-switch-from-user-setup",
         views=[
           (
@@ -1071,7 +1067,7 @@ test "[UI-3] PluginBundle::add rejects cross-plugin case collisions on capabilit
   let bundle : @UiNativePlugins.PluginBundle[Int32] = @UiNativePlugins.PluginBundle::new()
   assert_true(
     bundle.add(
-      @UiNativePlugins.FeaturePlugin::new(name="cap-upper", caps=[
+      @PluginSpec.FeaturePlugin::new(name="cap-upper", caps=[
         @CapMount.CapMount::new(@CapTable.CapTable::new("com.acme.Foo", []), make_host=fn() {
           ()
         }).def(),
@@ -1081,7 +1077,7 @@ test "[UI-3] PluginBundle::add rejects cross-plugin case collisions on capabilit
   )
   assert_true(
     bundle.add(
-      @UiNativePlugins.FeaturePlugin::new(name="cap-lower", caps=[
+      @PluginSpec.FeaturePlugin::new(name="cap-lower", caps=[
         @CapMount.CapMount::new(@CapTable.CapTable::new("com.acme.foo", []), make_host=fn() {
           ()
         }).def(),
@@ -1094,7 +1090,7 @@ test "[UI-3] PluginBundle::add rejects cross-plugin case collisions on capabilit
   // Also catches upper/mixed-case single-segment collisions.
   assert_true(
     bundle.add(
-      @UiNativePlugins.FeaturePlugin::new(name="cap-mixed", caps=[
+      @PluginSpec.FeaturePlugin::new(name="cap-mixed", caps=[
         @CapMount.CapMount::new(@CapTable.CapTable::new("com.acme.FOO", []), make_host=fn() {
           ()
         }).def(),
@@ -1111,7 +1107,7 @@ test "PluginBundle::add rejects camelCase vs snake_case mbt_ns_prefix collisions
   let bundle : @UiNativePlugins.PluginBundle[Int32] = @UiNativePlugins.PluginBundle::new()
   assert_true(
     bundle.add(
-      @UiNativePlugins.FeaturePlugin::new(name="cap-camel", caps=[
+      @PluginSpec.FeaturePlugin::new(name="cap-camel", caps=[
         @CapMount.CapMount::new(
           @CapTable.CapTable::new("com.acme.fooBar", []),
           make_host=fn() { () },
@@ -1122,7 +1118,7 @@ test "PluginBundle::add rejects camelCase vs snake_case mbt_ns_prefix collisions
   )
   assert_true(
     bundle.add(
-      @UiNativePlugins.FeaturePlugin::new(name="cap-snake", caps=[
+      @PluginSpec.FeaturePlugin::new(name="cap-snake", caps=[
         @CapMount.CapMount::new(
           @CapTable.CapTable::new("com.acme.foo_bar", []),
           make_host=fn() { () },
@@ -1141,7 +1137,7 @@ test "PluginBundle::add rejects camelCase vs snake_case mbt_ns_prefix collisions
   let single : @UiNativePlugins.PluginBundle[Int32] = @UiNativePlugins.PluginBundle::new()
   assert_true(
     single.add(
-      @UiNativePlugins.FeaturePlugin::new(name="cap-both", caps=[
+      @PluginSpec.FeaturePlugin::new(name="cap-both", caps=[
         @CapMount.CapMount::new(
           @CapTable.CapTable::new("com.acme.fooBar", []),
           make_host=fn() { () },
@@ -1203,7 +1199,7 @@ test "community PluginSpec FeaturePlugin with ComponentDef + ui:custom:canvas re
   })
   let canvas_emit : Ref[((@UiHostCore.HostEvent) -> Unit)?] = Ref(None)
   let resize_enabled_seen = Ref(false)
-  let plugin : @UiNativePlugins.FeaturePlugin[Int32] = @UiNativePlugins.FeaturePlugin::new(
+  let plugin : @PluginSpec.FeaturePlugin[Int32] = @PluginSpec.FeaturePlugin::new(
     name="acme-spark-smoke",
     caps=[cap_def],
     views=[
@@ -1299,8 +1295,12 @@ test "community PluginSpec FeaturePlugin with ComponentDef + ui:custom:canvas re
     .unwrap()
   match @UiKitGuest.try_install_with_options(guest_ui, guest_opts) {
     Ok(host_comp) => {
-      let comp_id = @UiGuest.ComponentHost::create(host_comp, "acme:SparkGauge").unwrap()
-      assert_true(@UiGuest.ComponentHost::is_component(host_comp, comp_id))
+      let comp_id = @ui_core_guest.ComponentHost::create(
+        host_comp, "acme:SparkGauge",
+      ).unwrap()
+      assert_true(
+        @ui_core_guest.ComponentHost::is_component(host_comp, comp_id),
+      )
     }
     Err(_) => fail("expected Mode 1/2 GuestKitOptions component host")
   }

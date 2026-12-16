@@ -18,11 +18,7 @@ import {
 // Values
 pub let kit_handler_ext : @CapMount.ExtensionTag[(String, @UiKitHost.KitComponentHandler)]
 
-pub let napi_addon_ext : @CapMount.ExtensionTag[@PluginSpec.NapiAddonDecl]
-
 pub fn[H : @UiHostCore.NativeViewHost, Props, Model, Msg, R] prepare_scene_mount(PluginBundle[Int32]?, @Ui.UiComp[Props, Model, Msg, R]) -> PreparedMount[H, Props, Model, Msg, R]
-
-pub fn[Node] stateless_view(String, () -> @UiHostCore.HostCustomViewSpec[Node]) -> (String, (@UiHostCore.ViewSessionContext[Node]) -> @UiHostCore.HostCustomViewSpec[Node])
 
 pub fn[H : @UiHostCore.NativeViewHost, Props, Model, Msg, R] try_prepare_mount(PluginBundle[Int32]?, @CapSession.CapSession?, @Ui.UiComp[Props, Model, Msg, R], skip_existing? : Bool) -> Result[PreparedMount[H, Props, Model, Msg, R], PluginError]
 
@@ -84,8 +80,5 @@ pub fn[H, Props, Model, Msg, R] PreparedMount::set_dark_mode(Self[H, Props, Mode
 pub fn[H, Props, Model, Msg, R] PreparedMount::set_window_active(Self[H, Props, Model, Msg, R], Bool) -> Unit
 
 // Type aliases
-pub using @PluginSpec {type FeaturePlugin}
-
-pub using @PluginSpec {type NapiAddonDecl}
 
 // Traits

@@ -199,7 +199,7 @@ fn to_ret(v : @UiHostCore.HostPropValue) -> @HostValue.HostRet {
 }
 
 ///|
-pub impl[Node] @UiGuest.ComponentHost for KitComponentHost[Node] with fn create(
+pub impl[Node] @ui_core_guest.ComponentHost for KitComponentHost[Node] with fn create(
   self,
   tag,
 ) {
@@ -207,7 +207,7 @@ pub impl[Node] @UiGuest.ComponentHost for KitComponentHost[Node] with fn create(
 }
 
 ///|
-pub impl[Node] @UiGuest.ComponentHost for KitComponentHost[Node] with fn is_component(
+pub impl[Node] @ui_core_guest.ComponentHost for KitComponentHost[Node] with fn is_component(
   self,
   id,
 ) {
@@ -215,7 +215,7 @@ pub impl[Node] @UiGuest.ComponentHost for KitComponentHost[Node] with fn is_comp
 }
 
 ///|
-pub impl[Node] @UiGuest.ComponentHost for KitComponentHost[Node] with fn set_prop(
+pub impl[Node] @ui_core_guest.ComponentHost for KitComponentHost[Node] with fn set_prop(
   self,
   id,
   key,
@@ -233,7 +233,7 @@ pub impl[Node] @UiGuest.ComponentHost for KitComponentHost[Node] with fn set_pro
 }
 
 ///|
-pub impl[Node] @UiGuest.ComponentHost for KitComponentHost[Node] with fn unset_prop(
+pub impl[Node] @ui_core_guest.ComponentHost for KitComponentHost[Node] with fn unset_prop(
   self,
   id,
   key,
@@ -242,7 +242,7 @@ pub impl[Node] @UiGuest.ComponentHost for KitComponentHost[Node] with fn unset_p
 }
 
 ///|
-pub impl[Node] @UiGuest.ComponentHost for KitComponentHost[Node] with fn insert(
+pub impl[Node] @ui_core_guest.ComponentHost for KitComponentHost[Node] with fn insert(
   self,
   comp,
   child,
@@ -253,7 +253,7 @@ pub impl[Node] @UiGuest.ComponentHost for KitComponentHost[Node] with fn insert(
 }
 
 ///|
-pub impl[Node] @UiGuest.ComponentHost for KitComponentHost[Node] with fn remove(
+pub impl[Node] @ui_core_guest.ComponentHost for KitComponentHost[Node] with fn remove(
   self,
   comp,
   child,
@@ -262,7 +262,7 @@ pub impl[Node] @UiGuest.ComponentHost for KitComponentHost[Node] with fn remove(
 }
 
 ///|
-pub impl[Node] @UiGuest.ComponentHost for KitComponentHost[Node] with fn command(
+pub impl[Node] @ui_core_guest.ComponentHost for KitComponentHost[Node] with fn command(
   self,
   id,
   name,
@@ -282,7 +282,7 @@ pub impl[Node] @UiGuest.ComponentHost for KitComponentHost[Node] with fn command
 }
 
 ///|
-pub impl[Node] @UiGuest.ComponentHost for KitComponentHost[Node] with fn destroy(
+pub impl[Node] @ui_core_guest.ComponentHost for KitComponentHost[Node] with fn destroy(
   self,
   id,
 ) {
@@ -290,7 +290,7 @@ pub impl[Node] @UiGuest.ComponentHost for KitComponentHost[Node] with fn destroy
 }
 
 ///|
-pub impl[Node] @UiGuest.ComponentHost for KitComponentHost[Node] with fn drain_events(
+pub impl[Node] @ui_core_guest.ComponentHost for KitComponentHost[Node] with fn drain_events(
   self,
 ) {
   self.registry

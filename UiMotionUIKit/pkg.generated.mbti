@@ -3,8 +3,8 @@ package "opraying/ui-native/UiMotionUIKit"
 
 import {
   "opraying/motion/MotionCurve",
+  "opraying/ui-core/UiHostCore",
   "opraying/ui-host/HostMotionUIKit",
-  "opraying/ui-host/UiHostCore",
 }
 
 // Values

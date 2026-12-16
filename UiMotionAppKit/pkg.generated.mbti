@@ -4,8 +4,8 @@ package "opraying/ui-native/UiMotionAppKit"
 import {
   "opraying/motion/MotionCurve",
   "opraying/motion/MotionWidget",
+  "opraying/ui-core/UiHostCore",
   "opraying/ui-host/HostMotionAppKit",
-  "opraying/ui-host/UiHostCore",
   "opraying/ui/Ui",
 }
 

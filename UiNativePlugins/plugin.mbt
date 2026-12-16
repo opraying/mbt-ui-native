@@ -81,10 +81,6 @@ pub fn validate_custom_view_name(
 }
 
 ///|
-/// Re-export pure plugin descriptor types from `opraying/caps-ui/PluginSpec`.
-pub using @PluginSpec {type FeaturePlugin, stateless_view}
-
-///|
 /// Host-only extension key attaching `(tag, KitComponentHandler)` pairs onto a
 /// pure `PluginSpec.FeaturePlugin`.
 pub let kit_handler_ext : @CapMount.ExtensionTag[
@@ -94,19 +90,19 @@ pub let kit_handler_ext : @CapMount.ExtensionTag[
 ///|
 /// Attach a host-bound `<ns>:<Name>` `KitComponentHandler` onto `plugin.extensions`.
 pub fn[Node] with_kit_handler(
-  plugin : FeaturePlugin[Node],
+  plugin : @PluginSpec.FeaturePlugin[Node],
   tag : String,
   handler : @UiKitHost.KitComponentHandler,
-) -> FeaturePlugin[Node] {
+) -> @PluginSpec.FeaturePlugin[Node] {
   plugin.with_extension(kit_handler_ext, (tag, handler))
 }
 
 ///|
 /// Attach multiple host-bound `KitComponentHandler` entries onto `plugin.extensions`.
 pub fn[Node] with_kit_handlers(
-  plugin : FeaturePlugin[Node],
+  plugin : @PluginSpec.FeaturePlugin[Node],
   handlers : Array[(String, @UiKitHost.KitComponentHandler)],
-) -> FeaturePlugin[Node] {
+) -> @PluginSpec.FeaturePlugin[Node] {
   let mut out = plugin
   for entry in handlers {
     out = out.with_extension(kit_handler_ext, entry)
@@ -147,10 +143,10 @@ fn check_cap_ns_collision(
 }
 
 ///|
-/// Composable, multi-window-safe, fail-fast registry of `FeaturePlugin[Node]`
+/// Composable, multi-window-safe, fail-fast registry of `@PluginSpec.FeaturePlugin[Node]`
 /// packages across `CapSession`, `UiHostSession`, and `UiKitGuest::GuestKitOptions`.
 pub struct PluginBundle[Node] {
-  priv plugins : Array[FeaturePlugin[Node]]
+  priv plugins : Array[@PluginSpec.FeaturePlugin[Node]]
   priv cap_snaps : Array[CapMetaSnapshot]
 }
 
@@ -205,7 +201,7 @@ fn[Node] has_kit_handler(
 /// and `kit_handlers` tags) BEFORE appending to `self`.
 pub fn[Node] PluginBundle::add(
   self : PluginBundle[Node],
-  plugin : FeaturePlugin[Node],
+  plugin : @PluginSpec.FeaturePlugin[Node],
 ) -> Result[Unit, PluginError] {
   if plugin.name.is_empty() {
     return Err(InvalidPluginName(plugin.name))
