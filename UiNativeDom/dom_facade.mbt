@@ -1,9 +1,14 @@
 /// - **Overlay**: host-facade — Thin Effect UI / `@Ui.UiComp` facade over `@HostDom`.
 
 ///|
+pub using @UiHostCore {type WebViewportMode, type WebBaseCssOptions}
+
+///|
 pub using @HostDom {
   type DomNativeSurface,
   type DomGpuSurfaceEvent,
+  base_theme_css,
+  base_theme_css_with_options,
   surface_slot,
   sf_symbol_to_glyph,
   register_canvas_view,
@@ -67,6 +72,7 @@ pub fn[Props, Model, Msg] mount(
   container : @Dom.Element,
   comp : @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv],
   props : Props,
+  viewport_mode~ : @UiHostCore.WebViewportMode = Document,
   initial_url~ : String = "/",
   hydrated_state? : @json.Json,
   graph? : @Reactive.Graph,
@@ -93,7 +99,7 @@ pub fn[Props, Model, Msg] mount(
     Ok(p) => p
     Err(err) => abort("PluginBundle::try_prepare_mount failed: \{err}")
   }
-  let surface = @HostDom.DomNativeSurface::new(doc, container)
+  let surface = @HostDom.DomNativeSurface::new(doc, container, viewport_mode~)
   let hub = ensure_device_hub(surface, device_hub)
   if motion {
     ignore(@HostMotionDom.DomMotion::attach(surface))
@@ -141,6 +147,7 @@ fn[Props, Model, Msg] mount_css_native_impl(
   comp : @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv],
   props : Props,
   css : String?,
+  viewport_mode : @UiHostCore.WebViewportMode,
   hydrate : Bool,
   state_script_id : String,
   initial_url : String?,
@@ -186,7 +193,12 @@ fn[Props, Model, Msg] mount_css_native_impl(
     Some(u) => u
     None => safe_browser_url("/")
   }
-  let surface = @HostDom.DomNativeSurface::new_css_native(doc, container, css?)
+  let surface = @HostDom.DomNativeSurface::new_css_native(
+    doc,
+    container,
+    css?,
+    viewport_mode~,
+  )
   let hub = ensure_device_hub(surface, device_hub)
   if motion {
     ignore(@HostMotionDom.DomMotion::attach(surface))
@@ -272,6 +284,7 @@ pub fn[Props, Model, Msg] mount_css_native(
   comp : @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv],
   props : Props,
   css? : String,
+  viewport_mode~ : @UiHostCore.WebViewportMode = Document,
   initial_url? : String,
   hydrated_state? : @json.Json,
   restore~ : Bool = true,
@@ -292,9 +305,10 @@ pub fn[Props, Model, Msg] mount_css_native(
   @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg],
 ) {
   mount_css_native_impl(
-    doc, container, comp, props, css, false, "opraying-ui-state", initial_url, hydrated_state,
-    restore, intercept_links, sync_head, scroll_restoration, graph, device_hub, motion,
-    plugins, caps, close_caps_on_dispose, schedule_main, setup, setup_session,
+    doc, container, comp, props, css, viewport_mode, false, "opraying-ui-state",
+    initial_url, hydrated_state, restore, intercept_links, sync_head, scroll_restoration,
+    graph, device_hub, motion, plugins, caps, close_caps_on_dispose, schedule_main,
+    setup, setup_session,
   )
 }
 
@@ -308,6 +322,7 @@ pub fn[Props, Model, Msg] hydrate_or_mount(
   comp : @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv],
   props : Props,
   css? : String,
+  viewport_mode~ : @UiHostCore.WebViewportMode = Document,
   state_script_id~ : String = "opraying-ui-state",
   initial_url? : String,
   hydrated_state? : @json.Json,
@@ -329,9 +344,10 @@ pub fn[Props, Model, Msg] hydrate_or_mount(
   @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg],
 ) {
   mount_css_native_impl(
-    doc, container, comp, props, css, true, state_script_id, initial_url, hydrated_state,
-    restore, intercept_links, sync_head, scroll_restoration, graph, device_hub, motion,
-    plugins, caps, close_caps_on_dispose, schedule_main, setup, setup_session,
+    doc, container, comp, props, css, viewport_mode, true, state_script_id, initial_url,
+    hydrated_state, restore, intercept_links, sync_head, scroll_restoration, graph,
+    device_hub, motion, plugins, caps, close_caps_on_dispose, schedule_main, setup,
+    setup_session,
   )
 }
 
@@ -346,6 +362,7 @@ pub fn[Props, Model, Msg] hydrate_css_native(
   comp : @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv],
   props : Props,
   css? : String,
+  viewport_mode~ : @UiHostCore.WebViewportMode = Document,
   state_script_id~ : String = "opraying-ui-state",
   initial_url? : String,
   hydrated_state? : @json.Json,
@@ -369,7 +386,12 @@ pub fn[Props, Model, Msg] hydrate_css_native(
     Some(u) => u
     None => safe_browser_url("/")
   }
-  let surface = @HostDom.DomNativeSurface::new_css_native(doc, container, css?)
+  let surface = @HostDom.DomNativeSurface::new_css_native(
+    doc,
+    container,
+    css?,
+    viewport_mode~,
+  )
   let hub = ensure_device_hub(surface, device_hub)
   match setup {
     Some(f) => f(surface)

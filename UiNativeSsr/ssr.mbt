@@ -1,6 +1,12 @@
 /// - **Overlay**: portable-ssr — Isomorphic CSS-Native Server-Side Rendering over `@HostSsr.SsrSurface`, `@UiHost.UiHostSession::new_css_native`, and `@UiNativeReconciler.mount_into_session`.
 
 ///|
+pub using @UiHostCore {type WebViewportMode, type WebBaseCssOptions}
+
+///|
+pub using @HostSsr {ssr_base_theme_css, ssr_base_theme_css_with_options}
+
+///|
 /// Rendered SSR output returned by `render_to_html` / `render_to_html_sync`.
 pub struct NativeSsrResult[Model] {
   html : String
@@ -94,6 +100,7 @@ fn[Model, Msg] finalize_ssr_result(
   include_root : Bool,
   include_base_css : Bool,
   include_theme_vars : Bool,
+  viewport_mode : @UiHostCore.WebViewportMode,
   collect_css : Bool,
   sheet : @Tailwind.TailwindSheet?,
   design : @TailwindTokens.DesignSystemSpec?,
@@ -107,7 +114,12 @@ fn[Model, Msg] finalize_ssr_result(
     None => ()
   }
   let css = if collect_css {
-    surface.collect_css(include_base_css~, include_theme_vars~, design?)
+    surface.collect_css(
+      include_base_css~,
+      include_theme_vars~,
+      viewport_mode~,
+      design?,
+    )
   } else {
     ""
   }
@@ -180,6 +192,7 @@ pub async fn[Props, Model, Msg] render_to_html(
   include_root~ : Bool = false,
   include_base_css~ : Bool = true,
   include_theme_vars~ : Bool = true,
+  viewport_mode~ : @UiHostCore.WebViewportMode = Document,
   collect_css~ : Bool = true,
   sheet? : @Tailwind.TailwindSheet,
   budget_ms~ : Int32 = 500,
@@ -216,6 +229,7 @@ pub async fn[Props, Model, Msg] render_to_html(
     include_root,
     include_base_css,
     include_theme_vars,
+    viewport_mode,
     collect_css,
     sheet,
     design,
@@ -236,6 +250,7 @@ pub fn[Props, Model, Msg] render_to_html_sync(
   include_root~ : Bool = false,
   include_base_css~ : Bool = true,
   include_theme_vars~ : Bool = true,
+  viewport_mode~ : @UiHostCore.WebViewportMode = Document,
   collect_css~ : Bool = true,
   sheet? : @Tailwind.TailwindSheet,
   setup_surface? : (@HostSsr.SsrSurface) -> Unit,
@@ -264,6 +279,6 @@ pub fn[Props, Model, Msg] render_to_html_sync(
   )
   finalize_ssr_result(
     surface, session, root, head, include_root, include_base_css, include_theme_vars,
-    collect_css, sheet, design, false,
+    viewport_mode, collect_css, sheet, design, false,
   )
 }
