@@ -6,12 +6,12 @@ on:
   workflow_dispatch:
     inputs:
       targets:
-        description: "Targets to release ('auto' reads examples/notebook/mx.toml [entry])"
+        description: "Targets to release ('auto' reads examples/notebook/mx.jsonc [entry])"
         required: false
         type: string
         default: "auto"
       tag:
-        description: "Release tag (empty = v<version> from mx.toml or git tag)"
+        description: "Release tag (empty = v<version> from mx.jsonc or git tag)"
         required: false
         type: string
         default: ""
@@ -45,7 +45,7 @@ jobs:
     uses: opraying/mbt-xtool/.github/workflows/release-app.yml@main
     with:
       project_dir: "."
-      manifest: examples/notebook/mx.toml
+      manifest: examples/notebook/mx.jsonc
       tag: ${{ github.event.inputs.tag }}
       targets: ${{ github.event.inputs.targets || 'auto' }}
       deploy_pages: ${{ github.event.inputs.deploy_pages != 'false' }}
