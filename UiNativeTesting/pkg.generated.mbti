@@ -3,9 +3,9 @@ package "opraying/ui-native/UiNativeTesting"
 
 import {
   "moonbitlang/core/json",
+  "opraying/ui-core/UiHostCore",
   "opraying/ui-host/HostTesting",
   "opraying/ui-host/UiHost",
-  "opraying/ui-host/UiHostCore",
   "opraying/ui-native/UiNativeReconciler",
   "opraying/ui/Ui",
 }

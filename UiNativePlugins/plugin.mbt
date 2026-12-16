@@ -81,98 +81,37 @@ pub fn validate_custom_view_name(
 }
 
 ///|
-/// A self-contained third-party or feature extension using stateless factories
-/// so one `PluginBundle` installs cleanly across multiple windows and hosts:
-/// - `caps`: `AnyCapDef` stateless capability definitions (`CapMount::def`)
-/// - `views`: `(name, (UiHostSession[Node]) -> HostCustomViewSpec[Node])` leaf view factories (use `stateless_view` when session access is not needed)
-/// - `allow_system_view_override`: opt-in to replace built-in system custom views
-/// - `kit_defs`: authoring `ComponentDef` installers for `KitEnv`
-/// - `kit_handlers`: `<ns>:<Name>` `KitComponentHandler`s for `UiKitHostRegistry`
-/// - `system_components`: explicit `Realization::System` components required from the host
-/// - `extensions`: open `CapMount::ExtensionBag` for optional domain metadata (such as N-API addon decls)
-pub struct FeaturePlugin[Node] {
-  name : String
-  version : String
-  caps : Array[@CapMount.AnyCapDef]
-  views : Array[
-    (
-      String,
-      (@UiHost.UiHostSession[Node]) -> @UiHostCore.HostCustomViewSpec[Node],
-    ),
-  ]
-  allow_system_view_override : Bool
-  kit_defs : Array[
-    (@UiKitAuthoring.ComponentRegistry) -> Result[
-      Unit,
-      @UiKitAuthoring.RegisterError,
-    ],
-  ]
-  kit_handlers : Array[(String, @UiKitHost.KitComponentHandler)]
-  system_components : Array[String]
-  extensions : @CapMount.ExtensionBag
-}
+/// Re-export pure plugin descriptor types from `opraying/caps-ui/PluginSpec`.
+pub using @PluginSpec {type FeaturePlugin, stateless_view}
 
 ///|
-/// Lift a stateless view factory `() -> HostCustomViewSpec[Node]` into `FeaturePlugin.views`.
-pub fn[Node] stateless_view(
-  name : String,
-  make : () -> @UiHostCore.HostCustomViewSpec[Node],
-) -> (
-  String,
-  (@UiHost.UiHostSession[Node]) -> @UiHostCore.HostCustomViewSpec[Node],
-) {
-  (name, fn(_) { make() })
-}
+/// Host-only extension key attaching `(tag, KitComponentHandler)` pairs onto a
+/// pure `PluginSpec.FeaturePlugin`.
+pub let kit_handler_ext : @CapMount.ExtensionTag[
+  (String, @UiKitHost.KitComponentHandler),
+] = @CapMount.ExtensionTag::new("ui_native_kit_handler")
 
 ///|
-pub fn[Node] FeaturePlugin::new(
-  name~ : String,
-  version~ : String = "0.1.0",
-  caps~ : Array[@CapMount.AnyCapDef] = [],
-  views~ : Array[
-    (
-      String,
-      (@UiHost.UiHostSession[Node]) -> @UiHostCore.HostCustomViewSpec[Node],
-    ),
-  ] = [],
-  allow_system_view_override~ : Bool = false,
-  kit_defs~ : Array[
-    (@UiKitAuthoring.ComponentRegistry) -> Result[
-      Unit,
-      @UiKitAuthoring.RegisterError,
-    ],
-  ] = [],
-  kit_handlers~ : Array[(String, @UiKitHost.KitComponentHandler)] = [],
-  system_components~ : Array[String] = [],
-  extensions? : @CapMount.ExtensionBag,
+/// Attach a host-bound `<ns>:<Name>` `KitComponentHandler` onto `plugin.extensions`.
+pub fn[Node] with_kit_handler(
+  plugin : FeaturePlugin[Node],
+  tag : String,
+  handler : @UiKitHost.KitComponentHandler,
 ) -> FeaturePlugin[Node] {
-  let bag = match extensions {
-    Some(b) => b.copy()
-    None => @CapMount.ExtensionBag::new()
-  }
-  {
-    name,
-    version,
-    caps,
-    views,
-    allow_system_view_override,
-    kit_defs,
-    kit_handlers,
-    system_components,
-    extensions: bag,
-  }
+  plugin.with_extension(kit_handler_ext, (tag, handler))
 }
 
 ///|
-/// Return a copy of this plugin with `value` attached under typed `tag`.
-pub fn[Node, T] FeaturePlugin::with_extension(
-  self : FeaturePlugin[Node],
-  tag : @CapMount.ExtensionTag[T],
-  value : T,
+/// Attach multiple host-bound `KitComponentHandler` entries onto `plugin.extensions`.
+pub fn[Node] with_kit_handlers(
+  plugin : FeaturePlugin[Node],
+  handlers : Array[(String, @UiKitHost.KitComponentHandler)],
 ) -> FeaturePlugin[Node] {
-  let bag = self.extensions.copy()
-  bag.add(tag, value)
-  { ..self, extensions: bag, }
+  let mut out = plugin
+  for entry in handlers {
+    out = out.with_extension(kit_handler_ext, entry)
+  }
+  out
 }
 
 ///|
@@ -249,7 +188,7 @@ fn[Node] has_kit_handler(
     return true
   }
   for p in bundle.plugins {
-    for h in p.kit_handlers {
+    for h in p.extensions.get_all(kit_handler_ext) {
       if h.0 == tag {
         return true
       }
@@ -332,7 +271,7 @@ pub fn[Node] PluginBundle::add(
     seen_views.push(name)
   }
   let seen_handlers : Array[String] = []
-  for entry in plugin.kit_handlers {
+  for entry in plugin.extensions.get_all(kit_handler_ext) {
     match @UiKitAuthoring.validate_component_name(entry.0) {
       Ok(_) => ()
       Err(e) => return Err(InvalidKitHandlerTag(entry.0, e))
@@ -400,7 +339,7 @@ pub fn[Node] PluginBundle::kit_handler_tags(
 ) -> Array[String] {
   let out : Array[String] = []
   for p in self.plugins {
-    for h in p.kit_handlers {
+    for h in p.extensions.get_all(kit_handler_ext) {
       out.push(h.0)
     }
   }
@@ -479,9 +418,10 @@ pub fn[Node] PluginBundle::install_views(
   self : PluginBundle[Node],
   session : @UiHost.UiHostSession[Node],
 ) -> Unit {
+  let ctx = session.view_context()
   for p in self.plugins {
     for v in p.views {
-      session.define_view(v.0, (v.1)(session))
+      session.define_view(v.0, (v.1)(ctx))
     }
   }
 }
@@ -494,9 +434,10 @@ pub fn[H : @UiHostCore.NativeViewHost] PluginBundle::install_views_on_host(
   host : H,
   session : @UiHost.UiHostSession[Int32],
 ) -> Unit {
+  let ctx = session.view_context()
   for p in self.plugins {
     for v in p.views {
-      @UiHost.define_native_component(host, Some(session), v.0, (v.1)(session))
+      @UiHost.define_native_component(host, Some(session), v.0, (v.1)(ctx))
     }
   }
 }
@@ -566,7 +507,7 @@ pub fn[Node] PluginBundle::guest_kit_options(
   }
   let custom_handlers : Array[(String, @UiKitHost.KitComponentHandler)] = []
   for p in self.plugins {
-    for h in p.kit_handlers {
+    for h in p.extensions.get_all(kit_handler_ext) {
       custom_handlers.push(h)
     }
   }

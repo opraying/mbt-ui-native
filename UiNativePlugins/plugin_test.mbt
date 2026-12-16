@@ -55,9 +55,11 @@ test "PluginBundle fail-fast validation blocks bad view names, reserved override
   // Underscore in component handler tag is now accepted uniformly across planes.
   assert_true(
     bundle.add(
-      @UiNativePlugins.FeaturePlugin::new(name="ok_underscore", kit_handlers=[
-        ("acme_camera_ai:CameraScanner", noop_handler),
-      ]),
+      @UiNativePlugins.with_kit_handler(
+        @UiNativePlugins.FeaturePlugin::new(name="ok_underscore"),
+        "acme_camera_ai:CameraScanner",
+        noop_handler,
+      ),
     )
     is Ok(_),
   )
@@ -234,13 +236,16 @@ test "Multi-window PluginBundle isolation, strict=true build_kit_env without Swi
   let bundle : @UiNativePlugins.PluginBundle[Int32] = @UiNativePlugins.PluginBundle::new()
   assert_true(
     bundle.add(
-      @UiNativePlugins.FeaturePlugin::new(
-        name="acme-camera-ai",
-        caps=[cap_def],
-        views=[
-          @UiNativePlugins.stateless_view("acme:camera_preview", view_factory),
-        ],
-        kit_handlers=[("acme_camera_ai:CameraScanner", scanner_handler)],
+      @UiNativePlugins.with_kit_handler(
+        @UiNativePlugins.FeaturePlugin::new(
+          name="acme-camera-ai",
+          caps=[cap_def],
+          views=[
+            @UiNativePlugins.stateless_view("acme:camera_preview", view_factory),
+          ],
+        ),
+        "acme_camera_ai:CameraScanner",
+        scanner_handler,
       )
       .with_napi_addon(
         @UiNativePlugins.NapiAddonDecl::new(
