@@ -5,7 +5,7 @@ import {
   "opraying/devtools/Devtools",
   "opraying/fabric/Fabric",
   "opraying/reactive/Reactive",
-  "opraying/ui-native/UiNativeReconciler",
+  "opraying/ui-runtime/UiNativeReconciler",
 }
 
 // Values

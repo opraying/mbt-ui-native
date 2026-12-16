@@ -2,8 +2,8 @@ import {
   "moonbitlang/core/env",
   "opraying/objc2/CoreFoundation",
   "opraying/objc2/Foundation",
-  "opraying/ui-native/UiNative",
-  "opraying/ui-native/UiNativeReconciler",
+  "opraying/ui-runtime/UiNative",
+  "opraying/ui-runtime/UiNativeReconciler",
   "opraying/ui-native/UiUIKit",
   "opraying/ui-native/examples/notebook/app",
 }

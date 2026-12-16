@@ -1,25 +1,22 @@
 # ui-native (`mbt-ui-native`)
 
-Native UI hosts and semantic DSL for `opraying/ui` (`opraying/ui-native`), integrated with `opraying/ui-kit` and delegating retained tree/backend execution to `opraying/ui-host`: one MoonBit view tree running on AppKit, UIKit, GTK4, Android, Win32, WinUI 3, Web DOM, and a headless test host — consumed by `opraying/design-studio` and Holt Mode-3 (`holt/runtime/native`).
+Native OS window facades and platform motion/devtools bridges for `opraying/ui` (`opraying/ui-native`), wiring `opraying/ui-runtime` (`UiNative`, `UiNativeReconciler`, `UiNativePlugins`) onto AppKit, UIKit, GTK4, Android, WinUI 3, and Web DOM backends in `opraying/ui-host`.
 
 ## Layout
 
 | Path | Role |
 | --- | --- |
-| `UiNative/` | Shared widget vocabulary, host contract, and `kit.mbt` (`@UiKitComponents` builders and explicit `kit_env`) (`native+js`, zero FFI) |
-| `UiNativeSystem/` | Standalone native OS controls (`ChromeMode::System`) |
-| `UiNativeReconciler/` | Bridges `UiNative` trees onto `opraying/reconciler` and `opraying/ui-host` (`native+js`) |
-| `UiNativeTesting/` | Headless in-memory test facade over `HostTesting` (`native+js`) |
 | `UiAppKit/`, `UiUIKit/`, `UiGtk/`, `UiAndroid/`, `UiWinUI3/` | Native platform facades delegating to `opraying/ui-host` (`HostAppKit`..`HostWinUI3`) |
 | `UiNativeDom/` | Browser DOM facade over `HostDom` (`js`) |
-| `UiMotionAppKit/`, `UiMotionUIKit/`, `UiMotionDom/` | Motion facades over `opraying/ui-host` (`HostMotion*`): `motion_view` widgets (AppKit, DOM) and the UIKit re-export. Platform facades (`Ui<Platform>.mount_window(motion=true)`) attach the host driver themselves |
-| `examples/` | `examples/notebook` only: this module's own cross-host showcase (AppKit, UIKit, Android, Win32, WinUI3, GTK, Web). Demos of other modules live in their own repos (`cmd/playground` modules in motion, ui-kit, o11y), never here |
+| `UiMotionAppKit/`, `UiMotionUIKit/`, `UiMotionDom/` | Motion facades over `opraying/ui-host` (`HostMotion*`) |
+| `UiAppKitDevtools/`, `UiNativeDevtools/` | Live inspector and devtools panel bridges (`native` / `native+js`) |
+| `examples/` | `examples/notebook` only: this module's own cross-host showcase (AppKit, UIKit, Android, Win32, WinUI3, GTK, Web) |
 | `scripts/` | `ui-native.sh`, `setup-env.sh` |
 | `README.md` | Host architecture design and human introduction |
 
 ## Invariants
 
-- **Shared core stays FFI-free**: `UiNative/`, `UiNativeSystem/`, `UiNativeReconciler/`, and `UiNativeTesting/` contain zero platform FFI and must compile/test on both `--target native` and `--target js`.
+- **Portable runtime lives in `opraying/ui-runtime`**: `UiNative`, `UiNativeReconciler`, `UiKitHost`, `UiKitGuest`, `UiNativePlugins`, `UiNativeTesting`, `UiNativeSsr`, and `UiNativeCaps` live in `opraying/ui-runtime` (`native+js`, zero OS FFI). Standalone OS system controls come directly from `opraying/ui-kit/UiKitSystem`.
 - **Platform isolation**: Each backend facade (`UiAppKit`, `UiUIKit`, `UiGtk`, `UiAndroid`, `UiWinUI3`, `UiNativeDom`) delegates to `opraying/ui-host` / `opraying/*` platform bindings — no JS engine embedding or web view fallbacks.
 - **Single-process checking & loop bans**: Use `./scripts/ui-native.sh` subcommands; never loop `for p in ...; moon check "$p"` and never `rm -rf _build` blindly.
 - **No machine-local paths or credentials**: Resolve tools and platform SDKs via `PATH`, `MOON_HOME`, and `scripts/setup-env.sh`.

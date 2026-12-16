@@ -48,19 +48,19 @@ test "B-P1-14: UiAppKit backs all 6 UiNativeSystem extended controls with real A
     },
     view=fn(_ctx, m) {
       @UiNative.vstack(align=Start, spacing=6.0, [
-        @UiNativeSystem.text_area(
+        @UiKitSystem.text_area(
           value=m.text,
           placeholder="Notes",
           on_edit=fn(s) { EditedText(s) },
           testid="ext-text_area",
         ),
-        @UiNativeSystem.radio(
+        @UiKitSystem.radio(
           "Option A",
           selected=m.selected,
           on_select=PickedRadio,
           testid="ext-radio",
         ),
-        @UiNativeSystem.stepper(
+        @UiKitSystem.stepper(
           value=m.step_val,
           min=100.0,
           max=200.0,
@@ -68,19 +68,19 @@ test "B-P1-14: UiAppKit backs all 6 UiNativeSystem extended controls with real A
           on_change=fn(v) { Stepped(v) },
           testid="ext-stepper",
         ),
-        @UiNativeSystem.date_picker(
+        @UiKitSystem.date_picker(
           epoch_ms=m.date_ms,
           mode=DateAndTime,
           on_change=fn(ms) { PickedDate(ms) },
           testid="ext-date_picker",
         ),
-        @UiNativeSystem.color_well(
+        @UiKitSystem.color_well(
           hex=m.color_hex,
           on_change=fn(hex) { PickedColor(hex) },
           testid="ext-color_well",
         ),
-        @UiNativeSystem.glass_view(testid="ext-glass_empty"),
-        @UiNativeSystem.glass_view(
+        @UiKitSystem.glass_view(testid="ext-glass_empty"),
+        @UiKitSystem.glass_view(
           material="sidebar",
           corner_radius=12.0,
           testid="ext-glass_with_child",

@@ -8,13 +8,12 @@ Native UI hosts and semantic DSL for `opraying/ui`, integrated with `opraying/ui
 
 | Package | Target | Role |
 | --- | --- | --- |
-| `opraying/ui-native/UiNative` | `native+js` | Semantic widget DSL (`vstack`, `hstack`, `zstack`, `label`, `button`, `text_field`, `scroll`, `virtual_list_view`, `NativeRouter`, animations, gestures, `UiKitComponents` re-exports) |
-| `opraying/ui-native/UiNativeReconciler` | `native+js` | Reconciles `@Ui.ViewNode` trees onto `UiHostSession` (`mount_root`, `mount_into_session`, `MountedNativeRoot`) |
-| `opraying/ui-native/UiNativeTesting` | `native+js` | Headless in-memory mount & craft audit facade (`mount_root`, `TestDevice`, `assert_ui_craft`) |
-| `opraying/ui-native/UiNativeSystem`, `UiKitGuest`, `UiKitHost` | `native+js` | Standalone native OS control helpers and guest/host kit wiring |
 | `opraying/ui-native/UiAppKit`, `UiUIKit`, `UiGtk`, `UiAndroid`, `UiWinUI3` | `native` | Platform window/surface facades (`mount_window`, `make_vibrant_window`, system views) |
 | `opraying/ui-native/UiNativeDom` | `js` | Browser DOM surface facade (`mount`, `DomNativeSurface`) |
 | `opraying/ui-native/UiMotionAppKit`, `UiMotionUIKit`, `UiMotionDom` | platform | Compositor motion bridges (`UiMotionDom` is `js`-only) |
+| `opraying/ui-native/UiAppKitDevtools`, `UiNativeDevtools` | `native` / `native+js` | AppKit & shared devtools inspectors |
+
+Portable DSL, reconciler, plugin bundle, and headless testing (`UiNative`, `UiNativeReconciler`, `UiNativeTesting`, `UiKitGuest`, `UiKitHost`, `UiNativePlugins`) live in `opraying/ui-runtime`.
 
 ## Usage
 

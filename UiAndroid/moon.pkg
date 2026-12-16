@@ -3,15 +3,15 @@ import {
   "opraying/jni/AndroidApp",
   "opraying/reactive/Reactive",
   "opraying/ui/Ui",
-  "opraying/ui-host/UiHost",
+  "opraying/ui-runtime/UiHost",
   "opraying/ui-core/UiHostCore",
   "opraying/ui-host/HostAndroid",
   "opraying/ui-host/HostMotionAndroid",
   "opraying/caps/CapSession",
-  "opraying/ui-native/UiNative",
-  "opraying/ui-native/UiNativeCaps",
-  "opraying/ui-native/UiNativePlugins",
-  "opraying/ui-native/UiNativeReconciler",
+  "opraying/ui-runtime/UiNative",
+  "opraying/ui-runtime/UiNativeCaps",
+  "opraying/ui-runtime/UiNativePlugins",
+  "opraying/ui-runtime/UiNativeReconciler",
 }
 
 import {

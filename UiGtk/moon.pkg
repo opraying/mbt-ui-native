@@ -3,15 +3,15 @@ import {
   "opraying/reactive/Reactive",
   "opraying/linux/Gtk",
   "opraying/ui/Ui",
-  "opraying/ui-host/UiHost",
+  "opraying/ui-runtime/UiHost",
   "opraying/ui-core/UiHostCore",
   "opraying/ui-host/HostGtk",
   "opraying/ui-host/HostMotionGtk",
   "opraying/caps/CapSession",
-  "opraying/ui-native/UiNative",
-  "opraying/ui-native/UiNativeCaps",
-  "opraying/ui-native/UiNativePlugins",
-  "opraying/ui-native/UiNativeReconciler",
+  "opraying/ui-runtime/UiNative",
+  "opraying/ui-runtime/UiNativeCaps",
+  "opraying/ui-runtime/UiNativePlugins",
+  "opraying/ui-runtime/UiNativeReconciler",
 }
 
 supported_targets = "native"

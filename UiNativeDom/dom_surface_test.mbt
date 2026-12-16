@@ -446,7 +446,7 @@ test "DomNativeSurface apply_visuals renders per-side borders, shadow, typograph
           class="bg-white border border-slate-300 focus:text-blue-600 focus:border-green-500",
           testid="vinput",
         ),
-        @UiNativeSystem.button(
+        @UiKitSystem.button(
           "Native",
           on_press=(),
           tint=@UiNative.ColorToken::Blue,

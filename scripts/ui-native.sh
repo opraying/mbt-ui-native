@@ -63,11 +63,6 @@ cmd_check() {
 
 cmd_test() {
   local native_pkgs=(
-    UiNative
-    UiNativeReconciler
-    UiNativeTesting
-    UiKitHost
-    UiKitGuest
     UiUIKit
     UiAndroid
     UiWinUI3

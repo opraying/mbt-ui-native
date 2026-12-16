@@ -4,9 +4,9 @@ import {
 
 import {
   "opraying/ui/Ui",
-  "opraying/ui-native/UiNative",
-  "opraying/ui-native/UiNativeReconciler",
-  "opraying/ui-native/UiNativeTesting",
+  "opraying/ui-runtime/UiNative",
+  "opraying/ui-runtime/UiNativeReconciler",
+  "opraying/ui-runtime/UiNativeTesting",
   "opraying/objc2/CoreFoundation",
   "opraying/objc2/QuartzCore",
 } for "test"

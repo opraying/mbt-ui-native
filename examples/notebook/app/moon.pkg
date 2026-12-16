@@ -1,7 +1,7 @@
 import {
   "moonbitlang/core/json",
   "opraying/ui/Ui",
-  "opraying/ui-native/UiNative",
+  "opraying/ui-runtime/UiNative",
   "opraying/reactive/Reactive",
   "opraying/ui-kit/UiKitAuthoring",
   "opraying/ui-kit/UiKitComponents",
@@ -10,8 +10,8 @@ import {
 
 import {
   "opraying/taffy/Taffy",
-  "opraying/ui-native/UiNativeReconciler",
-  "opraying/ui-native/UiNativeTesting",
+  "opraying/ui-runtime/UiNativeReconciler",
+  "opraying/ui-runtime/UiNativeTesting",
 } for "test"
 
 supported_targets = "native+js"

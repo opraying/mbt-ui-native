@@ -3,13 +3,13 @@ import {
   "opraying/devtools/Devtools" @devtools,
   "opraying/fabric/Fabric",
   "opraying/reactive/Reactive",
-  "opraying/ui-native/UiNativeReconciler",
+  "opraying/ui-runtime/UiNativeReconciler",
 }
 
 import {
   "opraying/ui/Ui",
-  "opraying/ui-native/UiNative",
-  "opraying/ui-native/UiNativeTesting",
+  "opraying/ui-runtime/UiNative",
+  "opraying/ui-runtime/UiNativeTesting",
 } for "test"
 
 supported_targets = "native+js"

@@ -6,9 +6,9 @@ import {
   "opraying/fabric/Fabric",
   "opraying/reactive/Reactive",
   "opraying/ui-host/HostAppKit",
-  "opraying/ui-host/UiHost",
   "opraying/ui-native/UiNativeDevtools",
-  "opraying/ui-native/UiNativeReconciler",
+  "opraying/ui-runtime/UiHost",
+  "opraying/ui-runtime/UiNativeReconciler",
 }
 
 // Values

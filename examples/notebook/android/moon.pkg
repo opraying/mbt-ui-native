@@ -2,8 +2,8 @@ import {
   "moonbitlang/core/ref",
   "opraying/jni/AndroidApp",
   "opraying/ui-native/UiAndroid",
-  "opraying/ui-native/UiNative",
-  "opraying/ui-native/UiNativeReconciler",
+  "opraying/ui-runtime/UiNative",
+  "opraying/ui-runtime/UiNativeReconciler",
   "opraying/ui-native/examples/notebook/app",
 }
 

@@ -4,7 +4,7 @@ import {
   "opraying/objc2/Foundation",
   "opraying/objc2/AppKit",
   "opraying/ui-native/UiAppKit",
-  "opraying/ui-native/UiNativeReconciler",
+  "opraying/ui-runtime/UiNativeReconciler",
   "opraying/ui-native/examples/notebook/app",
 }
 

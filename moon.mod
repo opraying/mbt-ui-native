@@ -37,6 +37,7 @@ import {
   "opraying/caps@0.4.2",
   "opraying/caps-ui@0.1.0",
   "opraying/ui-core@0.1.0",
+  "opraying/ui-runtime@0.1.0",
   "opraying/ui-host@0.1.69",
   "opraying/devtools@0.2.15",
   "opraying/host-value@0.3.0",

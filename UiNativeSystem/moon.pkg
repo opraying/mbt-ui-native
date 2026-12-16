@@ -1,5 +1,0 @@
-import {
-  "opraying/ui-kit/UiKitSystem",
-}
-
-supported_targets = "native+js"

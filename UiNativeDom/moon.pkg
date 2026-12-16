@@ -8,20 +8,20 @@ import {
   "opraying/ui/Ui",
   "opraying/ui/UiDom",
   "opraying/ui/UiHtml",
-  "opraying/ui-host/UiHost",
+  "opraying/ui-runtime/UiHost",
   "opraying/ui-core/UiHostCore",
   "opraying/ui-host/HostDom",
   "opraying/ui-host/HostMotionDom",
   "opraying/caps/CapSession",
-  "opraying/ui-native/UiNative",
-  "opraying/ui-native/UiNativeCaps",
-  "opraying/ui-native/UiNativePlugins",
-  "opraying/ui-native/UiNativeReconciler",
+  "opraying/ui-runtime/UiNative",
+  "opraying/ui-runtime/UiNativeCaps",
+  "opraying/ui-runtime/UiNativePlugins",
+  "opraying/ui-runtime/UiNativeReconciler",
 }
 
 import {
-  "opraying/ui-native/UiNativeSsr",
-  "opraying/ui-native/UiNativeSystem",
+  "opraying/ui-runtime/UiNativeSsr",
+  "opraying/ui-kit/UiKitSystem",
 } for "test"
 
 supported_targets = "js"

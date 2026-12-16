@@ -4,13 +4,13 @@ import {
   "opraying/ui/Ui",
   "opraying/ui-host/HostUIKit",
   "opraying/ui-host/HostMotionUIKit",
-  "opraying/ui-host/UiHost",
+  "opraying/ui-runtime/UiHost",
   "opraying/ui-core/UiHostCore",
   "opraying/caps/CapSession",
-  "opraying/ui-native/UiNative",
-  "opraying/ui-native/UiNativeCaps",
-  "opraying/ui-native/UiNativePlugins",
-  "opraying/ui-native/UiNativeReconciler",
+  "opraying/ui-runtime/UiNative",
+  "opraying/ui-runtime/UiNativeCaps",
+  "opraying/ui-runtime/UiNativePlugins",
+  "opraying/ui-runtime/UiNativeReconciler",
   "opraying/objc2/UIKit",
 }
 
