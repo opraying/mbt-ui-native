@@ -15,6 +15,8 @@ import {
 }
 
 // Values
+pub fn define_native_component(@HostUIKit.UIKitSurface, String, @UiHostCore.HostCustomViewSpec[Int32]) -> Unit
+
 pub fn font_weight_raw(@UiHostCore.FontWeight) -> Double
 
 pub fn insets_from_ui_edge_insets(@UIKit.UIEdgeInsets) -> @UiHostCore.Insets

@@ -198,3 +198,14 @@ pub fn[Props, Model, Msg] run_app(
   }
   ignore(surface_slot)
 }
+
+///|
+/// Register a native (`Realization::System`) custom view implementation under
+/// `name` on this `UIKitSurface`.
+pub fn define_native_component(
+  surface : @HostUIKit.UIKitSurface,
+  name : String,
+  spec : @UiHostCore.HostCustomViewSpec[Int32],
+) -> Unit {
+  surface.define_view(name, spec)
+}

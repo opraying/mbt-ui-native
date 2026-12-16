@@ -21,6 +21,8 @@ pub fn clamp_double(Double, Double, Double) -> Double
 
 pub fn color_argb(@UiHostCore.ColorToken, dark? : Bool) -> Int32
 
+pub fn define_native_component(@HostAndroid.AndroidSurface, String, @UiHostCore.HostCustomViewSpec[Int32]) -> Unit
+
 pub fn dp_to_px(Double, Double) -> Int32
 
 pub fn haptic_token_to_android_constant(StringView) -> Int32

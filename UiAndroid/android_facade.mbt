@@ -119,3 +119,14 @@ pub fn[Props, Model, Msg] mount_activity(
   mounted.set_reduce_motion(surface.reduce_motion())
   (surface, mounted)
 }
+
+///|
+/// Register a native (`Realization::System`) custom view implementation under
+/// `name` on this `AndroidSurface`.
+pub fn define_native_component(
+  surface : @HostAndroid.AndroidSurface,
+  name : String,
+  spec : @UiHostCore.HostCustomViewSpec[Int32],
+) -> Unit {
+  surface.define_view(name, spec)
+}

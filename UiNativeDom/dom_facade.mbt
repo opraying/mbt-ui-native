@@ -449,3 +449,14 @@ pub fn[Props, Model, Msg] hydrate_css_native(
   (browser.bind_root)(mounted)
   (surface, mounted)
 }
+
+///|
+/// Register a native (`Realization::System`) custom view implementation under
+/// `name` on this `DomNativeSurface`.
+pub fn define_native_component(
+  surface : @HostDom.DomNativeSurface,
+  name : String,
+  spec : @UiHostCore.HostCustomViewSpec[Int32],
+) -> Unit {
+  surface.define_view(name, spec)
+}

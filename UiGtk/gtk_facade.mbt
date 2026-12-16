@@ -141,3 +141,14 @@ pub fn[Props, Model, Msg] mount_window(
     setup_session?,
   )
 }
+
+///|
+/// Register a native (`Realization::System`) custom view implementation under
+/// `name` on this `GtkSurface`.
+pub fn define_native_component(
+  surface : @HostGtk.GtkSurface,
+  name : String,
+  spec : @UiHostCore.HostCustomViewSpec[Int32],
+) -> Unit {
+  surface.define_view(name, spec)
+}

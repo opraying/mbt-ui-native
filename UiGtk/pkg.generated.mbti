@@ -15,6 +15,8 @@ import {
 }
 
 // Values
+pub fn define_native_component(@HostGtk.GtkSurface, String, @UiHostCore.HostCustomViewSpec[Int32]) -> Unit
+
 pub fn[Props, Model, Msg] mount_box(@Gtk.Box, @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, window? : @Gtk.Window, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, device_hub? : @UiHostCore.HostDeviceHub, motion? : Bool, plugins? : @UiNativePlugins.PluginBundle[Int32], caps? : @CapSession.CapSession, close_caps_on_dispose? : Bool, schedule_main? : (() -> Unit) -> Unit, setup? : (@HostGtk.GtkSurface) -> Unit, setup_session? : (@HostGtk.GtkSurface, @UiHost.UiHostSession[Int32]) -> Unit) -> (@HostGtk.GtkSurface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg])
 
 pub fn[Props, Model, Msg] mount_window(@Gtk.Window, @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, device_hub? : @UiHostCore.HostDeviceHub, motion? : Bool, plugins? : @UiNativePlugins.PluginBundle[Int32], caps? : @CapSession.CapSession, close_caps_on_dispose? : Bool, schedule_main? : (() -> Unit) -> Unit, setup? : (@HostGtk.GtkSurface) -> Unit, setup_session? : (@HostGtk.GtkSurface, @UiHost.UiHostSession[Int32]) -> Unit) -> (@HostGtk.GtkSurface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg])

@@ -3,6 +3,7 @@ import {
   "opraying/reactive/Reactive",
   "opraying/ui/Ui",
   "opraying/ui-host/UiHost",
+  "opraying/ui-host/UiHostCore",
   "opraying/ui-host/HostWinUI3",
   "opraying/ui-host/HostMotionWinUI3",
   "opraying/caps/CapSession",
