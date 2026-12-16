@@ -8,6 +8,7 @@ import {
   "opraying/reactive/Reactive",
   "opraying/ui-core/UiHostCore",
   "opraying/ui-host/HostUIKit",
+  "opraying/ui-runtime/HostDriverCore",
   "opraying/ui-runtime/UiHost",
   "opraying/ui-runtime/UiNativePlugins",
   "opraying/ui-runtime/UiNativeReconciler",
@@ -25,7 +26,7 @@ pub fn is_uikit_available() -> Bool
 
 pub fn make_uikit_window(width? : Double, height? : Double) -> @UIKit.UIWindow
 
-pub fn[Props, Model, Msg] mount_window(@UIKit.UIWindow, @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, device_hub? : @UiHostCore.HostDeviceHub, motion? : Bool, plugins? : @UiNativePlugins.PluginBundle[Int32], caps? : @CapSession.CapSession, close_caps_on_dispose? : Bool, schedule_main? : (() -> Unit) -> Unit, setup? : (@HostUIKit.UIKitSurface) -> Unit, setup_session? : (@HostUIKit.UIKitSurface, @UiHost.UiHostSession[Int32]) -> Unit) -> (@HostUIKit.UIKitSurface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg])
+pub fn[Props, Model, Msg] mount_window(@UIKit.UIWindow, @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, device_hub? : @UiHostCore.HostDeviceHub, design_hub? : @HostDriverCore.DesignHub, motion? : Bool, plugins? : @UiNativePlugins.PluginBundle[Int32], caps? : @CapSession.CapSession, close_caps_on_dispose? : Bool, schedule_main? : (() -> Unit) -> Unit, setup? : (@HostUIKit.UIKitSurface) -> Unit, setup_session? : (@HostUIKit.UIKitSurface, @UiHost.UiHostSession[Int32]) -> Unit) -> (@HostUIKit.UIKitSurface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg])
 
 pub fn register_canvas_view(@HostUIKit.UIKitSurface, @UiHost.UiHostSession[Int32]) -> Unit
 
@@ -41,7 +42,7 @@ pub fn resolve_color_rgba(@UiHostCore.ColorToken, dark? : Bool) -> (Double, Doub
 
 pub fn resolve_surface_rgba(@UiHostCore.SurfaceToken, dark? : Bool) -> (Double, Double, Double, Double)?
 
-pub fn[Props, Model, Msg] run_app(@Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, args? : Array[String], initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, device_hub? : @UiHostCore.HostDeviceHub, motion? : Bool, plugins? : @UiNativePlugins.PluginBundle[Int32], caps? : @CapSession.CapSession, close_caps_on_dispose? : Bool, schedule_main? : (() -> Unit) -> Unit, setup? : (@HostUIKit.UIKitSurface) -> Unit, setup_session? : (@HostUIKit.UIKitSurface, @UiHost.UiHostSession[Int32]) -> Unit) -> Unit
+pub fn[Props, Model, Msg] run_app(@Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, args? : Array[String], initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, device_hub? : @UiHostCore.HostDeviceHub, design_hub? : @HostDriverCore.DesignHub, motion? : Bool, plugins? : @UiNativePlugins.PluginBundle[Int32], caps? : @CapSession.CapSession, close_caps_on_dispose? : Bool, schedule_main? : (() -> Unit) -> Unit, setup? : (@HostUIKit.UIKitSurface) -> Unit, setup_session? : (@HostUIKit.UIKitSurface, @UiHost.UiHostSession[Int32]) -> Unit) -> Unit
 
 pub fn snap_slider_value(Double, Double, Double, Double) -> Double
 

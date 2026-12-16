@@ -21,6 +21,7 @@ pub fn[Props, Model, Msg] mount_window(
   hydrated_state? : @json.Json,
   graph? : @Reactive.Graph,
   device_hub? : @UiNative.DeviceHub,
+  design_hub? : @UiNative.DesignHub,
   motion~ : Bool = true,
   plugins? : @UiNativePlugins.PluginBundle[Int32],
   caps? : @CapSession.CapSession,
@@ -67,6 +68,7 @@ pub fn[Props, Model, Msg] mount_window(
     hydrated_state?,
     graph?,
     device?=device_hub,
+    design_hub?,
     setup_session=fn(sess) {
       prepared.install_views(surface, sess)
       if setup_session is Some(cb) {

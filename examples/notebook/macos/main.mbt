@@ -257,36 +257,49 @@ fn schedule_smoke_test(
         None => assert_cond(false, "missing reader-column after resize")
       }
 
-      // 10. Optional full-window Retina PNG capture (Light + Dark Aqua)
-      match screenshot_path {
-        Some(png_path) => {
-          @UiAppKit.set_app_appearance(app, Some(false))
-          root.relayout()
-          assert_cond(
-            surface.capture_window_png(png_path),
-            "capture_window_png (light) failed for " + png_path,
-          )
+      let finish_smoke = fn() {
+        // 10. Optional full-window Retina PNG capture (Light + Dark Aqua)
+        match screenshot_path {
+          Some(png_path) => {
+            @UiAppKit.set_app_appearance(app, Some(false))
+            root.relayout()
+            assert_cond(
+              surface.capture_window_png(png_path),
+              "capture_window_png (light) failed for " + png_path,
+            )
+          }
+          None => ()
         }
-        None => ()
-      }
-      match screenshot_dark_path {
-        Some(dark_path) => {
-          @UiAppKit.set_app_appearance(app, Some(true))
-          root.relayout()
-          assert_cond(
-            surface.capture_window_png(dark_path),
-            "capture_window_png (dark) failed for " + dark_path,
-          )
+        match screenshot_dark_path {
+          Some(dark_path) => {
+            @UiAppKit.set_app_appearance(app, Some(true))
+            root.relayout()
+            assert_cond(
+              surface.capture_window_png(dark_path),
+              "capture_window_png (dark) failed for " + dark_path,
+            )
+          }
+          None => ()
         }
-        None => ()
-      }
-      @UiAppKit.set_app_appearance(app, None)
+        @UiAppKit.set_app_appearance(app, None)
 
-      println("summary=" + m_reloaded.summary_json())
-      println("ui-native macos smoke test: PASS")
-      root.dispose()
-      surface.close()
-      app.stop_and_wake()
+        println("summary=" + m_reloaded.summary_json())
+        println("ui-native macos smoke test: PASS")
+        root.dispose()
+        surface.close()
+        app.stop_and_wake()
+      }
+      if screenshot_path is Some(_) || screenshot_dark_path is Some(_) {
+        // Wait for AppKitMotion spring fade-out presence exits from steps 6-8 to detach exiting views
+        let capture_timer = @Foundation.NSTimer::scheduled_timer_with_time_interval_repeats(
+          1.2,
+          false,
+          block=fn(_t) { finish_smoke() },
+        )
+        keep_timers.push(capture_timer)
+      } else {
+        finish_smoke()
+      }
     },
   )
   keep_timers.push(timer)

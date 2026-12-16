@@ -14,6 +14,7 @@ import {
   "opraying/ui-host/HostAppKit",
   "opraying/ui-kit/UiKitAuthoring",
   "opraying/ui-kit/UiKitSkinCore",
+  "opraying/ui-runtime/HostDriverCore",
   "opraying/ui-runtime/UiHost",
   "opraying/ui-runtime/UiNativePlugins",
   "opraying/ui-runtime/UiNativeReconciler",
@@ -33,7 +34,7 @@ pub fn lookup_iosurface(UInt32) -> @Objc2Runtime.CFRetained[@IOSurface.IOSurface
 
 pub fn make_vibrant_window(title~ : String, width? : Double, height? : Double, min_width? : Double, min_height? : Double, chromeless? : Bool, fit_screen? : Bool, material? : @AppKit.NSVisualEffectMaterial, chrome? : @HostAppKit.WindowChromeOptions) -> @AppKit.NSWindow
 
-pub fn[Props, Model, Msg] mount_window(@AppKit.NSWindow, @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, device_hub? : @UiHostCore.HostDeviceHub, motion? : Bool, plugins? : @UiNativePlugins.PluginBundle[Int32], caps? : @CapSession.CapSession, close_caps_on_dispose? : Bool, schedule_main? : (() -> Unit) -> Unit, setup? : (@HostAppKit.AppKitSurface) -> Unit, setup_session? : (@HostAppKit.AppKitSurface, @UiHost.UiHostSession[Int32]) -> Unit) -> (@HostAppKit.AppKitSurface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg])
+pub fn[Props, Model, Msg] mount_window(@AppKit.NSWindow, @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, device_hub? : @UiHostCore.HostDeviceHub, design_hub? : @HostDriverCore.DesignHub, motion? : Bool, plugins? : @UiNativePlugins.PluginBundle[Int32], caps? : @CapSession.CapSession, close_caps_on_dispose? : Bool, schedule_main? : (() -> Unit) -> Unit, setup? : (@HostAppKit.AppKitSurface) -> Unit, setup_session? : (@HostAppKit.AppKitSurface, @UiHost.UiHostSession[Int32]) -> Unit) -> (@HostAppKit.AppKitSurface, @UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg])
 
 pub fn present_iosurface_id_on_layer(@QuartzCore.CALayer, UInt32, contents_gravity? : String) -> Bool
 
