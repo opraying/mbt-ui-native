@@ -27,5 +27,6 @@ fn main {
     container,
     @app.notebook_app(),
     (),
+    viewport_mode=AppShell,
   )
 }
