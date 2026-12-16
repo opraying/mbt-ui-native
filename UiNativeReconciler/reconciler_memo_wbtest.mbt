@@ -33,11 +33,9 @@ test "whitebox: SpecMemo reuses SpecNode via physical_equal on memoized subtree 
     update=fn(ctx, m) { ctx.set(m) },
     view=fn(h, tick) {
       @UiNative.vstack([
-        h.child(child_comp, { label: "fixed", ver: 1 }, key="fixed").map(fn(
-          _ : Unit,
-        ) -> Int32 {
-          0
-        }),
+        h
+        .child(child_comp, { label: "fixed", ver: 1, }, key="fixed")
+        .map(fn(_ : Unit) -> Int32 { 0 }),
         @UiNative.label("tick=\{tick}", key="hdr"),
       ])
     },
@@ -83,11 +81,9 @@ test "whitebox: SpecMemo reuses SpecNode via physical_equal on memoized subtree 
       let kids : Array[@Ui.ViewNode[Array[Int32], @Ui.NoEnv]] = []
       for id in ids {
         kids.push(
-          h.child(row_comp, { id, ver: 0 }, key="r-\{id}").map(fn(
-            _ : Unit,
-          ) -> Array[Int32] {
-            []
-          }),
+          h
+          .child(row_comp, { id, ver: 0, }, key="r-\{id}")
+          .map(fn(_ : Unit) -> Array[Int32] { [] }),
         )
       }
       @UiNative.vstack(kids)
@@ -106,7 +102,10 @@ test "whitebox: SpecMemo reuses SpecNode via physical_equal on memoized subtree 
   let (ls1, _lm1) = flatten_root_spec_memo(lr1, Some(lm0))
   for i in 0..<20 {
     assert_true(
-      physical_equal(ls0.children[0].children[i], ls1.children[0].children[19 - i]),
+      physical_equal(
+        ls0.children[0].children[i],
+        ls1.children[0].children[19 - i],
+      ),
     )
   }
   ltree.dispose()
@@ -217,7 +216,12 @@ test "SpecMemo preserves 0 set_prop on unchanged memoized subtree and keeps RDyn
     },
   )
 
-  let root_comp : @Ui.UiComp[Unit, (Int32, Bool), (Int32, Bool, String), @Ui.NoEnv] = @Ui.UiComp::make(
+  let root_comp : @Ui.UiComp[
+    Unit,
+    (Int32, Bool),
+    (Int32, Bool, String),
+    @Ui.NoEnv,
+  ] = @Ui.UiComp::make(
     "MemoHostRoot",
     init=fn(ctx) { ctx.set((0, true)) },
     update=fn(ctx, msg) {
@@ -237,7 +241,7 @@ test "SpecMemo preserves 0 set_prop on unchanged memoized subtree and keeps RDyn
         if show_card {
           h.child_on(
             memo_card,
-            { tag: "t-\{tick % 2 == 0}", ver: 1 },
+            { tag: "t-\{tick % 2 == 0}", ver: 1, },
             on_emit=fn(ev) { Some((tick, show_card, "r\{tick}:" + ev)) },
             key="card",
           )

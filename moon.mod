@@ -40,7 +40,6 @@ import {
   "opraying/devtools@0.2.15",
   "opraying/host-value@0.3.0",
   "opraying/ui-kit@0.7.33",
-  "opraying/o11y@0.3.4",
   "opraying/reactive@0.1.8",
   "opraying/reconciler@0.1.8",
   "opraying/taffy@0.3.17",

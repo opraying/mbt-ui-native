@@ -13,8 +13,8 @@ Native UI hosts and semantic DSL for `opraying/ui` (`opraying/ui-native`), integ
 | `UiAppKit/`, `UiUIKit/`, `UiGtk/`, `UiAndroid/`, `UiWinUI3/` | Native platform facades delegating to `opraying/ui-host` (`HostAppKit`..`HostWinUI3`) |
 | `UiNativeDom/` | Browser DOM facade over `HostDom` (`js`) |
 | `UiMotionAppKit/`, `UiMotionUIKit/`, `UiMotionDom/` | Motion facades over `opraying/ui-host` (`HostMotion*`): `motion_view` widgets (AppKit, DOM) and the UIKit re-export. Platform facades (`Ui<Platform>.mount_window(motion=true)`) attach the host driver themselves |
-| `examples/` | `examples/notebook`, `examples/motion_demo`, `examples/motion_web_demo`, `examples/authoring_demo`, `examples/custom_kit` |
-| `scripts/` | `ui-native.sh`, `setup-env.sh`, `verify-web-motion.sh`, `record-motion-qa.sh` |
+| `examples/` | `examples/notebook` only: this module's own cross-host showcase (AppKit, UIKit, Android, Win32, WinUI3, GTK, Web). Demos of other modules live in their own repos (`cmd/playground` modules in motion, ui-kit, o11y), never here |
+| `scripts/` | `ui-native.sh`, `setup-env.sh` |
 | `README.md` | Host architecture design and human introduction |
 
 ## Invariants
@@ -32,7 +32,7 @@ Native UI hosts and semantic DSL for `opraying/ui` (`opraying/ui-native`), integ
 | R2 | Refresh `.mbti` interfaces | `moon info --target native` then `./scripts/ui-native.sh check` | hand-editing `pkg.generated.mbti` |
 | R3 | Whole-module check | `./scripts/ui-native.sh check` | `for p in ...; moon check` |
 | R4 | Unit tests (headless host + reconciler) | `./scripts/ui-native.sh test` | — |
-| R5 | Platform smoke builds | `./scripts/ui-native.sh smoke-macos`, `smoke-ios`, `build-android`, `build-windows`, `build-web` | — |
+| R5 | Platform packaging & smoke builds | `mx pack -m examples/notebook/mx.toml -t <target>` / `./scripts/ui-native.sh demo-{macos,ios,android}` | manual `bundle-app.sh` / `aapt2` / `apksigner` scripts |
 | R6 | Full check + test gate (**once** at end) | `./scripts/ui-native.sh check && ./scripts/ui-native.sh test` | running full platform builds per save |
 | R7 | Package check | `moon package --frozen` | — |
 | R14 | Clean rebuild if needed | `moon clean && ./scripts/ui-native.sh check` | deleting `_build/` mid-loop |

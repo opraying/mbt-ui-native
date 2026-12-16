@@ -1,17 +1,17 @@
 ///|
 /// P5 (Component Authoring Spec §8): a third-party namespaced component
-/// (`acme:Rating`, examples/custom_kit/acme) registered with the public
+/// (`acme:Rating`, appkit_custom_kit_fixture_test.mbt) registered with the public
 /// ui-kit API only, rendered on a headless AppKit session next to a
 /// built-in, with its agent snapshot visible and its own action interpreter.
 test "P5 custom kit (AppKit): acme:Rating renders natively, agent snapshot visible, custom action drives on_change" {
-  let env = @acme.acme_env(@UiKitSkinBuiltin.default_skin())
+  let env = acme_env(@UiKitSkinBuiltin.default_skin())
   let env_ref = @UiKitAuthoring.KitEnvRef::new(env)
   let value : Ref[Double] = Ref(3.0)
   let changes : Ref[Array[Double]] = Ref([])
   let surface = @UiAppKit.AppKitSurface::new_headless(width=400.0, height=200.0)
   let root = @UiNativeReconciler.mount_root_host(
     surface.host_ops(),
-    @acme.acme_app(env_ref, value, changes),
+    acme_app(env_ref, value, changes),
     (),
   )
   root.relayout()

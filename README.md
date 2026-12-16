@@ -54,7 +54,8 @@ let (_surface, _root) = @UiNativeDom.mount(doc, container, app, ())
 ## Runtime Caveats
 
 - Native backends render directly through OS toolkits via `opraying/ui-host` with no embedded JS engine or web view.
-- Keep shared app packages targeting `native+js` (`UiNative` / `UiNativeReconciler` / `UiNativeTesting`), and isolate platform entrypoints (`UiAppKit`, `UiNativeDom`, etc.) in thin target-specific packages.
+- Keep shared app packages targeting `native+js` (`UiNative` / `UiNativeReconciler` / `UiNativeTesting`), and isolate platform entrypoints (`UiAppKit`, `UiUIKit`, `UiGtk`, `UiAndroid`, `UiWinUI3`, `UiNativeDom`) in thin target-specific packages.
+- Cross-platform app building, signing, packaging (`.app`/`.dmg`/`.pkg`, `.ipa`, 16 KiB `.apk`/`.aab`/`android-universal`, `.deb`/`.rpm`/`.AppImage`/`.tar.gz`, WinUI 3 `.zip`/`.msix`), device launch, and live watch-restart are handled by **`mx`** (`opraying/xtool`) via `mx.toml` (`mx check`, `mx pack -t <target>`, `mx run -t <target>`, `mx dev`).
 
 ## Changelog & License
 

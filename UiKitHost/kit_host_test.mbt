@@ -1430,7 +1430,9 @@ test "UiKitHostRegistry projects BagCtx::slot inside single before_flush pass wi
     layer: @UiKitSpec.ComponentLayer::Widget,
     meta: @UiKitSpec.ComponentMeta::new(),
     slots: [@UiKitSpec.SlotSpec::unstyled("hud")],
-    props: [@UiKitSpec.PropSpec::value("show_hud", ty=@UiKitSpec.ValueType::Bool)],
+    props: [
+      @UiKitSpec.PropSpec::value("show_hud", ty=@UiKitSpec.ValueType::Bool),
+    ],
     events: [],
     actions: [],
   }

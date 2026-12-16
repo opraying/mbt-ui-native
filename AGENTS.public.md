@@ -41,3 +41,4 @@ root.dispose()
 - **Stable keys in lists**: pass explicit `key=` on dynamic list children and matched-geometry nodes (`with_matched_geometry`) so LIS reconciliation preserves host node identity.
 - **Flush before inspecting host state**: after `host.click(...)` or `root.send(...)` in headless tests, call `root.flush()` (or `root.settle()`) before reading `host.frame_of(...)` or `assert_ui_craft`.
 - **Dispose mounted roots**: always call `root.dispose()` when closing a window or finishing a test.
+- **Cross-platform app packaging**: declare `mx.toml` and use **`mx`** (`opraying/xtool`: `mx check`, `mx pack -t <target>`, `mx run -t <target>`, `mx dev`) to build, sign, package, and launch native `ui-native` apps across macOS, iOS, Android, Linux, and Windows (WinUI 3) without custom shell assembly scripts.

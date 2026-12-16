@@ -39,6 +39,8 @@ pub fn resolve_color_rgba(@UiHostCore.ColorToken, dark? : Bool) -> (Double, Doub
 
 pub fn resolve_surface_rgba(@UiHostCore.SurfaceToken, dark? : Bool) -> (Double, Double, Double, Double)?
 
+pub fn[Props, Model, Msg] run_app(@Ui.UiComp[Props, Model, Msg, @Ui.NoEnv], Props, args? : Array[String], initial_url? : String, hydrated_state? : @json.Json, graph? : @Reactive.Graph, device_hub? : @UiHostCore.HostDeviceHub, motion? : Bool, plugins? : @UiNativePlugins.PluginBundle[Int32], caps? : @CapSession.CapSession, close_caps_on_dispose? : Bool, schedule_main? : (() -> Unit) -> Unit, setup? : (@HostUIKit.UIKitSurface) -> Unit, setup_session? : (@HostUIKit.UIKitSurface, @UiHost.UiHostSession[Int32]) -> Unit) -> Unit
+
 pub fn snap_slider_value(Double, Double, Double, Double) -> Double
 
 pub let surface_slot : @UiHostCore.SurfaceSlot[@HostUIKit.UIKitSurface]

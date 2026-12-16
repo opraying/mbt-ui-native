@@ -129,3 +129,72 @@ pub fn[Props, Model, Msg] mount_window(
   root.set_safe_area(init_safe)
   (surface, root)
 }
+
+///|
+/// Zero-config iOS `UIScene` application runner: registers internal
+/// `UIApplicationDelegate` + `UIWindowSceneDelegate` classes dynamically (no
+/// `UISceneDelegateClassName` required in `Info.plist`), creates the scene
+/// `UIWindow`, mounts `comp` via `mount_window`, handles rotation / split-view
+/// relayout and scene disconnect cleanup, and enters `UIApplicationMain`.
+pub fn[Props, Model, Msg] run_app(
+  comp : @Ui.UiComp[Props, Model, Msg, @Ui.NoEnv],
+  props : Props,
+  args~ : Array[String] = ["app"],
+  initial_url~ : String = "/",
+  hydrated_state? : @json.Json,
+  graph? : @Reactive.Graph,
+  device_hub? : @UiNative.DeviceHub,
+  motion~ : Bool = true,
+  plugins? : @UiNativePlugins.PluginBundle[Int32],
+  caps? : @CapSession.CapSession,
+  close_caps_on_dispose~ : Bool = false,
+  schedule_main? : (() -> Unit) -> Unit,
+  setup? : (@HostUIKit.UIKitSurface) -> Unit,
+  setup_session? : (@HostUIKit.UIKitSurface, @UiHost.UiHostSession[Int32]) -> Unit,
+) -> Unit {
+  let surface_slot : Ref[@HostUIKit.UIKitSurface?] = { val: None, }
+  let root_slot : Ref[@UiNativeReconciler.MountedNativeRoot[Int32, Model, Msg]?] = {
+    val: None,
+  }
+  ignore(
+    @UIKit.run_scene_app(
+      args~,
+      on_connect=fn(win) {
+        let (surface, root) = mount_window(
+          win,
+          comp,
+          props,
+          initial_url~,
+          hydrated_state?,
+          graph?,
+          device_hub?,
+          motion~,
+          plugins?,
+          caps?,
+          close_caps_on_dispose~,
+          schedule_main?,
+          setup?,
+          setup_session?,
+        )
+        surface_slot.val = Some(surface)
+        root_slot.val = Some(root)
+        root.relayout()
+      },
+      on_resize=fn(_win) { if root_slot.val is Some(root) { root.relayout() } },
+      on_active=fn() { if root_slot.val is Some(root) { root.relayout() } },
+      on_disconnect=fn() {
+        if root_slot.val is Some(root) {
+          root.dispose()
+        }
+        if surface_slot.val is Some(surface) {
+          surface.close()
+        }
+        root_slot.val = None
+        surface_slot.val = None
+      },
+    ),
+  ) catch {
+    _ => ()
+  }
+  ignore(surface_slot)
+}
