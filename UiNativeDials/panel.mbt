@@ -64,12 +64,26 @@ pub(all) struct DialsEdit {
 }
 
 ///|
+/// Active canvas drag: which control, which part (thumb, handle, stop, node)
+/// and the values captured when the gesture started.
+#derive(Eq, Debug)
+pub(all) struct DialsDrag {
+  panel_id : String
+  path : String
+  part : Int32
+  origin : Array[Double]
+}
+
+///|
 pub(all) struct DialsModel {
   revision : Int32
   query : String
   toggled : Array[String]
   editing : DialsEdit?
   notice : String
+  drag : DialsDrag?
+  /// Selected gradient stop per color control (`fold_key`).
+  stops : Map[String, Int32]
 }
 
 ///|
@@ -89,6 +103,15 @@ pub(all) enum DialsMsg {
   EditKey(String)
   PanelMenu(String, String)
   Copied(String)
+  /// Atomic multi-value write: panel, (path, number) pairs, commit?
+  SetNums(String, Array[(String, Double)], Bool)
+  /// String write with an explicit phase: panel, path, text, commit?
+  SetText(String, String, String, Bool)
+  DragStart(String, String, Int32, Array[Double])
+  SetPlaying(String, String, Bool)
+  SetTimeScale(Double)
+  SelectStop(String, Int32)
+  Noop
 }
 
 ///|
@@ -324,6 +347,8 @@ pub fn[R] dials_panel() -> @Ui.UiComp[DialsProps, DialsModel, DialsMsg, R] {
         toggled: [],
         editing: None,
         notice: "",
+        drag: None,
+        stops: Map([]),
       })
     },
     update=fn(ctx, msg) {
@@ -369,6 +394,37 @@ pub fn[R] dials_panel() -> @Ui.UiComp[DialsProps, DialsModel, DialsMsg, R] {
           }
         PanelMenu(pid, item) => menu_action(ctx, m, p, pid, item)
         Copied(_) => ctx.set(m)
+        SetNums(pid, pairs, commit) => {
+          let next = send_cmd(
+            m,
+            p,
+            SetValues(
+              panel_id=pid,
+              values=pairs.map(fn(kv) { (kv.0, @dials.DialValue::Num(kv.1)) }),
+              phase=if commit { Commit } else { Update },
+            ),
+          )
+          ctx.set(if commit { { ..next, drag: None, } } else { next })
+        }
+        SetText(pid, path, s, commit) => {
+          let next = send_cmd(
+            m,
+            p,
+            set_cmd(pid, path, StrVal(s), if commit { Commit } else { Update }),
+          )
+          ctx.set(if commit { { ..next, drag: None, } } else { next })
+        }
+        DragStart(pid, path, part, origin) =>
+          ctx.set({ ..m, drag: Some({ panel_id: pid, path, part, origin, }), })
+        SetPlaying(pid, path, on) =>
+          ctx.set(send_cmd(m, p, SetPlaying(panel_id=pid, path~, playing=on)))
+        SetTimeScale(scale) => ctx.set(send_cmd(m, p, SetTimeScale(scale~)))
+        SelectStop(key, index) => {
+          let stops = m.stops.copy()
+          stops.set(key, index)
+          ctx.set({ ..m, stops, })
+        }
+        Noop => ctx.set(m)
       }
     },
     subscriptions=fn(_m, p) {

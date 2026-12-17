@@ -16,5 +16,11 @@ pub fn remote_dials_source(
     send=fn(cmd) { client.send(cmd) },
     watch=fn(f) { client.on_change(f) },
     remote_attached=fn() { client.is_connected() },
+    time_scale=fn() {
+      match client.snapshot() {
+        Some(s) => s.time_scale
+        None => 1.0
+      }
+    },
   )
 }

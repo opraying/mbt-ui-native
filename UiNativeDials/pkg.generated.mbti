@@ -28,6 +28,14 @@ pub(all) enum DialsAppearance {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct DialsDrag {
+  panel_id : String
+  path : String
+  part : Int32
+  origin : Array[Double]
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct DialsEdit {
   panel_id : String
   path : String
@@ -40,6 +48,8 @@ pub(all) struct DialsModel {
   toggled : Array[String]
   editing : DialsEdit?
   notice : String
+  drag : DialsDrag?
+  stops : Map[String, Int32]
 }
 
 pub(all) enum DialsMsg {
@@ -58,6 +68,13 @@ pub(all) enum DialsMsg {
   EditKey(String)
   PanelMenu(String, String)
   Copied(String)
+  SetNums(String, Array[(String, Double)], Bool)
+  SetText(String, String, String, Bool)
+  DragStart(String, String, Int32, Array[Double])
+  SetPlaying(String, String, Bool)
+  SetTimeScale(Double)
+  SelectStop(String, Int32)
+  Noop
 }
 
 pub(all) struct DialsProps {
@@ -79,9 +96,10 @@ pub struct DialsSource {
   send : (@Dials.DialCommand) -> Result[Bool, String]
   watch : (() -> Unit) -> () -> Unit
   remote_attached : () -> Bool
+  time_scale : () -> Double
 }
 pub fn DialsSource::from_store(@Dials.DialStore, id? : String, label? : String) -> Self
-pub fn DialsSource::new(id~ : String, label? : String, panels~ : () -> Array[@Dials.DialPanel], send~ : (@Dials.DialCommand) -> Result[Bool, String], watch~ : (() -> Unit) -> () -> Unit, remote_attached? : () -> Bool) -> Self
+pub fn DialsSource::new(id~ : String, label? : String, panels~ : () -> Array[@Dials.DialPanel], send~ : (@Dials.DialCommand) -> Result[Bool, String], watch~ : (() -> Unit) -> () -> Unit, remote_attached? : () -> Bool, time_scale? : () -> Double) -> Self
 
 // Type aliases
 

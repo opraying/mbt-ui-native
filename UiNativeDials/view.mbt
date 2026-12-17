@@ -504,15 +504,46 @@ fn[R] control_row(
   depth : Int32,
   forced_open : Bool,
 ) -> @Ui.ViewNode[DialsMsg, R] {
-  match c.kind {
-    Slider(min~, max~, step~) => slider_row(m, panel, c, min, max, step)
-    Toggle => toggle_row(panel, c)
-    Select(options) => select_row(panel, c, options)
-    Color(..) => color_row(m, panel, c)
-    Text(placeholder~) => text_row(m, panel, c, placeholder)
-    Action => action_row(panel, c)
-    Folder(children, default_open~) =>
-      folder_row(m, panel, c, children, default_open, depth, forced_open)
+  match (c.kind, c.widget) {
+    (Slider(step~, ..), "angle") => angle_row(m, panel, c, step)
+    (Slider(min~, max~, ..), "seed") => seed_row(m, panel, c, min, max)
+    (Slider(..), "progress") => progress_row(m, panel, c)
+    (Slider(min~, max~, step~), _) => slider_row(m, panel, c, min, max, step)
+    (Toggle, _) => toggle_row(panel, c)
+    (Select(options), "anchor" | "origin") =>
+      match anchor_row(panel, c, options) {
+        Some(v) => v
+        None => select_row(panel, c, options)
+      }
+    (Select(options), "image") => image_row(m, panel, c, options)
+    (Select(options), _) => select_row(panel, c, options)
+    (Color(..), _) =>
+      if c.attr_bool("gradient") ||
+        @dials.detect_color_format(str_of(panel, c.path)) != Hex {
+        color_row_rich(m, panel, c, depth)
+      } else {
+        color_row(m, panel, c)
+      }
+    (Text(..), "path") => path_row(m, panel, c, depth)
+    (Text(placeholder~), _) => text_row(m, panel, c, placeholder)
+    (Action, _) => action_row(panel, c)
+    (Monitor(min~, max~), _) => monitor_row(panel, c, min, max, depth)
+    (Folder(children, default_open~), w) => {
+      let rich = match w {
+        "point2d" => pad_row(m, panel, c, depth)
+        "range" => range_row(m, panel, c, depth)
+        "vec2" | "vec3" | "vec4" =>
+          vector_row(m, panel, c, default_open, forced_open)
+        "spring" | "easing" | "transition" =>
+          Some(transition_row(m, panel, c, default_open, depth, forced_open))
+        _ => None
+      }
+      match rich {
+        Some(v) => v
+        None =>
+          folder_row(m, panel, c, children, default_open, depth, forced_open)
+      }
+    }
   }
 }
 
@@ -601,6 +632,18 @@ fn[R] panel_block(
       } else {
         @UiNative.spacer(width=1.0)
       },
+      if panel_has_progress(panel) {
+        @UiNative.button(
+          time_scale_label(active_time_scale.val),
+          on_press=SetTimeScale(next_time_scale(active_time_scale.val)),
+          variant="ghost",
+          tooltip="Playback speed",
+          testid="dials-panel:" + panel.id + ":speed",
+          class="text-[10px] px-1 font-mono \{pal().muted}",
+        )
+      } else {
+        @UiNative.spacer(width=1.0)
+      },
       @UiNative.menu_button(
         "⋯",
         panel_menu_items(panel)[:],
@@ -636,11 +679,27 @@ fn estimate_rows(
   let mut h = 0.0
   for c in controls {
     h += 7.0 +
-      (match c.kind {
-        Select(options) => if use_segmented(c, options) { 54.0 } else { 26.0 }
-        Text(..) => 50.0
-        Action => 28.0
-        Folder(children, default_open~) => {
+      (match (c.kind, c.widget) {
+        (Select(options), "anchor" | "origin") if options.length() == 9 => 50.0
+        (Select(options), "image") => image_height(panel, c, options)
+        (Select(options), _) =>
+          if use_segmented(c, options) {
+            54.0
+          } else {
+            26.0
+          }
+        (Text(..), "path") => 26.0 + path_canvas_size(c, 0).1
+        (Text(..), _) => 50.0
+        (Action, _) => 28.0
+        (Color(..), _) => color_height(panel, c)
+        (Folder(children, ..), "point2d") if children.length() == 2 =>
+          pad_height(c, 0)
+        (Folder(children, ..), "range") if children.length() == 2 => 54.0
+        (Folder(_, default_open~), "vec2" | "vec3" | "vec4") =>
+          vector_height(m, panel, c, default_open, forced_open)
+        (Folder(_, default_open~), "spring" | "easing" | "transition") =>
+          transition_height(m, panel, c, default_open, forced_open)
+        (Folder(children, default_open~), _) => {
           let open = forced_open ||
             is_open(m, fold_key(panel.id, c.path), default_open)
           24.0 +
@@ -689,6 +748,9 @@ pub fn[R] dials_view(
   m : DialsModel,
 ) -> @Ui.ViewNode[DialsMsg, R] {
   active_palette.val = p.appearance.palette()
+  active_appearance.val = p.appearance
+  active_width.val = p.width - 20.0
+  active_time_scale.val = (p.source.time_scale)()
   let all = visible_panels(p)
   let searching = m.query.trim().to_owned() != ""
   let shown = all.filter_map(fn(panel) { @dials.filter_panel(panel, m.query) })

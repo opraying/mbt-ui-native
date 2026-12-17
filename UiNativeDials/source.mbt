@@ -9,6 +9,8 @@ pub struct DialsSource {
   send : (@dials.DialCommand) -> Result[Bool, String]
   watch : (() -> Unit) -> () -> Unit
   remote_attached : () -> Bool
+  /// Store-wide playback speed for progress dials (1 when unknown).
+  time_scale : () -> Double
 }
 
 ///|
@@ -19,8 +21,9 @@ pub fn DialsSource::new(
   send~ : (@dials.DialCommand) -> Result[Bool, String],
   watch~ : (() -> Unit) -> () -> Unit,
   remote_attached~ : () -> Bool = fn() { false },
+  time_scale~ : () -> Double = fn() { 1.0 },
 ) -> DialsSource {
-  { id, label, panels, send, watch, remote_attached, }
+  { id, label, panels, send, watch, remote_attached, time_scale, }
 }
 
 ///|
@@ -37,5 +40,6 @@ pub fn DialsSource::from_store(
     send: fn(cmd) { store.apply_command(cmd) },
     watch: fn(f) { store.subscribe(fn(_) { f() }) },
     remote_attached: fn() { store.remote_attached() },
+    time_scale: fn() { store.time_scale() },
   }
 }

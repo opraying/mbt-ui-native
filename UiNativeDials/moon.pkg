@@ -3,7 +3,9 @@ import {
   "moonbitlang/core/string",
   "opraying/devtools/Dials" @dials,
   "opraying/ui/Ui",
+  "opraying/ui-core/UiCanvas",
   "opraying/ui-core/UiHostCore",
+  "moonbitlang/core/math",
   "opraying/ui-kit/UiKitSystem",
   "opraying/ui-runtime/UiNative",
 }
