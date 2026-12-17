@@ -3,10 +3,10 @@
 /// presets), and one row per control mapped onto native widgets.
 
 ///|
-let label_width : Double = 96.0
+let label_width : Double = 84.0
 
 ///|
-let value_width : Double = 58.0
+let value_width : Double = 48.0
 
 ///|
 fn testid(panel_id : String, path : String, suffix~ : String = "") -> String {
@@ -58,7 +58,7 @@ fn[R] reset_button(
       class="text-xs px-1 text-white/70",
     )
   } else {
-    @UiNative.spacer(width=20.0)
+    @UiNative.label("", width=20.0, class="w-5 shrink-0")
   }
 }
 
@@ -146,7 +146,7 @@ fn[R] slider_row(
       step~,
       grow=true,
       testid=testid(panel.id, c.path),
-      class="flex-1",
+      class="flex-1 min-w-0 w-0",
     )
   }
   @UiNative.hstack(
@@ -377,8 +377,7 @@ fn[R] folder_row(
   let open = forced_open || is_open(m, key, default_open)
   let changed = panel.modified_count(controls=children)
   let badge = widget_badge(c.widget)
-  let title = (if open { "▾ " } else { "▸ " }) +
-    c.label +
+  let title = c.label +
     (if badge == "" { "" } else { "  ·  " + badge }) +
     (if changed > 0 { "  (\{changed})" } else { "" })
   let header : @Ui.ViewNode[DialsMsg, R] = @UiNative.hstack(
@@ -386,13 +385,25 @@ fn[R] folder_row(
     class="w-full items-center",
     [
       @UiNative.button(
-        title,
+        if open {
+          "▾"
+        } else {
+          "▸"
+        },
         on_press=ToggleFold(key),
         variant="ghost",
+        width=18.0,
+        testid=testid(panel.id, c.path, suffix=":fold"),
+        class="text-xs text-white/70 px-0",
+      ),
+      @UiNative.label(
+        title,
+        role=Caption,
+        weight=Medium,
+        color=Primary,
         grow=true,
         tooltip?=if c.description == "" { None } else { Some(c.description) },
-        testid=testid(panel.id, c.path, suffix=":fold"),
-        class="text-xs font-medium text-white/85 text-left px-0",
+        class="text-xs font-medium text-white/85",
       ),
       if changed > 0 {
         @UiNative.button(
@@ -405,7 +416,7 @@ fn[R] folder_row(
           class="text-xs px-1 text-white/70",
         )
       } else {
-        @UiNative.spacer(width=20.0)
+        @UiNative.label("", width=20.0, class="w-5 shrink-0")
       },
     ],
   )
@@ -493,19 +504,31 @@ fn[R] panel_block(
   let key = fold_key(panel.id, "")
   let open = searching || is_open(m, key, true)
   let changed = panel.modified_count()
-  let title = (if open { "▾ " } else { "▸ " }) + panel.name
+  let title = panel.name
   let header : @Ui.ViewNode[DialsMsg, R] = @UiNative.hstack(
     spacing=4.0,
     align=Center,
     class="w-full items-center gap-1",
     [
       @UiNative.button(
-        title,
+        if open {
+          "▾"
+        } else {
+          "▸"
+        },
         on_press=ToggleFold(key),
         variant="ghost",
-        grow=true,
+        width=18.0,
         testid="dials-panel:" + panel.id + ":fold",
-        class="text-xs font-semibold uppercase tracking-wide text-white/90 text-left px-0",
+        class="text-xs text-white/70 px-0",
+      ),
+      @UiNative.label(
+        title,
+        role=SectionHeader,
+        weight=Semibold,
+        color=Primary,
+        grow=true,
+        class="text-xs font-semibold uppercase tracking-wide text-white/90",
       ),
       if changed > 0 {
         @UiNative.label(
@@ -539,6 +562,54 @@ fn[R] panel_block(
     class="w-full gap-2",
     [header, ..rows],
   )
+}
+
+///|
+/// Approximate rendered height of a control list. Native scroll views have no
+/// intrinsic height, so the panel sizes its scroll area from this estimate.
+fn estimate_rows(
+  m : DialsModel,
+  panel : @dials.DialPanel,
+  controls : Array[@dials.DialControlMeta],
+  forced_open : Bool,
+) -> Double {
+  let mut h = 0.0
+  for c in controls {
+    h += 7.0 +
+      (match c.kind {
+        Select(options) => if use_segmented(c, options) { 54.0 } else { 26.0 }
+        Text(..) => 50.0
+        Action => 28.0
+        Folder(children, default_open~) => {
+          let open = forced_open ||
+            is_open(m, fold_key(panel.id, c.path), default_open)
+          24.0 +
+          (if open {
+            6.0 + estimate_rows(m, panel, children, forced_open)
+          } else {
+            0.0
+          })
+        }
+        _ => 26.0
+      })
+  }
+  h
+}
+
+///|
+fn estimate_blocks(
+  m : DialsModel,
+  panels : Array[@dials.DialPanel],
+  searching : Bool,
+) -> Double {
+  let mut h = 0.0
+  for panel in panels {
+    h += 12.0 + 26.0
+    if searching || is_open(m, fold_key(panel.id, ""), true) {
+      h += estimate_rows(m, panel, panel.controls, searching)
+    }
+  }
+  h
 }
 
 ///|
@@ -593,6 +664,18 @@ pub fn[R] dials_view(
     )
   }
   let body : Array[@Ui.ViewNode[DialsMsg, R]] = []
+  if p.subtitle != "" {
+    body.push(
+      @UiNative.label(
+        p.subtitle,
+        role=Caption,
+        color=Secondary,
+        wrap=Wrap,
+        testid="dials-subtitle",
+        class="text-xs text-white/70 leading-snug",
+      ),
+    )
+  }
   if p.searchable && count_controls(all) > 6 {
     body.push(
       @UiNative.text_field(
@@ -621,6 +704,12 @@ pub fn[R] dials_view(
     )
   }
   let blocks = shown.map(fn(panel) { panel_block(m, panel, searching) })
+  let chrome = 44.0 +
+    (if p.subtitle == "" { 0.0 } else { 22.0 }) +
+    (if p.searchable && count_controls(all) > 6 { 34.0 } else { 0.0 })
+  let scroll_h = estimate_blocks(m, shown, searching)
+    .min((p.max_height - chrome).max(80.0))
+    .max(1.0)
   if m.notice != "" {
     body.push(
       @UiNative.label(
@@ -655,6 +744,7 @@ pub fn[R] dials_view(
       @UiNative.scroll(
         spacing=12.0,
         grow=true,
+        height=scroll_h,
         testid="dials-scroll",
         class="w-full flex-1 gap-3",
         blocks[:],

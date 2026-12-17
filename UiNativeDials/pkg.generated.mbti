@@ -58,11 +58,12 @@ pub(all) struct DialsProps {
   source : DialsSource
   panel_ids : Array[String]
   title : String
+  subtitle : String
   searchable : Bool
   width : Double
   max_height : Double
 }
-pub fn DialsProps::new(DialsSource, panel_ids? : Array[String], title? : String, searchable? : Bool, width? : Double, max_height? : Double) -> Self
+pub fn DialsProps::new(DialsSource, panel_ids? : Array[String], title? : String, subtitle? : String, searchable? : Bool, width? : Double, max_height? : Double) -> Self
 
 pub struct DialsSource {
   id : String

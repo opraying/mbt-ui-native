@@ -13,6 +13,7 @@ pub(all) struct DialsProps {
   source : DialsSource
   panel_ids : Array[String]
   title : String
+  subtitle : String
   searchable : Bool
   width : Double
   max_height : Double
@@ -24,11 +25,12 @@ pub fn DialsProps::new(
   source : DialsSource,
   panel_ids~ : Array[String] = [],
   title~ : String = "Dials",
+  subtitle~ : String = "",
   searchable~ : Bool = true,
   width~ : Double = 300.0,
   max_height~ : Double = 560.0,
 ) -> DialsProps {
-  { source, panel_ids, title, searchable, width, max_height, }
+  { source, panel_ids, title, subtitle, searchable, width, max_height, }
 }
 
 ///|
@@ -359,6 +361,7 @@ pub fn[R] dials_panel() -> @Ui.UiComp[DialsProps, DialsModel, DialsMsg, R] {
       a.source.id == b.source.id &&
       a.panel_ids == b.panel_ids &&
       a.title == b.title &&
+      a.subtitle == b.subtitle &&
       a.searchable == b.searchable &&
       a.width == b.width &&
       a.max_height == b.max_height
