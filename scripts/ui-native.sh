@@ -7,7 +7,7 @@ source "${REPO_ROOT}/scripts/setup-env.sh"
 
 cd "${REPO_ROOT}"
 
-NOTEBOOK_DIR="${REPO_ROOT}/../../mbt-platforms/mbt-examples/example-notebook"
+NOTEBOOK_DIR="${REPO_ROOT}/../../mbt-examples/example-notebook"
 NOTEBOOK_MANIFEST="${NOTEBOOK_DIR}/mx.jsonc"
 
 resolve_mx() {
@@ -32,8 +32,8 @@ Commands:
   test                            Run debug + release tests on native (including UiUIKit/UiAndroid/UiWinUI3) and js targets
   smoke-macos [--screenshot PNG] [--screenshot-dark PNG]  Build release macOS notebook binary and run real-NSWindow smoke test
   smoke-ios [--screenshot PNG] [--screenshot-dark PNG]    Build & run UiUIKit tests + iOS notebook smoke inside booted iOS Simulator
-  build-android                   Cross-compile mbt-platforms/mbt-examples/example-notebook cmd/Android via Android NDK into arm64-v8a .so
-  build-windows                   Cross-compile mbt-platforms/mbt-examples/example-notebook cmd/Windows into Windows PE32+ executable
+  build-android                   Cross-compile mbt-examples/example-notebook cmd/Android via Android NDK into arm64-v8a .so
+  build-windows                   Cross-compile mbt-examples/example-notebook cmd/Windows into Windows PE32+ executable
   demo-macos                      Build and launch interactive macOS Kestrel Travel Notebook window
   demo-web [--port PORT]          Build Web bundle and serve interactive Kestrel Travel Notebook locally
   demo-ios [--udid UDID]          Build, bundle, install, and launch iOS/iPadOS Kestrel Travel Notebook in Simulator
@@ -152,7 +152,7 @@ cmd_smoke_ios() {
   MOON_CC="${apple_cc}" OBJC2_TARGET=ios-sim MBT_TARGET=ios-sim \
     moon test --build-only -p opraying/ui-native/UiUIKit --target native --target-dir "${sim_target_dir}"
 
-  echo "==> [smoke-ios] build mbt-platforms/mbt-examples/example-notebook cmd/Ios"
+  echo "==> [smoke-ios] build mbt-examples/example-notebook cmd/Ios"
   (
     cd "${NOTEBOOK_DIR}"
     MOON_CC="${apple_cc}" OBJC2_TARGET=ios-sim MBT_TARGET=ios-sim \
@@ -164,7 +164,7 @@ cmd_smoke_ios() {
     "${sim_target_dir}/native/debug/test/UiUIKit/UiUIKit.blackbox_test.exe" "uikit_test.mbt:0-4"
 
   mkdir -p "$(dirname "${light_png}")" "$(dirname "${dark_png}")"
-  echo "==> [smoke-ios] running mbt-platforms/mbt-examples/example-notebook cmd/Ios --smoke-test"
+  echo "==> [smoke-ios] running mbt-examples/example-notebook cmd/Ios --smoke-test"
   xcrun simctl spawn "${sim_udid}" \
     "${sim_target_dir}/native/debug/build/opraying/notebook/cmd/Ios/Ios.exe" \
     --smoke-test --screenshot "${light_png}" --screenshot-dark "${dark_png}"
