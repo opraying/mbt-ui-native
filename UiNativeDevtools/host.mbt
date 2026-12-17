@@ -59,6 +59,7 @@ pub fn[Node, Model, Msg] UiNativeDevtools::start(
   causal~ : @Reactive.CausalRing? = None,
   enable_effect_ui~ : Bool = true,
   auto_notify_flush~ : Bool = false,
+  dials~ : @dials.DialStore? = None,
   now_ms~ : Double = 0.0,
   now_ms_fn~ : (() -> Double)? = None,
   on_close~ : (() -> Unit)? = None,
@@ -125,6 +126,7 @@ pub fn[Node, Model, Msg] UiNativeDevtools::start(
       effect_ui=effect_ui_cb,
       effect_ui_entries=effect_ui_entries_cb,
       effect_ui_restore=effect_ui_restore_cb,
+      dials~,
       now_ms~,
     ) {
     Ok(h) => h

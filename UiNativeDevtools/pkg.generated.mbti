@@ -3,8 +3,10 @@ package "opraying/ui-native/UiNativeDevtools"
 
 import {
   "opraying/devtools/Devtools",
+  "opraying/devtools/Dials",
   "opraying/fabric/Fabric",
   "opraying/reactive/Reactive",
+  "opraying/ui-native/UiNativeDials",
   "opraying/ui-runtime/UiNativeReconciler",
 }
 
@@ -18,6 +20,8 @@ pub fn[Node, Model, Msg] effect_ui_restore(@UiNativeReconciler.MountedNativeRoot
 pub fn[Node, Model, Msg] effect_ui_snapshots(@UiNativeReconciler.MountedNativeRoot[Node, Model, Msg]) -> Array[@Devtools.EffectUiNodeSnapshot]
 
 pub fn[Node, Model, Msg] ensure_effect_ui_recording(@UiNativeReconciler.MountedNativeRoot[Node, Model, Msg], EffectUiRecorder) -> Unit
+
+pub fn remote_dials_source(@Devtools.DevtoolsDialsClient, id? : String, label? : String) -> @UiNativeDials.DialsSource
 
 pub fn requested_port(ArrayView[String], (String) -> String?) -> Int32?
 
@@ -43,7 +47,7 @@ pub fn[Node] UiNativeDevtools::notify_frame(Self[Node], now_ms? : Double) -> Uni
 pub fn[Node] UiNativeDevtools::on_flush(Self[Node], now_ms? : Double) -> Unit
 pub fn[Node] UiNativeDevtools::poll(Self[Node], now_ms? : Double) -> Int32
 pub fn[Node] UiNativeDevtools::recorder(Self[Node]) -> EffectUiRecorder
-pub fn[Node, Model, Msg] UiNativeDevtools::start(@UiNativeReconciler.MountedNativeRoot[Node, Model, Msg], host? : String, port? : Int32, app_id~ : String, app_name~ : String, platform~ : String, target? : String, contract_fingerprint? : String, serve_frames? : &@Devtools.ServeFrameSource?, capture_rgba? : (() -> Result[(Int32, Int32, Double, Bytes), String])?, capture_png? : (() -> Result[(Int32, Int32, Double, Bytes), String])?, publish_surface? : ((Int32, Int32, Double, Bytes) -> @Devtools.DevtoolsSurfaceFrame?)?, surface_throttle_ms? : Double, announce? : Bool, on_env_override? : ((@Devtools.DevtoolsEnvState) -> Bool)?, work_meter? : @Fabric.WorkMeter?, graph? : @Reactive.Graph?, causal? : @Reactive.CausalRing?, enable_effect_ui? : Bool, auto_notify_flush? : Bool, now_ms? : Double, now_ms_fn? : (() -> Double)?, on_close? : (() -> Unit)?) -> Result[Self[Node], String]
+pub fn[Node, Model, Msg] UiNativeDevtools::start(@UiNativeReconciler.MountedNativeRoot[Node, Model, Msg], host? : String, port? : Int32, app_id~ : String, app_name~ : String, platform~ : String, target? : String, contract_fingerprint? : String, serve_frames? : &@Devtools.ServeFrameSource?, capture_rgba? : (() -> Result[(Int32, Int32, Double, Bytes), String])?, capture_png? : (() -> Result[(Int32, Int32, Double, Bytes), String])?, publish_surface? : ((Int32, Int32, Double, Bytes) -> @Devtools.DevtoolsSurfaceFrame?)?, surface_throttle_ms? : Double, announce? : Bool, on_env_override? : ((@Devtools.DevtoolsEnvState) -> Bool)?, work_meter? : @Fabric.WorkMeter?, graph? : @Reactive.Graph?, causal? : @Reactive.CausalRing?, enable_effect_ui? : Bool, auto_notify_flush? : Bool, dials? : @Dials.DialStore?, now_ms? : Double, now_ms_fn? : (() -> Double)?, on_close? : (() -> Unit)?) -> Result[Self[Node], String]
 pub fn[Node] UiNativeDevtools::work_meter(Self[Node]) -> @Fabric.WorkMeter
 
 // Type aliases

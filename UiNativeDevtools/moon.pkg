@@ -1,9 +1,11 @@
 import {
   "moonbitlang/core/json",
   "opraying/devtools/Devtools" @devtools,
+  "opraying/devtools/Dials" @dials,
   "opraying/fabric/Fabric",
   "opraying/reactive/Reactive",
   "opraying/ui-runtime/UiNativeReconciler",
+  "opraying/ui-native/UiNativeDials",
 }
 
 import {
@@ -15,5 +17,8 @@ import {
 supported_targets = "native+js"
 
 options(
-  targets: { "devtools_ws_test.mbt": [ "native" ] },
+  targets: {
+    "devtools_ws_test.mbt": [ "native" ],
+    "dials_remote_test.mbt": [ "native" ],
+  },
 )
