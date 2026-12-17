@@ -9,6 +9,66 @@ let label_width : Double = 84.0
 let value_width : Double = 48.0
 
 ///|
+/// Resolved class fragments for one appearance.
+priv struct DialsPalette {
+  strong : String
+  text : String
+  muted : String
+  faint : String
+  field : String
+  button : String
+  rule : String
+  accent : String
+  ok : String
+  warn : String
+  surface : String
+}
+
+///|
+fn DialsAppearance::palette(self : DialsAppearance) -> DialsPalette {
+  match self {
+    System =>
+      {
+        strong: "text-foreground",
+        text: "text-foreground",
+        muted: "text-muted-foreground",
+        faint: "text-muted-foreground",
+        field: "bg-background text-foreground border border-border",
+        button: "bg-card text-foreground border border-border",
+        rule: "border-border",
+        accent: "text-primary",
+        ok: "text-emerald-500",
+        warn: "text-amber-500",
+        surface: "bg-card border border-border text-foreground",
+      }
+    Overlay =>
+      {
+        strong: "text-white",
+        text: "text-white/85",
+        muted: "text-white/70",
+        faint: "text-white/60",
+        field: "bg-black/30 text-white",
+        button: "bg-white/10 text-white",
+        rule: "border-white/10",
+        accent: "text-sky-300",
+        ok: "text-emerald-300",
+        warn: "text-amber-300",
+        surface: "bg-[#0b1220d9] border border-white/15 backdrop-blur-md text-white",
+      }
+  }
+}
+
+///|
+/// Palette of the panel being rendered. Set at the top of \`dials_view\`; every
+/// row helper runs synchronously inside that call.
+let active_palette : Ref[DialsPalette] = { val: System.palette(), }
+
+///|
+fn pal() -> DialsPalette {
+  active_palette.val
+}
+
+///|
 fn testid(panel_id : String, path : String, suffix~ : String = "") -> String {
   "dial:" + panel_id + "/" + path + suffix
 }
@@ -34,9 +94,9 @@ fn[R] caption(
     grow~,
     tooltip?=tip,
     class=if modified {
-      "text-xs text-white truncate"
+      "text-xs \{pal().strong} truncate"
     } else {
-      "text-xs text-white/70 truncate"
+      "text-xs \{pal().muted} truncate"
     },
   )
 }
@@ -55,7 +115,7 @@ fn[R] reset_button(
       width=20.0,
       tooltip="Reset to default",
       testid=testid(panel_id, path, suffix=":reset"),
-      class="text-xs px-1 text-white/70",
+      class="text-xs px-1 \{pal().muted}",
     )
   } else {
     @UiNative.label("", width=20.0, class="w-5 shrink-0")
@@ -95,7 +155,7 @@ fn[R] value_cell(
         },
         width~,
         testid=testid(panel_id, path, suffix=":edit"),
-        class="text-xs font-mono px-1 rounded bg-black/30 text-white",
+        class="text-xs font-mono px-1 rounded \{pal().field}",
       )
     None =>
       @UiNative.button(
@@ -105,7 +165,7 @@ fn[R] value_cell(
         width~,
         tooltip="Click to type a value",
         testid=testid(panel_id, path, suffix=":value"),
-        class="text-xs font-mono tabular-nums px-1 text-white/90",
+        class="text-xs font-mono tabular-nums px-1 \{pal().text}",
       )
   }
 }
@@ -332,7 +392,7 @@ fn[R] text_row(
       placeholder~,
       grow=true,
       testid=testid(panel.id, c.path),
-      class="text-xs font-mono px-1.5 py-0.5 rounded bg-black/30 text-white w-full",
+      class="text-xs font-mono px-1.5 py-0.5 rounded \{pal().field} w-full",
     ),
   ])
 }
@@ -349,7 +409,7 @@ fn[R] action_row(
     grow=true,
     tooltip?=if c.description == "" { None } else { Some(c.description) },
     testid=testid(panel.id, c.path),
-    class="text-xs px-2 py-1 rounded-md bg-white/10 text-white w-full",
+    class="text-xs px-2 py-1 rounded-md \{pal().button} w-full",
   )
 }
 
@@ -394,7 +454,7 @@ fn[R] folder_row(
         variant="ghost",
         width=18.0,
         testid=testid(panel.id, c.path, suffix=":fold"),
-        class="text-xs text-white/70 px-0",
+        class="text-xs \{pal().muted} px-0",
       ),
       @UiNative.label(
         title,
@@ -403,7 +463,7 @@ fn[R] folder_row(
         color=Primary,
         grow=true,
         tooltip?=if c.description == "" { None } else { Some(c.description) },
-        class="text-xs font-medium text-white/85",
+        class="text-xs font-medium \{pal().text}",
       ),
       if changed > 0 {
         @UiNative.button(
@@ -413,7 +473,7 @@ fn[R] folder_row(
           width=20.0,
           tooltip="Reset group",
           testid=testid(panel.id, c.path, suffix=":reset"),
-          class="text-xs px-1 text-white/70",
+          class="text-xs px-1 \{pal().muted}",
         )
       } else {
         @UiNative.label("", width=20.0, class="w-5 shrink-0")
@@ -430,7 +490,7 @@ fn[R] folder_row(
       spacing=6.0,
       fill_cross=true,
       padding=@UiHostCore.Insets::make(left=10.0),
-      class="w-full gap-1.5 pl-2.5 border-l border-white/10",
+      class="w-full gap-1.5 pl-2.5 border-l \{pal().rule}",
       rows[:],
     ),
   ])
@@ -520,7 +580,7 @@ fn[R] panel_block(
         variant="ghost",
         width=18.0,
         testid="dials-panel:" + panel.id + ":fold",
-        class="text-xs text-white/70 px-0",
+        class="text-xs \{pal().muted} px-0",
       ),
       @UiNative.label(
         title,
@@ -528,7 +588,7 @@ fn[R] panel_block(
         weight=Semibold,
         color=Primary,
         grow=true,
-        class="text-xs font-semibold uppercase tracking-wide text-white/90",
+        class="text-xs font-semibold uppercase tracking-wide \{pal().text}",
       ),
       if changed > 0 {
         @UiNative.label(
@@ -536,7 +596,7 @@ fn[R] panel_block(
           role=Caption,
           color=Accent,
           testid="dials-panel:" + panel.id + ":changed",
-          class="text-[10px] text-sky-300",
+          class="text-[10px] \{pal().accent}",
         )
       } else {
         @UiNative.spacer(width=1.0)
@@ -547,7 +607,7 @@ fn[R] panel_block(
         on_select=fn(item) { PanelMenu(panel.id, item) },
         variant="ghost",
         testid="dials-panel:" + panel.id + ":menu",
-        class="text-xs px-1.5 text-white/80",
+        class="text-xs px-1.5 \{pal().text}",
       ),
     ],
   )
@@ -628,6 +688,7 @@ pub fn[R] dials_view(
   p : DialsProps,
   m : DialsModel,
 ) -> @Ui.ViewNode[DialsMsg, R] {
+  active_palette.val = p.appearance.palette()
   let all = visible_panels(p)
   let searching = m.query.trim().to_owned() != ""
   let shown = all.filter_map(fn(panel) { @dials.filter_panel(panel, m.query) })
@@ -638,7 +699,7 @@ pub fn[R] dials_view(
       weight=Semibold,
       color=Primary,
       grow=true,
-      class="text-xs font-semibold text-white",
+      class="text-xs font-semibold \{pal().strong}",
     ),
   ]
   if (p.source.remote_attached)() {
@@ -649,7 +710,7 @@ pub fn[R] dials_view(
         color=Green,
         tooltip="A devtools console is attached and can edit these values",
         testid="dials-remote",
-        class="text-[10px] text-emerald-300",
+        class="text-[10px] \{pal().ok}",
       ),
     )
   }
@@ -659,7 +720,7 @@ pub fn[R] dials_view(
         p.source.label,
         role=Caption,
         color=Secondary,
-        class="text-[10px] text-white/60",
+        class="text-[10px] \{pal().faint}",
       ),
     )
   }
@@ -672,7 +733,7 @@ pub fn[R] dials_view(
         color=Secondary,
         wrap=Wrap,
         testid="dials-subtitle",
-        class="text-xs text-white/70 leading-snug",
+        class="text-xs \{pal().muted} leading-snug",
       ),
     )
   }
@@ -682,9 +743,8 @@ pub fn[R] dials_view(
         value=m.query,
         on_edit=fn(q) { SetQuery(q) },
         placeholder="Filter dials…",
-        grow=true,
         testid="dials-search",
-        class="text-xs px-2 py-1 rounded-md bg-black/30 text-white w-full",
+        class="text-xs px-2 py-1 rounded-md \{pal().field} w-full",
       ),
     )
   }
@@ -699,7 +759,7 @@ pub fn[R] dials_view(
         role=Caption,
         color=Secondary,
         testid="dials-empty",
-        class="text-xs text-white/60",
+        class="text-xs \{pal().faint}",
       ),
     )
   }
@@ -718,7 +778,7 @@ pub fn[R] dials_view(
         color=Orange,
         wrap=Wrap,
         testid="dials-notice",
-        class="text-[11px] text-amber-300",
+        class="text-[11px] \{pal().warn}",
       ),
     )
   }
@@ -732,7 +792,7 @@ pub fn[R] dials_view(
     corner_radius=12.0,
     border=true,
     testid="dials-root",
-    class="pointer-events-auto rounded-xl bg-[#0b1220d9] border border-white/15 p-2.5 backdrop-blur-md text-white gap-2",
+    class="pointer-events-auto rounded-xl \{pal().surface} p-2.5 gap-2",
     [
       @UiNative.hstack(
         spacing=6.0,

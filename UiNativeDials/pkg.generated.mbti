@@ -22,6 +22,12 @@ pub fn use_segmented(@Dials.DialControlMeta, Array[@Dials.DialOption]) -> Bool
 
 // Types and methods
 #derive(Eq, @debug.Debug)
+pub(all) enum DialsAppearance {
+  System
+  Overlay
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct DialsEdit {
   panel_id : String
   path : String
@@ -62,8 +68,9 @@ pub(all) struct DialsProps {
   searchable : Bool
   width : Double
   max_height : Double
+  appearance : DialsAppearance
 }
-pub fn DialsProps::new(DialsSource, panel_ids? : Array[String], title? : String, subtitle? : String, searchable? : Bool, width? : Double, max_height? : Double) -> Self
+pub fn DialsProps::new(DialsSource, panel_ids? : Array[String], title? : String, subtitle? : String, searchable? : Bool, width? : Double, max_height? : Double, appearance? : DialsAppearance) -> Self
 
 pub struct DialsSource {
   id : String

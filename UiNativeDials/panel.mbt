@@ -9,6 +9,16 @@
 /// ```
 
 ///|
+/// Visual treatment. `System` follows the host design system (semantic tokens,
+/// light/dark aware); `Overlay` is a fixed dark translucent card for panels
+/// floating over canvas or GPU content.
+#derive(Eq, Debug)
+pub(all) enum DialsAppearance {
+  System
+  Overlay
+}
+
+///|
 pub(all) struct DialsProps {
   source : DialsSource
   panel_ids : Array[String]
@@ -17,6 +27,7 @@ pub(all) struct DialsProps {
   searchable : Bool
   width : Double
   max_height : Double
+  appearance : DialsAppearance
 }
 
 ///|
@@ -29,8 +40,18 @@ pub fn DialsProps::new(
   searchable~ : Bool = true,
   width~ : Double = 300.0,
   max_height~ : Double = 560.0,
+  appearance~ : DialsAppearance = System,
 ) -> DialsProps {
-  { source, panel_ids, title, subtitle, searchable, width, max_height, }
+  {
+    source,
+    panel_ids,
+    title,
+    subtitle,
+    searchable,
+    width,
+    max_height,
+    appearance,
+  }
 }
 
 ///|
