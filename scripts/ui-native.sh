@@ -7,7 +7,8 @@ source "${REPO_ROOT}/scripts/setup-env.sh"
 
 cd "${REPO_ROOT}"
 
-NOTEBOOK_MANIFEST="${REPO_ROOT}/examples/notebook/mx.jsonc"
+NOTEBOOK_DIR="${REPO_ROOT}/../../boom/notebook"
+NOTEBOOK_MANIFEST="${NOTEBOOK_DIR}/mx.jsonc"
 
 resolve_mx() {
   if [[ -n "${MX_BIN:-}" && -x "${MX_BIN}" ]]; then
@@ -31,8 +32,8 @@ Commands:
   test                            Run debug + release tests on native (including UiUIKit/UiAndroid/UiWinUI3) and js targets
   smoke-macos [--screenshot PNG] [--screenshot-dark PNG]  Build release macOS notebook binary and run real-NSWindow smoke test
   smoke-ios [--screenshot PNG] [--screenshot-dark PNG]    Build & run UiUIKit tests + iOS notebook smoke inside booted iOS Simulator
-  build-android                   Cross-compile examples/notebook/cmd/Android via Android NDK into arm64-v8a .so
-  build-windows                   Cross-compile examples/notebook/cmd/Windows into Windows PE32+ executable
+  build-android                   Cross-compile boom/notebook cmd/Android via Android NDK into arm64-v8a .so
+  build-windows                   Cross-compile boom/notebook cmd/Windows into Windows PE32+ executable
   demo-macos                      Build and launch interactive macOS Kestrel Travel Notebook window
   demo-web [--port PORT]          Build Web bundle and serve interactive Kestrel Travel Notebook locally
   demo-ios [--udid UDID]          Build, bundle, install, and launch iOS/iPadOS Kestrel Travel Notebook in Simulator
@@ -47,13 +48,13 @@ cmd_check() {
   MBT_TARGET=macos moon check --deny-warn --target native
   if [[ "$(uname -s)" == "Darwin" ]]; then
     local apple_cc="${APPLE_CC:-${REPO_ROOT}/../mbt-objc2/scripts/apple-cc/cc}"
-    echo "==> [check] ios-sim (OBJC2_TARGET=ios-sim MBT_TARGET=ios-sim UiUIKit UiMotionUIKit examples/notebook/cmd/Ios)"
+    echo "==> [check] ios-sim (OBJC2_TARGET=ios-sim MBT_TARGET=ios-sim UiUIKit UiMotionUIKit)"
     if [[ -x "${apple_cc}" ]]; then
       MOON_CC="${apple_cc}" OBJC2_TARGET=ios-sim MBT_TARGET=ios-sim \
-        moon check --deny-warn --target native UiUIKit UiMotionUIKit examples/notebook/cmd/Ios --target-dir "${REPO_ROOT}/_build/ios-sim"
+        moon check --deny-warn --target native UiUIKit UiMotionUIKit --target-dir "${REPO_ROOT}/_build/ios-sim"
     else
       OBJC2_TARGET=ios-sim MBT_TARGET=ios-sim \
-        moon check --deny-warn --target native UiUIKit UiMotionUIKit examples/notebook/cmd/Ios --target-dir "${REPO_ROOT}/_build/ios-sim"
+        moon check --deny-warn --target native UiUIKit UiMotionUIKit --target-dir "${REPO_ROOT}/_build/ios-sim"
     fi
   fi
   echo "==> [check] js (MBT_TARGET=js)"
@@ -66,7 +67,6 @@ cmd_test() {
     UiUIKit
     UiAndroid
     UiWinUI3
-    examples/notebook/app
   )
   local native_target="macos"
   if [[ "$(uname -s)" == "Darwin" ]]; then
@@ -88,12 +88,12 @@ cmd_test() {
 }
 
 macos_release_bin() {
-  echo "${REPO_ROOT}/_build/native/release/build/examples/notebook/cmd/Macos/Macos.exe"
+  echo "${NOTEBOOK_DIR}/_build/native/release/build/cmd/Macos/Macos.exe"
 }
 
 cmd_build_macos_release() {
   echo "==> [build-macos] release (MBT_TARGET=macos)"
-  MBT_TARGET=macos moon build --target native --release examples/notebook/cmd/Macos
+  (cd "${NOTEBOOK_DIR}" && MBT_TARGET=macos moon build --target native --release cmd/Macos)
 }
 
 cmd_smoke_macos() {
@@ -146,24 +146,27 @@ cmd_smoke_ios() {
   local sim_target_dir="${REPO_ROOT}/_build/ios-sim"
   echo "==> [smoke-ios] check (UDID=${sim_udid})"
   MOON_CC="${apple_cc}" OBJC2_TARGET=ios-sim MBT_TARGET=ios-sim \
-    moon check --deny-warn --target native UiUIKit examples/notebook/cmd/Ios --target-dir "${sim_target_dir}"
+    moon check --deny-warn --target native UiUIKit --target-dir "${sim_target_dir}"
 
   echo "==> [smoke-ios] build UiUIKit simulator tests"
   MOON_CC="${apple_cc}" OBJC2_TARGET=ios-sim MBT_TARGET=ios-sim \
     moon test --build-only -p opraying/ui-native/UiUIKit --target native --target-dir "${sim_target_dir}"
 
-  echo "==> [smoke-ios] build examples/notebook/cmd/Ios"
-  MOON_CC="${apple_cc}" OBJC2_TARGET=ios-sim MBT_TARGET=ios-sim \
-    moon build --target native examples/notebook/cmd/Ios --target-dir "${sim_target_dir}"
+  echo "==> [smoke-ios] build boom/notebook cmd/Ios"
+  (
+    cd "${NOTEBOOK_DIR}"
+    MOON_CC="${apple_cc}" OBJC2_TARGET=ios-sim MBT_TARGET=ios-sim \
+      moon build --target native cmd/Ios --target-dir "${sim_target_dir}"
+  )
 
   echo "==> [smoke-ios] running UiUIKit live simulator tests"
   xcrun simctl spawn "${sim_udid}" \
     "${sim_target_dir}/native/debug/test/UiUIKit/UiUIKit.blackbox_test.exe" "uikit_test.mbt:0-4"
 
   mkdir -p "$(dirname "${light_png}")" "$(dirname "${dark_png}")"
-  echo "==> [smoke-ios] running examples/notebook/cmd/Ios --smoke-test"
+  echo "==> [smoke-ios] running boom/notebook cmd/Ios --smoke-test"
   xcrun simctl spawn "${sim_udid}" \
-    "${sim_target_dir}/native/debug/build/examples/notebook/cmd/Ios/Ios.exe" \
+    "${sim_target_dir}/native/debug/build/opraying/notebook/cmd/Ios/Ios.exe" \
     --smoke-test --screenshot "${light_png}" --screenshot-dark "${dark_png}"
 
   for png in "${light_png}" "${dark_png}"; do
@@ -219,8 +222,8 @@ cmd_demo_web() {
     esac
   done
   cmd_build_web
-  echo "==> [demo-web] serving http://127.0.0.1:${port}/examples/notebook/cmd/Web/"
-  exec python3 -m http.server "${port}" --bind 127.0.0.1 --directory "${REPO_ROOT}"
+  echo "==> [demo-web] serving http://127.0.0.1:${port}/cmd/Web/"
+  exec python3 -m http.server "${port}" --bind 127.0.0.1 --directory "${NOTEBOOK_DIR}"
 }
 
 cmd_demo_ios() {
@@ -283,15 +286,15 @@ cmd_demo_android() {
 
 cmd_build_web() {
   echo "==> [build-web] release (MBT_TARGET=js)"
-  MBT_TARGET=js moon build --target js --release examples/notebook/cmd/Web
-  local src="${REPO_ROOT}/_build/js/release/build/examples/notebook/cmd/Web/Web.js"
+  (cd "${NOTEBOOK_DIR}" && MBT_TARGET=js moon build --target js --release cmd/Web)
+  local src="${NOTEBOOK_DIR}/_build/js/release/build/cmd/Web/Web.js"
   if [[ ! -f "${src}" ]]; then
     echo "ERROR: expected JS bundle at ${src}" >&2
     exit 1
   fi
-  mkdir -p "${REPO_ROOT}/dist"
-  cp "${src}" "${REPO_ROOT}/dist/notebook-web.js"
-  ls -lh "${REPO_ROOT}/dist/notebook-web.js"
+  mkdir -p "${NOTEBOOK_DIR}/dist"
+  cp "${src}" "${NOTEBOOK_DIR}/dist/notebook-web.js"
+  ls -lh "${NOTEBOOK_DIR}/dist/notebook-web.js"
   echo "ui-native build-web: PASS"
 }
 
