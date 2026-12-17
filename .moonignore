@@ -22,3 +22,6 @@
 /flake.lock
 /scratchpad/
 /AGENTS.public.md
+/.github/
+/lefthook.yml
+/examples/
