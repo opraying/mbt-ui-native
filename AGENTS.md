@@ -10,6 +10,7 @@ Native OS window facades and platform motion/devtools bridges for `opraying/ui` 
 | `UiNativeDom/` | Browser DOM facade over `HostDom` (`js`) |
 | `UiMotionAppKit/`, `UiMotionUIKit/`, `UiMotionDom/` | Motion facades over `opraying/ui-host` (`HostMotion*`) |
 | `UiAppKitDevtools/`, `UiNativeDevtools/` | Live inspector and devtools panel bridges (`native` / `native+js`) |
+| `UiNativeDials/` | Live tuning panel (`dials_panel` component, `DialsSource` local/remote) rendering `opraying/devtools/Dials` with system controls (`native+js`) |
 | `examples/` | Extracted standalone showcase `Kestrel Travel Notebook` now lives in `mbt-examples/example-notebook` (`opraying/notebook`) |
 | `scripts/` | `ui-native.sh`, `setup-env.sh` |
 | `README.md` | Host architecture design and human introduction |

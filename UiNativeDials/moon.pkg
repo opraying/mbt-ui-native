@@ -1,0 +1,17 @@
+// Native dials panel: renders opraying/devtools/Dials panels with system controls (native+js).
+import {
+  "moonbitlang/core/string",
+  "opraying/devtools/Dials" @dials,
+  "opraying/ui/Ui",
+  "opraying/ui-core/UiHostCore",
+  "opraying/ui-kit/UiKitSystem",
+  "opraying/ui-runtime/UiNative",
+}
+
+import {
+  "opraying/ui-runtime/UiNativeTesting",
+  "opraying/ui-runtime/HostTesting",
+  "opraying/ui-native/UiNativeDials",
+} for "test"
+
+supported_targets = "native+js"

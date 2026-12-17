@@ -1,0 +1,664 @@
+///|
+/// Rendering: one card per panel, a header menu (reset / undo / redo / copy /
+/// presets), and one row per control mapped onto native widgets.
+
+///|
+let label_width : Double = 96.0
+
+///|
+let value_width : Double = 58.0
+
+///|
+fn testid(panel_id : String, path : String, suffix~ : String = "") -> String {
+  "dial:" + panel_id + "/" + path + suffix
+}
+
+///|
+fn[R] caption(
+  text : String,
+  modified~ : Bool = false,
+  width? : Double,
+  grow~ : Bool = false,
+  tooltip? : String,
+) -> @Ui.ViewNode[DialsMsg, R] {
+  let tip = match tooltip {
+    Some("") => None
+    t => t
+  }
+  @UiNative.label(
+    text,
+    role=Caption,
+    color=if modified { Primary } else { Secondary },
+    weight=if modified { Medium } else { Regular },
+    width?,
+    grow~,
+    tooltip?=tip,
+    class=if modified {
+      "text-xs text-white truncate"
+    } else {
+      "text-xs text-white/70 truncate"
+    },
+  )
+}
+
+///|
+fn[R] reset_button(
+  panel_id : String,
+  path : String,
+  modified : Bool,
+) -> @Ui.ViewNode[DialsMsg, R] {
+  if modified {
+    @UiNative.button(
+      "↺",
+      on_press=ResetValue(panel_id, path),
+      variant="ghost",
+      width=20.0,
+      tooltip="Reset to default",
+      testid=testid(panel_id, path, suffix=":reset"),
+      class="text-xs px-1 text-white/70",
+    )
+  } else {
+    @UiNative.spacer(width=20.0)
+  }
+}
+
+///|
+fn editing_here(m : DialsModel, panel_id : String, path : String) -> String? {
+  match m.editing {
+    Some(e) if e.panel_id == panel_id && e.path == path => Some(e.text)
+    _ => None
+  }
+}
+
+///|
+/// Click-to-edit value cell: a ghost button showing the value, swapped for a
+/// text field while editing (Enter commits, Esc cancels, ↑/↓ step).
+fn[R] value_cell(
+  m : DialsModel,
+  panel_id : String,
+  path : String,
+  shown : String,
+  width~ : Double = value_width,
+) -> @Ui.ViewNode[DialsMsg, R] {
+  match editing_here(m, panel_id, path) {
+    Some(text) =>
+      @UiNative.text_field(
+        value=text,
+        on_edit=fn(t) { EditText(panel_id, path, t) },
+        on_submit=fn(_) { CommitEdit },
+        on_key_down=fn(k) {
+          match k {
+            "Escape" | "ArrowUp" | "ArrowDown" | "PageUp" | "PageDown" =>
+              Some(EditKey(k))
+            _ => None
+          }
+        },
+        width~,
+        testid=testid(panel_id, path, suffix=":edit"),
+        class="text-xs font-mono px-1 rounded bg-black/30 text-white",
+      )
+    None =>
+      @UiNative.button(
+        shown,
+        on_press=BeginEdit(panel_id, path, shown),
+        variant="ghost",
+        width~,
+        tooltip="Click to type a value",
+        testid=testid(panel_id, path, suffix=":value"),
+        class="text-xs font-mono tabular-nums px-1 text-white/90",
+      )
+  }
+}
+
+///|
+fn[R] slider_row(
+  m : DialsModel,
+  panel : @dials.DialPanel,
+  c : @dials.DialControlMeta,
+  min : Double,
+  max : Double,
+  step : Double,
+) -> @Ui.ViewNode[DialsMsg, R] {
+  let v = match panel.value(c.path) {
+    Some(Num(n)) => n
+    _ => min
+  }
+  let modified = panel.is_modified(c.path)
+  let shown = @dials.format_dial_number(v, step) +
+    (if c.unit == "" { "" } else { c.unit })
+  let control : @Ui.ViewNode[DialsMsg, R] = if c.widget == "stepper" {
+    @UiNative.hstack(grow=true, justify=End, align=Center, [
+      @UiKitSystem.stepper(
+        value=v,
+        min~,
+        max~,
+        step~,
+        on_change=fn(x) { SetNum(panel.id, c.path, x) },
+        testid=testid(panel.id, c.path),
+      ),
+    ])
+  } else {
+    @UiNative.slider(
+      value=v,
+      on_change=fn(x) { SetNum(panel.id, c.path, x) },
+      min~,
+      max~,
+      step~,
+      grow=true,
+      testid=testid(panel.id, c.path),
+      class="flex-1",
+    )
+  }
+  @UiNative.hstack(
+    spacing=6.0,
+    align=Center,
+    fill_cross=false,
+    class="w-full items-center gap-1.5",
+    [
+      caption(c.label, modified~, width=label_width, tooltip=c.description),
+      control,
+      value_cell(m, panel.id, c.path, shown),
+      reset_button(panel.id, c.path, modified),
+    ],
+  )
+}
+
+///|
+fn[R] toggle_row(
+  panel : @dials.DialPanel,
+  c : @dials.DialControlMeta,
+) -> @Ui.ViewNode[DialsMsg, R] {
+  let on = match panel.value(c.path) {
+    Some(BoolVal(b)) => b
+    _ => false
+  }
+  let modified = panel.is_modified(c.path)
+  @UiNative.hstack(
+    spacing=6.0,
+    align=Center,
+    class="w-full items-center gap-1.5",
+    [
+      caption(c.label, modified~, grow=true, tooltip=c.description),
+      @UiNative.switch(
+        checked=on,
+        on_change=fn(b) { SetBool(panel.id, c.path, b) },
+        testid=testid(panel.id, c.path),
+      ),
+      reset_button(panel.id, c.path, modified),
+    ],
+  )
+}
+
+///|
+/// Segmented when the options are few and short; native menu otherwise.
+pub fn use_segmented(
+  c : @dials.DialControlMeta,
+  options : Array[@dials.DialOption],
+) -> Bool {
+  match c.widget {
+    "segmented" => true
+    "menu" | "origin" | "shape3d" => false
+    _ => {
+      let mut chars = 0
+      for o in options {
+        chars += o.label.length()
+      }
+      options.length() <= 4 && chars <= 26
+    }
+  }
+}
+
+///|
+fn[R] select_row(
+  panel : @dials.DialPanel,
+  c : @dials.DialControlMeta,
+  options : Array[@dials.DialOption],
+) -> @Ui.ViewNode[DialsMsg, R] {
+  let cur = match panel.value(c.path) {
+    Some(StrVal(s)) => s
+    _ => ""
+  }
+  let modified = panel.is_modified(c.path)
+  let items = options.map(fn(o) { (o.value, o.label) })
+  if use_segmented(c, options) {
+    @UiNative.vstack(spacing=4.0, fill_cross=true, class="w-full gap-1", [
+      @UiNative.hstack(align=Center, class="w-full items-center", [
+        caption(c.label, modified~, grow=true, tooltip=c.description),
+        reset_button(panel.id, c.path, modified),
+      ]),
+      @UiNative.segmented(
+        items[:],
+        selected=cur,
+        on_change=fn(v) { SetStr(panel.id, c.path, v) },
+        grow=true,
+        testid=testid(panel.id, c.path),
+      ),
+    ])
+  } else {
+    let mut cur_label = cur
+    for o in options {
+      if o.value == cur {
+        cur_label = o.label
+      }
+    }
+    @UiNative.hstack(
+      spacing=6.0,
+      align=Center,
+      class="w-full items-center gap-1.5",
+      [
+        caption(c.label, modified~, width=label_width, tooltip=c.description),
+        @UiNative.hstack(grow=true, justify=End, [
+          @UiNative.menu_button(
+            cur_label,
+            items[:],
+            on_select=fn(v) { SetStr(panel.id, c.path, v) },
+            selected=cur,
+            testid=testid(panel.id, c.path),
+            class="text-xs",
+          ),
+        ]),
+        reset_button(panel.id, c.path, modified),
+      ],
+    )
+  }
+}
+
+///|
+fn[R] color_row(
+  m : DialsModel,
+  panel : @dials.DialPanel,
+  c : @dials.DialControlMeta,
+) -> @Ui.ViewNode[DialsMsg, R] {
+  let hex = match panel.value(c.path) {
+    Some(StrVal(s)) => s
+    _ => "#000000"
+  }
+  let modified = panel.is_modified(c.path)
+  @UiNative.hstack(
+    spacing=6.0,
+    align=Center,
+    class="w-full items-center gap-1.5",
+    [
+      caption(c.label, modified~, grow=true, tooltip=c.description),
+      @UiKitSystem.color_well(
+        hex~,
+        on_change=fn(h) { SetStr(panel.id, c.path, h) },
+        width=36.0,
+        height=20.0,
+        testid=testid(panel.id, c.path),
+      ),
+      value_cell(m, panel.id, c.path, hex, width=74.0),
+      reset_button(panel.id, c.path, modified),
+    ],
+  )
+}
+
+///|
+fn[R] text_row(
+  m : DialsModel,
+  panel : @dials.DialPanel,
+  c : @dials.DialControlMeta,
+  placeholder : String,
+) -> @Ui.ViewNode[DialsMsg, R] {
+  let cur = match panel.value(c.path) {
+    Some(StrVal(s)) => s
+    _ => ""
+  }
+  let modified = panel.is_modified(c.path)
+  let draft = editing_here(m, panel.id, c.path)
+  let dirty = match draft {
+    Some(t) => t != cur
+    None => false
+  }
+  @UiNative.vstack(spacing=4.0, fill_cross=true, class="w-full gap-1", [
+    @UiNative.hstack(align=Center, class="w-full items-center", [
+      caption(
+        if dirty {
+          c.label + "  · ↵ to apply"
+        } else {
+          c.label
+        },
+        modified~,
+        grow=true,
+        tooltip=c.description,
+      ),
+      reset_button(panel.id, c.path, modified),
+    ]),
+    @UiNative.text_field(
+      value=draft.unwrap_or(cur),
+      on_edit=fn(t) { EditText(panel.id, c.path, t) },
+      on_submit=fn(_) { CommitEdit },
+      on_key_down=fn(k) { if k == "Escape" { Some(EditKey(k)) } else { None } },
+      placeholder~,
+      grow=true,
+      testid=testid(panel.id, c.path),
+      class="text-xs font-mono px-1.5 py-0.5 rounded bg-black/30 text-white w-full",
+    ),
+  ])
+}
+
+///|
+fn[R] action_row(
+  panel : @dials.DialPanel,
+  c : @dials.DialControlMeta,
+) -> @Ui.ViewNode[DialsMsg, R] {
+  @UiNative.button(
+    c.label,
+    on_press=Trigger(panel.id, c.path),
+    variant="secondary",
+    grow=true,
+    tooltip?=if c.description == "" { None } else { Some(c.description) },
+    testid=testid(panel.id, c.path),
+    class="text-xs px-2 py-1 rounded-md bg-white/10 text-white w-full",
+  )
+}
+
+///|
+fn widget_badge(widget : String) -> String {
+  match widget {
+    "spring" => "spring"
+    "point2d" => "xy"
+    "vec3" => "xyz"
+    _ => ""
+  }
+}
+
+///|
+fn[R] folder_row(
+  m : DialsModel,
+  panel : @dials.DialPanel,
+  c : @dials.DialControlMeta,
+  children : Array[@dials.DialControlMeta],
+  default_open : Bool,
+  depth : Int32,
+  forced_open : Bool,
+) -> @Ui.ViewNode[DialsMsg, R] {
+  let key = fold_key(panel.id, c.path)
+  let open = forced_open || is_open(m, key, default_open)
+  let changed = panel.modified_count(controls=children)
+  let badge = widget_badge(c.widget)
+  let title = (if open { "▾ " } else { "▸ " }) +
+    c.label +
+    (if badge == "" { "" } else { "  ·  " + badge }) +
+    (if changed > 0 { "  (\{changed})" } else { "" })
+  let header : @Ui.ViewNode[DialsMsg, R] = @UiNative.hstack(
+    align=Center,
+    class="w-full items-center",
+    [
+      @UiNative.button(
+        title,
+        on_press=ToggleFold(key),
+        variant="ghost",
+        grow=true,
+        tooltip?=if c.description == "" { None } else { Some(c.description) },
+        testid=testid(panel.id, c.path, suffix=":fold"),
+        class="text-xs font-medium text-white/85 text-left px-0",
+      ),
+      if changed > 0 {
+        @UiNative.button(
+          "↺",
+          on_press=PanelMenu(panel.id, "reset-folder:" + c.path),
+          variant="ghost",
+          width=20.0,
+          tooltip="Reset group",
+          testid=testid(panel.id, c.path, suffix=":reset"),
+          class="text-xs px-1 text-white/70",
+        )
+      } else {
+        @UiNative.spacer(width=20.0)
+      },
+    ],
+  )
+  if !open {
+    return header
+  }
+  let rows = controls_view(m, panel, children, depth + 1, forced_open)
+  @UiNative.vstack(spacing=6.0, fill_cross=true, class="w-full gap-1.5", [
+    header,
+    @UiNative.vstack(
+      spacing=6.0,
+      fill_cross=true,
+      padding=@UiHostCore.Insets::make(left=10.0),
+      class="w-full gap-1.5 pl-2.5 border-l border-white/10",
+      rows[:],
+    ),
+  ])
+}
+
+///|
+fn[R] control_row(
+  m : DialsModel,
+  panel : @dials.DialPanel,
+  c : @dials.DialControlMeta,
+  depth : Int32,
+  forced_open : Bool,
+) -> @Ui.ViewNode[DialsMsg, R] {
+  match c.kind {
+    Slider(min~, max~, step~) => slider_row(m, panel, c, min, max, step)
+    Toggle => toggle_row(panel, c)
+    Select(options) => select_row(panel, c, options)
+    Color(..) => color_row(m, panel, c)
+    Text(placeholder~) => text_row(m, panel, c, placeholder)
+    Action => action_row(panel, c)
+    Folder(children, default_open~) =>
+      folder_row(m, panel, c, children, default_open, depth, forced_open)
+  }
+}
+
+///|
+fn[R] controls_view(
+  m : DialsModel,
+  panel : @dials.DialPanel,
+  controls : Array[@dials.DialControlMeta],
+  depth : Int32,
+  forced_open : Bool,
+) -> Array[@Ui.ViewNode[DialsMsg, R]] {
+  controls.map(fn(c) { control_row(m, panel, c, depth, forced_open) })
+}
+
+///|
+fn panel_menu_items(panel : @dials.DialPanel) -> Array[(String, String)] {
+  let dis = fn(id : String, enabled : Bool) {
+    if enabled {
+      id
+    } else {
+      "__disabled:" + id
+    }
+  }
+  let items : Array[(String, String)] = [
+    (dis("undo", panel.can_undo), "Undo"),
+    (dis("redo", panel.can_redo), "Redo"),
+    (dis("reset", panel.modified_count() > 0), "Reset all"),
+    ("---", ""),
+    ("copy-mbt", "Copy as MoonBit"),
+    ("copy-json", "Copy values as JSON"),
+    ("---", ""),
+    ("save-preset", "Save preset"),
+  ]
+  for name in panel.presets {
+    items.push(("apply:" + name, "Apply “\{name}”"))
+  }
+  for name in panel.presets {
+    items.push(("delete:" + name, "Delete “\{name}”"))
+  }
+  items
+}
+
+///|
+fn[R] panel_block(
+  m : DialsModel,
+  panel : @dials.DialPanel,
+  searching : Bool,
+) -> @Ui.ViewNode[DialsMsg, R] {
+  let key = fold_key(panel.id, "")
+  let open = searching || is_open(m, key, true)
+  let changed = panel.modified_count()
+  let title = (if open { "▾ " } else { "▸ " }) + panel.name
+  let header : @Ui.ViewNode[DialsMsg, R] = @UiNative.hstack(
+    spacing=4.0,
+    align=Center,
+    class="w-full items-center gap-1",
+    [
+      @UiNative.button(
+        title,
+        on_press=ToggleFold(key),
+        variant="ghost",
+        grow=true,
+        testid="dials-panel:" + panel.id + ":fold",
+        class="text-xs font-semibold uppercase tracking-wide text-white/90 text-left px-0",
+      ),
+      if changed > 0 {
+        @UiNative.label(
+          "\{changed} changed",
+          role=Caption,
+          color=Accent,
+          testid="dials-panel:" + panel.id + ":changed",
+          class="text-[10px] text-sky-300",
+        )
+      } else {
+        @UiNative.spacer(width=1.0)
+      },
+      @UiNative.menu_button(
+        "⋯",
+        panel_menu_items(panel)[:],
+        on_select=fn(item) { PanelMenu(panel.id, item) },
+        variant="ghost",
+        testid="dials-panel:" + panel.id + ":menu",
+        class="text-xs px-1.5 text-white/80",
+      ),
+    ],
+  )
+  if !open {
+    return header
+  }
+  let rows = controls_view(m, panel, panel.controls, 0, searching)
+  @UiNative.vstack(
+    spacing=7.0,
+    fill_cross=true,
+    testid="dials-panel:" + panel.id,
+    class="w-full gap-2",
+    [header, ..rows],
+  )
+}
+
+///|
+fn count_controls(panels : Array[@dials.DialPanel]) -> Int32 {
+  let mut n = 0
+  for p in panels {
+    n += @dials.flatten_controls(p.controls).length()
+  }
+  n
+}
+
+///|
+/// Stateless render of the panel list (used by the component and by hosts that
+/// embed dials inside their own TEA view with `DialsMsg` mapping).
+pub fn[R] dials_view(
+  p : DialsProps,
+  m : DialsModel,
+) -> @Ui.ViewNode[DialsMsg, R] {
+  let all = visible_panels(p)
+  let searching = m.query.trim().to_owned() != ""
+  let shown = all.filter_map(fn(panel) { @dials.filter_panel(panel, m.query) })
+  let header_items : Array[@Ui.ViewNode[DialsMsg, R]] = [
+    @UiNative.label(
+      p.title,
+      role=SectionHeader,
+      weight=Semibold,
+      color=Primary,
+      grow=true,
+      class="text-xs font-semibold text-white",
+    ),
+  ]
+  if (p.source.remote_attached)() {
+    header_items.push(
+      @UiNative.label(
+        "● remote",
+        role=Caption,
+        color=Green,
+        tooltip="A devtools console is attached and can edit these values",
+        testid="dials-remote",
+        class="text-[10px] text-emerald-300",
+      ),
+    )
+  }
+  if p.source.label != "" {
+    header_items.push(
+      @UiNative.label(
+        p.source.label,
+        role=Caption,
+        color=Secondary,
+        class="text-[10px] text-white/60",
+      ),
+    )
+  }
+  let body : Array[@Ui.ViewNode[DialsMsg, R]] = []
+  if p.searchable && count_controls(all) > 6 {
+    body.push(
+      @UiNative.text_field(
+        value=m.query,
+        on_edit=fn(q) { SetQuery(q) },
+        placeholder="Filter dials…",
+        grow=true,
+        testid="dials-search",
+        class="text-xs px-2 py-1 rounded-md bg-black/30 text-white w-full",
+      ),
+    )
+  }
+  if shown.length() == 0 {
+    body.push(
+      @UiNative.label(
+        if all.length() == 0 {
+          "No dials registered"
+        } else {
+          "No matching dials"
+        },
+        role=Caption,
+        color=Secondary,
+        testid="dials-empty",
+        class="text-xs text-white/60",
+      ),
+    )
+  }
+  let blocks = shown.map(fn(panel) { panel_block(m, panel, searching) })
+  if m.notice != "" {
+    body.push(
+      @UiNative.label(
+        m.notice,
+        role=Caption,
+        color=Orange,
+        wrap=Wrap,
+        testid="dials-notice",
+        class="text-[11px] text-amber-300",
+      ),
+    )
+  }
+  @UiNative.vstack(
+    spacing=8.0,
+    fill_cross=true,
+    padding=@UiHostCore.Insets::all(10.0),
+    width=p.width,
+    max_height=p.max_height,
+    surface=Card,
+    corner_radius=12.0,
+    border=true,
+    testid="dials-root",
+    class="pointer-events-auto rounded-xl bg-[#0b1220d9] border border-white/15 p-2.5 backdrop-blur-md text-white gap-2",
+    [
+      @UiNative.hstack(
+        spacing=6.0,
+        align=Center,
+        class="w-full items-center gap-1.5",
+        header_items[:],
+      ),
+      ..body,
+      @UiNative.scroll(
+        spacing=12.0,
+        grow=true,
+        testid="dials-scroll",
+        class="w-full flex-1 gap-3",
+        blocks[:],
+      ),
+    ],
+  )
+}

@@ -1,0 +1,80 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "opraying/ui-native/UiNativeDials"
+
+import {
+  "moonbitlang/core/debug",
+  "opraying/devtools/Dials",
+  "opraying/ui/Ui",
+}
+
+// Values
+pub fn dial_value_text(@Dials.DialControlMeta, @Dials.DialValue?) -> String
+
+pub fn[R] dials_panel() -> @Ui.UiComp[DialsProps, DialsModel, DialsMsg, R]
+
+pub fn[R] dials_view(DialsProps, DialsModel) -> @Ui.ViewNode[DialsMsg, R]
+
+pub fn parse_dial_input(@Dials.DialControlMeta, String) -> Result[@Dials.DialValue, String]
+
+pub fn use_segmented(@Dials.DialControlMeta, Array[@Dials.DialOption]) -> Bool
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct DialsEdit {
+  panel_id : String
+  path : String
+  text : String
+}
+
+pub(all) struct DialsModel {
+  revision : Int32
+  query : String
+  toggled : Array[String]
+  editing : DialsEdit?
+  notice : String
+}
+
+pub(all) enum DialsMsg {
+  Refresh
+  SetQuery(String)
+  SetNum(String, String, Double)
+  SetBool(String, String, Bool)
+  SetStr(String, String, String)
+  Trigger(String, String)
+  ResetValue(String, String)
+  ToggleFold(String)
+  BeginEdit(String, String, String)
+  EditText(String, String, String)
+  CommitEdit
+  CancelEdit
+  EditKey(String)
+  PanelMenu(String, String)
+  Copied(String)
+}
+
+pub(all) struct DialsProps {
+  source : DialsSource
+  panel_ids : Array[String]
+  title : String
+  searchable : Bool
+  width : Double
+  max_height : Double
+}
+pub fn DialsProps::new(DialsSource, panel_ids? : Array[String], title? : String, searchable? : Bool, width? : Double, max_height? : Double) -> Self
+
+pub struct DialsSource {
+  id : String
+  label : String
+  panels : () -> Array[@Dials.DialPanel]
+  send : (@Dials.DialCommand) -> Result[Bool, String]
+  watch : (() -> Unit) -> () -> Unit
+  remote_attached : () -> Bool
+}
+pub fn DialsSource::from_store(@Dials.DialStore, id? : String, label? : String) -> Self
+pub fn DialsSource::new(id~ : String, label? : String, panels~ : () -> Array[@Dials.DialPanel], send~ : (@Dials.DialCommand) -> Result[Bool, String], watch~ : (() -> Unit) -> () -> Unit, remote_attached? : () -> Bool) -> Self
+
+// Type aliases
+
+// Traits
