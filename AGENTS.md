@@ -29,7 +29,7 @@ Native OS window facades and platform motion/devtools bridges for `opraying/ui` 
 | R2 | Refresh `.mbti` interfaces | `moon info --target native` then `./scripts/ui-native.sh check` | hand-editing `pkg.generated.mbti` |
 | R3 | Whole-module check | `./scripts/ui-native.sh check` | `for p in ...; moon check` |
 | R4 | Unit tests (headless host + reconciler) | `./scripts/ui-native.sh test` | — |
-| R5 | Platform packaging & smoke builds | `mx pack -m examples/notebook/mx.toml -t <target>` / `./scripts/ui-native.sh demo-{macos,ios,android}` | manual `bundle-app.sh` / `aapt2` / `apksigner` scripts |
+| R5 | Platform packaging & smoke builds | `mx pack -m examples/notebook/mx.jsonc -t <target>` / `./scripts/ui-native.sh demo-{macos,ios,android}` | manual `bundle-app.sh` / `aapt2` / `apksigner` scripts |
 | R6 | Full check + test gate (**once** at end) | `./scripts/ui-native.sh check && ./scripts/ui-native.sh test` | running full platform builds per save |
 | R7 | Package check | `moon package --frozen` | — |
 | R14 | Clean rebuild if needed | `moon clean && ./scripts/ui-native.sh check` | deleting `_build/` mid-loop |

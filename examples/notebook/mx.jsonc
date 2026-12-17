@@ -12,12 +12,12 @@
   },
   "entry": {
     "model": "native",
-    "macos": "examples/notebook/macos",
-    "ios": "examples/notebook/ios",
-    "android": "examples/notebook/android",
-    "linux": "examples/notebook/linux",
-    "windows": "examples/notebook/winui3",
-    "web": "examples/notebook/web"
+    "macos": "examples/notebook/cmd/Macos",
+    "ios": "examples/notebook/cmd/Ios",
+    "android": "examples/notebook/cmd/Android",
+    "linux": "examples/notebook/cmd/Linux",
+    "windows": "examples/notebook/cmd/Windows",
+    "web": "examples/notebook/cmd/Web"
   },
   "apple": {
     "signing": "adhoc",
