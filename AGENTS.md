@@ -10,7 +10,7 @@ Native OS window facades and platform motion/devtools bridges for `opraying/ui` 
 | `UiNativeDom/` | Browser DOM facade over `HostDom` (`js`) |
 | `UiMotionAppKit/`, `UiMotionUIKit/`, `UiMotionDom/` | Motion facades over `opraying/ui-host` (`HostMotion*`) |
 | `UiAppKitDevtools/`, `UiNativeDevtools/` | Live inspector and devtools panel bridges (`native` / `native+js`) |
-| `examples/` | Extracted standalone showcase `Kestrel Travel Notebook` now lives in `boom/notebook` (`opraying/notebook`) |
+| `examples/` | Extracted standalone showcase `Kestrel Travel Notebook` now lives in `mbt-platforms/mbt-examples/example-notebook` (`opraying/notebook`) |
 | `scripts/` | `ui-native.sh`, `setup-env.sh` |
 | `README.md` | Host architecture design and human introduction |
 
@@ -29,7 +29,7 @@ Native OS window facades and platform motion/devtools bridges for `opraying/ui` 
 | R2 | Refresh `.mbti` interfaces | `moon info --target native` then `./scripts/ui-native.sh check` | hand-editing `pkg.generated.mbti` |
 | R3 | Whole-module check | `./scripts/ui-native.sh check` | `for p in ...; moon check` |
 | R4 | Unit tests (headless host + reconciler) | `./scripts/ui-native.sh test` | — |
-| R5 | Standalone showcase packaging & smoke | See `boom/notebook` (`mx check`, `mx pack -t <target>`, `mx run -t <target>`) | manual `bundle-app.sh` / `aapt2` / `apksigner` scripts |
+| R5 | Standalone showcase packaging & smoke | See `mbt-platforms/mbt-examples/example-notebook` (`mx check`, `mx pack -t <target>`, `mx run -t <target>`) | manual `bundle-app.sh` / `aapt2` / `apksigner` scripts |
 | R6 | Full check + test gate (**once** at end) | `./scripts/ui-native.sh check && ./scripts/ui-native.sh test` | running full platform builds per save |
 | R7 | Package check | `moon package --frozen` | — |
 | R14 | Clean rebuild if needed | `moon clean && ./scripts/ui-native.sh check` | deleting `_build/` mid-loop |
