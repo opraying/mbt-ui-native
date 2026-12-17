@@ -119,33 +119,52 @@ fn[R] paint(
 ) -> @Ui.ViewNode[DialsMsg, R] {
   let b = @UiCanvas.DrawBatchBuilder::new()
   draw(b)
-  @UiNative.canvas_view(
-    batch=b.to_bytes(),
-    width=w,
-    height=h,
-    clear=true,
-    testid~,
-  )
+  @UiNative.canvas_view(batch=b.to_bytes(), width=w, height=h, testid~)
 }
 
 ///|
-/// Wrap a canvas with a zero-threshold pan; handlers get canvas-local points.
+/// Press origin of the drag in progress (one pointer drags at a time).
+let press_origin : Ref[(Double, Double)] = { val: (0.0, 0.0), }
+
+///|
+fn gesture_at(x : Double, y : Double) -> @UiHostCore.PanGesture {
+  let (x0, y0) = press_origin.val
+  {
+    x0,
+    y0,
+    move_x: x,
+    move_y: y,
+    dx: x - x0,
+    dy: y - y0,
+    vx: 0.0,
+    vy: 0.0,
+    active_touches: 1,
+  }
+}
+
+///|
+/// Make a canvas draggable from the unified input stream: points are in the
+/// canvas's local coordinates on every host, and a press captures the pointer
+/// so drags keep reporting outside the canvas.
 fn[R] draggable(
   node : @Ui.ViewNode[DialsMsg, R],
   on_start~ : (@UiHostCore.PanGesture) -> DialsMsg?,
   on_move~ : (@UiHostCore.PanGesture) -> DialsMsg,
   on_end~ : (@UiHostCore.PanGesture) -> DialsMsg,
 ) -> @Ui.ViewNode[DialsMsg, R] {
-  @UiNative.pan(
-    node,
-    threshold=0.0,
-    capture=true,
-    cursor="pointer",
-    drag_cursor="grabbing",
-    on_start~,
-    on_move~,
-    on_end~,
-  )
+  @UiNative.on_input_event(node, fn(ie) {
+    match ie {
+      Pointer({ phase: Down, x, y, button: 0, .. }) => {
+        press_origin.val = (x, y)
+        on_start(gesture_at(x, y))
+      }
+      Pointer({ phase: Move, x, y, pressed: true, .. }) =>
+        Some(on_move(gesture_at(x, y)))
+      Pointer({ phase: Up, x, y, button: 0, .. }) =>
+        Some(on_end(gesture_at(x, y)))
+      _ => None
+    }
+  })
 }
 
 ///|
@@ -226,12 +245,13 @@ fn[R] composite_header(
         on_press=PanelMenu(panel.id, "reset-folder:" + c.path),
         variant="ghost",
         width=20.0,
+        height=20.0,
         tooltip="Reset",
         testid=testid(panel.id, c.path, suffix=":reset"),
         class="text-xs px-1 \{pal().muted}",
       )
     } else {
-      @UiNative.label("", width=20.0, class="w-5 shrink-0")
+      @UiNative.spacer(grow=false, width=20.0, height=20.0)
     },
   )
   @UiNative.hstack(
@@ -422,20 +442,48 @@ fn[R] angle_row(
   m : DialsModel,
   panel : @dials.DialPanel,
   c : @dials.DialControlMeta,
+  min : Double,
+  max : Double,
   step : Double,
 ) -> @Ui.ViewNode[DialsMsg, R] {
   let v = num_of(panel, c.path, 0.0)
   let modified = panel.is_modified(c.path)
+  // a range spanning ~2π is radians; anything else is degrees
+  let turn = if (max - min - 2.0 * @math.PI).abs() < 0.2 {
+    max - min
+  } else {
+    360.0
+  }
+  let to_deg = fn(x : Double) { x * 360.0 / turn }
+  let from_deg = fn(deg : Double) {
+    let x = deg * turn / 360.0
+    let wrapped = if x > max {
+      x - turn
+    } else if x < min {
+      x + turn
+    } else {
+      x
+    }
+    clamp(snap_step(wrapped, min, step), min, max)
+  }
+  let shown = if turn == 360.0 {
+    @dials.format_dial_number(v, step) + "°"
+  } else {
+    @dials.format_dial_number(v, step) + " rad"
+  }
   @UiNative.hstack(
     spacing=6.0,
     align=Center,
     class="w-full items-center gap-1.5",
     [
       caption(c.label, modified~, grow=true, tooltip=c.description),
-      knob(v, testid(panel.id, c.path, suffix=":knob"), step~, fn(deg, commit) {
-        SetNums(panel.id, [(c.path, deg)], commit)
-      }),
-      value_cell(m, panel.id, c.path, @dials.format_dial_number(v, step) + "°"),
+      knob(
+        (to_deg(v) % 360.0 + 360.0) % 360.0,
+        testid(panel.id, c.path, suffix=":knob"),
+        step=to_deg(step).max(0.1),
+        fn(deg, commit) { SetNums(panel.id, [(c.path, from_deg(deg))], commit) },
+      ),
+      value_cell(m, panel.id, c.path, shown),
       reset_button(panel.id, c.path, modified),
     ],
   )
@@ -1210,7 +1258,7 @@ fn[R] monitor_row(
     Some(v) => @dials.fmt_decimal(v, decimals) + c.unit
     None => "—"
   }
-  let w = (row_width(depth) - label_width - 72.0 - 12.0).max(40.0)
+  let w = (row_width(depth) - label_width - 52.0 - 12.0).max(40.0)
   let h = 22.0
   let (lo, hi) = {
     let mut a = min.unwrap_or(1.0e300)
@@ -1279,7 +1327,7 @@ fn[R] monitor_row(
       @UiNative.label(
         readout,
         role=Caption,
-        width=72.0,
+        width=52.0,
         align=End,
         testid=testid(panel.id, c.path, suffix=":readout"),
         class="text-xs font-mono tabular-nums text-right \{pal().text}",

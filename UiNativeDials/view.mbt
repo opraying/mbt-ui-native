@@ -113,12 +113,14 @@ fn[R] reset_button(
       on_press=ResetValue(panel_id, path),
       variant="ghost",
       width=20.0,
+      height=20.0,
       tooltip="Reset to default",
       testid=testid(panel_id, path, suffix=":reset"),
       class="text-xs px-1 \{pal().muted}",
     )
   } else {
-    @UiNative.label("", width=20.0, class="w-5 shrink-0")
+    // same box as the button so rows keep their height when it appears
+    @UiNative.spacer(grow=false, width=20.0, height=20.0)
   }
 }
 
@@ -505,7 +507,8 @@ fn[R] control_row(
   forced_open : Bool,
 ) -> @Ui.ViewNode[DialsMsg, R] {
   match (c.kind, c.widget) {
-    (Slider(step~, ..), "angle") => angle_row(m, panel, c, step)
+    (Slider(min~, max~, step~), "angle") =>
+      angle_row(m, panel, c, min, max, step)
     (Slider(min~, max~, ..), "seed") => seed_row(m, panel, c, min, max)
     (Slider(..), "progress") => progress_row(m, panel, c)
     (Slider(min~, max~, step~), _) => slider_row(m, panel, c, min, max, step)
@@ -595,7 +598,8 @@ fn[R] panel_block(
   let key = fold_key(panel.id, "")
   let open = searching || is_open(m, key, true)
   let changed = panel.modified_count()
-  let title = panel.name
+  // uppercase here, not via CSS, so native text measuring sees the real width
+  let title = panel.name.to_upper()
   let header : @Ui.ViewNode[DialsMsg, R] = @UiNative.hstack(
     spacing=4.0,
     align=Center,
@@ -630,7 +634,7 @@ fn[R] panel_block(
           class="text-[10px] \{pal().accent}",
         )
       } else {
-        @UiNative.spacer(width=1.0)
+        @UiNative.spacer(grow=false, width=1.0)
       },
       if panel_has_progress(panel) {
         @UiNative.button(
@@ -642,7 +646,7 @@ fn[R] panel_block(
           class="text-[10px] px-1 font-mono \{pal().muted}",
         )
       } else {
-        @UiNative.spacer(width=1.0)
+        @UiNative.spacer(grow=false, width=1.0)
       },
       @UiNative.menu_button(
         "⋯",
@@ -749,7 +753,8 @@ pub fn[R] dials_view(
 ) -> @Ui.ViewNode[DialsMsg, R] {
   active_palette.val = p.appearance.palette()
   active_appearance.val = p.appearance
-  active_width.val = p.width - 20.0
+  // card padding (2 × 10) plus the scroll view's inset
+  active_width.val = p.width - 24.0
   active_time_scale.val = (p.source.time_scale)()
   let all = visible_panels(p)
   let searching = m.query.trim().to_owned() != ""

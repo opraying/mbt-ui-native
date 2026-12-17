@@ -1,4 +1,46 @@
 ///|
+/// Press, drag through `points`, and release on the node with `tid`
+/// (unified input stream, node-local coordinates).
+fn drag_input(
+  find : (String) -> Int32?,
+  emit : (Int32, @UiHostCore.HostEvent) -> Unit,
+  tid : String,
+  points : Array[(Double, Double)],
+) -> Unit {
+  guard find(tid) is Some(id) else { abort("missing node \{tid}") }
+  let mods : @UiHostCore.InputModifiers = {
+    shift: false,
+    control: false,
+    alt: false,
+    meta: false,
+  }
+  for i, p in points {
+    let phase : @UiHostCore.PointerPhase = if i == 0 {
+      Down
+    } else if i == points.length() - 1 {
+      Up
+    } else {
+      Move
+    }
+    emit(
+      id,
+      @UiHostCore.HostEvent::input(
+        Pointer({
+          phase,
+          x: p.0,
+          y: p.1,
+          button: 0,
+          pressed: phase != Up,
+          clicks: 1,
+          mods,
+          time_ms: i.to_double() * 16.0,
+        }),
+      ),
+    )
+  }
+}
+
+///|
 fn rich_fixture() -> (@dials.DialStore, @dials.DialHandle) {
   let store = @dials.DialStore::new()
   let h = store.register(
@@ -69,7 +111,7 @@ test "rich widgets render their editors" {
 ///|
 test "pad, knob and range drags write values with one undo step" {
   let (store, h) = rich_fixture()
-  let (host, root) = @UiNativeTesting.mount_root(
+  let (_, root) = @UiNativeTesting.mount_root(
     @UiNativeDials.dials_panel(),
     @UiNativeDials.DialsProps::new(
       @UiNativeDials.DialsSource::from_store(store),
@@ -88,16 +130,47 @@ test "pad, knob and range drags write values with one undo step" {
   assert_eq(h.num("light.x"), 0.0)
   assert_eq(h.num("light.y"), 0.0)
   // pointer drag on the pad canvas (pan gesture)
-  let pad = node(host, "dial:fx/light:pad")
-  host.pointer_down(pad, 10.0, 10.0)
-  host.pointer_move(pad, 40.0, 30.0)
-  host.pointer_up(pad, 40.0, 30.0)
+  drag_input(
+    fn(t) { root.session().find_node_by_testid(t) },
+    fn(id, ev) { root.session().emit_node_event(id, ev) },
+    "dial:fx/light:pad",
+    [(10.0, 10.0), (40.0, 30.0), (40.0, 30.0)],
+  )
   root.flush()
   // a drag near the top-left corner lands left of and above center (y up)
   assert_true(h.num("light.x") < 0.0, msg="x=\{h.num("light.x")}")
   assert_true(h.num("light.y") > 0.0, msg="y=\{h.num("light.y")}")
   assert_true(store.undo("fx"))
   assert_eq(h.num("light.x"), 0.0)
+  root.dispose()
+}
+
+///|
+test "angle knob wraps into signed and radian ranges" {
+  let store = @dials.DialStore::new()
+  let h = store.register(
+    @dials.panel("a", "A", [
+      @dials.slider("deg", 0.0, min=-180.0, max=180.0, step=1.0, widget="angle"),
+      @dials.slider("rad", 0.0, min=-3.14, max=3.14, step=0.01, widget="angle"),
+    ]),
+  )
+  let (host, root) = @UiNativeTesting.mount_root(
+    @UiNativeDials.dials_panel(),
+    @UiNativeDials.DialsProps::new(
+      @UiNativeDials.DialsSource::from_store(store),
+    ),
+  )
+  root.flush()
+  // knob is 28px: a press left of center is 270° on the dial
+  let find = fn(t) { root.session().find_node_by_testid(t) }
+  let emit = fn(id, ev) { root.session().emit_node_event(id, ev) }
+  drag_input(find, emit, "dial:a/deg:knob", [(2.0, 14.0), (2.0, 14.0)])
+  root.flush()
+  assert_eq(h.num("deg"), -90.0)
+  drag_input(find, emit, "dial:a/rad:knob", [(26.0, 14.0), (26.0, 14.0)])
+  root.flush()
+  assert_eq(h.num("rad"), 1.57)
+  assert_eq(host.text_of(node(host, "dial:a/rad:value")), "1.57 rad")
   root.dispose()
 }
 
