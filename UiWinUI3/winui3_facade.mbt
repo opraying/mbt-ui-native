@@ -70,6 +70,8 @@ pub fn[Props, Model, Msg] mount_window(
     device?=device_hub,
     design_hub?,
     setup_session=fn(sess) {
+      // `ui:custom:canvas` is a default plugin (Direct2D + DirectWrite measure).
+      @HostWinUI3.register_canvas_view(surface, sess)
       prepared.install_views(surface, sess)
       if setup_session is Some(cb) {
         cb(surface, sess)

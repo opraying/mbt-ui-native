@@ -58,6 +58,8 @@ pub fn[Props, Model, Msg] mount_box(
     device?=device_hub,
     design_hub?,
     setup_session=fn(sess) {
+      // `ui:custom:canvas` is a default plugin (Cairo + Pango text measure).
+      @HostGtk.register_canvas_view(surface, sess)
       prepared.install_views(surface, sess)
       if setup_session is Some(cb) {
         cb(surface, sess)
