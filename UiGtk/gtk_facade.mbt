@@ -1,6 +1,9 @@
 /// - **Overlay**: host-facade — Thin Effect UI / `@Ui.UiComp` facade over `@HostGtk`.
 
 ///|
+pub using @UiGpu {type GpuNativeSurface, type GpuSurfaceEvent}
+
+///|
 pub using @HostGtk {type GtkSurface, surface_slot, sf_symbol_to_icon_name}
 
 ///|

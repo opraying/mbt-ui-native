@@ -5,6 +5,7 @@ import {
   "moonbitlang/core/json",
   "opraying/caps/CapSession",
   "opraying/reactive/Reactive",
+  "opraying/ui-core/UiGpu",
   "opraying/ui-core/UiHostCore",
   "opraying/ui-host/HostWinUI3",
   "opraying/ui-runtime/HostDriverCore",
@@ -28,6 +29,10 @@ pub let surface_slot : @UiHostCore.SurfaceSlot[@HostWinUI3.WinUI3Surface]
 // Types and methods
 
 // Type aliases
+pub using @UiGpu {type GpuNativeSurface}
+
+pub using @UiGpu {type GpuSurfaceEvent}
+
 pub using @HostWinUI3 {type WinUI3Surface}
 
 // Traits

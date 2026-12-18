@@ -4,6 +4,7 @@ import {
   "opraying/reactive/Reactive",
   "opraying/ui/Ui",
   "opraying/ui-runtime/UiHost",
+  "opraying/ui-core/UiGpu",
   "opraying/ui-core/UiHostCore",
   "opraying/ui-host/HostAndroid",
   "opraying/ui-host/HostMotionAndroid",

@@ -3,6 +3,7 @@ import {
   "opraying/reactive/Reactive",
   "opraying/ui/Ui",
   "opraying/ui-runtime/UiHost",
+  "opraying/ui-core/UiGpu",
   "opraying/ui-core/UiHostCore",
   "opraying/ui-host/HostWinUI3",
   "opraying/ui-host/HostMotionWinUI3",

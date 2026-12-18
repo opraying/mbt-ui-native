@@ -4,6 +4,7 @@ import {
   "opraying/linux/Gtk",
   "opraying/ui/Ui",
   "opraying/ui-runtime/UiHost",
+  "opraying/ui-core/UiGpu",
   "opraying/ui-core/UiHostCore",
   "opraying/ui-host/HostGtk",
   "opraying/ui-host/HostMotionGtk",

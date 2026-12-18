@@ -6,6 +6,7 @@ import {
   "opraying/caps/CapSession",
   "opraying/objc2/UIKit",
   "opraying/reactive/Reactive",
+  "opraying/ui-core/UiGpu",
   "opraying/ui-core/UiHostCore",
   "opraying/ui-host/HostUIKit",
   "opraying/ui-runtime/HostDriverCore",
@@ -32,7 +33,7 @@ pub fn register_canvas_view(@HostUIKit.UIKitSurface, @UiHost.UiHostSession[Int32
 
 pub fn register_default_plugins(@HostUIKit.UIKitSurface, @UiHost.UiHostSession[Int32]) -> Unit
 
-pub fn register_gpu_view(@HostUIKit.UIKitSurface, @UiHost.UiHostSession[Int32], on_surface_ready? : (@HostUIKit.UIKitGpuSurfaceEvent) -> Unit, on_surface_resize? : (@HostUIKit.UIKitGpuSurfaceEvent) -> Unit, on_surface_destroy? : (Int32, Int32) -> Unit) -> @HostUIKit.UIKitGpuRegistry
+pub fn register_gpu_view(@HostUIKit.UIKitSurface, @UiHost.UiHostSession[Int32], on_surface_ready? : (@HostUIKit.UIKitGpuSurfaceEvent) -> Unit, on_surface_resize? : (@HostUIKit.UIKitGpuSurfaceEvent) -> Unit, on_surface_destroy? : (Int32, Int32) -> Unit, on_gpu_ready? : (@UiGpu.GpuSurfaceEvent) -> Unit, on_gpu_resize? : (@UiGpu.GpuSurfaceEvent) -> Unit) -> @HostUIKit.UIKitGpuRegistry
 
 pub fn register_video_view(@HostUIKit.UIKitSurface, @UiHost.UiHostSession[Int32]) -> @HostUIKit.UIKitVideoRegistry
 
@@ -53,6 +54,10 @@ pub let surface_slot : @UiHostCore.SurfaceSlot[@HostUIKit.UIKitSurface]
 // Types and methods
 
 // Type aliases
+pub using @UiGpu {type GpuNativeSurface}
+
+pub using @UiGpu {type GpuSurfaceEvent}
+
 pub using @HostUIKit {type UIKitGpuRegistry}
 
 pub using @HostUIKit {type UIKitGpuSurfaceEvent}

@@ -1,8 +1,13 @@
 /// - **Overlay**: host-facade — Thin Effect UI / `@Ui.UiComp` facade over `@HostAndroid`.
 
 ///|
+pub using @UiGpu {type GpuNativeSurface, type GpuSurfaceEvent}
+
+///|
 pub using @HostAndroid {
   type AndroidSurface,
+  type AndroidGpuSurfaceEvent,
+  register_gpu_view,
   surface_slot,
   border_argb,
   clamp_double,

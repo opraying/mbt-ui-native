@@ -1,6 +1,9 @@
 /// - **Overlay**: host-facade — Thin Effect UI / `@Ui.UiComp` facade over `@HostWinUI3`.
 
 ///|
+pub using @UiGpu {type GpuNativeSurface, type GpuSurfaceEvent}
+
+///|
 pub using @HostWinUI3 {type WinUI3Surface, surface_slot}
 
 ///|

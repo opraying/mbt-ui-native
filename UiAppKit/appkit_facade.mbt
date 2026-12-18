@@ -1,6 +1,9 @@
 /// - **Overlay**: host-facade — Thin Effect UI / `@Ui.UiComp` facade over `@HostAppKit`.
 
 ///|
+pub using @UiGpu {type GpuNativeSurface, type GpuSurfaceEvent}
+
+///|
 pub using @HostAppKit {
   type AppKitSurface,
   type AppKitGpuSurfaceEvent,

@@ -6,6 +6,7 @@ import {
   "opraying/caps/CapSession",
   "opraying/jni/AndroidApp",
   "opraying/reactive/Reactive",
+  "opraying/ui-core/UiGpu",
   "opraying/ui-core/UiHostCore",
   "opraying/ui-host/HostAndroid",
   "opraying/ui-runtime/HostDriverCore",
@@ -46,6 +47,8 @@ pub fn parse_share_payload(String) -> (String, String)
 
 pub fn px_to_dp(Int32, Double) -> Double
 
+pub fn register_gpu_view(@HostAndroid.AndroidSurface, @UiHost.UiHostSession[Int32], on_surface_ready? : (@HostAndroid.AndroidGpuSurfaceEvent) -> Unit, on_surface_resize? : (@HostAndroid.AndroidGpuSurfaceEvent) -> Unit, on_surface_destroy? : (Int32, Int32) -> Unit, on_gpu_ready? : (@UiGpu.GpuSurfaceEvent) -> Unit, on_gpu_resize? : (@UiGpu.GpuSurfaceEvent) -> Unit) -> Unit
+
 pub fn sanitize_density(Double) -> Double
 
 pub fn sf_symbol_to_glyph(StringView) -> String
@@ -59,6 +62,12 @@ pub let surface_slot : @UiHostCore.SurfaceSlot[@HostAndroid.AndroidSurface]
 // Types and methods
 
 // Type aliases
+pub using @HostAndroid {type AndroidGpuSurfaceEvent}
+
 pub using @HostAndroid {type AndroidSurface}
+
+pub using @UiGpu {type GpuNativeSurface}
+
+pub using @UiGpu {type GpuSurfaceEvent}
 
 // Traits

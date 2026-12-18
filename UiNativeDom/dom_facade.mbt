@@ -1,6 +1,9 @@
 /// - **Overlay**: host-facade — Thin Effect UI / `@Ui.UiComp` facade over `@HostDom`.
 
 ///|
+pub using @UiGpu {type GpuNativeSurface, type GpuSurfaceEvent}
+
+///|
 pub using @UiHostCore {type WebViewportMode, type WebBaseCssOptions}
 
 ///|
