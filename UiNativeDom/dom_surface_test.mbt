@@ -683,3 +683,29 @@ test "DomNativeSurface preserves Scroll clipping, wires DeviceHub safe-area, and
   mounted.dispose()
   surface.close()
 }
+
+///|
+test "DomNativeSurface applies builder style attribute" {
+  let env = make_fake_dom_js()
+  let doc : @Dom.Document = @JsRuntime.from_any(env.get_prop("doc"))
+  let container : @Dom.Element = @JsRuntime.from_any(env.get_prop("root"))
+  let comp : @Ui.UiComp[Unit, Unit, Unit, @Ui.NoEnv] = @Ui.UiComp::make(
+    "StyleProbeApp",
+    init=fn(ctx) { ctx.set(()) },
+    update=fn(ctx, _) { ctx.set(()) },
+    view=fn(_, _) {
+      @Ui.ViewBuilder::make("ui:vstack")
+      .attr("style", "--probe-inline: 1; color: rgb(1, 2, 3)")
+      .attr("data-testid", "style-probe")
+      .children([@UiNative.label("styled")])
+    },
+  )
+  let (surface, mounted) = @UiNativeDom.mount(doc, container, comp, ())
+  let el = surface
+    .element_of(surface.node_by_testid("style-probe").unwrap())
+    .unwrap()
+  let style = el.get_attribute("style") catch { _ => None }
+  assert_eq(style, Some("--probe-inline: 1; color: rgb(1, 2, 3)"))
+  mounted.dispose()
+  surface.close()
+}
