@@ -1273,10 +1273,12 @@ test "UI-R2-1..5: AppKit GPU CALayer transform (rotate_deg & scale=0), ImageFit:
   )
   assert_eq(img_layer.corner_radius(), 8.0)
 
-  // 5. [UI-R2-5] Disabled + Opacity commutativity on AppKit RowButton (including styled apply_visuals)
+  // 5. [UI-R2-5] Disabled + Opacity commutativity on AppKit RowButton (including styled apply_visuals).
+  // An explicit style opacity owns the disabled look: the host fallback dim
+  // (0.45) applies only when the style left opacity at 1.0 (dim once).
   let row_id = surface.node_by_testid("r2-row-btn").unwrap()
   let row_view = surface.view_of(row_id).unwrap()
-  assert_true((row_view.alpha_value() - 0.225).abs() < 1.0e-3)
+  assert_true((row_view.alpha_value() - 0.5).abs() < 1.0e-3)
   root.send(SetRowDisabled(false))
   root.flush()
   assert_true((row_view.alpha_value() - 0.5).abs() < 1.0e-3)
@@ -1291,9 +1293,20 @@ test "UI-R2-1..5: AppKit GPU CALayer transform (rotate_deg & scale=0), ImageFit:
   (ops.set_prop)(n_b, Disabled(true))
   let alpha_a = surface.view_of(n_a).unwrap().alpha_value()
   let alpha_b = surface.view_of(n_b).unwrap().alpha_value()
-  assert_true((alpha_a - 0.225).abs() < 1.0e-3)
-  assert_true((alpha_b - 0.225).abs() < 1.0e-3)
+  assert_true((alpha_a - 0.5).abs() < 1.0e-3)
+  assert_true((alpha_b - 0.5).abs() < 1.0e-3)
   assert_true((alpha_a - alpha_b).abs() < 1.0e-6)
+  // No style opacity: the host fallback dim applies, and lifts on enable.
+  let n_c = (ops.create_node)(RowButton)
+  (ops.set_prop)(n_c, Disabled(true))
+  assert_true(
+    (surface.view_of(n_c).unwrap().alpha_value() - 0.45).abs() < 1.0e-3,
+  )
+  (ops.set_prop)(n_c, Disabled(false))
+  assert_true(
+    (surface.view_of(n_c).unwrap().alpha_value() - 1.0).abs() < 1.0e-3,
+  )
+  (ops.destroy_node)(n_c)
   (ops.set_prop)(n_a, Disabled(false))
   (ops.set_prop)(n_b, Disabled(false))
   assert_true(
