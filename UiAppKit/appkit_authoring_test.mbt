@@ -39,7 +39,6 @@ fn make_authoring_app(
       // The owner decides whether a change lands (accept) or the switch
       // keeps showing the signal's value.
       let sw = @UiKitAuthoring.switch(
-        h,
         checked=@Ui.Bind::signal(model.sig, set=fn(next) {
           if model.accept.val {
             ignore(model.sig.set(next))
@@ -347,13 +346,11 @@ fn make_pilot_app(
       .el("ui:vstack")
       .children([
         @UiKitAuthoring.button(
-          h,
           "Save",
           on_press=fn(src) { log.val.push("press:" + src.name()) },
           testid="pilot-button",
         ),
         @UiKitAuthoring.dialog(
-          h,
           h
           .el("ui:label")
           .prop_str("testid", "pilot-dialog-body")
