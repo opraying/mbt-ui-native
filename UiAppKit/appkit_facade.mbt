@@ -145,6 +145,16 @@ pub fn[Props, Model, Msg] mount_window(
   let initial_dark = surface.is_dark_mode()
   root.set_dark_mode(initial_dark)
   prepared.set_dark_mode(initial_dark)
+  // App appearance requests (`surface.set_appearance`, the View menu) set
+  // the root's preference; the root derives the effective appearance.
+  surface.on_app_appearance(fn(dark) {
+    root.set_appearance(
+      match dark {
+        None => System
+        Some(d) => @UiHost.Appearance::of_dark(d)
+      },
+    )
+  })
   root.set_reduce_motion(@AppKit.is_reduce_motion_enabled())
   root.set_safe_area(@UiNative.Insets::zero())
   @HostAppKit.bind_window_lifecycle(

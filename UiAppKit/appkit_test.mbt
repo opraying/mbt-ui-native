@@ -1027,7 +1027,8 @@ test "UI-P0-2, UI-P1-1 & UI-P1-4: AppKit dark:* sync, VisualPatch incremental up
     assert_true(@AppKit.NSColor::color_with_cg_color(cg) is Some(_))
   })
   surface.set_appearance(Some(true))
-  assert_true(surface.is_dark_mode())
+  assert_true(surface.window_is_dark())
+  assert_eq(root.appearance(), Dark)
   let dark_bg = card_layer
     .with_background_color(fn(cg) {
       cg.bind(@AppKit.NSColor::color_with_cg_color)
@@ -1035,7 +1036,7 @@ test "UI-P0-2, UI-P1-1 & UI-P1-4: AppKit dark:* sync, VisualPatch incremental up
     .unwrap()
   assert_true(dark_bg.red_component() < 0.2)
   surface.set_appearance(Some(false))
-  assert_false(surface.is_dark_mode())
+  assert_false(surface.window_is_dark())
   let back_light = card_layer
     .with_background_color(fn(cg) {
       cg.bind(@AppKit.NSColor::color_with_cg_color)
