@@ -1,8 +1,8 @@
 ///|
-/// Component Authoring spec (§5.4) macOS escape hatch on the AppKit side:
-/// `define_native_component` is the System-realization registration point in
-/// `UiAppKit`, plus the first sample built on it — an `NSSwitch`-backed
-/// System `Switch` spec.
+/// Native custom view registration point on the AppKit side:
+/// `define_native_component` registers `@UiHostCore.HostCustomViewSpec` views
+/// used by `UiKitSystem` / `UiKitMacOS` (independent of Styled
+/// `UiKitAuthoring`), plus the `NSSwitch`-backed `"switch"` custom view spec.
 ///
 /// ## Naming
 ///
@@ -12,13 +12,7 @@
 /// i.e. `NativeKind::Custom("switch")` / tag `ui:custom:switch`. This is
 /// deliberately distinct from the built-in `NativeKind::Switch`
 /// (`ui:switch`), which `HostAppKit` renders itself with a sibling title
-/// field. The component-facing PascalCase name is `Switch` (§3.5); the
-/// `Custom("switch")` ↔ `Switch` mapping is bridged by
-/// `authoring_switch_system_env` at the bottom of this file (P1 gate ④),
-/// which binds the `UiKitAuthoring` builtin `Switch` to its System impl —
-/// the impl whose setup emits exactly this `ui:custom:switch` element and
-/// applies the native value on its single `"change"` channel
-/// (`switch_apply(next=payload)`), the only channel this spec emits on.
+/// field.
 ///
 /// ## Scope
 ///
@@ -27,18 +21,14 @@
 /// `HostCustomViewSpec` to the surface's custom-view table, and
 /// `register_switch_system` additionally copies the (shared) spec onto a
 /// `UiHostSession`, mirroring `register_system_extended_views`.
-/// `authoring_switch_system_env` (ui-kit ≥ 0.7.3) is the integration
-/// point on top: it ensures the session copy and builds the bound
-/// `KitEnv` an application shares via `kit_env_share`.
 
 ///|
-/// Register a native (System-realization) custom view implementation under
+/// Register a native custom view implementation under
 /// `name` on this surface.
 ///
-/// This is the §5.4 registration point for the Component Authoring spec: a
-/// built-in or third-party component's System realization is a
+/// A custom OS view (used by `UiKitSystem` / `UiKitMacOS`) is a
 /// `@UiHostCore.HostCustomViewSpec` registered here under its custom-kind
-/// key, while its Styled realization stays a plain composition function.
+/// key.
 /// Unlike `define_view` (which takes a `@UiNativeReconciler.CustomViewSpec`
 /// and converts it), this entry point accepts the host-core spec directly —
 /// the shape the built-in extended specs in `appkit_extended_views.mbt` and
@@ -335,59 +325,6 @@ pub fn register_switch_system(
       Some(spec) => session.define_view("switch", spec)
       None => ()
     }
-  }
-}
-
-///|
-/// Integration helper (Component Authoring Spec §8 gate ④, AppKit side):
-/// ensure the System `Switch` spec is copied onto `session`, then build a
-/// `UiKitAuthoring` `KitEnv` over the builtin registry (`Switch` +
-/// `Dialog`) with `Switch` bound to `System` via
-/// `KitEnv::with_binding` — the binding whose setup emits the
-/// `ui:custom:switch` element backed by `make_switch_system_spec` above.
-///
-/// Typical wiring: keep a `@UiKitAuthoring.KitEnvRef` (created empty) in
-/// the application model, share it with
-/// `shares=[@UiKitAuthoring.kit_env_share(fn(m) { Some(m.env_ref) })]`,
-/// and fill it from `setup_session` during mount:
-///
-/// ```moonbit nocheck
-/// setup_session=fn(sess) {
-///   env_ref.set_env_before_mount(
-///     Some(@UiAppKit.authoring_switch_system_env(surface, sess)),
-///   )
-/// }
-/// ```
-///
-/// (`setup_session` runs before the root component mounts, and
-/// `set_env_before_mount` mutates the shared cell in place, so the
-/// model-stored wrapper identity — and thus the slot's
-/// physical-equality pruning — is preserved; it must not be used after
-/// mount, when the slot would prune the env change.) `skin` defaults
-/// to the SkinCore Default base skin. The `with_binding` failure
-/// branch is unreachable for the builtin registry (its `Switch`
-/// declares both impls) and aborts rather than silently falling back
-/// to `Styled` (spec §3.5).
-///
-/// Single channel: the System setup applies the native value from the
-/// `"change"` event payload (`switch_apply(next=payload)`), which is
-/// exactly the `ChangeBool` this spec emits — there is no separate
-/// click channel to keep in sync. And `slot_el` no longer stamps a
-/// `chrome` prop (ui-kit 0.7.3), so the `Custom("switch")` element
-/// carries no chrome at all and resolves purely by its kind.
-pub fn authoring_switch_system_env(
-  surface : @HostAppKit.AppKitSurface,
-  session : @UiHost.UiHostSession[Int32],
-  skin? : @UiKitSkinCore.Skin,
-) -> @UiKitAuthoring.KitEnv {
-  register_switch_system(surface, session)
-  let base = @UiKitAuthoring.builtin_env(
-    skin.unwrap_or(@UiKitSkinCore.default_skin()),
-  )
-  match base.with_binding("Switch", @UiKitAuthoring.Realization::System) {
-    Ok(env) => env
-    Err(_) =>
-      abort("UiAppKit: builtin Switch System binding failed unexpectedly")
   }
 }
 

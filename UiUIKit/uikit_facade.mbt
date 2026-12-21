@@ -207,7 +207,7 @@ pub fn[Props, Model, Msg] run_app(
 }
 
 ///|
-/// Register a native (`Realization::System`) custom view implementation under
+/// Register a native custom view implementation under
 /// `name` on this `UIKitSurface`.
 pub fn define_native_component(
   surface : @HostUIKit.UIKitSurface,

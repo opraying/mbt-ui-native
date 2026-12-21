@@ -13,8 +13,6 @@ import {
   "opraying/ui-core/UiGpu",
   "opraying/ui-core/UiHostCore",
   "opraying/ui-host/HostAppKit",
-  "opraying/ui-kit/UiKitAuthoring",
-  "opraying/ui-kit/UiKitSkinCore",
   "opraying/ui-runtime/HostDriverCore",
   "opraying/ui-runtime/UiHost",
   "opraying/ui-runtime/UiNativePlugins",
@@ -23,8 +21,6 @@ import {
 }
 
 // Values
-pub fn authoring_switch_system_env(@HostAppKit.AppKitSurface, @UiHost.UiHostSession[Int32], skin? : @UiKitSkinCore.Skin) -> @UiKitAuthoring.KitEnv
-
 pub fn configure_window_chrome(@AppKit.NSWindow, @HostAppKit.WindowChromeOptions) -> Unit
 
 pub fn define_native_component(@HostAppKit.AppKitSurface, String, @UiHostCore.HostCustomViewSpec[Int32]) -> Unit

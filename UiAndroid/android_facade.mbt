@@ -128,7 +128,7 @@ pub fn[Props, Model, Msg] mount_activity(
 }
 
 ///|
-/// Register a native (`Realization::System`) custom view implementation under
+/// Register a native custom view implementation under
 /// `name` on this `AndroidSurface`.
 pub fn define_native_component(
   surface : @HostAndroid.AndroidSurface,

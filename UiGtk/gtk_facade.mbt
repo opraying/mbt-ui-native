@@ -152,7 +152,7 @@ pub fn[Props, Model, Msg] mount_window(
 }
 
 ///|
-/// Register a native (`Realization::System`) custom view implementation under
+/// Register a native custom view implementation under
 /// `name` on this `GtkSurface`.
 pub fn define_native_component(
   surface : @HostGtk.GtkSurface,
