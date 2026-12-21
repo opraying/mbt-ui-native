@@ -355,7 +355,7 @@ fn make_pilot_app(
           .el("ui:label")
           .prop_str("testid", "pilot-dialog-body")
           .text_child("Body"),
-          open=model.open,
+          open=@Ui.Bind::signal(model.open),
           on_close=fn(src) {
             log.val.push("close:" + src.name())
             ignore(model.open.set(false))
