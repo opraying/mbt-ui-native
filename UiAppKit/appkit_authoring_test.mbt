@@ -36,15 +36,18 @@ fn make_authoring_app(
       }),
     ],
     view=fn(h, model) {
+      // The owner decides whether a change lands (accept) or the switch
+      // keeps showing the signal's value.
       let sw = @UiKitAuthoring.switch(
         h,
-        checked=model.sig,
-        on_change=fn(next, _) {
-          model.last_change.val = Some(next)
-          model.change_count.val = model.change_count.val + 1
+        checked=@Ui.Bind::signal(model.sig, set=fn(next) {
           if model.accept.val {
             ignore(model.sig.set(next))
           }
+        }),
+        on_change=fn(next, _) {
+          model.last_change.val = Some(next)
+          model.change_count.val = model.change_count.val + 1
         },
         testid="authoring-switch",
       )
