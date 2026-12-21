@@ -64,6 +64,9 @@ fn DialsAppearance::palette(self : DialsAppearance) -> DialsPalette {
 let active_palette : Ref[DialsPalette] = { val: System.palette(), }
 
 ///|
+let active_dispatch : Ref[(DialsMsg) -> Unit] = { val: fn(_) { () }, }
+
+///|
 fn pal() -> DialsPalette {
   active_palette.val
 }
@@ -191,11 +194,12 @@ fn[R] slider_row(
   let control : @Ui.ViewNode[DialsMsg, R] = if c.widget == "stepper" {
     @UiNative.hstack(grow=true, justify=End, align=Center, [
       @UiKitSystem.stepper(
-        value=v,
+        value=@Ui.Bind::of(v, fn(x) {
+          (active_dispatch.val)(SetNum(panel.id, c.path, x))
+        }),
         min~,
         max~,
         step~,
-        on_change=fn(x) { SetNum(panel.id, c.path, x) },
         testid=testid(panel.id, c.path),
       ),
     ])
@@ -343,8 +347,9 @@ fn[R] color_row(
     [
       caption(c.label, modified~, grow=true, tooltip=c.description),
       @UiKitSystem.color_well(
-        hex~,
-        on_change=fn(h) { SetStr(panel.id, c.path, h) },
+        hex=@Ui.Bind::of(hex, fn(h) {
+          (active_dispatch.val)(SetStr(panel.id, c.path, h))
+        }),
         width=36.0,
         height=20.0,
         testid=testid(panel.id, c.path),
@@ -750,8 +755,10 @@ fn count_controls(panels : Array[@dials.DialPanel]) -> Int32 {
 pub fn[R] dials_view(
   p : DialsProps,
   m : DialsModel,
+  dispatch? : (DialsMsg) -> Unit,
 ) -> @Ui.ViewNode[DialsMsg, R] {
   active_palette.val = p.appearance.palette()
+  active_dispatch.val = dispatch.unwrap_or(fn(_) { () })
   active_appearance.val = p.appearance
   // card padding (2 × 10) plus the scroll view's inset
   active_width.val = p.width - 24.0

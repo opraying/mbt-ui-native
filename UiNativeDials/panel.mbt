@@ -338,6 +338,7 @@ fn[R] menu_action(
 ///|
 /// The dials panel component (generic over the host environment `R`).
 pub fn[R] dials_panel() -> @Ui.UiComp[DialsProps, DialsModel, DialsMsg, R] {
+  let send_ref : Ref[(DialsMsg) -> Unit] = Ref(fn(_) { () })
   @Ui.UiComp::make(
     "DialsPanel",
     init=fn(ctx) {
@@ -430,6 +431,7 @@ pub fn[R] dials_panel() -> @Ui.UiComp[DialsProps, DialsModel, DialsMsg, R] {
     subscriptions=fn(_m, p) {
       [
         @Ui.SubItem::make_sync("dials-watch:" + p.source.id, fn(dispatch) {
+          send_ref.val = dispatch
           (p.source.watch)(fn() { dispatch(Refresh) })
         }),
       ]
@@ -443,6 +445,8 @@ pub fn[R] dials_panel() -> @Ui.UiComp[DialsProps, DialsModel, DialsMsg, R] {
       a.width == b.width &&
       a.max_height == b.max_height
     },
-    view=fn(ctx, m) { dials_view(ctx.props(), m) },
+    view=fn(ctx, m) {
+      dials_view(ctx.props(), m, dispatch=fn(msg) { (send_ref.val)(msg) })
+    },
   )
 }

@@ -12,7 +12,7 @@ pub fn dial_value_text(@Dials.DialControlMeta, @Dials.DialValue?) -> String
 
 pub fn[R] dials_panel() -> @Ui.UiComp[DialsProps, DialsModel, DialsMsg, R]
 
-pub fn[R] dials_view(DialsProps, DialsModel) -> @Ui.ViewNode[DialsMsg, R]
+pub fn[R] dials_view(DialsProps, DialsModel, dispatch? : (DialsMsg) -> Unit) -> @Ui.ViewNode[DialsMsg, R]
 
 pub fn parse_dial_input(@Dials.DialControlMeta, String) -> Result[@Dials.DialValue, String]
 

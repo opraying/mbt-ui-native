@@ -25,6 +25,7 @@ priv enum ExtAppKitMsg {
 
 ///|
 test "B-P1-14: UiAppKit backs all 6 UiNativeSystem extended controls with real AppKit views and non-zero intrinsic measure" {
+  let send : Ref[(ExtAppKitMsg) -> Unit] = Ref(fn(_) { () })
   let comp : @Ui.UiComp[Unit, ExtAppKitModel, ExtAppKitMsg, @Ui.NoEnv] = @Ui.UiComp::make(
     "AppKitExtendedControls",
     init=fn(ctx) {
@@ -49,34 +50,33 @@ test "B-P1-14: UiAppKit backs all 6 UiNativeSystem extended controls with real A
     view=fn(_ctx, m) {
       @UiNative.vstack(align=Start, spacing=6.0, [
         @UiKitSystem.text_area(
-          value=m.text,
+          value=@Ui.Bind::of(m.text, fn(s) { (send.val)(EditedText(s)) }),
           placeholder="Notes",
-          on_edit=fn(s) { EditedText(s) },
           testid="ext-text_area",
         ),
         @UiKitSystem.radio(
           "Option A",
-          selected=m.selected,
-          on_select=PickedRadio,
+          selected=@Ui.Bind::of(m.selected, fn(_) { (send.val)(PickedRadio) }),
           testid="ext-radio",
         ),
         @UiKitSystem.stepper(
-          value=m.step_val,
+          value=@Ui.Bind::of(m.step_val, fn(v) { (send.val)(Stepped(v)) }),
           min=100.0,
           max=200.0,
           step=5.0,
-          on_change=fn(v) { Stepped(v) },
           testid="ext-stepper",
         ),
         @UiKitSystem.date_picker(
-          epoch_ms=m.date_ms,
+          epoch_ms=@Ui.Bind::of(m.date_ms, fn(ms) {
+            (send.val)(PickedDate(ms))
+          }),
           mode=DateAndTime,
-          on_change=fn(ms) { PickedDate(ms) },
           testid="ext-date_picker",
         ),
         @UiKitSystem.color_well(
-          hex=m.color_hex,
-          on_change=fn(hex) { PickedColor(hex) },
+          hex=@Ui.Bind::of(m.color_hex, fn(hex) {
+            (send.val)(PickedColor(hex))
+          }),
           testid="ext-color_well",
         ),
         @UiKitSystem.glass_view(testid="ext-glass_empty"),
@@ -105,6 +105,7 @@ test "B-P1-14: UiAppKit backs all 6 UiNativeSystem extended controls with real A
   ) {
     @UiAppKit.register_default_plugins(surface, sess)
   })
+  send.val = fn(msg) { root.send(msg) }
   root.relayout()
 
   // 1. Every single one of the 6 controls (including empty glass_view) must measure non-zero!

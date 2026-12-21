@@ -1798,8 +1798,9 @@ fn[R] color_row_rich(
     None => {
       row.push(
         @UiKitSystem.color_well(
-          hex=well_hex(value),
-          on_change=fn(h) { SetStr(panel.id, c.path, from_well(h, value)) },
+          hex=@Ui.Bind::of(well_hex(value), fn(h) {
+            (active_dispatch.val)(SetStr(panel.id, c.path, from_well(h, value)))
+          }),
           width=36.0,
           height=20.0,
           testid=testid(panel.id, c.path),
@@ -2022,8 +2023,9 @@ fn[R] gradient_editor(
   let stop_row : Array[@Ui.ViewNode[DialsMsg, R]] = [
     mini_label("stop \{sel + 1}/\{stops.length()}"),
     @UiKitSystem.color_well(
-      hex=well_hex(cur.color),
-      on_change=set_stop_color,
+      hex=@Ui.Bind::of(well_hex(cur.color), fn(h) {
+        (active_dispatch.val)(set_stop_color(h))
+      }),
       width=30.0,
       height=18.0,
       testid=testid(panel.id, c.path, suffix=":stop-color"),
