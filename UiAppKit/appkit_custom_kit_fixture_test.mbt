@@ -59,16 +59,15 @@ fn render_rating(
   for i in 1..<=max_v {
     let n = i.to_double()
     stars.push(
-      @UiKit.button(
+      @UiKitComponents.button(
         if i <= value {
           "★"
         } else {
           "☆"
         },
-        design=c.design,
         variant="ghost",
         size="sm",
-        on_press_cb=fn() { c.commit("value", Num(n), "change", [Num(n)]) },
+        on_press=fn(_) { c.commit("value", Num(n), "change", [Num(n)]) },
         testid="\{tid}-star-\{i}",
       ),
     )

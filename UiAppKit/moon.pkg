@@ -26,7 +26,6 @@ import {
   "opraying/objc2/CoreFoundation",
   "opraying/objc2/QuartzCore",
   "opraying/ui-kit/UiKitSkinBuiltin",
-  "opraying/ui-kit/UiKit",
   "opraying/ui-kit/UiKitSpec",
   "opraying/ui-kit/UiKitComponents",
   "moonbitlang/core/debug",
