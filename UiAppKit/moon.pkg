@@ -12,8 +12,6 @@ import {
   "opraying/ui-runtime/UiNativeCaps",
   "opraying/ui-runtime/UiNativePlugins",
   "opraying/ui-runtime/UiNativeReconciler",
-  "opraying/ui-kit/UiKitAuthoring",
-  "opraying/ui-kit/UiKitSkinCore",
   "opraying/objc2/Objc2Runtime",
   "opraying/objc2/Foundation",
   "opraying/objc2/AppKit",
@@ -28,6 +26,8 @@ import {
   "opraying/ui-kit/UiKitSkinBuiltin",
   "opraying/ui-kit/UiKitSpec",
   "opraying/ui-kit/UiKitComponents",
+  "opraying/ui-kit/UiKitAuthoring",
+  "opraying/ui-kit/UiKitSkinCore",
   "moonbitlang/core/debug",
 } for "test"
 
