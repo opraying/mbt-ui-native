@@ -67,16 +67,12 @@ test "B-P1-14: UiAppKit backs all 6 UiNativeSystem extended controls with real A
           testid="ext-stepper",
         ),
         @UiKitSystem.date_picker(
-          epoch_ms=@Ui.Bind::of(m.date_ms, fn(ms) {
-            (send.val)(PickedDate(ms))
-          }),
+          epoch_ms=@Ui.Bind::of(m.date_ms, fn(ms) { (send.val)(PickedDate(ms)) }),
           mode=DateAndTime,
           testid="ext-date_picker",
         ),
         @UiKitSystem.color_well(
-          hex=@Ui.Bind::of(m.color_hex, fn(hex) {
-            (send.val)(PickedColor(hex))
-          }),
+          hex=@Ui.Bind::of(m.color_hex, fn(hex) { (send.val)(PickedColor(hex)) }),
           testid="ext-color_well",
         ),
         @UiKitSystem.glass_view(testid="ext-glass_empty"),
